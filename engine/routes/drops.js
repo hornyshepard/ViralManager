@@ -1,12 +1,14 @@
 // Merch fake-door: a public "reserve for the party" page. No payment is taken; it measures intent before printing.
 import { Router } from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
-import { UPLOAD_DIR, config } from '../lib/config.js';
+import { config } from '../lib/config.js';
+import { brandFileForRead } from '../lib/brand-files.js';
 import { one, all, run, token, addColumn } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as book from '../lib/brandbook.js';
 import { brandCtx, getBrandContext } from '../lib/brand-kit-store.js';
-import { html, page, flash, options, logoUrl, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
+import { html, page, flash, options, logoUrl, pageHead, tabs, stageTabs, notFound, copyField } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { requireRole, atLeast } from '../lib/brand-request.js';
 import { upload } from './sprints.js';
@@ -27,7 +29,7 @@ drops.get('/drops', requireUser, (req, res) => {
   res.send(page(req, 'Drops', html`
     ${flash(req)}
     ${pageHead({ title: 'Drops', lead: 'Reservation pages for merch with the winning lines. No money is taken; the reservations show whether printing is worth it.' })}
-    ${tabs(STAGE_TABS, req.path)}
+    ${tabs(stageTabs(), req.path)}
     ${list.map(d => {
       const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? AND brand_id = ? GROUP BY utm`, d.id, B());
       return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
@@ -110,7 +112,10 @@ drops.get('/d/:slug', (req, res) => {
 drops.get('/d/:slug/image', (req, res) => {
   const d = one('SELECT * FROM drops WHERE slug = ? AND brand_id = ?', String(req.params.slug), B());
   if (!d?.image) return res.status(404).end();
-  res.sendFile(path.basename(d.image), { root: UPLOAD_DIR });
+  // The drop's own brand folder (the row's brand_id): a public page has no signed-in brand.
+  const file = brandFileForRead('uploads', path.basename(d.image), d.brand_id);
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.sendFile(path.basename(file), { root: path.dirname(file) });
 });
 
 drops.post('/d/:slug', limit({ name: 'reserve', max: 20, windowMs: 60 * 60 * 1000 }), (req, res) => {

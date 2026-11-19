@@ -15,7 +15,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const carousel = await import('../lib/carousel.js');
 const production = await import('../lib/production.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { run, one } = await import('../lib/db.js');
 const { createApp } = await import('../server.js');
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -125,7 +125,7 @@ test('a Radar photo post becomes a carousel; pictures, words, order and the draw
   assert.equal(p.status, 'done', p.error || '');
   const out = JSON.parse(p.outputs);
   assert.deepEqual(out.map(o => o.kind), ['image', 'image', 'image', 'zip']);
-  const file = n => path.join(UPLOAD_DIR, out[n].file);
+  const file = n => path.join(UPLOADS, out[n].file);
   assert.equal(size(file(0)), '1080,1440');
   assert.ok(band(file(0), 660, 120).max > 220, 'white words in the middle of slide 1');
   assert.ok(band(file(0), 1100, 120).max < 160, 'no words lower down: only the red picture');
@@ -161,7 +161,7 @@ test('a Radar photo post becomes a carousel; pictures, words, order and the draw
   assert.match(flashOf(r), /The video version is ready/);
   let videos = JSON.parse(production.get(id).outputs).filter(o => o.kind === 'video');
   assert.equal(videos.length, 1);
-  const v = path.join(UPLOAD_DIR, videos[0].file);
+  const v = path.join(UPLOADS, videos[0].file);
   assert.equal(size(v), '1080,1920');
   assert.ok(Math.abs(Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', v]).toString()) - 6) < 0.2, 'three slides of 2 s');
   const tune = path.join(media, 'tune.mp3');
@@ -173,7 +173,7 @@ test('a Radar photo post becomes a carousel; pictures, words, order and the draw
   videos = JSON.parse(production.get(id).outputs).filter(o => o.kind === 'video');
   assert.deepEqual(videos.map(o => o.label), ['Video version', 'Video with song'], 'the old video is replaced');
   assert.ok(!fs.existsSync(v), 'and its file deleted');
-  const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', path.join(UPLOAD_DIR, videos[1].file)]).toString();
+  const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', path.join(UPLOADS, videos[1].file)]).toString();
   assert.match(streams, /audio/);
   assert.match(await (await get(`/productions/${id}`)).text(), /post the <a href="#video">video version<\/a>/);
   unitPage = await (await get('/units/66')).text();
@@ -191,7 +191,7 @@ test('a Radar photo post becomes a carousel; pictures, words, order and the draw
   const files = [...carousel.slidesOf(production.get(id)).map(s => s.file), ...out.map(o => o.file)];
   await post(`/productions/${id}/delete`, {});
   assert.equal(production.get(id), undefined);
-  assert.ok(files.every(f => !fs.existsSync(path.join(UPLOAD_DIR, f))));
+  assert.ok(files.every(f => !fs.existsSync(path.join(UPLOADS, f))));
 });
 
 test('an adaptation written as a carousel gives one slide per beat, with its words; 9:16 draws full screen', { skip }, async () => {
@@ -204,6 +204,6 @@ test('an adaptation written as a carousel gives one slide per beat, with its wor
   await post(`/productions/${id}/carousel`, form({ action: 'render' }));
   await until(() => production.get(id).status !== 'running');
   const out = JSON.parse(production.get(id).outputs);
-  assert.equal(size(path.join(UPLOAD_DIR, out[0].file)), '1080,1920');
+  assert.equal(size(path.join(UPLOADS, out[0].file)), '1080,1920');
   assert.equal(one('SELECT frame FROM productions WHERE id = ?', id).frame, '9:16');
 });

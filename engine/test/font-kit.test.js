@@ -27,7 +27,8 @@ const carousel = await import('../lib/carousel.js');
 const statics = await import('../lib/statics.js');
 const production = await import('../lib/production.js');
 const { run, json } = await import('../lib/db.js');
-const { UPLOAD_DIR, ROOT } = await import('../lib/config.js');
+const { ROOT } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 
 const clip = path.join(dir, 'clip.mp4');
@@ -187,7 +188,7 @@ test('a static in a look: the headline, the big number and the line under it; wi
 });
 
 const insert = row => Number(run(`INSERT INTO productions (brand_id, ${Object.keys(row).join(', ')}) VALUES (1, ${Object.keys(row).map(() => '?').join(', ')})`, ...Object.values(row)).lastInsertRowid);
-const uploadOf = () => { const name = `src-look-${Math.random().toString(16).slice(2)}.mp4`; fs.copyFileSync(clip, path.join(UPLOAD_DIR, name)); return name; };
+const uploadOf = () => { const name = `src-look-${Math.random().toString(16).slice(2)}.mp4`; fs.copyFileSync(clip, path.join(UPLOADS, name)); return name; };
 
 test('POST /productions/:id/look on an upload: saved, then rendered again here in that look, free', async () => {
   const id = insert({ kind: 'upload', title: 'look test', status: 'done', upload: uploadOf(), upload_kind: 'video', duration: 2,

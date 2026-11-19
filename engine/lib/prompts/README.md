@@ -13,6 +13,7 @@ the same names, and the code lives here. Each agent changes only its own file, s
 | `ads.js` | vetto-ads | The paid ad suggestions, their checks, the winning ads from the library. |
 | `legacy-sprints.js` | none (vetto-lead decides) | The sprint tests: tensions, concepts, iterations, campaign lines. |
 | `campaign.js` | none yet (vetto-lead decides) | The campaign room (`lib/campaigns.js`): one prompt per step of the 8-step structure, the idea step's diverge and critic-converge, the confirmed offer facts. |
+| `carousel-ai.js` | studio | The photo carousel: cover directions, the picture inspector (facts for `lib/hard-rules.js`), the cover judge (`judge-v1`), the daily carousel. |
 | `../kb-pick.js` | shared (announce first) | Claude picking the ADC notes for a step of the campaign room (`kb.forCampaign`; content only with `ENGINE_KB_PICK=all`). It calls the API itself, without the brand's system prompt; snapshot `kb-pick`. |
 
 Each prompt's demo answer sits next to it, in the same file.

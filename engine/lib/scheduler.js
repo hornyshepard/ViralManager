@@ -16,6 +16,9 @@ import { B, withBrand, currentBrand } from './brand-context.js';
 import { FEEDME_BRAND_ID } from './brand.js';
 import { brandCtx } from './brand-kit-store.js';
 import { promptMissing } from './brand-kit.js';
+import * as trends from './trends.js';
+import * as dailySet from './daily-set.js';
+import * as nightly from './learning/nightly.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -30,18 +33,23 @@ const HOUR = 3600 * 1000;
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const KEEP_BACKUPS = 14;
 
-// The sprint variants under test, and every production whose TikTok post was linked on its page (lib/posted.js),
+// The open TikTok inbox sends (lib/publish.js), the sprint variants under test, and every production whose TikTok post was linked on its page (lib/posted.js),
 // each read with the account it is on. One account failing does not stop the rest: the errors are thrown at the end.
-export async function pullAllMetrics() {
+export async function pullAllMetrics(deps = {}) {
   const { pullSprint } = await import('../routes/sprints.js');
   const posted = await import('./posted.js');
+  const publish = await import('./publish.js');
+  const checkpoints = await import('./checkpoints.js');
+  const refreshOpen = deps.refreshOpen || publish.refreshOpen, pullAll = deps.pullAll || posted.pullAll, capture = deps.capture || checkpoints.capture;
   const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id AND v.brand_id = s.brand_id
                        WHERE s.brand_id = ? AND s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`, B());
   let n = 0;
   const errors = [];
   const step = async f => { try { n += await f(); } catch (e) { n += e.saved || 0; errors.push(e.message); } };
+  await step(async () => (await refreshOpen()).linked); // the inbox sends first: a post TikTok published is linked, then pulled below
   for (const s of sprints) await step(() => pullSprint(s.id));
-  await step(() => posted.pullAll());
+  await step(() => pullAll());
+  await step(async () => capture()); // the 24h/48h/7d checkpoints from the numbers just pulled
   if (errors.length) throw Object.assign(new Error([...new Set(errors)].join(' · ')), { saved: n });
   return n;
 }
@@ -86,12 +94,12 @@ function mondayMorning(d) {
 export async function tick(now = new Date(), deps = {}) {
   // Each live brand in turn; one brand failing does not stop the next one.
   for (const b of all('SELECT id, slug, name FROM brands WHERE archived_at IS NULL ORDER BY id')) {
-    try { await withBrand(b, () => brandWork(now)); } catch (e) { log(b.slug, 'failed:', e.message); }
+    try { await withBrand(b, () => brandWork(now, deps)); } catch (e) { log(b.slug, 'failed:', e.message); }
   }
   await machineWork(now, deps);
 }
 
-async function brandWork(now) {
+async function brandWork(now, deps = {}) {
   const miss = promptMissing(brandCtx());
   if (miss.length) return log(currentBrand().slug, 'skipped: kit incomplete, missing', miss.join(', '));
   const ms = now.getTime();
@@ -101,6 +109,35 @@ async function brandWork(now) {
     bset('last_metrics_pull', String(ms));
     try { log(currentBrand().slug, 'metrics', await pullAllMetrics(), 'variants and posts updated'); }
     catch (e) { bset('last_metrics_error', e.message); log(currentBrand().slug, 'metrics failed:', e.message); }
+  }
+  // the daily set, once a day from DAILY_HOUR in the brand's time zone (lib/daily-set.js). Not awaited: its writing
+  // calls would hold back the next brands and the machine's work. It keeps this brand (AsyncLocalStorage follows the
+  // promise), and its set row goes in before its first await, so the next tick finds it. deps.onDaily gets the job (tests).
+  try {
+    if (dailySet.due(now)) {
+      const slug = currentBrand().slug;
+      const job = (deps.dailyBuild || dailySet.build)(now)
+        .then(r => log(slug, 'daily set', r.setId, 'with', r.options, 'options'), e => log(slug, 'daily set failed:', e.message));
+      deps.onDaily?.(job);
+    }
+  } catch (e) { log(currentBrand().slug, 'daily set failed:', e.message); }
+  // trend radar, once a day (UTC): the day is recorded before the paid scan, so a crash cannot run it twice
+  const utcDay = now.toISOString().slice(0, 10);
+  if (trends.enabled() && trends.cleanTerms(brandCtx().content?.watch_terms).length && bget('last_trend_scan_day') !== utcDay) {
+    bset('last_trend_scan_day', utcDay);
+    try {
+      const r = await trends.scan('daily', deps.trendFetch, now);
+      log(currentBrand().slug, 'trend scan', r.terms, 'terms,', r.videos, 'videos', r.stopped ? `stopped: ${r.stopped}` : '', r.errors.length ? `${r.errors.length} errors` : '');
+    } catch (e) { log(currentBrand().slug, 'trend scan failed:', String(e.message).slice(0, 200)); }
+  }
+  // learning, once a night from 03:00 in the brand's time zone, only for a brand with learning on (lib/learning/nightly.js).
+  // A failed step leaves the day open, so the next tick retries. deps.learning: the job's test stand-ins.
+  if (nightly.due(now)) {
+    const slug = currentBrand().slug;
+    try {
+      const r = await nightly.run(now, { deps: { pullAllMetrics: account() ? () => pullAllMetrics() : null, ...deps.learning } });
+      log(slug, 'learning', r.day, Object.entries(r.steps).map(([k, v]) => `${k}: ${v}`).join(', '));
+    } catch (e) { log(slug, 'learning failed:', String(e.message).slice(0, 200)); }
   }
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
   const week = mondayMorning(now);

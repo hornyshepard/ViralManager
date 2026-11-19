@@ -13,6 +13,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-downloads-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '' });
 
 const downloads = await import('../lib/downloads.js');
+const downloadsCtx = await import('../lib/brand-kit-store.js');
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
 
@@ -90,6 +91,26 @@ test('only the month counts, and after 31 Oct no day is left', () => {
   assert.deepEqual([done.left, done.perDay], [0, 0]);
 });
 
+test('"today" is the brand\'s day: 03:00 UTC on 2 Oct is still 1 Oct in Los Angeles', () => {
+  const { brandCtx } = downloadsCtx;
+  const c = brandCtx();
+  const ctx = { ...c, market: { ...c.market, timezone: 'America/Los_Angeles' } };
+  const s = downloads.summary({ now: new Date('2026-10-02T03:00:00Z'), ctx });
+  assert.equal(s.today, '2026-10-01');
+  assert.equal(s.daysLeft, 31, 'today, 1 Oct, still counts');
+});
+
+test('the goal and the sources come from the kit; no target or no downloads capability: no goal', () => {
+  const c = downloadsCtx.brandCtx();
+  assert.deepEqual(downloads.goalOf(c), { metric: 'downloads', label: 'FeedMe downloads', room: 'FeedMe app downloads', unit: 'downloads', target: 1500, from: '2026-10-01', until: '2026-10-31' });
+  assert.deepEqual(downloads.sourcesOf(c), { asc: 'App Store Connect', own: 'FeedMe data' });
+  assert.deepEqual(downloads.sourcesOf({ ...c, capabilities: { ...c.capabilities, analytics: false } }), { own: 'FeedMe data' });
+  assert.equal(downloads.goalOf({ ...c, goal: { ...c.goal, target: {} } }), null);
+  const off = { ...c, capabilities: { ...c.capabilities, downloads: false } };
+  assert.equal(downloads.goalOf(off), null);
+  assert.equal(downloads.summary({ ctx: off }), null);
+});
+
 test('the page: the summary, the form, a day saved, changed and removed', async () => {
   const day = '2026-10-05'; // in the month, and already past
   let page = await get('/downloads');
@@ -101,7 +122,7 @@ test('the page: the summary, the form, a day saved, changed and removed', async 
   assert.match(page, /No day typed yet\./);
 
   assert.match(msg(await post('/downloads', { day, downloads: '' })), /Type the downloads/);
-  let r = await post('/downloads', { day, downloads: '52', store_visits: '700', signups: '20', vouchers: '4', source: 'feedme', note: 'first day with the queue' });
+  let r = await post('/downloads', { day, downloads: '52', store_visits: '700', signups: '20', vouchers: '4', source: 'own', note: 'first day with the queue' });
   assert.match(msg(r), /^Saved: .*, 52 downloads\.$/);
   page = await get('/downloads');
   assert.match(page, /first day with the queue/);

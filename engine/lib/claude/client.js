@@ -3,6 +3,7 @@
 import { config } from '../config.js';
 import * as trace from '../trace.js';
 import * as openrouter from './openrouter.js';
+import * as spend from '../spend.js';
 import { SYSTEM } from '../prompts/shared.js';
 import { brandCtx } from '../brand-kit-store.js';
 import { needKit } from '../brand-kit.js';
@@ -40,16 +41,17 @@ export async function readStream(res) {
 // Every answer is recorded in the generation log (lib/trace.js) with its tokens, cost and time, before it is parsed:
 // a cut-off or unreadable answer was paid for too.
 // `effort` (low | medium | high | xhigh | max) sets how much the model thinks before it answers; the model's own default
-// is high. Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
-export async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null } = {}) {
+// is high. `routeModel` names the OpenRouter model for one call; it is ignored without OpenRouter. Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
+export async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null, routeModel = null } = {}) {
   const system = SYSTEM(needKit(brandCtx()));   // throws NoBrand outside a brand, KitError on an incomplete kit, before anything is sent
+  spend.guard('text');   // throws SpendCapError when the brand's month is at its cap (lib/spend.js), before anything is sent
   const content = images.length
     ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type || 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;
   // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
   const max = Math.max(maxTokens, 16000);
   const or = openrouter.on();   // through OpenRouter on its one model, never streamed (openrouter.js)
-  if (or) model = openrouter.model();
+  if (or) model = routeModel || openrouter.model();   // routeModel: a named OpenRouter model for this call (the judge test)
   const stream = !or && max > STREAM_ABOVE;
   const payload = { model, max_tokens: max, ...(stream ? { stream: true } : {}), ...(effort ? { output_config: { effort } } : {}),
     system, messages: [{ role: 'user', content }] };

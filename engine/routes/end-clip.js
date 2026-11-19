@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { multerDest } from '../lib/brand-files.js';
 import { one } from '../lib/db.js';
 import { html, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
@@ -14,7 +14,7 @@ import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const endClipRoutes = Router();
 const uploadClip = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, `endclip-${crypto.randomBytes(12).toString('hex')}${endClip.extOf(file)}`) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, `endclip-${crypto.randomBytes(12).toString('hex')}${endClip.extOf(file)}`) }),
   limits: { fileSize: 200 * 1024 * 1024 },
   fileFilter: (req, file, cb) => { const ok = Boolean(endClip.extOf(file)); if (!ok) req.clipRefused = true; cb(null, ok); },
 });

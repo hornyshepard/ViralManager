@@ -50,7 +50,7 @@ export function posterOf(i, pack = json(i?.pack, null)) {
 }
 
 export const titleOf = (i, a = json(i?.analysis, null) || {}) => firstLine(a.format_name) || firstLine(i.title) || i.author_name || `Save #${i.id}`;
-export const sourceOf = i => [i.author_name, i.signal === 'library' ? 'Ads library' : PLATFORM[i.platform] || 'TikTok', day(i.created_at)].filter(Boolean).join(' · ');
+export const sourceOf = i => i.source?.startsWith('trend:') ? `Trend radar · ${day(i.created_at)}` : [i.author_name, i.signal === 'library' ? 'Ads library' : PLATFORM[i.platform] || 'TikTok', day(i.created_at)].filter(Boolean).join(' · ');
 
 // A piece rendering now (or its shot list being written): "Making" is only ever this (review of B, #19).
 const rendering = p => ['running', 'writing'].includes(p.status) || p.script_status === 'pending';

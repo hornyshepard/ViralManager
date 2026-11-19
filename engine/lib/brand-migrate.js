@@ -23,8 +23,11 @@ const B1 = FEEDME_BRAND_ID;
 // The start fills brand 1's empty kit fields from scripts/brand1-kit.js once per version, so a value a person cleared later
 // stays cleared. Raise it when brand1-kit.js gains fields that stored kits should receive. The version done is the
 // brand_settings row KIT_FIELDS_KEY of brand 1 (not a kit:* row, so removeKit leaves it).
-export const KIT_FIELDS_VERSION = 1;
+export const KIT_FIELDS_VERSION = 4;
 export const KIT_FIELDS_KEY = 'kit_fields_version';
+// The default brand cap went from $30 to $200 a month (lib/spend.js). The machine `settings` key that says the brands
+// still at the old default were moved, once (migrateBrands).
+export const CAP_200_KEY = 'brand_cap_default_200';
 const roleList = ROLES.map(r => `'${r}'`).join(', ');
 
 // Step 2. lib/db.js calls it right after users, so a table made by any module can already point at brands(id).
@@ -32,7 +35,7 @@ export function createAccountTables(db) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS brands (
   id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_by INTEGER REFERENCES users(id),
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP, archived_at TEXT, monthly_cap_usd REAL NOT NULL DEFAULT 30, timezone TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, archived_at TEXT, monthly_cap_usd REAL NOT NULL DEFAULT 200, timezone TEXT,
   onboarded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS memberships (
@@ -326,6 +329,19 @@ export function rowCounts(db) {
     .map(({ name }) => [name, count(db, name)]));
 }
 
+// The downloads source a brand's own data was typed from (lib/downloads.js sourcesOf) is 'own' for every brand (PR3).
+// Rows typed before it, in any brand, carry the old key: brand 1's slug. Every start runs it; once no row has the old key it
+// changes nothing. dryRun: the rows it would change, nothing written.
+export function renameOwnSource(db, { dryRun = false } = {}) {
+  const old = db.prepare('SELECT slug FROM brands WHERE id = ?').get(B1)?.slug;
+  if (!old || !tableExists(db, 'daily_downloads')) return { rows: [], changed: 0 };
+  const ids = db.prepare('SELECT id FROM brands ORDER BY id').all().map((b) => b.id);
+  const rows = ids.flatMap((id) => db.prepare('SELECT brand_id, day, source FROM daily_downloads WHERE brand_id = ? AND source = ? ORDER BY day').all(id, old));
+  if (dryRun || !rows.length) return { rows, changed: 0 };
+  const rename = db.prepare(`UPDATE daily_downloads SET source = 'own' WHERE brand_id = ? AND source = ?`);
+  return { rows, changed: ids.reduce((n, id) => n + Number(rename.run(id, old).changes), 0) };
+}
+
 // backupDir: where the copy goes (data/backups). log: a function for the lines, console.log by default.
 // rebuilds: the key rebuilds to make (REBUILDS; a test hands its own). quiet: no closing count when nothing changed
 // (lib/db.js, which runs it in every script that opens the database). kitFieldsVersion: KIT_FIELDS_VERSION (a test raises it).
@@ -358,6 +374,21 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
     const done = Number(db.prepare('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?').get(B1, KIT_FIELDS_KEY)?.value) || 0;
     const opts = done < kitFieldsVersion ? { mode: 'fields', marker: { key: KIT_FIELDS_KEY, value: kitFieldsVersion } } : { mode: 'missing' };
     for (const bad of importKit(db, B1, BRAND1_KIT, opts).invalid || []) log(`brand ${B1}: kit row left as it is, it does not validate: ${bad}`);
+  }
+  // Once per database: a brand still at the old $30 default cap moves to $200. A cap set after that, $30 included, stays.
+  // Only where ENGINE_CAP_200_MOVE is "on" (staging and dev in cloudflare/wrangler.jsonc); production keeps its caps.
+  if (process.env.ENGINE_CAP_200_MOVE === 'on' && tableExists(db, 'settings') && !db.prepare('SELECT 1 FROM settings WHERE key = ?').get(CAP_200_KEY)) {
+    db.exec('BEGIN');
+    try {
+      const moved = Number(db.prepare('UPDATE brands SET monthly_cap_usd = 200 WHERE monthly_cap_usd = 30 /* every brand */').run().changes);
+      db.prepare("INSERT INTO settings (key, value) VALUES (?, '1')").run(CAP_200_KEY);
+      db.exec('COMMIT');
+      if (moved) log(`brand cap: ${moved} brand${moved === 1 ? '' : 's'} moved from the old $30 default to $200 a month`);
+    } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+  }
+  if (tableExists(db, 'brands')) {
+    const renamed = renameOwnSource(db);
+    if (renamed.changed) log(`downloads: ${renamed.changed} row${renamed.changed === 1 ? '' : 's'} with the brand's own data now read source 'own'`);
   }
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);

@@ -59,8 +59,8 @@ test('the round 16 bar: the corner drawing opens the hub and the six spaces; the
     assert.deepEqual([...switcher(t).matchAll(/data-space="(\w+)"/g)].map(m => m[1]), ['hub', 'core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
     assert.match(switcher(t), /class="lens here" aria-current="true"/);
     assert.match(header(t), /<a class="lockup" href="\/lens">vetto<span>Lens<\/span><\/a>/);
-    assert.deepEqual(hrefs(topTabs(t)), ['/lens', '/radar', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
-    assert.deepEqual(tabWords(topTabs(t)), ['Overview', 'Saves', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
+    assert.deepEqual(hrefs(topTabs(t)), ['/lens', '/radar', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
+    assert.deepEqual(tabWords(topTabs(t)), ['Overview', 'Saves', 'Trends', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
     // the bottom bar on a phone keeps the seven places, as it was
     assert.deepEqual(hrefs(tabbar(t)), PLACE_HREFS);
     assert.deepEqual(words(tabbar(t)), PLACE_WORDS);
@@ -76,7 +76,7 @@ test('the round 16 bar: the corner drawing opens the hub and the six spaces; the
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
   for (const [space, tabs] of [['core', ['/core', '/brand', '/characters']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
-    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests']],
+    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests', '/stage/spend']],
     ['atlas', ['/atlas', '/to-post/accounts', '/connect']]]) {
     const t = await get(`/${space}`, admin);
     assert.deepEqual(hrefs(topTabs(t)), tabs, space);

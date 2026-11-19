@@ -25,6 +25,7 @@
     "doctor": "node scripts/doctor.js",
     "brand:apply": "node scripts/brand-apply.js",
     "ledger:backfill": "node scripts/ledger-backfill.js",
+    "learning": "node scripts/learning.js",
     "precedents:sync": "node scripts/precedents.js",
     "method:tests": "node scripts/method-tests.js",
     "invite": "node scripts/invite.js"

@@ -9,7 +9,7 @@
 // "Make a campaign from this" on Posting → Posted opens /campaigns/new?piece=<id>.
 import fs from 'node:fs';
 import { Router } from 'express';
-import { html, raw, page, pageHead, flash, chip, info, stepBar, working, localTime, errorText, tabs, STAGE_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, chip, info, stepBar, working, localTime, errorText, tabs, stageTabs } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { config, modes } from '../lib/config.js';
 import { all } from '../lib/db.js';
@@ -90,7 +90,7 @@ campaignsRouter.get('/campaigns', requireUser, (req, res) => {
     ${pageHead({ title: archived ? 'Archived campaigns' : 'Campaigns', back: archived ? ['/campaigns', 'Campaigns'] : null,
     actions: archived ? '' : html`<a class="button primary" href="/campaigns/new">New campaign</a>`,
     lead: html`A campaign grows a post that worked into several channels, in 8 fixed steps. ${info('campaigns', 'What is a campaign here?', 'Content is many fast posts. A campaign is rarer: it starts from a post you mark as working, and Vetto proposes each step for you to edit, approve or turn down.')}` })}
-    ${archived ? '' : tabs(STAGE_TABS, req.path)}
+    ${archived ? '' : tabs(stageTabs(), req.path)}
     ${rows.length ? html`<ul class="cg-list">${rows.map(card)}</ul>`
     : html`<div class="empty"><p><b>${archived ? 'Nothing archived.' : 'No campaign yet.'}</b></p>${archived ? '' : html`<p>A campaign starts from a posted piece that worked: pick it, or paste its link and its numbers.</p>
       <a class="button" href="/campaigns/new">Start from a post</a>`}</div>`}

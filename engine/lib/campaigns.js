@@ -356,7 +356,7 @@ export function roomOf(c, step, st = steps(c.id)) {
   return {
     brand: brandText({ look: step === 'channels' }), kit: step === 'channels' ? brandbook.kitText() : '',
     learnings: learningsText(), teamChoices: teamChoices(), today: roomToday(), people: PEOPLE(),
-    goal: `${brandCtx().core.name} app downloads, ${g.from} to ${g.until}: ${g.total.toLocaleString('en')} of ${g.target.toLocaleString('en')} typed so far.`,
+    goal: g ? `${downloads.goalOf().room}, ${g.from} to ${g.until}: ${g.total.toLocaleString('en')} of ${g.target.toLocaleString('en')} typed so far.` : '',
     proof: proofText(c), proofLine: proofLineOf(c), steps: stepsText(c, step, st), feelings: step === 'insight' ? tensionsText() : '',
     finalTest: one(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Final test' AND TRIM(rule) != '' ORDER BY position LIMIT 1`, B())?.rule || '',
     skipped: skippedKeys(c),

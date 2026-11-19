@@ -147,6 +147,28 @@ test('the store audit: the engine counts the total, keeps texts within Apple\'s 
   assert.equal(store.choose(id, 'keywords', 'keep', 1), false, 'a field the audit did not propose');
 });
 
+test('the store page comes from the kit: brand 1 reads as before; no analytics or no app id, no store page', async () => {
+  const { brandCtx, saveKitGroup } = await import('../lib/brand-kit-store.js');
+  assert.deepEqual(store.storeOf(), { appId: '6778014184', country: 'nl', lang: 'en-GB' });
+  assert.equal(store.lookupUrl(), 'https://itunes.apple.com/lookup?id=6778014184&country=nl&lang=en_gb');
+  assert.equal(store.pageUrl(), 'https://apps.apple.com/nl/app/id6778014184?l=en-GB');
+  const caps = brandCtx().capabilities, kit = brandCtx().store;
+  const off = (group, value) => saveKitGroup(1, group, value);
+  try {
+    off('capabilities', { ...caps, analytics: false });
+    assert.equal(store.storeOf(), null);
+    const r = await get('/stage/store');
+    assert.equal(r.status, 404);
+    assert.doesNotMatch((await get('/campaigns')).text, /href="\/stage\/store"/, 'no Store page tab');
+    assert.equal((await post('/stage/store/read', {})).status, 404);
+    off('capabilities', caps);
+    off('store', { ...kit, app_id: '' });
+    assert.equal(store.storeOf(), null);
+    assert.equal((await get('/stage/store')).status, 404);
+  } finally { off('capabilities', caps); off('store', kit); }
+  assert.equal((await get('/stage/store')).status, 200);
+});
+
 test('the hook matrix: 3 × 3 cells, one voucher at most, ad text within 80 characters', async () => {
   const h = marketing.cleanHooks({ segments: [{ name: 'A' }, { name: 'B' }], formats: [{ name: 'F' }],
     cells: [{ segment: 0, format: 0, voucher: 10, ad_text: 'x'.repeat(120) }, { segment: 1, format: 0, voucher: 15 }, { segment: 1, format: 0 }, { segment: 5, format: 0 }, { segment: 0, format: 0, voucher: 7 }] });

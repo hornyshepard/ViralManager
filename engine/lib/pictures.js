@@ -19,12 +19,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { db, one, all, run } from './db.js';
 import { B } from './brand-context.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
 import * as spend from './spend.js';
+import './images.js';   // image_calls: made with the pictures, counted with them
 import * as statics from './statics.js';
 import * as carousel from './carousel.js';
 import * as ledger from './ledger.js';
@@ -54,14 +55,16 @@ export function batch(n) {
   return { count: n, usd: total, text: `${n} slide${n === 1 ? '' : 's'} × ${usd(rate())} = ${usd(total)}` };
 }
 
-// This month's pictures, for the cap: approved and not failed counts in full; failed after Hypit started its build may
-// have been charged; failed before it, nothing was sent. One total for the machine (one Cloudflare account pays); the
-// per-brand cap comes in PR6.
-const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
-spend.countAlso(() => one(`SELECT
+// A month's pictures, for the caps: approved and not failed counts in full; failed after Hypit started its build may
+// have been charged; failed before it, nothing was sent. With no arguments, this month for the machine (one Cloudflare
+// account pays); with a month key and a brand, that brand's (lib/spend.js brandMonth).
+spend.countAlso((key, brandId) => {
+  const [when, at] = spend.inMonth('approved_at', key);
+  return one(`SELECT
     COALESCE(SUM(CASE WHEN status IN ('queued', 'running', 'done') THEN usd ELSE 0 END), 0) AS made,
     COALESCE(SUM(CASE WHEN status = 'error' AND build_id IS NOT NULL THEN usd ELSE 0 END), 0) AS charged
-  FROM picture_jobs WHERE ${THIS_MONTH} /* every brand */`));
+  FROM picture_jobs WHERE ${when} AND (? IS NULL OR brand_id = ?) /* every brand */`, ...at, ...spend.brandSql(brandId));
+});
 
 // Jobs live in memory, so a picture still waiting or running when the app stopped is marked here, at start.
 // Hypit may still finish a build that started; its picture is not picked up, so generating again pays again. Every brand.
@@ -228,7 +231,7 @@ function slideSpec(p, n) {
 // ---------------------------------------------------------------- references
 const sh = (cmd, args) => new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout: 60000 },
   (err, stdout, stderr) => (err ? reject(new Error(`${cmd} failed: ${String(stderr).trim().split('\n').pop()?.slice(0, 160) || err.message}`)) : resolve(stdout))));
-const inUploads = name => path.join(UPLOAD_DIR, path.basename(String(name)));
+const inUploads = name => brandFileForRead('uploads', path.basename(String(name)));
 // The choices for the reference, as { value, label }: the piece's own pictures, then frames of finished pieces.
 export function referenceChoices(p, exclude = null) {
   const own = p.kind === 'static'
@@ -303,6 +306,7 @@ export async function start(productionId, requests, { userId = null } = {}) {
   if (spent + total > production.MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${production.MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and ${specs.length === 1 ? 'this picture needs' : 'these pictures need'} about $${total.toFixed(2)}.`);
   }
+  spend.guard('media', total);   // the brand's own cap (lib/spend.js)
   const ids = [];
   for (const s of specs) {
     const note = String(s.change || s.note || '').trim().slice(0, NOTE_MAX);
@@ -381,7 +385,7 @@ async function make(id) {
   if (job?.status !== 'queued') return;
   run(`UPDATE picture_jobs SET status = 'running', stage = 'starting' WHERE id = ? AND brand_id = ?`, id, B());
   const runner = production.currentRunner();
-  const tmp = path.join(UPLOAD_DIR, `aipic-${job.production_id}-${crypto.randomBytes(8).toString('hex')}.part`);
+  const tmp = brandFile('uploads', `aipic-${job.production_id}-${crypto.randomBytes(8).toString('hex')}.part`);
   try {
     const buildId = await runner.build({ runFile: job.run_file, onBuild: b => run('UPDATE picture_jobs SET build_id = ? WHERE id = ? AND brand_id = ?', b, id, B()),
       onProgress: s => stage(id, s) });
@@ -390,13 +394,13 @@ async function make(id) {
     const info = fs.existsSync(tmp) ? imageInfo(fs.readFileSync(tmp)) : null;
     if (!info) throw new Error('Hypit gave no picture back.');
     const name = path.basename(tmp).replace(/\.part$/, info.ext);
-    fs.renameSync(tmp, path.join(UPLOAD_DIR, name));
+    fs.renameSync(tmp, brandFile('uploads', name));
     const pic = { file: name, w: info.w, h: info.h, generated: { model: MODEL, job: id, mode: job.mode, note: job.note || '', at: new Date().toISOString() } };
     const p = production.get(job.production_id);
     try {
       if (p?.kind === 'carousel') carousel.setGenerated(p.id, job.target, pic);
       else statics.setGenerated(job.production_id, job.target, pic);
-    } catch (e) { fs.rmSync(path.join(UPLOAD_DIR, name), { force: true }); throw e; }
+    } catch (e) { fs.rmSync(brandFile('uploads', name), { force: true }); throw e; }
     run(`UPDATE picture_jobs SET status = 'done', stage = NULL, error = NULL, file = ?, build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, name, buildId, id, B());
     fs.rmSync(projectDir(id), { recursive: true, force: true });
   } catch (e) {

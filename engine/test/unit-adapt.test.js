@@ -67,7 +67,7 @@ const adapt = await import('../lib/adapt.js');
 const parts = await import('../lib/parts.js');
 const production = await import('../lib/production.js');
 const jobs = await import('../lib/jobs.js');
-const { PACK_DIR } = await import('../lib/videopack.js');
+const PACK_DIR = (await import('../lib/brand-files.js')).brandDir('radar', 1);   // brand 1's radar packs (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 
 production.setRunner({

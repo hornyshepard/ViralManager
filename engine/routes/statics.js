@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { multerDest } from '../lib/brand-files.js';
 import { json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, requireOwnLogin } from '../lib/auth.js';
@@ -40,7 +40,7 @@ const local = (v, fallback) => (/^\/(units\/c?\d+|productions\/\d+)(#[\w-]+)?$/.
 const PICTURES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif' };
 const pictureExt = f => PICTURES[f.mimetype] || (/\.(hei[cf])$/i.exec(f.originalname || '')?.[0].toLowerCase() ?? '');
 const uploadPictures = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, f, cb) => cb(null, `stat-pic-${crypto.randomBytes(12).toString('hex')}${pictureExt(f)}`) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, f, cb) => cb(null, `stat-pic-${crypto.randomBytes(12).toString('hex')}${pictureExt(f)}`) }),
   limits: { fileSize: 50 * 1024 * 1024, files: 4 },
   fileFilter: (req, f, cb) => { const ok = Boolean(pictureExt(f)); if (!ok) req.refused = (req.refused || 0) + 1; cb(null, ok); },
 });

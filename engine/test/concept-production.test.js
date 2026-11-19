@@ -30,7 +30,7 @@ const production = await import('../lib/production.js');
 const conceptProduction = await import('../lib/concept-production.js');
 const { createApp } = await import('../server.js');
 const { one, run, token } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 const builds = [];
 production.setRunner({
@@ -240,7 +240,7 @@ test('the panel link opens only that one file, only while the round is open, and
 
 test('what the panel sees: the video with the song when mixed in, else the video, else the image; never the footage or the sheet', () => {
   const files = ['a.mp4', 'b.mp4', 'c.mp4', 'd.png', 'e.png'].map(f => `shown-${f}`);
-  for (const f of files) fs.writeFileSync(path.join(UPLOAD_DIR, f), 'x');
+  for (const f of files) fs.writeFileSync(path.join(UPLOADS, f), 'x');
   const make = outputs => Number(run(`INSERT INTO productions (brand_id, kind, concept_id, status, outputs) VALUES (1, 'generate', ?, 'done', ?)`, other, JSON.stringify(outputs)).lastInsertRowid);
   const [video, footage, song, image, sheet] = [
     { kind: 'video', file: files[0] }, { kind: 'footage', file: files[1] }, { kind: 'video', file: files[2], song: true },

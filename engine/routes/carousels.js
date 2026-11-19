@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { multerDest } from '../lib/brand-files.js';
 import { one, all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
@@ -13,9 +13,13 @@ import { requireUser, requireOwnLogin } from '../lib/auth.js';
 import { requireRole, atLeast } from '../lib/brand-request.js';
 import * as production from '../lib/production.js';
 import * as carousel from '../lib/carousel.js';
+import * as publish from '../lib/publish.js';
 import * as song from '../lib/song.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
+import { coversView, checkChip } from './carousel-covers.js';
+import * as coverDrafts from '../lib/cover-drafts.js';
+import * as finals from '../lib/finals.js';
 import { spawn } from '../lib/jobs.js';
 import { statusPill, lookPicker, textView } from './productions.js';
 import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
@@ -31,7 +35,7 @@ const back = (res, url, msg, bad = false) => {
 const PICTURES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif' };
 const pictureExt = f => PICTURES[f.mimetype] || (/\.(hei[cf])$/i.exec(f.originalname || '')?.[0].toLowerCase() ?? '');
 const uploadPictures = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, f, cb) => cb(null, `slide-${crypto.randomBytes(12).toString('hex')}${pictureExt(f)}`) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, f, cb) => cb(null, `slide-${crypto.randomBytes(12).toString('hex')}${pictureExt(f)}`) }),
   limits: { fileSize: 50 * 1024 * 1024, files: carousel.SLIDES_MAX + 5 },
   fileFilter: (req, f, cb) => { const ok = Boolean(pictureExt(f)); if (!ok) req.refused = (req.refused || 0) + 1; cb(null, ok); },
 });
@@ -108,6 +112,7 @@ function resultView(p) {
     <ul class="small plain">
       <li><b>Post it:</b> ${own ? html`with your own sound, post the <a href="#video">video version</a>; a TikTok photo post cannot take a sound file.`
         : html`in TikTok, choose Photo, pick the slides in order${tiktok ? html`, then add the sound <b>${tiktok}</b>` : ', then add the sound'}.`}</li>
+      ${publish.postingMode() === 'inbox' ? html`<li><a href="/productions/${p.id}/send">Send to the TikTok inbox</a></li>` : ''}
       ${carousel.anyAi(p) ? html`<li class="warn-text"><b>Turn on the AI label:</b> some pictures are AI-generated.</li>` : ''}
       ${credits.length ? html`<li><b>Credits for the caption:</b> ${credits.join(' · ')}</li>` : ''}
     </ul></section>`;
@@ -179,7 +184,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
   const empty = slides.filter(s => !s.file).length;
   res.send(page(req, p.title || `Carousel #${p.id}`, html`
     ${flash(req)}
-    ${pageHead({ back: item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'], title: p.title || `Carousel #${p.id}`, pill: statusPill(p),
+    ${pageHead({ back: item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'], title: p.title || `Carousel #${p.id}`, pill: html`${statusPill(p)}${checkChip(p)}`,
       lead: `Carousel · ${slides.length} slides · ${p.frame || '3:4'} · drawn on this laptop, free` })}
     ${p.account_id ? html`<p class="small piece-account">For ${accountLine(p)}</p>` : ''}
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
@@ -190,6 +195,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
       <details><summary class="small">A look for one slide (${slides.length})</summary><ul class="plain stack">
         ${slides.map((s, i) => html`<li class="stack"><span class="small">Slide ${i + 1}${s.text ? html` · ${s.text.slice(0, 80)}` : ''}</span>${lookPicker(p, { target: `slide:${i + 1}`, current: isLook(s.look) ? s.look : null, fallback: pieceLook(p), back: `/productions/${p.id}#look` })}</li>`)}
       </ul></details></section>
+    ${coversView(p)}
     <form method="post" action="/productions/${p.id}/carousel" enctype="multipart/form-data" class="card stack" id="slides">
       <div class="card-head"><h2>Slides</h2><span class="small muted">${empty ? `${empty} without a picture` : 'every slide has its picture'}</span></div>
       <div class="grid-form">
@@ -213,7 +219,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${originalView(item)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
       ${atLeast(req.membership?.role, 'owner') && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this carousel and its files</button></form>` : ''}</section>
-  `, { refresh: running ? 2 : pictures.busy(p.id) ? 3 : 0 }));
+  `, { refresh: running ? 2 : pictures.busy(p.id) || coverDrafts.roundsOf(p.id).running || finals.running(p.id) ? 3 : 0 }));
 });
 
 // ---------------------------------------------------------------- actions

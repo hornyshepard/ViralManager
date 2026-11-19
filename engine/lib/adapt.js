@@ -17,6 +17,7 @@ import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as videopack from './videopack.js';
+import { brandDir } from './brand-files.js';
 import * as playbook from './playbook.js';
 import * as trace from './trace.js';
 import * as swaptest from './swaptest.js';
@@ -244,7 +245,7 @@ export async function answer(id) {
       files: m.files.map(f => `${f.ref} (${f.kind}, "${f.name}")`) }));
     const mat = await material.forClaude(id, images.length);
     // A frame of the original with a grid and the things found in it, last: Claude covers them by id.
-    const grid = await material.gridFrame(item, { packDir: videopack.PACK_DIR });
+    const grid = await material.gridFrame(item, { packDir: brandDir('radar') });
     const gridImages = grid ? [{ data: fs.readFileSync(grid.file).toString('base64') }] : [];
     const lastAsk = [...messages(id)].reverse().find(m => m.role === 'user');
     const asked = lastAsk?.text || '';

@@ -33,6 +33,7 @@ function data() {
   D.metrics = { postsMeasured: 2, downloads: 40, goal: 1500, goalDay: '2026-12-31' };
   D.tables = { ...D.tables, character_swaps: 3 };
   D.savesByDay = [['2026-11-09', 2], ['2026-11-10', 3]]; D.thumbs = []; D.downloadDays = [['2026-11-09', 4]];
+  D.nativeShare = null;   // the native share line is new in PR3 (Task 15), so the old files have none to compare with; tested below
   return D;
 }
 
@@ -78,4 +79,10 @@ test('r5charts topic labels: only the territory short labels differ (PO 4)', () 
   const ol = D.radar.topics.map(([n]) => n.split(/[:/]/)[0].trim().replace('Indecision', 'What to eat').replace('Life in Amsterdam', 'Amsterdam'));
   const diff = ol.map((v, i) => [v, nw[i]]).filter(([x, y]) => x !== y);
   assert.deepEqual(diff, [['What to eat', 'What do we eat?'], ['Food as mood', 'Food as mood'], ['Exams and deadlines', 'Exams']].filter(([x, y]) => x !== y));
+});
+
+test('the Hub says the native share against the kit target, and "no pieces yet" with none', () => {
+  const measured = n => JSON.parse(run(newSrc('spaces/hub.js'), { ...data(), nativeShare: n }, 'hub'))['block measured render'];
+  assert.match(measured({ target: 0.9, actual: 0.75, pieces: 4 }), /75% native of 4 pieces in the last 30 days, against a target of 90%\./);
+  assert.match(measured({ target: 0.9, actual: null, pieces: 0 }), /No pieces yet in the last 30 days\. The target is 90% native\./);
 });

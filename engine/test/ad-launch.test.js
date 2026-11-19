@@ -148,3 +148,10 @@ test('a failed step deletes the half-made campaign and keeps the error', async (
   assert.equal(made.campaigns.find(c => c.campaign_id === l.campaign_id).operation_status, 'DELETE');
   assert.equal(made.portfolios, 1, 'the button made before on this ad account is used again');
 });
+
+test('a brand whose kit has no ad account: the launch refuses and names the kit field', async () => {
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const n = calls.length;
+  await withTestBrand(() => assert.rejects(() => launch.create({ id: 1, pieces: [] }, null, {}, 1), /ads\.advertisers/));
+  assert.equal(calls.length, n, 'nothing reaches TikTok');
+});

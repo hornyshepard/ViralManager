@@ -11,7 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 import { all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { requireUser, requireOwnLogin } from '../lib/auth.js';
@@ -38,7 +38,7 @@ charactersRouter.get('/characters', requireUser, (req, res) => {
 // Upload on the panel: a video or a photo, in the uploads under the swap's own name.
 const MEDIA = { 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const uploadSource = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, `swap-upload-${crypto.randomBytes(12).toString('hex')}${MEDIA[file.mimetype] || ''}`) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, `swap-upload-${crypto.randomBytes(12).toString('hex')}${MEDIA[file.mimetype] || ''}`) }),
   limits: { fileSize: 500 * 1024 * 1024 },
   fileFilter: (req, file, cb) => { const ok = Boolean(MEDIA[file.mimetype]); if (!ok) req.refusedType = true; cb(null, ok); },
 });
@@ -94,7 +94,7 @@ charactersRouter.get('/characters/swaps/:id/file/:what', requireUser, (req, res)
     return res.type('application/json').send(JSON.stringify(manifest, null, 2));
   }
   const name = FILES[req.params.what]?.(s, req.query);
-  const file = name ? path.join(UPLOAD_DIR, path.basename(name)) : null;
+  const file = name ? brandFileForRead('uploads', path.basename(name)) : null;
   if (!file || !fs.existsSync(file)) return res.status(404).send('Not found.');
   if (req.query.download) res.set('Content-Disposition', `attachment; filename="${characters.get(s.character_id)?.id || 'character'}-${s.id}${path.extname(file)}"`);
   res.sendFile(file, { dotfiles: 'allow' });

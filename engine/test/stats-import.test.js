@@ -225,8 +225,11 @@ test('the script: a dry run by default, --apply backs up then writes, again writ
     fs.writeFileSync(to, f.text);
     return to;
   });
-  const script = (...a) => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', ...files, ...a], { cwd: engine, env, encoding: 'utf8' });
+  const script = (...a) => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', '--accounts', 'scripts/brand1-accounts.json', ...files, ...a], { cwd: engine, env, encoding: 'utf8' });
   try {
+    // The names of new accounts come from a file: without --accounts it stops and says so.
+    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', ...files], { cwd: engine, env, encoding: 'utf8', stdio: 'pipe' }),
+      e => /--accounts/.test(e.stderr) && e.status === 1);
     let out = script();
     assert.match(out, /Fred May \(@plsfeedmefirst\): new account, provisional · 1 post/);
     assert.match(out, /FeedMe Please Thanks 2 \(@feedmeplzthanks2\): new account, provisional · 3 posts/);
@@ -245,7 +248,7 @@ test('the script: a dry run by default, --apply backs up then writes, again writ
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM metric_snapshots').get().n, 4);
     sqlite.close();
     assert.throws(() => script('--dry-run', '--apply'), /Pick one/);
-    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', path.join(other, 'nothing.csv')], { cwd: engine, env, encoding: 'utf8' }),
+    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', '--accounts', 'scripts/brand1-accounts.json', path.join(other, 'nothing.csv')], { cwd: engine, env, encoding: 'utf8' }),
       e => /No such file/.test(e.stdout) && e.status === 1);
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
 });

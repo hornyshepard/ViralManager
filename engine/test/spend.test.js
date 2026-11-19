@@ -133,3 +133,139 @@ test('picking up an interrupted build stays free: no cap check, no second charge
   assert.equal(production.monthSpent(), 3, 'the failed build still counts once');
   assert.equal(production.monthCharged(), 0.5);
 });
+
+// ---------------------------------------------------------------- per brand (lib/spend.js brandMonth, limits, guard)
+// The brand cap counts text (Claude calls), media (videos, pictures, swaps) and trend data for one brand and month.
+const spend = await import('../lib/spend.js');
+const trace = await import('../lib/trace.js');
+const trends = await import('../lib/trends.js');
+trends.ensureTables((await import('../lib/db.js')).db);
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
+const reset = () => {
+  for (const t of ['generations', 'spent_builds', 'productions', 'trend_scans', 'picture_jobs']) run(`DELETE FROM ${t}`);
+  run(`DELETE FROM brand_settings WHERE key IN ('spend_warn_share', 'spend_subcaps')`);
+  run('UPDATE brands SET monthly_cap_usd = 200');
+};
+const gen = (usd, brand = 1, tokens = [null, null]) => run(`INSERT INTO generations (brand_id, task, model, cost_usd, input_tokens, output_tokens)
+  VALUES (?, 'test', 'any/model', ?, ?, ?)`, brand, usd, tokens[0], tokens[1]);
+const built = (usd, brand = 1) => run(`INSERT INTO spent_builds (brand_id, production_id, usd, outcome, approved_at) VALUES (?, NULL, ?, 'done', CURRENT_TIMESTAMP)`, brand, usd);
+const scanned = (usd, brand = 1) => run(`INSERT INTO trend_scans (brand_id, term, cost_usd, ok, created_at) VALUES (?, 'desk setup', ?, 1, unixepoch())`, brand, usd);
+let brand2;
+const second = () => brand2 ??= Number(run(`INSERT INTO brands (slug, name) VALUES ('spend-two', 'Spend Two')`).lastInsertRowid);
+
+test('brand month adds text, media and trend', () => {
+  reset();
+  gen(0.40); gen(0.10); built(1.00); scanned(0.02);
+  const m = spend.brandMonth(1);
+  near(m.parts.text, 0.5); near(m.parts.media, 1); near(m.parts.trend, 0.02); near(m.total, 1.52);
+  assert.deepEqual(m.unpriced, { calls: 0, usd: 0 });
+});
+
+test('unpriced calls count at the highest known rate', () => {
+  reset();
+  gen(null, 1, [1000, 1000]);
+  const m = spend.brandMonth(1);
+  const rate = trace.unpricedRate();
+  assert.ok(rate.input > 0 && rate.output > 0 && rate.output < 1, 'per-token rates');
+  assert.equal(m.unpriced.calls, 1);
+  assert.equal(m.unpriced.usd, 1000 * rate.input + 1000 * rate.output);
+  near(m.parts.text, m.unpriced.usd);
+});
+
+test('guard blocks text at the cap with a clear message', () => {
+  reset();
+  spend.setLimits(1, { cap: 1 });
+  gen(1.00);
+  assert.throws(() => spend.guard('text'), e => e instanceof spend.SpendCapError && /\$1\.00 of \$1\.00.*Stage → Spend/.test(e.message)
+    && e.kind === 'brand' && e.spent === 1 && e.cap === 1);
+});
+
+test('media guard counts the planned cost', () => {
+  reset();
+  spend.setLimits(1, { cap: 1 });
+  gen(0.90);
+  spend.guard('media', 0.05);
+  assert.throws(() => spend.guard('media', 0.2), spend.SpendCapError);
+});
+
+test('trend sub-cap blocks trend only', () => {
+  reset();
+  spend.setLimits(1, { subcaps: { trend: 0.01 } });
+  scanned(0.01);
+  assert.throws(() => spend.guard('trend'), e => e instanceof spend.SpendCapError && /Trend data cap/.test(e.message) && e.kind === 'trend');
+  spend.guard('text');
+});
+
+test('brand 2 spend does not block brand 1', () => {
+  reset();
+  const b2 = second();
+  spend.setLimits(1, { cap: 1 });
+  spend.setLimits(b2, { cap: 1 });
+  gen(50, b2); built(25, b2);
+  run(`INSERT INTO picture_jobs (brand_id, production_id, target, status, usd) VALUES (?, 0, 'slide', 'done', 25)`, b2);
+  spend.guard('text', 0, 1);
+  assert.equal(spend.brandMonth(1).total, 0);
+  near(spend.brandMonth(b2).parts.media, 50);
+  near(spend.brandMonth(b2).total, 100);
+  assert.throws(() => spend.guard('text', 0, b2), spend.SpendCapError);
+});
+
+test('no cap of its own means the $200 default cap', () => {
+  reset();
+  spend.setLimits(1, { cap: null });
+  assert.equal(spend.limits(1).cap, 200);
+  run('UPDATE brands SET monthly_cap_usd = 0 WHERE id = 1');
+  assert.equal(spend.limits(1).cap, 200, 'a stored 0 reads as the default');
+  gen(199);
+  spend.guard('media', 1);
+  assert.throws(() => spend.guard('media', 1.01), e => e instanceof spend.SpendCapError && e.cap === 200);
+  reset();
+});
+
+test('production canSpend reports the brand cap before any build', async () => {
+  reset();
+  const id = await draft();
+  spend.setLimits(1, { cap: 0.01 });
+  gen(0.02);
+  const n = builds.length;
+  assert.throws(() => production.startGenerate(id, 1), e => e instanceof spend.SpendCapError && /Stage → Spend/.test(e.message));
+  assert.equal(builds.length, n, 'nothing was built');
+  run('DELETE FROM productions');
+  reset();
+});
+
+test('guard outside a brand (machine work) blocks nothing', () => {
+  reset();
+  spend.setLimits(1, { cap: 1 });
+  gen(5);
+  spend.guard('text', 0, null);
+});
+
+test('status levels', () => {
+  reset();
+  spend.setLimits(1, { cap: 10, warnShare: 0.8 });
+  gen(7.9);
+  assert.equal(spend.status(1).level, 'ok');
+  gen(0.1);
+  assert.equal(spend.status(1).level, 'warn');
+  gen(2);
+  const s = spend.status(1);
+  assert.equal(s.level, 'over');
+  assert.deepEqual(s.limits, { cap: 10, warnShare: 0.8, subcaps: { trend: 25 } });
+  assert.deepEqual(s.sub.trend, { spent: 0, cap: 25, level: 'ok' });
+});
+
+test('setLimits rejects bad values', () => {
+  reset();
+  assert.throws(() => spend.setLimits(1, { warnShare: 0 }), RangeError);
+  assert.throws(() => spend.setLimits(1, { cap: -1 }), RangeError);
+  assert.throws(() => spend.setLimits(1, { cap: 0 }), /Leave the field empty for the default, \$200/);
+  assert.throws(() => spend.setLimits(1, { subcaps: { trend: -1 } }), RangeError);
+  assert.deepEqual(spend.limits(1), { cap: 200, warnShare: 0.8, subcaps: { trend: 25 } }, 'the default brand cap, nothing stored');
+});
+
+test("cost prefers the provider's usage.cost", () => {
+  assert.equal(trace.cost('any/model', { cost: 0.0123 }), 0.0123);
+  assert.equal(trace.cost('any/model', { cost: NaN }), null, 'not a number: no price for an unknown model');
+  reset();
+});

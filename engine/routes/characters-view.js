@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { ROOT, DATA_DIR } from '../lib/config.js';
+import { ROOT } from '../lib/config.js';
+import { brandDir } from '../lib/brand-files.js';
 import { all, one, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, chip, info, icon, face, lookShort, lookLong, tabs, BRAND_TABS, working, errorText, flash, localTime } from '../lib/html.js';
@@ -49,7 +50,7 @@ export async function sendPicture(req, res, file) {
   try {
     const st = fs.statSync(file);
     const key = crypto.createHash('sha1').update(`${file}:${st.mtimeMs}:${st.size}`).digest('hex').slice(0, 20);
-    const dir = path.join(DATA_DIR, 'thumbs');
+    const dir = brandDir('thumbs');
     out = path.join(dir, `${key}-${w}.jpg`);
     if (!fs.existsSync(out)) {
       fs.mkdirSync(dir, { recursive: true });

@@ -234,16 +234,15 @@ test('Now\'s rows: a failed TikTok pull first, the evening numbers at 21:00; the
   assert.deepEqual(next.needsYou(f, { admin: false }).map(x => x.kind), ['fix', 'material']);
 });
 
-test('the target from today: downloads from 1 Oct, vouchers from 9 Oct; the one Now shows is a setting', async () => {
+test('the target from today: the kit\'s goal, downloads from 1 Oct for brand 1, vouchers for Test Brand', async () => {
   const on = day => ({ now: new Date(`${day}T12:00:00`) });
-  const dl = await next.goalOf({ kind: 'downloads', ...on('2026-10-08') });
-  assert.deepEqual([dl.total, dl.target, dl.daysLeft, dl.perDay, dl.started, Math.round(dl.pace * 31)], [0, 1500, 24, 63, true, 7]);
+  const dl = await next.goalOf(on('2026-10-08'));
+  assert.deepEqual([dl.kind, dl.label, dl.total, dl.target, dl.daysLeft, dl.perDay, dl.started, Math.round(dl.pace * 31)], ['downloads', 'FeedMe downloads', 0, 1500, 24, 63, true, 7]);
   assert.equal(next.daysText(dl.missing), '1-7 Oct');
-  const v = await next.goalOf({ kind: 'vouchers', ...on('2026-10-08') });
-  assert.deepEqual([v.target, v.daysLeft, v.perDay, v.started, v.pace], [500, 23, 22, false, 0], 'review of B, #10: 23 days, 22 a day');
-  assert.equal((await next.goalOf({ kind: 'vouchers', ...on('2026-11-02') })).over, true);
-  assert.equal(next.goalKind({}), 'downloads');
-  assert.equal(next.goalKind({ ENGINE_GOAL: 'Vouchers' }), 'vouchers');
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const v = await withTestBrand(() => next.goalOf(on('2026-10-08')));
+  assert.deepEqual([v.kind, v.target, v.daysLeft, v.perDay, v.started, v.pace, v.missing], ['vouchers', 240, 30, 8, false, 0, []]);
+  assert.equal((await withTestBrand(() => next.goalOf(on('2026-12-02')))).over, true);
   assert.equal(next.daysText(['2026-10-01', '2026-10-03']), '1 and 3 Oct');
   assert.equal(next.daysText(['2026-10-01', '2026-10-03', '2026-10-05', '2026-10-07']), '1, 3, 5 Oct and 1 more');
 });

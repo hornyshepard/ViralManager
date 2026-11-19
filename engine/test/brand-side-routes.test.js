@@ -39,7 +39,7 @@ before(async () => {
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'admin', 'tok-tess', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'owner', 'm-tess');
   cookie = await login(uid);
-  fs.writeFileSync(path.join((await import('../lib/config.js')).UPLOAD_DIR, 'tb-side.mp4'), 'x');
+  fs.writeFileSync(path.join((await import('../lib/brand-files.js')).uploadDir(T), 'tb-side.mp4'), 'x');
   ids.done = Number(run(`INSERT INTO productions (brand_id, kind, title, status, duration, mascot, script, outputs) VALUES (?, 'generate', 'Done piece', 'done', 10, 0, ?, ?)`,
     T, JSON.stringify({ hook: 'rake it' }), JSON.stringify([{ kind: 'video', file: 'tb-side.mp4', label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
   ids.campaign = Number(run('INSERT INTO campaigns (brand_id, name, proof) VALUES (?, ?, ?)', T, 'Spring push', JSON.stringify([ids.done])).lastInsertRowid);
@@ -70,6 +70,9 @@ test('campaigns page in USD for Test Brand shows $ and not the euro sign', async
 });
 
 test('one Test Brand request per route file holds no brand 1 word', async () => {
+  // The store page shows only for a brand whose kit has an App Store app (lib/store-page.js storeOf).
+  const { saveKitGroup } = await import('../lib/brand-kit-store.js');
+  saveKitGroup(T, 'store', { app_id: '1234567890', country: 'de', lang: 'de-DE' });
   for (const u of ['/radar/brands', '/radar/brands/tiktok/walker', '/gates', '/gates/panel', `/radar/brands/compare/${ids.cmp}`, '/library', '/stage/store', '/studio/hooks', `/skill-tests/${ids.skill}`, '/help', '/design'])
     await clean(u);
   const panel = await get('/p/tb-panel-token', { session: false });

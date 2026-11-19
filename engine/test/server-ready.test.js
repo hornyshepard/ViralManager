@@ -107,8 +107,8 @@ test('TikTok tokens: AES-256-GCM at rest, rows in clear sealed at start, and wit
   assert.match(tiktok.sealStoredTokens(), /encrypted on 1 account row/);
   assert.equal(tiktok.sealStoredTokens(), null, 'nothing left to do');
   const stored = tiktok.account();
-  assert.match(stored.access_token, /^enc:v1:/);
-  assert.match(stored.refresh_token, /^enc:v1:/);
+  assert.match(stored.access_token, /^enc:v2:/);
+  assert.match(stored.refresh_token, /^enc:v2:/);
   assert.ok(!JSON.stringify(stored).includes('at-plain') && !JSON.stringify(stored).includes('rt-plain'));
   assert.equal(tiktok.tokensInClear(), 0);
 
@@ -129,8 +129,8 @@ test('TikTok tokens: AES-256-GCM at rest, rows in clear sealed at start, and wit
     assert.match(seen.find(x => x.url.includes('/v2/oauth/token/')).body, /refresh_token=rt-plain/);
     assert.equal(seen.at(-1).auth, 'Bearer at2');
     const refreshed = tiktok.account();
-    assert.match(refreshed.access_token, /^enc:v1:/);
-    assert.equal(secrets.open(refreshed.refresh_token, 'tiktok.refresh_token'), 'rt2');
+    assert.match(refreshed.access_token, /^enc:v2:/);
+    assert.equal(secrets.open(refreshed.refresh_token, 'tiktok.refresh_token', `${refreshed.brand_id}:${refreshed.open_id}`), 'rt2');
 
     // Without the key: a warning, tokens in clear for new rows, and a clear error for the sealed ones.
     delete process.env.ENGINE_SECRET_KEY;
@@ -147,6 +147,21 @@ test('TikTok tokens: AES-256-GCM at rest, rows in clear sealed at start, and wit
     process.env.ENGINE_SECRET_KEY = KEY;
     run(`DELETE FROM tiktok_accounts`);
   }
+});
+
+test('doctor: a missing ENGINE_SECRET_KEY is bad when posting is on, a warning otherwise', async () => {
+  const grade = async () => Object.fromEntries((await doctor.report()).sections.flatMap(s => s.items).map(i => [i.name, i.state]));
+  delete process.env.ENGINE_SECRET_KEY;
+  try {
+    delete process.env.POSTING_MODE;
+    const off = await grade();
+    assert.equal(off.ENGINE_SECRET_KEY, 'warn');
+    assert.equal(off['TikTok tokens'], 'warn');
+    process.env.POSTING_MODE = 'inbox';
+    const on = await grade();
+    assert.equal(on.ENGINE_SECRET_KEY, 'bad');
+    assert.equal(on['TikTok tokens'], 'bad');
+  } finally { process.env.ENGINE_SECRET_KEY = KEY; delete process.env.POSTING_MODE; }
 });
 
 test('doctor: tools and versions, env names never values, data folders, Hypit, Chrome; the same list on /admin/doctor', async () => {

@@ -42,7 +42,7 @@ const HANDLE = /^[a-z0-9._]{1,30}$/;
 export function normHandle(s) {
   const h = String(s ?? '').trim().replace(/^@/, '').toLowerCase();
   if (!h) return null;
-  if (!HANDLE.test(h)) throw new Error('A handle has only letters, digits, "." and "_", up to 30, such as @feedme.nl.');
+  if (!HANDLE.test(h)) throw new Error('A handle has only letters, digits, "." and "_", up to 30, such as @yourbrand.');
   return h;
 }
 

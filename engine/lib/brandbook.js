@@ -11,6 +11,7 @@
 // A brand with no palette, no library fonts or no logo gets the neutral look for that part.
 import path from 'node:path';
 import { ROOT } from './config.js';
+import { brandDir } from './brand-files.js';
 import { KitError, deepFreeze } from './brand-kit.js';
 import { brandCtx } from './brand-kit-store.js';
 import { FONT_FILES, tableWidth } from './text-looks.js';
@@ -32,18 +33,27 @@ export const NEUTRAL_LOOK = deepFreeze({
   logo: null,
 });
 
+// A brand's own uploads (routes/brand-files.js): the folder, and the fixed file names an upload gets, one per kind.
+export const lookDir = id => brandDir('look', id);
+export const UPLOAD_NAMES = { 'logo-face': 'face', 'app-icon': 'app-icon', 'font-display': 'font-display', 'font-reading': 'font-reading', 'font-reading-bold': 'font-reading-bold' };
+const UPLOADED = new RegExp(`^(${Object.values(UPLOAD_NAMES).join('|')})\\.\\w+$`);
+// A kit file name that is one of the brand's uploads (look.uploaded and an upload's name), not a file in public/.
+const uploaded = (ctx, file) => Boolean(ctx?.look?.uploaded && UPLOADED.test(file || ''));
+const fileUrl = (ctx, dir, file) => (uploaded(ctx, file) ? `/brand/files/${file}` : `/static/${dir}/${file}`);
+
 let library = null;
 // The brand's colours, fonts and logo; each part the kit lacks is the neutral one. The kit's fonts count only when the
-// library has all three files.
+// library or the brand's uploads have all three files. The logo carries its address (`url`).
 export function lookOf(ctx = brandCtx()) {
   const look = ctx?.look || {};
   const fonts = look.fonts;
   library ||= new Set(FONT_FILES.map(f => f.name));
-  const own = fonts && ['display', 'reading', 'reading_bold'].every(k => library.has(fonts[k]?.file));
+  const own = fonts && ['display', 'reading', 'reading_bold'].every(k => library.has(fonts[k]?.file) || uploaded(ctx, fonts[k]?.file));
+  const logo = look.logo?.face && (look.logo.dir || uploaded(ctx, look.logo.face)) ? { ...look.logo, url: fileUrl(ctx, look.logo.dir, look.logo.face) } : NEUTRAL_LOOK.logo;
   return {
     colours: look.colours?.length ? look.colours : NEUTRAL_LOOK.colours,
     fonts: own ? fonts : NEUTRAL_LOOK.fonts,
-    logo: look.logo?.dir && look.logo?.face ? look.logo : NEUTRAL_LOOK.logo,
+    logo,
   };
 }
 
@@ -55,10 +65,11 @@ export function colour(nameOrRole, ctx = brandCtx()) {
   return c.hex;
 }
 
-// The typefaces: family, file name and path, for display, reading and bold reading.
+// The typefaces: family, file name, path and address, for display, reading and bold reading.
 export function fontsOf(ctx = brandCtx()) {
   const f = lookOf(ctx).fonts;
-  const one = x => ({ family: x.family, name: x.file, file: path.join(FONT_DIR, x.file) });
+  const one = x => (uploaded(ctx, x.file) ? { family: x.family, name: x.file, file: path.join(lookDir(ctx.core.id), x.file), url: `/brand/files/${x.file}` }
+    : { family: x.family, name: x.file, file: path.join(FONT_DIR, x.file), url: `/static/fonts/${x.file}` });
   return { display: one(f.display), reading: one(f.reading), readingBold: one(f.reading_bold) };
 }
 
@@ -66,8 +77,9 @@ export function fontsOf(ctx = brandCtx()) {
 export function faceOf(ctx = brandCtx()) {
   const l = lookOf(ctx).logo;
   if (!l) return null;
-  return { file: path.join(ROOT, 'public', l.dir, l.face), url: `/static/${l.dir}/${l.face}`, ink: l.ink, tongue: l.accent, ratio: l.ratio,
-    appIcon: l.app_icon ? `/static/${l.dir}/${l.app_icon}` : '' };
+  const file = uploaded(ctx, l.face) ? path.join(lookDir(ctx.core.id), l.face) : path.join(ROOT, 'public', l.dir, l.face);
+  return { file, url: l.url, ink: l.ink, tongue: l.accent, ratio: l.ratio,
+    appIcon: l.app_icon ? fileUrl(ctx, l.dir, l.app_icon) : '' };
 }
 
 // The width of a text in ems, in the brand's display or reading face (lib/font-widths.js tables).
@@ -120,7 +132,7 @@ export function kitText(ctx = brandCtx()) {
     const paint = [logo.ink && `ink ${logo.ink}`, logo.accent && `${logo.accent_name || 'accent'} ${logo.accent}`].filter(Boolean);
     const ground = colours.find(c => c.role === 'ground');
     lines.push(`- The ${noun}, the brand's mark and monogram${ref('face')}${logo.shows ? `: ${logo.shows}` : ''}${paint.length ? ` (${paint.join(', ')})` : ''}.`
-      + ` The original ${/\.svg$/.test(logo.face) ? 'vector' : 'file'} is engine/public/${logo.dir}/${logo.face}`
+      + ` The original ${/\.svg$/.test(logo.face) ? 'vector' : 'file'} is ${uploaded(ctx, logo.face) ? `the brand's upload ${logo.face}` : `engine/public/${logo.dir}/${logo.face}`}`
       + `${logo.app_icon ? `; as the app icon it sits on a ${ground ? `${label(ground.name)} ` : ''}square` : ''}. Use the file; never redraw or generate it.`);
   }
 

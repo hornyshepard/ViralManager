@@ -316,3 +316,17 @@ test('the short form for the video models: his age and hair, the features his ke
   assert.deepEqual([own.face, own.outfit, own.style, own.keep, own.avoid], ['a man with a pink buzzcut', 'a pale-blue jacket', 'a PS2 character', ['the nose'], ['outlines']]);
   assert.equal(characters.clip('one, two, three, four', 14), 'one, two');
 });
+
+test('each brand has its own characters folder: the kit folder under system/, else one in the data folder', async () => {
+  const was = process.env.ENGINE_CHARACTERS_DIR;
+  delete process.env.ENGINE_CHARACTERS_DIR;
+  try {
+    assert.ok(characters.dir().endsWith(path.join('system', 'characters')), 'brand 1: its kit names system/characters');
+    const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+    const { B } = await import('../lib/brand-context.js');
+    const [folder, list, id] = await withTestBrand(() => [characters.dir(), characters.list(), B()]);
+    assert.equal(folder, path.join(dir, 'brands', String(id), 'characters'), 'Test Brand: no kit folder');
+    assert.ok(fs.existsSync(folder), 'made when missing');
+    assert.deepEqual(list, []);
+  } finally { process.env.ENGINE_CHARACTERS_DIR = was; }
+});

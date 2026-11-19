@@ -22,7 +22,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(d
 const rb = await import('../lib/real-background.js');
 const swap = await import('../lib/character-swap.js');
 const production = await import('../lib/production.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { run } = await import('../lib/db.js');
 const { createApp } = await import('../server.js');
 
@@ -230,7 +230,7 @@ const until = async (id, ok, ms = 120000) => {
     await new Promise(r => setTimeout(r, 50));
   }
 };
-const uploaded = file => { const to = path.join(UPLOAD_DIR, `swap-upload-${Math.random().toString(16).slice(2)}${path.extname(file)}`); fs.copyFileSync(file, to); return to; };
+const uploaded = file => { const to = path.join(UPLOADS, `swap-upload-${Math.random().toString(16).slice(2)}${path.extname(file)}`); fs.copyFileSync(file, to); return to; };
 // A swap of `file` made to the end with Pruna replace (one call), as the team would.
 async function finished(file) {
   const id = swap.create({ characterId: 'frank-mey', source: { kind: 'upload' }, file: uploaded(file), prompt: 'Frank instead of the dancer', realPerson: true, prefer: 'replace', userId: 1 });
@@ -297,10 +297,10 @@ test('the real background: checked for free, its cost before the yes, the cut-ou
   assert.equal(bg.status, 'done', bg.error);
   assert.equal(sim.calls.length - n0, 1, 'only the missing cut-out');
   assert.equal(done.result, s.result, 'both versions are kept');
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, s.result)) && fs.existsSync(path.join(UPLOAD_DIR, bg.result)));
-  const m = await production.probe(path.join(UPLOAD_DIR, bg.result));
+  assert.ok(fs.existsSync(path.join(UPLOADS, s.result)) && fs.existsSync(path.join(UPLOADS, bg.result)));
+  const m = await production.probe(path.join(UPLOADS, bg.result));
   assert.deepEqual([m.width, m.height, Math.round(m.duration), m.audio], [1080, 1920, SECONDS, true], '1080×1920, the original sound');
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, bg.compare)) && fs.existsSync(path.join(UPLOAD_DIR, bg.sides)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, bg.compare)) && fs.existsSync(path.join(UPLOADS, bg.sides)));
   const names = bg.qa.checks.map(c => c.name);
   for (const x of ['Original person showing', 'Street', 'Street flicker', 'Clean street', 'Still AI', 'Size', 'Loudness']) assert.ok(names.includes(x), x);
   assert.equal(bg.qa.measured.leak_frames, 0, JSON.stringify(bg.qa.measured));
@@ -312,7 +312,7 @@ test('the real background: checked for free, its cost before the yes, the cut-ou
   assert.equal(manifest.calls.filter(c => c.model === 'bria/v-rmbg-3.0').length, 3);
   assert.ok(manifest.models.includes('bria/v-rmbg-3.0'));
   assert.equal(manifest.file, bg.result);
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, `swap-${s.id}-real-manifest.json`)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, `swap-${s.id}-real-manifest.json`)));
   const doneView = await page(`/characters/swaps/${s.id}`);
   assert.match(doneView, /Without: the model's background/);
   assert.match(doneView, /With: the original street/);

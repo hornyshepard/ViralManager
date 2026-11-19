@@ -6,11 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { config, DATA_DIR, UPLOAD_DIR } from './config.js';
+import { config, DATA_DIR } from './config.js';
 import { db, all } from './db.js';
 import * as brandMigrate from './brand-migrate.js';
 import { listConnections } from './connections.js';
-import { bin, toolStatus, MODEL, PACK_DIR } from './videopack.js';
+import { bin, toolStatus, MODEL } from './videopack.js';
+import { BRANDS_DIR } from './brand-files.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
 import { mascotOf } from './shots.js';
@@ -18,6 +19,8 @@ import { currentBrand } from './brand-context.js';
 import { getBrandContext } from './brand-kit-store.js';
 import { KitError } from './brand-kit.js';
 import * as secrets from './secrets.js';
+import './publish.js'; // makes the publications table on every start, until the send routes import it themselves
+import './checkpoints.js'; // makes the result_checkpoints table on every start (the scheduler loads it only at the 6-hour pull)
 import { tokensInClear } from './tiktok.js';
 import { mailConfigured } from './mail.js';
 import * as kb from './knowledge.js';
@@ -36,9 +39,11 @@ export const ENV = [
   ['ACCESS_AUD', 'optional', 'The Cloudflare Access application\'s audience tag: a valid Access header signs the person in. Empty: the bridge is off.'],
   ['ACCESS_TEAM_DOMAIN', 'optional', 'The Access team address (https://flumeai.cloudflareaccess.com), whose keys sign the Access header.'],
   ['ANTHROPIC_API_KEY', 'keys', 'Claude. Without it, Claude runs in demo mode.'],
-  ['OPENROUTER_API_KEY', 'keys', 'Sends the text calls through OpenRouter instead of the Anthropic API, on OPENROUTER_MODEL.'],
+  ['OPENROUTER_API_KEY', 'keys', 'Sends the text calls through OpenRouter instead of the Anthropic API, on OPENROUTER_MODEL. Also makes the carousel and cover pictures.'],
+  ['ENGINE_IMAGE_MODEL', 'optional', 'The OpenRouter model that makes the pictures (black-forest-labs/flux-3-image-klein).'],
   ['TIKTOK_CLIENT_KEY', 'keys', 'TikTok Login Kit. Without it and the secret, TikTok runs in demo mode.'],
   ['TIKTOK_CLIENT_SECRET', 'keys', 'TikTok Login Kit secret.'],
+  ['TREG_TOKEN', 'keys', 'Trend radar search (treg)'],
   ['CLOUDFLARE_API_TOKEN', 'keys', 'Paid video generation through Hypit\'s Cloudflare Provider. The Hypit worker needs it in its own environment.'],
   ['CLOUDFLARE_ACCOUNT_ID', 'keys', 'The Cloudflare account the videos are billed to.'],
   ['PORT', 'optional', 'The app\'s port (8787).'],
@@ -63,12 +68,15 @@ export const ENV = [
   ['ENGINE_COMPRESSION', 'optional', '"off" sends pages and files uncompressed (gzip and Brotli are on by default).'],
   ['ENGINE_OEMBED', 'optional', '"off" skips TikTok\'s public oEmbed lookups.'],
   ['ENGINE_KB_SYNC', 'optional', '"off" stops pulling the ADC knowledge base.'],
+  ['ENGINE_CAP_200_MOVE', 'optional', '"on" moves brands at the old $30 default cap to $200 once (staging and dev only).'],
   ['ENGINE_KB_LANG', 'optional', 'The edition of the ADC knowledge base: en (default; the Romanian one until the English one is cloned) or ro.'],
   ['ENGINE_KB_TOKEN', 'optional', 'A read-only GitHub token for the English edition (a private repository), where git has no GitHub login of its own.'],
   ['ENGINE_KB_REPO', 'optional', 'Another knowledge base repository.'],
   ['ENGINE_KB_DIR', 'optional', 'Another knowledge base folder.'],
   ['ENGINE_HYPIT_DIR', 'optional', 'The Hypit project (production/hypit).'],
   ['ENGINE_HYPIT_BIN', 'optional', 'The Hypit command, when it is not on PATH.'],
+  ['POSTING_MODE', 'optional', '"inbox" lets a finished carousel be sent to the TikTok inbox. Anything else: posting is off.'],
+  ['PUBLIC_MEDIA_BASE', 'optional', 'The public https address TikTok pulls slide images from when a post is sent.'],
   ['ENGINE_PRODUCE_MONTHLY_USD', 'optional', 'The monthly cap on paid videos (30).'],
   ['ENGINE_PICKUP_POLL_MS', 'optional', 'How often a picked-up Hypit build is checked.'],
   ['ENGINE_ADS_COUNT', 'optional', 'How many ad suggestions are written.'],
@@ -143,6 +151,7 @@ function env() {
     const set = Boolean(String(process.env[name] ?? '').trim());
     if (name === 'ENGINE_SECRET_KEY' && secrets.keyStatus() === 'invalid') return item('bad', name, 'set, but not 32 bytes in base64', 'openssl rand -base64 32', what);
     if (name === 'PUBLIC_BASE_URL' && set && !config.baseUrl.startsWith('https://')) return item('warn', name, 'set, not https: the login cookie is not Secure', 'https://<your domain> on a server', what);
+    if (name === 'ENGINE_SECRET_KEY' && !set && secrets.postingOn()) return item('bad', name, 'missing, and posting is on (nothing is sent to TikTok without it)', 'openssl rand -base64 32', what);
     if (set) return item('ok', name, 'set', '', what);
     if (group === 'optional') return item('info', name, 'not set (default)', '', what);
     return item('warn', name, group === 'server' ? 'missing (needed on a public server)' : 'missing (demo mode)', what);
@@ -150,7 +159,7 @@ function env() {
 }
 
 function data() {
-  const dirs = [['Data folder', DATA_DIR], ['Uploads', UPLOAD_DIR], ['Radar packs', PACK_DIR], ['Backups', path.join(DATA_DIR, 'backups')],
+  const dirs = [['Data folder', DATA_DIR], ['Brand files', BRANDS_DIR], ['Backups', path.join(DATA_DIR, 'backups')],
     ['Knowledge base', path.dirname(kb.edition().dir)]];
   const items = dirs.map(([name, dir]) => (fs.existsSync(dir)
     ? item(writable(dir) ? 'ok' : 'bad', name, `${writable(dir) ? 'writable' : 'not writable'} · ${dir}`)
@@ -226,7 +235,7 @@ function security() {
     : 'not set: sign in by Access; invitation links show once to the person who made them', mail ? '' : 'EMAIL_API_KEY (and EMAIL_FROM)')];
   const key = secrets.keyStatus();
   const clear = tokensInClear();
-  items.push(item(key === 'set' ? 'ok' : key === 'invalid' ? 'bad' : 'warn', 'TikTok tokens', key === 'set'
+  items.push(item(key === 'set' ? 'ok' : key === 'invalid' || secrets.postingOn() ? 'bad' : 'warn', 'TikTok tokens', key === 'set'
     ? (clear ? `${clear} account row${clear === 1 ? '' : 's'} still in clear: restart the app to encrypt ${clear === 1 ? 'it' : 'them'}` : 'encrypted at rest')
     : key === 'invalid' ? 'ENGINE_SECRET_KEY is not 32 bytes in base64' : 'stored in clear (ENGINE_SECRET_KEY is not set)', key === 'set' ? '' : 'openssl rand -base64 32, into ENGINE_SECRET_KEY'));
   const https = config.baseUrl.startsWith('https://');

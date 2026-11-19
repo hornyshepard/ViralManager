@@ -1,4 +1,4 @@
-// The isolation gate (multi-brand plan, section 7.2, the items PR1 ships: 2, 3, 4, 6 and 7). Test Brand (testbrand, DE,
+// The isolation gate (multi-brand plan, section 7.2: items 2, 3, 4, 6 and 7 from PR1, item 5 from PR3). Test Brand (testbrand, DE,
 // USD, de-DE, not food) shares no data with FeedMe. The tables come from the class list in lib/brand.js and the pages
 // from the app's own router, so a new brand table or a new page is tested without anyone adding it here.
 //   2. Reads: one row in every brand table for each brand, its words marked with the brand. Every page a member can
@@ -6,6 +6,7 @@
 //   3. Writes: a row without a brand is refused in every brand table (but the log of the machine's own Claude calls).
 //   4. Routes: a Test Brand member gets 404 on every FeedMe address. (A viewer's 403 on writes and a client seeing no
 //      cost or prompt come with the roles, PR4.)
+//   5. Files: a key under FeedMe's folder is refused in Test Brand's context, and every file route gives 404.
 //   6. Jobs: work running for Test Brand does not reach FeedMe's rows.
 //   7. Public routes: each finds its brand from the object it serves; an unknown one gets no brand, never FeedMe's.
 import { test, before, after } from 'node:test';
@@ -144,6 +145,38 @@ test('4. routes: a Test Brand member gets 404 on every FeedMe address', async ()
   assert.deepEqual(not404, []);
 });
 
+// The file routes are listed in test/fixtures/brand-file-routes.js (the routes test/brand-file-routes.test.js tests).
+test('5. files: a request for a key under brands/1/ made with Test Brand\'s context is refused', async () => {
+  const { BrandFileError, brandDir, brandFile, owns, uploadDir } = await import('../lib/brand-files.js');
+  const { FILE_ROUTES } = await import('./fixtures/brand-file-routes.js');
+  // (a) a name with a path in it, (b) FeedMe's file is not Test Brand's.
+  withBrand(T, () => assert.throws(() => brandFile('uploads', `../../${F}/uploads/a.jpg`), BrandFileError));
+  withBrand(T, () => assert.equal(owns(brandFile('uploads', 'a.jpg', F), T), false));
+  // (d) what Test Brand's work writes is outside FeedMe's folder.
+  const written = withBrand(T, () => { const f = path.join(uploadDir(), 'tb-iso.jpg'); fs.writeFileSync(f, 'testbrand'); return f; });
+  assert.ok(!written.startsWith(brandDir('uploads', F) + path.sep), written);
+  assert.equal(owns(written, T), true);
+  // (c) every file route, asked as Test Brand for FeedMe's row and FeedMe's file name (and names with a path in them).
+  const name = 'board-iso-fm.jpg';
+  for (const dir of [brandDir('uploads', F), brandDir('look', F), path.join(brandDir('radar', F), String(ID.fm))]) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), 'feedme');
+  }
+  assert.equal((await open('fm', `/brand/files/${name}`)).status, 200, 'FeedMe reaches its own file');
+  const routes = getRoutes().map(p => new RegExp(`^${p.replace(/:[A-Za-z_]+/g, '[^/]+')}$`));
+  const names = [name, `..%2F..%2F${F}%2Fuploads%2F${name}`, `%2e%2e%2f${F}%2fuploads%2f${name}`, '%2Fetc%2Fpasswd', 'a%00.jpg'];
+  const not404 = [];
+  for (const r of FILE_ROUTES) {
+    assert.ok(routes.some(re => re.test(r.path.replace(':id', '1').replace(':name', 'x'))), `${r.path} is a route of the app`);
+    for (const n of r.path.includes(':name') ? names : [null]) {
+      const p = r.path.replace(':id', String(ID.fm)).replace(':name', n);
+      const { status } = await open('tb', p);
+      if (status !== 404) not404.push(`${p}: ${status}`);
+    }
+  }
+  assert.deepEqual(not404, []);
+});
+
 test('6. jobs: work running for Test Brand does not reach FeedMe\'s rows', async () => {
   const before = { ...one('SELECT analysis_status, analysis, pack FROM radar_items WHERE id = ?', ID.fm) };
   await withBrand(T, () => jobs.analyzeRadar(ID.fm));
@@ -162,7 +195,10 @@ test('6. jobs: work running for Test Brand does not reach FeedMe\'s rows', async
 });
 
 test('7. public routes: each finds its brand from the object it serves; an unknown one gets no brand', async () => {
-  // A tracked link of Test Brand: its tap is Test Brand's.
+  // A tracked link of Test Brand: its tap is Test Brand's. Links answer only for a brand whose kit turns them on.
+  const { saveKitGroup } = await import('../lib/brand-kit-store.js');
+  const { TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
+  saveKitGroup(T, 'capabilities', TESTBRAND_KIT.capabilities);
   run(`INSERT INTO tracked_links (brand_id, code, kind, target) VALUES (?, 'tbpublic', 'other', 'https://example.com/tb')`, T);
   const link = one(`SELECT id FROM tracked_links WHERE code = 'tbpublic'`).id;
   assert.equal((await fetch(`${base}/go/tbpublic`, { redirect: 'manual' })).status, 302);

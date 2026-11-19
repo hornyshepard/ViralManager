@@ -178,3 +178,43 @@ test('the dashboard data carries the week and the links', () => {
   assert.ok(d.measure.rows.length >= 6);
   assert.equal(d.tonight.day, today());
 });
+
+test('the address a tap goes to is the kit\'s links.target: brand 1 as before, Test Brand its own', async () => {
+  assert.equal(links.targetOf({ code: 'abc' }), 'https://feedmeplzthanks.com/link?pt=128879087&ct=abc');
+  assert.equal(links.targetOf({ code: 'abc', target: 'https://own.example/x?c={code}' }), 'https://own.example/x?c=abc', 'a link\'s own target wins');
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  assert.equal(await withTestBrand(() => links.targetOf({ code: 'abc' })), 'https://garden.example/l?c=abc');
+  const c = await withTestBrand(async () => (await import('../lib/brand-kit-store.js')).brandCtx());
+  assert.equal(links.targetOf({ code: 'abc' }, { ...c, links: { ...c.links, target: '' } }), null, 'no target anywhere: /go answers 404');
+});
+
+test('a brand without tracked links or downloads: no Links or Downloads tab, and /links, /go and /downloads answer 404', async () => {
+  const { withTestBrand, TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
+  const { saveKitGroup } = await import('../lib/brand-kit-store.js');
+  const { B } = await import('../lib/brand-context.js');
+  const T = await withTestBrand(() => B());
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'admin', 'tok-tess-links', CURRENT_TIMESTAMP)`).lastInsertRowid);
+  run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'owner', 'm-tess-links');
+  const tess = (await loginAs(base, uid)).cookie;
+  const get = u => fetch(`${base}/b/testbrand${u}`, { redirect: 'manual', headers: { cookie: tess } });
+  const tabsOf = async () => /<nav class="r16-tabs"[^>]*>([\s\S]*?)<\/nav>/.exec(await (await get('/signal')).text())?.[1] || '';
+  run(`INSERT INTO tracked_links (brand_id, code, kind) VALUES (?, 'tb_abc', 'bio')`, T);
+
+  assert.match(await tabsOf(), /href="\/links"[^>]*>Links</, 'on: the Links tab');
+  assert.match(await tabsOf(), /href="\/downloads"[^>]*>Downloads</);
+  assert.equal((await go('tb_abc')).headers.get('location'), 'https://garden.example/l?c=tb_abc');
+
+  await withTestBrand(() => saveKitGroup(T, 'capabilities', { ...TESTBRAND_KIT.capabilities, tracked_links: false, downloads: false }));
+  try {
+    const tabs = await tabsOf();
+    assert.ok(tabs.includes('Posted'), 'the tabs were read');
+    assert.doesNotMatch(tabs, />Links</);
+    assert.doesNotMatch(tabs, />Downloads</);
+    assert.equal((await get('/links')).status, 404);
+    assert.equal((await get('/downloads')).status, 404);
+    assert.equal((await go('tb_abc')).status, 404);
+  } finally {
+    await withTestBrand(() => saveKitGroup(T, 'capabilities', TESTBRAND_KIT.capabilities));
+    run(`DELETE FROM tracked_links WHERE code = 'tb_abc'`);
+  }
+});

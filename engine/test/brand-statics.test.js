@@ -19,7 +19,7 @@ const copylint = await import('../lib/copylint.js');
 const { money } = await import('../lib/market.js');
 const { brandCtx } = await import('../lib/brand-kit-store.js');
 const { withBrand } = await import('../lib/brand-context.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
 const { findForbidden } = await import('./brand1-words.js');
@@ -79,7 +79,7 @@ test('a brand name with no ASCII letter: the download names start with the brand
 
 test('Test Brand checks name amounts in its own money', () => withTestBrand(() => {
   const ctx = brandCtx();
-  fs.writeFileSync(path.join(UPLOAD_DIR, 'x.jpg'), 'x');
+  fs.writeFileSync(path.join(UPLOADS, 'x.jpg'), 'x');
   const d = design({ layouts: ['headline'], words: { headline: `win ${money(9, ctx.market)} up to ${money(20, ctx.market)}`, voucher: 7 } });
   const { cautions } = statics.checks(d);
   assert.ok(cautions.some(c => c.includes(`${money(9, ctx.market)} and ${money(20, ctx.market)}, but this ad's voucher is ${money(7, ctx.market)}`)), cautions.join(' | '));

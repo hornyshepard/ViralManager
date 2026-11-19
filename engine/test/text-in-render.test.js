@@ -22,7 +22,7 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=
 const production = await import('../lib/production.js');
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 const builds = [];
 production.setRunner({
@@ -45,7 +45,7 @@ const get = async u => (await fetch(base + u, { headers: { cookie } })).text();
 const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 
 test('a render checks the words it draws and keeps the answer; the page shows the fix as a hint, and nothing is blocked', async () => {
-  fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'own.mp4'));
+  fs.copyFileSync(clip, path.join(UPLOADS, 'own.mp4'));
   const overlay = { title: 'Own', duration: 2, beats: [{ start: 0.2, end: 1.8, text: 'the the fridge is empty again' }], cta: '', caption: '' };
   const id = Number(run(`INSERT INTO productions (brand_id, kind, status, upload, upload_kind, upload_meta, overlay, duration, outputs)
     VALUES (1, 'upload', 'done', 'own.mp4', 'video', ?, ?, 2, '[]')`, JSON.stringify({ width: 360, height: 640, duration: 2, audio: false }), JSON.stringify(overlay)).lastInsertRowid);

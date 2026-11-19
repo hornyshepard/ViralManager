@@ -29,7 +29,7 @@ const statics = await import('../lib/statics.js');
 const carousel = await import('../lib/carousel.js');
 const qa = await import('../lib/qa.js');
 const claude = await import('../lib/claude.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { run, one } = await import('../lib/db.js');
 const { createApp } = await import('../server.js');
 const chrome = hasFfmpeg && carousel.ready();
@@ -37,7 +37,7 @@ const skipVideo = !hasFfmpeg && 'ffmpeg not installed';
 const skipChrome = !chrome && 'ffmpeg or Google Chrome not installed';
 
 // The finished piece: its video has a white caption near the top (burned in), its footage without words has none.
-const clip = name => path.join(UPLOAD_DIR, name);
+const clip = name => path.join(UPLOADS, name);
 if (hasFfmpeg) {
   ff('-f', 'lavfi', '-i', 'color=c=0x203040:s=1080x1920:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3',
     '-vf', 'drawbox=x=90:y=140:w=900:h=160:color=white:t=fill', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', clip('prod-piece.mp4'));
@@ -116,8 +116,8 @@ test('a finished video gets 4:5 and 1:1 versions: the blurred fill keeps the cap
   assert.equal(flashOf(r), 'Video 4:5 and Video 1:1 are ready, and checked.');
   let out = outputsOf(pieceId);
   assert.deepEqual(out.map(o => o.ratio || o.kind), ['video', '4:5', '1:1']);
-  const v45 = path.join(UPLOAD_DIR, out[1].file);
-  const v11 = path.join(UPLOAD_DIR, out[2].file);
+  const v45 = path.join(UPLOADS, out[1].file);
+  const v11 = path.join(UPLOADS, out[2].file);
   assert.equal(size(v45), '1080,1350');
   assert.equal(size(v11), '1080,1080');
   // the whole 9:16 sits at full height in the middle: its caption (y 140-300 of 1920) is still there, scaled
@@ -141,9 +141,9 @@ test('a finished video gets 4:5 and 1:1 versions: the blurred fill keeps the cap
   assert.match(r.headers.get('location'), new RegExp(`^/productions/${pieceId}\\?ok=.*#formats$`), 'never back to another site');
   out = outputsOf(pieceId);
   assert.deepEqual(out.map(o => o.label), ['Video 9:16', 'Video 4:5, centre crop', 'Video 1:1, centre crop']);
-  assert.ok(before.every(f => !fs.existsSync(path.join(UPLOAD_DIR, f))), 'the earlier versions are deleted');
+  assert.ok(before.every(f => !fs.existsSync(path.join(UPLOADS, f))), 'the earlier versions are deleted');
   assert.deepEqual(Object.keys(JSON.parse(production.get(pieceId).qa).videos).sort(), out.slice(1).map(o => o.file).sort());
-  assert.ok(box(frameOf(path.join(UPLOAD_DIR, out[1].file), path.join(dir, 'c45.png')), 300, 30, 400, 100).max < 120, 'the crop cut the caption');
+  assert.ok(box(frameOf(path.join(UPLOADS, out[1].file), path.join(dir, 'c45.png')), 300, 30, 400, 100).max < 120, 'the crop cut the caption');
   assert.match((await get(`/productions/${pieceId}/file/2?download=1`)).headers.get('content-disposition'), /-1x1-crop\.mp4/);
 
   // only a finished video
@@ -160,7 +160,7 @@ test('the words of a static: sizes, escaping, the voucher line, the checks that 
   assert.ok(short.size > long.size && long.lines > 1);
   assert.ok(long.height <= 600);
 
-  fs.writeFileSync(path.join(UPLOAD_DIR, 'x.jpg'), 'x');
+  fs.writeFileSync(path.join(UPLOADS, 'x.jpg'), 'x');
   const d = statics.designOf({ design: JSON.stringify({ words: { headline: '<script>alert(1)</script> dinner', voucher: 10, cta: 'Sign up' },
     layouts: ['voucher'], pictures: { main: { file: 'x.jpg', w: 10, h: 10 } } }) });
   const page = statics.pageHtml(d, 'voucher', '4:5');
@@ -221,7 +221,7 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   // the still comes from the piece's footage without words (green), not from the video with its caption
   assert.equal(d.pictures.main.from.production, pieceId);
   assert.equal(d.pictures.main.ai, false);
-  const still = path.join(UPLOAD_DIR, d.pictures.main.file);
+  const still = path.join(UPLOADS, d.pictures.main.file);
   assert.ok(box(still, 0, 0, 1080, 400).max < 200, 'no white caption in the still');
   // another creator's video (the Radar original as a route) may give an ad its picture: the team decides, the checks warn
   const original = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, title, status, upload, upload_kind, upload_source, duration, outputs)
@@ -259,7 +259,7 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   const out = JSON.parse(p.outputs);
   assert.equal(out.length, 10);
   assert.deepEqual(out.slice(0, 9).map(o => o.suffix), ['voucher-9x16', 'voucher-4x5', 'voucher-1x1', 'minimal-9x16', 'minimal-4x5', 'minimal-1x1', 'comment-9x16', 'comment-4x5', 'comment-1x1']);
-  const file = suffix => path.join(UPLOAD_DIR, out.find(o => o.suffix === suffix).file);
+  const file = suffix => path.join(UPLOADS, out.find(o => o.suffix === suffix).file);
   assert.equal(size(file('voucher-9x16')), '1080,1920');
   assert.equal(size(file('minimal-4x5')), '1080,1350');
   assert.equal(size(file('comment-1x1')), '1080,1080');
@@ -274,7 +274,7 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   const badge = box(file('voucher-4x5'), 600, 270, 40, 30);
   assert.ok(badge.max < 150 && badge.min > 95, 'the pink badge (the brand book\'s pink is about 119 in light)');
   assert.ok(box(file('comment-4x5'), 120, 100, 300, 60).max > 240, 'the white comment card');
-  const listing = execFileSync('unzip', ['-l', path.join(UPLOAD_DIR, out[9].file)]).toString();
+  const listing = execFileSync('unzip', ['-l', path.join(UPLOADS, out[9].file)]).toString();
   assert.deepEqual(listing.match(/FeedMe-\d+-[\w-]+\.jpg/g).sort(), out.slice(0, 9).map(o => `FeedMe-${id}-${o.suffix}.jpg`).sort());
 
   const dl = await get(`/productions/${id}/file/1?download=1`);
@@ -295,7 +295,7 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   const files = [...out.map(o => o.file), statics.designOf(production.get(id)).pictures.main.file];
   await post(`/productions/${id}/delete`, {});
   assert.equal(production.get(id), undefined);
-  assert.ok(files.every(f => !fs.existsSync(path.join(UPLOAD_DIR, f))));
+  assert.ok(files.every(f => !fs.existsSync(path.join(UPLOADS, f))));
   assert.ok(fs.existsSync(clip('src-piece.mp4')) && fs.existsSync(clip('prod-piece.mp4')));
 });
 
@@ -331,7 +331,7 @@ test('a static from typed words: an AI picture without its tick warns, Draw anyw
     assert.match(flashOf(res), /Drawing the statics/);
     await until(() => production.get(id).status !== 'running');
     assert.equal(production.get(id).status, 'done', production.get(id).error || '');
-    return path.join(UPLOAD_DIR, outputsOf(id)[0].file);
+    return path.join(UPLOADS, outputsOf(id)[0].file);
   };
   // BLOB's sticker sits at the right of the foot, inside the margin: only when ticked
   assert.ok(box(await draw(false), 760, 760, 250, 250).min > 200, 'no BLOB unless ticked');

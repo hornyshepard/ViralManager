@@ -13,7 +13,7 @@ import { upload } from './sprints.js';
 import * as jobs from '../lib/jobs.js';
 import path from 'node:path';
 import fs from 'node:fs';
-import { PACK_DIR, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
+import { packDir, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
 import * as parts from '../lib/parts.js';
 import * as clean from '../lib/clean.js';
 import { cleanBox } from './clean.js';
@@ -29,7 +29,7 @@ import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 import * as production from '../lib/production.js';
 import * as shelf from '../lib/radar-archive.js';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 import multer from 'multer';
 import { footageRouter } from './footage.js';
 import { accountFields, pickedAccount } from './account-plans.js';
@@ -53,14 +53,16 @@ const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: 
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.'
   : remix.autoOn() ? 'Saved. 3 remixes are on the way.' : 'Saved to the Radar');
 // On the Radar page, with the cost: the 3 remixes come by themselves once the analysis is done (lib/remix.js auto).
-const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writes 3 remixes (about $${remix.REMIX_USD.toFixed(2)}). The plan comes when you Use one.`
+export const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writes 3 remixes (about $${remix.REMIX_USD.toFixed(2)}). The plan comes when you Use one.`
   : 'Saved. The analysis is starting.');
 const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
 // The brand's territory labels, in the kit's order. A save stores the label.
 export const territories = (ctx = brandCtx()) => ctx.content.territories.map(t => t.label);
 
-function addItem({ url, territory, mechanism, why, signal }, userId) {
+// The one save path. A repeat (same url) returns the existing save and
+// keeps its source; it never adds a row or a second analysis. Returns {id, duplicate, job?, restored?, platform}.
+export function addItem({ url, territory, mechanism, why, signal, source }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
   const where = detect(found);
@@ -68,10 +70,10 @@ function addItem({ url, territory, mechanism, why, signal }, userId) {
   // Saved again after it was archived: the team wants it, so it comes back.
   if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
   // auto_remix: once the analysis is done, the save gets its 3 remixes by itself (lib/remix.js auto, with its guards).
-  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
     B(), where.url, where.platform, where.platform === 'instagram' ? where.id : null,
     territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
-    String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId);
+    String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId, String(source || 'manual').slice(0, 100));
   const id = Number(r.lastInsertRowid);
   const job = jobs.spawn(jobs.analyzeRadar(id));
   return { id, duplicate: false, job, platform: where.platform };
@@ -82,7 +84,7 @@ radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), a
   const user = bearerUser(req);
   if (!user) return res.status(401).json({ ok: false, error: 'Invalid token' });
   try {
-    const r = addItem(req.body || {}, user.id);
+    const r = addItem({ ...(req.body || {}), source: 'api' }, user.id);
     if (req.query.wait === '1' && r.job) await r.job;
     res.json({ ok: true, id: r.id, duplicate: r.duplicate, message: savedMessage(r) });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
@@ -114,7 +116,7 @@ function fanBlock(list) {
     </div>
   </section>`;
 }
-function focusBlock({ save: i, seen }) {
+function focusBlock({ save: i, seen, why: ranked }) {
   const w = focus.why(i), pic = focus.hasPicture(i), name = saveName(i), title = w.title || name;
   const picture = cls => (pic ? html`<img class="${cls}" src="${focus.coverUrl(i)}" alt="${name}" width="240" height="426">` : html`<span class="${cls} art" aria-hidden="true"></span>`);
   const rows = [
@@ -127,6 +129,7 @@ function focusBlock({ save: i, seen }) {
     <header><h2 id="lf-focus-h">In focus</h2><span>Today’s pick from Radar</span></header>
     <div class="lf-pick">${picture('lf-pic')}
       <div class="lf-pick-in"><b>${title}</b>${w.title ? html`<span>${name}</span>` : ''}
+        ${ranked === 'radar' ? html`<span class="lf-why">Ranked by trend outperformance × look-alikes</span>` : ''}
         <a class="button" href="/radar/${i.id}" data-focus-open aria-haspopup="dialog" aria-controls="lf-fm">Focus</a></div>
     </div>
     <dialog class="lf-fm" id="lf-fm" aria-labelledby="lf-fm-h">
@@ -246,7 +249,7 @@ radar.get('/radar', requireUser, (req, res) => {
 
 radar.post('/radar', requireUser, (req, res) => {
   try {
-    const r = addItem(req.body, req.user.id);
+    const r = addItem({ ...req.body, source: 'manual' }, req.user.id);
     res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
       ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : startedMessage())}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
@@ -627,10 +630,11 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
   if (!req.file?.mimetype?.startsWith('video/')) return back('Choose a video file: a screen recording of the post (MP4 or MOV).');
   if (i.analysis_status === 'pending') return back('An analysis is already running. Try again when it is done.');
   if (!toolStatus().local) return back('ffmpeg is not installed on the laptop, so recordings cannot be measured.');
-  if (i.recording) fs.rmSync(i.recording, { force: true });
+  // An old row holds an absolute path; a new one the file's name in the brand's uploads.
+  if (i.recording) fs.rmSync(path.isAbsolute(i.recording) ? i.recording : brandFileForRead('uploads', path.basename(i.recording)), { force: true });
   const stats = Object.fromEntries(['views', 'likes', 'comments', 'shares'].map(k => [k, parseCount(req.body[k])]));
   run(`UPDATE radar_items SET recording = ?, manual_stats = ?, analysis_status = 'pending', analysis_stage = 'queued', analysis_error = NULL WHERE id = ? AND brand_id = ?`,
-    req.file.path, JSON.stringify(stats), id, B());
+    path.basename(req.file.path), JSON.stringify(stats), id, B());
   jobs.spawn(jobs.analyzeRadar(id));
   res.redirect(`/radar/${id}?ok=${encodeURIComponent('Recording received. Measuring it now.')}`);
 });
@@ -648,7 +652,7 @@ radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
   const file = path.basename(req.params.file);
   if (!/^\d+$/.test(req.params.id) || !(/^(sheet|s_\d{2})\.jpg$/.test(file) || PICTURE_FILE.test(file))) return res.status(404).end();
   // `root` keeps send's dotfile check on the file name only (a checkout under a dot-folder, like .claude/, would otherwise 404).
-  res.sendFile(file, { root: path.join(PACK_DIR, req.params.id) }, err => { if (err) res.status(404).end(); });
+  res.sendFile(file, { root: packDir(req.params.id) }, err => { if (err) res.status(404).end(); });
 });
 
 radar.get('/radar/:id', requireUser, (req, res, next) => {
@@ -745,11 +749,11 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   if (!i) return res.redirect('/radar');
   if (!atLeast(req.membership?.role, 'owner') && i.saved_by !== req.user.id) return res.status(403).send('Only an owner or the person who saved it can delete it.');
   const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? AND brand_id = ? ORDER BY id', id, B());
-  const dir = path.join(PACK_DIR, String(id));
+  const dir = packDir(id);
   tx(() => {
     if (dups.length) {
       const heir = dups[0];
-      if (fs.existsSync(dir)) fs.renameSync(dir, path.join(PACK_DIR, String(heir.id)));
+      if (fs.existsSync(dir)) fs.renameSync(dir, packDir(heir.id));
       for (const d of dups) {
         const p = json(d.pack, null);
         if (p) p.from_item = d.id === heir.id ? undefined : heir.id;
@@ -791,7 +795,7 @@ radar.post('/radar/:id/parts', requireUser, adaptLimit, (req, res) => {
 
 // The files of a chat message (lib/material.js): kept under a random name, checked before the message is stored.
 const chatFiles = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, material.fileName(file)) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, material.fileName(file)) }),
   limits: { fileSize: material.FILE_MAX_MB * 1024 * 1024, files: material.FILES_MAX },
   fileFilter: (req, file, cb) => { if (!material.kindOf(file)) (req.refused ||= []).push(file.originalname); cb(null, Boolean(material.kindOf(file))); },
 });
@@ -816,7 +820,8 @@ radar.post('/radar/:id/chat', requireUser, adaptLimit, (req, res, next) => chatF
 radar.get('/radar/:id/material/:file', requireUser, (req, res) => {
   const f = /^\d+$/.test(req.params.id) ? material.fileOf(Number(req.params.id), req.params.file) : null;
   if (!f) return res.status(404).end();
-  res.type(f.mime || path.extname(f.file)).sendFile(path.basename(f.file), { root: UPLOAD_DIR }, err => { if (err && !res.headersSent) res.status(404).end(); });
+  const file = brandFileForRead('uploads', path.basename(f.file));
+  res.type(f.mime || path.extname(f.file)).sendFile(path.basename(file), { root: path.dirname(file) }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {

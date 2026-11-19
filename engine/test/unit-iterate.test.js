@@ -42,7 +42,8 @@ const production = await import('../lib/production.js');
 const claude = await import('../lib/claude.js');
 const src = await import('../lib/hypit-source.js');
 const jobs = await import('../lib/jobs.js');
-const { modes, UPLOAD_DIR } = await import('../lib/config.js');
+const { modes } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
 // An older save keeps the adaptations its analysis wrote before 6 Oct 2026; new ones are adapted part by part.
@@ -159,9 +160,9 @@ test('caption variants of a generated video: new words over its footage without 
     assert.equal(v.brief, generated.brief);
     assert.equal(v.cost_usd, 0);
     assert.notEqual(v.upload, footage, 'its own link to the footage');
-    assert.ok(fs.readFileSync(path.join(UPLOAD_DIR, v.upload)).equals(fs.readFileSync(path.join(UPLOAD_DIR, footage))));
+    assert.ok(fs.readFileSync(path.join(UPLOADS, v.upload)).equals(fs.readFileSync(path.join(UPLOADS, footage))));
     const project = path.join(hypitDir, 'productions', 'engine', `p${v.id}`);
-    assert.ok(fs.readFileSync(path.join(project, 'assets', 'upload.mp4')).equals(fs.readFileSync(path.join(UPLOAD_DIR, footage))), 'rendered over the footage without text');
+    assert.ok(fs.readFileSync(path.join(project, 'assets', 'upload.mp4')).equals(fs.readFileSync(path.join(UPLOADS, footage))), 'rendered over the footage without text');
     const svml = fs.readFileSync(path.join(project, 'authors', 'main.svml'), 'utf8');
     assert.doesNotMatch(svml, /<seedance:|<nano:/, 'no paid generation');
     assert.match(svml, /source-audio="content"/, 'the footage keeps its sound');
@@ -444,7 +445,7 @@ test('a variant of a photo is a video and a static; a song file goes with the va
   assert.deepEqual([v.song_kind, v.song_title, v.song_start, v.song_rights_by], ['file', 'Tune', 2, 1]);
   assert.notEqual(v.song_file, p.song_file, 'its own link to the song file');
   production.remove(v.id);
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, p.song_file)) && fs.existsSync(path.join(UPLOAD_DIR, p.upload)), 'deleting a variant keeps the parent\'s files');
+  assert.ok(fs.existsSync(path.join(UPLOADS, p.song_file)) && fs.existsSync(path.join(UPLOADS, p.upload)), 'deleting a variant keeps the parent\'s files');
 });
 
 test('style: new footage is paid, so each style variant is a draft with its shot list and estimate, and nothing is built', async () => {
@@ -544,7 +545,7 @@ test('one batch at a time, from a finished video, on a known axis; a parent dele
   const kids = kidsOf(parent.id).filter(v => v.kind === 'variant');
   await post(`/productions/${parent.id}/delete`, {});
   assert.equal(production.get(parent.id), undefined);
-  assert.ok(kids.every(v => fs.existsSync(path.join(UPLOAD_DIR, v.upload))), 'each variant keeps its own footage');
+  assert.ok(kids.every(v => fs.existsSync(path.join(UPLOADS, v.upload))), 'each variant keeps its own footage');
   const vpage = (await get(`/productions/${kids[0].id}`)).text;
   assert.match(vpage, new RegExp(`Variant of #${parent.id} \\(tone of voice\\)</b>, a video that was deleted`));
 });
@@ -562,7 +563,7 @@ test('an older generated video gets its footage without text back from its clips
   assert.match(msg(await post(`/productions/${id}/footage`, {}, 2)), /footage without text is ready/);
   assert.deepEqual(gets.slice(before).map(g => [g.build, g.output]), [['bld_old', 'shot-1.video'], ['bld_old', 'shot-2.video']], 'only the clips, from its own build; nothing new is built');
   const file = production.footageOf(production.get(id));
-  const meta = await production.probe(path.join(UPLOAD_DIR, file));
+  const meta = await production.probe(path.join(UPLOADS, file));
   assert.deepEqual([meta.width, meta.height, meta.audio], [1080, 1920, true], 'full size, with a sound track even where a clip was silent');
   assert.ok(Math.abs(meta.duration - 10) < 0.3, `cut on the shot list's timing (${meta.duration} s)`);
   page = await get(`/productions/${id}`);

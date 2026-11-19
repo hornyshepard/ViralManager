@@ -16,8 +16,8 @@ export function tiktokScopes(e) {
 }
 
 export const DATA_DIR = path.resolve(process.env.ENGINE_DATA_DIR || path.join(ROOT, 'data'));
-export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+// A brand's files are under DATA_DIR/brands/<id>/ (lib/brand-files.js, the only module that builds their paths).
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
 function persistentSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;

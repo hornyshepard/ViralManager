@@ -16,7 +16,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
-import { ROOT, UPLOAD_DIR, modes } from './config.js';
+import { ROOT, modes } from './config.js';
+import { brandFile, brandFileForRead, uploadDir } from './brand-files.js';
 import { db, one, all, run, json, brandText, addColumn } from './db.js';
 import { B, withBrand, currentBrand } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
@@ -50,6 +51,10 @@ import * as textcheck from './textcheck.js';
 import * as characters from './characters.js';
 import * as methodChecks from './method-checks.js';
 import * as ledger from './ledger.js';
+
+// A brand upload (lib/brand-files.js): upFile to read (brand 1 falls back to the old folder during the one-week window), newFile to write.
+const upFile = name => brandFileForRead('uploads', path.basename(String(name)));
+const newFile = name => brandFile('uploads', name);
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -494,6 +499,8 @@ function canSpend(usd, what, p = null) {
   if (spent + usd > MONTHLY_CAP_USD + 1e-9) {
     throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent, running or held for clips, and ${what} needs about $${usd.toFixed(2)}.`);
   }
+  // The brand's own cap (lib/spend.js): what the piece holds already is counted there, so only the rest is new.
+  spend.guard('media', Math.max(0, usd - (p?.status === 'pictures' ? Number(p.estimate_usd) || 0 : 0)));
 }
 function readyToPay(p) {
   const ready = readiness();
@@ -595,14 +602,14 @@ const buildVideo = (id, project) => runner.build({ runFile: project.runFile,
 async function collect(p, buildId) {
   run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'exporting the video', p.id, B());
   const name = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}.mp4`;
-  await runner.get({ build: buildId, output: 'final.video', to: path.join(UPLOAD_DIR, name) });
+  await runner.get({ build: buildId, output: 'final.video', to: newFile(name) });
   const outputs = [{ kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' }];
   if (p.kind === 'generate') {
     // The same video without the words (hypit-source.js, the clean render): what its variants put new words over, free.
     // A build from before the clean render has none; the video is still delivered.
     const clean = `prod-${p.id}-footage-${crypto.randomBytes(6).toString('hex')}.mp4`;
     try {
-      await runner.get({ build: buildId, output: hypitSource.CLEAN_OUTPUT, to: path.join(UPLOAD_DIR, clean) });
+      await runner.get({ build: buildId, output: hypitSource.CLEAN_OUTPUT, to: newFile(clean) });
       outputs.push({ kind: 'footage', file: clean, label: 'Footage without text', mime: 'video/mp4' });
     } catch (e) { log(p.id, 'no footage without text:', e.message); }
   }
@@ -611,7 +618,7 @@ async function collect(p, buildId) {
     const beat = json(p.overlay, {}).beats?.[0];
     const at = stillOf(p) !== null ? Math.max(0, (Number(p.duration) || 1) / 2) : beat ? (beat.start + beat.end) / 2 : 1;
     const still = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}.png`;
-    await sh('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', path.join(UPLOAD_DIR, name), '-frames:v', '1', path.join(UPLOAD_DIR, still)]);
+    await sh('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', newFile(name), '-frames:v', '1', newFile(still)]);
     outputs.push({ kind: 'image', file: still, label: 'Static 9:16', mime: 'image/png' });
   }
   return outputs;
@@ -623,7 +630,7 @@ async function levelSound(p, outputs) {
   run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `bringing the sound to ${loudness.TARGET.lufs} LUFS`, p.id, B());
   for (const o of outputs.filter(x => x.kind === 'video' || x.kind === 'footage')) {
     try {
-      const r = await loudness.normalize(path.join(UPLOAD_DIR, o.file));
+      const r = await loudness.normalize(newFile(o.file));
       if (!r.skipped) log(p.id, `${o.label}: sound from ${r.before} to ${loudness.TARGET.lufs} LUFS`);
     } catch (e) { log(p.id, `${o.label}: the sound kept its level:`, e.message); }
   }
@@ -657,7 +664,7 @@ const stillOf = p => { const t = json(p?.upload_meta, {})?.still; return typeof 
 // plannedLayers reads them without recording them (the layout pre-flight, before a build).
 function plannedLayers(p, duration) {
   const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()), p.adaptation) : null;
-  const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && (!l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file)))))
+  const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && (!l.file || fs.existsSync(upFile(l.file))))
     .map(l => ({ ...l, end: Math.min(l.end, duration) }))
     : material.layersFor(p.radar_item_id, found?.adaptation, duration, { still: stillOf(p) !== null });
   // On a still whose old words are painted out already (fetchOriginal), the new words need no box of their own.
@@ -693,7 +700,7 @@ export async function layoutCheck(p) {
   if (layout.canFindFaces()) {
     const meta = json(p.upload_meta, {}) || {};
     const kept = json(p.outputs, []).find(o => o.kind === 'footage');
-    const footage = p.upload ? path.join(UPLOAD_DIR, path.basename(p.upload)) : kept ? path.join(UPLOAD_DIR, kept.file) : null;
+    const footage = p.upload ? upFile(p.upload) : kept ? upFile(kept.file) : null;
     const size = p.upload ? { w: meta.width, h: meta.height } : { w: hypitSource.CANVAS.width, h: hypitSource.CANVAS.height };
     const full = { left: 0, top: 0, right: 100, bottom: 100 };
     if (footage && (p.upload_kind === 'photo' || stillOf(p) !== null)) {
@@ -721,7 +728,7 @@ export async function layoutCheck(p) {
       }
     }
     for (const pic of plan.pictures.filter(x => x.kind === 'photo' && x.file).slice(0, MAX_FACE_LOOKS)) {
-      for (const f of await layout.facesIn(path.join(UPLOAD_DIR, path.basename(pic.file)))) {
+      for (const f of await layout.facesIn(upFile(pic.file))) {
         faces.push({ box: layout.placeFace(f, { w: pic.width, h: pic.height }, pic.box, ['plain', 'fit'].includes(pic.style) ? 'contain' : 'cover'), start: pic.start, end: pic.end, where: pic.label });
       }
     }
@@ -764,12 +771,12 @@ async function afterPictures(id, buildId, came = 0) {
   const frames = [];
   for (const r of paidRequests(p).filter(x => x.kind === 'image')) {
     const name = `prod-${id}-picture-${r.n}-${hex()}.jpg`;
-    await runner.get({ build: plan.kept[r.name], output: r.name, to: path.join(UPLOAD_DIR, name) });
+    await runner.get({ build: plan.kept[r.name], output: r.name, to: newFile(name) });
     let size = {};
-    try { const m = await probe(path.join(UPLOAD_DIR, name)); size = { width: m.width, height: m.height }; } catch { /* a picture ffprobe cannot read: no faces */ }
-    frames.push({ n: r.n, file: name, build: plan.kept[r.name], ...size, faces: size.width ? await layout.facesIn(path.join(UPLOAD_DIR, name)) : [] });
+    try { const m = await probe(newFile(name)); size = { width: m.width, height: m.height }; } catch { /* a picture ffprobe cannot read: no faces */ }
+    frames.push({ n: r.n, file: name, build: plan.kept[r.name], ...size, faces: size.width ? await layout.facesIn(newFile(name)) : [] });
   }
-  for (const f of json(p.pictures, null)?.frames || []) if (!frames.some(x => x.file === f.file)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f.file)), { force: true });
+  for (const f of json(p.pictures, null)?.frames || []) if (!frames.some(x => x.file === f.file)) fs.rmSync(newFile(path.basename(f.file)), { force: true });
   const record = { build: buildId, at: new Date().toISOString(), frames, hints: pictureHints(p, sc, frames) };
   logAttempt(id, { build: buildId, step: 'pictures', outcome: 'done', usd: came });
   run(`UPDATE productions SET status = 'pictures', step = 'pictures', stage = NULL, error = NULL, build_id = COALESCE(?, build_id), pictures = ?, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
@@ -800,7 +807,7 @@ async function runClips(id) {
     const p = get(id);
     const sc = json(p.script);
     const layers = layersOf(p, Number(sc.duration));
-    const made = p.voice_id ? await voice.make(p, sc, { runner, uploadDir: UPLOAD_DIR,
+    const made = p.voice_id ? await voice.make(p, sc, { runner, uploadDir: uploadDir(),
       project: lines => writeProject(id, () => hypitSource.voiceSource(lines, p.voice_id), { name: `p${id}-voice` }).runFile }) : null;
     // The brand end clip, when one is set and the team ticked it for this video, as the last shot: the project gets its
     // own copy of the file.
@@ -818,7 +825,7 @@ async function runClips(id) {
       return { ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p),
         endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')),
         voice: made && { lines: made.lines.map((l, i) => {
-          fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
+          fs.copyFileSync(upFile(l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
           return { ...l, src: `../assets/voice-${i + 1}.mp3` };
         }) } }), run: hypitSource.stepRun(hypitSource.FINAL_TARGETS, keepList(plan.kept)) };
     });
@@ -1025,11 +1032,11 @@ async function fetchOriginal(p) {
       }
       await sh('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-framerate', '30', '-t', String(length), '-i', frameFile, ...(source.audio ? ['-i', video, '-map', '0:v', '-map', '1:a:0'] : []),
         '-t', String(length), '-c:v', 'libx264', '-tune', 'stillimage', '-pix_fmt', 'yuv420p', '-r', '30', ...(source.audio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
-        '-movflags', '+faststart', path.join(UPLOAD_DIR, name)], 300000);
-      meta = { ...await probe(path.join(UPLOAD_DIR, name)), watermark: Boolean(watermark), still: at, ...(erase.length ? { erased: true } : {}) };
+        '-movflags', '+faststart', newFile(name)], 300000);
+      meta = { ...await probe(newFile(name)), watermark: Boolean(watermark), still: at, ...(erase.length ? { erased: true } : {}) };
     } else {
-      fs.copyFileSync(video, path.join(UPLOAD_DIR, name));
-      meta = { ...await probe(path.join(UPLOAD_DIR, name)), watermark: Boolean(watermark) };
+      fs.copyFileSync(video, newFile(name));
+      meta = { ...await probe(newFile(name)), watermark: Boolean(watermark) };
     }
     const duration = Math.round(Math.min(meta.duration, ORIGINAL_MAX_SECONDS) * 10) / 10;
     run(`UPDATE productions SET upload = ?, upload_meta = ?, duration = ?, stage = 'putting the words on it' WHERE id = ? AND brand_id = ?`, name, JSON.stringify(meta), duration, p.id, B());
@@ -1043,7 +1050,7 @@ export async function runUpload(id) {
     const original = p.upload_source === 'original';
     if (original && !p.upload) p = await fetchOriginal(p);
     const meta = json(p.upload_meta, {});
-    const file = path.join(UPLOAD_DIR, p.upload);
+    const file = upFile(p.upload);
     const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || null;
@@ -1108,12 +1115,12 @@ async function checkVideos(p, outputs, { only = null } = {}) {
   if (!only) record.text = checkText(p);
   try {
     for (const o of out.filter(x => x.kind === 'video' && (!only || x.file === only))) {
-      const file = path.join(UPLOAD_DIR, o.file);
+      const file = upFile(o.file);
       const result = await qa.check(file, expectFor(p, o));
       record.videos[o.file] = { label: o.label, ...result };
       if (!o.song && !record.sheet) {
         const name = `prod-${p.id}-sheet-${hex()}.png`;
-        const stamps = await qa.contactSheet(file, path.join(UPLOAD_DIR, name), result.measured);
+        const stamps = await qa.contactSheet(file, newFile(name), result.measured);
         out = [...out.filter(x => x.kind !== 'sheet'), { kind: 'sheet', file: name, label: 'Contact sheet', mime: 'image/png' }];
         record.sheet = { file: name, stamps };
       }
@@ -1142,7 +1149,7 @@ const dropSongVideo = id => {
   if (checked?.videos) delete checked.videos[old.file];
   run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ? AND brand_id = ?', JSON.stringify(json(p.outputs, []).filter(o => o.file !== old.file)),
     checked ? JSON.stringify(checked) : null, id, B());
-  fs.rmSync(path.join(UPLOAD_DIR, path.basename(old.file)), { force: true });
+  fs.rmSync(newFile(path.basename(old.file)), { force: true });
 };
 
 // The song a person picked. `file` is an uploaded audio file (multer), already in the uploads folder.
@@ -1166,7 +1173,7 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
     if (!file && !p.song_file) throw new Error('Choose the song file (mp3, m4a, wav or aac).');
     const from = Math.max(0, Math.round((Number(start) || 0) * 10) / 10);
     const level = song.levelOf(gain).gain;
-    const info = await song.audioInfo(path.join(UPLOAD_DIR, path.basename(file?.filename || p.song_file)));
+    const info = await song.audioInfo(upFile(file?.filename || p.song_file));
     if (!info.audio) throw new Error('This file has no sound in it.');
     if (from >= info.duration - 0.5) throw new Error(`The song is ${info.duration.toFixed(1)} s long, so it cannot start at ${from} s.`);
     const name = text(title) || (file ? text(path.parse(String(file.originalname || '')).name) : p.song_title) || 'Song';
@@ -1178,7 +1185,7 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
       song_rights_by = NULL WHERE id = ? AND brand_id = ?`, p.id, B());
   }
   if (p.song_file && (kind !== 'file' || file)) {
-    fs.rmSync(path.join(UPLOAD_DIR, path.basename(p.song_file)), { force: true });
+    fs.rmSync(newFile(path.basename(p.song_file)), { force: true });
     dropSongVideo(p.id);
   }
   if (warning) recordOverride({ kind: 'song_rights', refId: p.id, userId, note: `Song file "${text(title) || file?.originalname || 'Song'}" saved without the rights tick.` });
@@ -1197,8 +1204,8 @@ export async function mixSong(id) {
   mixing.add(p.id);
   try {
     const name = `prod-${p.id}-song-${hex()}.mp4`;
-    await song.mix({ video: path.join(UPLOAD_DIR, base.file), song: path.join(UPLOAD_DIR, path.basename(p.song_file)),
-      start: p.song_start || 0, gain: p.song_gain || 0, to: path.join(UPLOAD_DIR, name) });
+    await song.mix({ video: upFile(base.file), song: upFile(p.song_file),
+      start: p.song_start || 0, gain: p.song_gain || 0, to: newFile(name) });
     dropSongVideo(p.id);
     const now = get(p.id);
     const outputs = json(now.outputs, []);
@@ -1277,8 +1284,8 @@ export async function rebuildFootage(id) {
     const list = path.join(tmp, 'list.txt');
     fs.writeFileSync(list, parts.map(f => `file '${f}'`).join('\n'));
     const name = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}-footage.mp4`;
-    await sh('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', path.join(UPLOAD_DIR, name)], 300000);
-    await loudness.normalize(path.join(UPLOAD_DIR, name)).catch(e => log(p.id, 'footage: the sound kept its level:', e.message));
+    await sh('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', newFile(name)], 300000);
+    await loudness.normalize(newFile(name)).catch(e => log(p.id, 'footage: the sound kept its level:', e.message));
     const outputs = json(get(p.id).outputs, []);
     outputs.push({ kind: 'footage', file: name, label: 'Footage without text', mime: 'video/mp4' });
     run('UPDATE productions SET outputs = ? WHERE id = ? AND brand_id = ?', JSON.stringify(outputs), p.id, B());
@@ -1303,14 +1310,14 @@ const nearestDuration = d => claude.SCRIPT_DURATIONS.reduce((a, b) => (Math.abs(
 // A new name in the uploads folder for the same file: a hard link, or a copy where a link does not work.
 function linkUpload(file, prefix) {
   const name = `${prefix}-${crypto.randomBytes(12).toString('hex')}${path.extname(file)}`;
-  try { fs.linkSync(path.join(UPLOAD_DIR, file), path.join(UPLOAD_DIR, name)); } catch { fs.copyFileSync(path.join(UPLOAD_DIR, file), path.join(UPLOAD_DIR, name)); }
+  try { fs.linkSync(upFile(file), newFile(name)); } catch { fs.copyFileSync(upFile(file), newFile(name)); }
   return name;
 }
 // The parent's song, for a variant: the same TikTok sound, or the same song file, mixed in after the render.
 const SONG = ['song_kind', 'song_title', 'song_url', 'song_file', 'song_start', 'song_gain', 'song_rights_by'];
 function songOf(parent) {
   const file = parent.song_file ? path.basename(parent.song_file) : null;
-  if (parent.song_kind === 'file' && file && fs.existsSync(path.join(UPLOAD_DIR, file))) {
+  if (parent.song_kind === 'file' && file && fs.existsSync(upFile(file))) {
     return ['file', parent.song_title, null, linkUpload(file, 'song'), parent.song_start, parent.song_gain, parent.song_rights_by];
   }
   if (parent.song_kind === 'tiktok') return ['tiktok', parent.song_title, parent.song_url, null, null, null, null];
@@ -1338,9 +1345,9 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   }
   const footage = footageOf(parent);
   if (!footage && parent.kind === 'generate') throw new Error('This video was made before its footage without text was kept, so only a new style can vary it.');
-  if (!footage || !fs.existsSync(path.join(UPLOAD_DIR, footage))) throw new Error('The footage of this video is missing.');
+  if (!footage || !fs.existsSync(upFile(footage))) throw new Error('The footage of this video is missing.');
   const kind = parent.kind === 'generate' ? 'video' : parent.upload_kind;
-  const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
+  const meta = parent.kind === 'generate' ? await probe(upFile(footage)) : json(parent.upload_meta, {});
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
   // A generated video's footage without text already shows the team's material; an upload's own file does not.
   const layers = parent.kind === 'generate' ? null : parent.layers;
@@ -1356,8 +1363,8 @@ export async function givenVariant(parentId, words, { axis = 'ad', note = null, 
   if (!parent || parent.status !== 'done' || ['carousel', 'static'].includes(parent.kind)) throw new Error('A video ad is made from a finished video.');
   const footage = footageOf(parent);
   if (!footage && parent.kind === 'generate') throw new Error('This video was made before its footage without text was kept: make a new video for this ad.');
-  if (!footage || !fs.existsSync(path.join(UPLOAD_DIR, footage))) throw new Error('The footage of this video is missing.');
-  const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
+  if (!footage || !fs.existsSync(upFile(footage))) throw new Error('The footage of this video is missing.');
+  const meta = parent.kind === 'generate' ? await probe(upFile(footage)) : json(parent.upload_meta, {});
   const cols = ['parent_id', 'variant_axis', 'radar_item_id', 'adaptation', 'brief', 'branding', 'end_clip_on', 'look', 'looks', 'created_by', 'kind', 'title', 'duration',
     'upload', 'upload_kind', 'upload_meta', 'overlay', 'status', 'stage', 'variant_note', 'layers', ...SONG];
   return Number(run(`INSERT INTO productions (brand_id, ${cols.join(', ')}) VALUES (?, ${cols.map(() => '?').join(', ')})`, B(), parent.id, axis, parent.radar_item_id, parent.adaptation,
@@ -1429,7 +1436,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const own = footageOf(parent);
   const look = own || baseVideo(parent)?.file;
   const kind = own && parent.kind !== 'generate' ? parent.upload_kind : 'video';
-  const images = look ? await pictureFor(path.join(UPLOAD_DIR, path.basename(look)), kind, lengthOf(parent) || 10) : [];
+  const images = look ? await pictureFor(upFile(look), kind, lengthOf(parent) || 10) : [];
   const vouchers = axis === 'offer' ? rows.map((r, i) => voucherOf(r) || claude.VOUCHERS()[i % claude.VOUCHERS().length]) : [];
   const kbNotes = await kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES()[axis].label].join(' '));
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
@@ -1468,7 +1475,7 @@ export async function renderVariant(id) {
     const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
     const layers = layersOf(p, Number(p.duration));
     const project = writeProject(id, ({ dir, assets }) => {
-      fs.copyFileSync(path.join(UPLOAD_DIR, p.upload), path.join(dir, 'assets', `upload${ext}`));
+      fs.copyFileSync(upFile(p.upload), path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
         { assets, branding: brandingOf(p), look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
     });
@@ -1479,8 +1486,8 @@ export async function renderVariant(id) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'mixing the song', id, B());
       const name = `prod-${id}-song-${hex()}.mp4`;
       try {
-        await song.mix({ video: path.join(UPLOAD_DIR, outputs[0].file), song: path.join(UPLOAD_DIR, path.basename(p.song_file)),
-          start: p.song_start || 0, gain: p.song_gain || 0, to: path.join(UPLOAD_DIR, name) });
+        await song.mix({ video: upFile(outputs[0].file), song: upFile(p.song_file),
+          start: p.song_start || 0, gain: p.song_gain || 0, to: newFile(name) });
         outputs.splice(1, 0, { kind: 'video', file: name, label: 'Video with song', mime: 'video/mp4', song: true });
       } catch (e) { log(id, 'song', e.message); }
     }
@@ -1578,7 +1585,7 @@ The lock (capture, light, place, palette), every opening and every prompt follow
 // A generated video with a voice (its footage has none), or without its footage, keeps the look for its next build.
 export function restyleRoute(p) {
   if (!p || inProgress(p) || canPickUp(p)) return null;
-  const there = f => Boolean(f) && fs.existsSync(path.join(UPLOAD_DIR, path.basename(f)));
+  const there = f => Boolean(f) && fs.existsSync(upFile(f));
   if (['upload', 'variant'].includes(p.kind)) return ['done', 'error'].includes(p.status) && p.overlay && there(p.upload) ? 'own' : null;
   if (p.kind === 'generate') return p.status === 'done' && !p.voice_id && json(p.script, null)?.beats && there(footageOf(p)) ? 'footage' : null;
   return null;
@@ -1594,10 +1601,10 @@ export async function restyle(id) {
     if (route === 'own') {
       const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
       // The material it was made with stays as it was: only the look changes.
-      const recorded = (json(p.layers, null) || []).filter(l => !l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file))));
+      const recorded = (json(p.layers, null) || []).filter(l => !l.file || fs.existsSync(upFile(l.file)));
       const layers = p.layers ? recorded : layersOf(p, Number(p.duration));
       const project = writeProject(id, ({ dir, assets }) => {
-        fs.copyFileSync(path.join(UPLOAD_DIR, path.basename(p.upload)), path.join(dir, 'assets', `upload${ext}`));
+        fs.copyFileSync(upFile(p.upload), path.join(dir, 'assets', `upload${ext}`));
         return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
           { assets, look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
       });
@@ -1605,7 +1612,7 @@ export async function restyle(id) {
       outputs = await collect(get(id), buildId);
       await finish(id, outputs, 0, buildId);
     } else {
-      const footage = path.join(UPLOAD_DIR, path.basename(footageOf(p)));
+      const footage = upFile(footageOf(p));
       const meta = await probe(footage);
       const sc = json(p.script);
       const project = writeProject(id, ({ dir, assets }) => {
@@ -1616,7 +1623,7 @@ export async function restyle(id) {
       const buildId = await runner.build({ runFile: project.runFile, onBuild: () => {}, onProgress: st => run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', st, id, B()) });
       const name = `prod-${id}-${hex()}.mp4`;
       run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'exporting the video', id, B());
-      await runner.get({ build: buildId, output: 'final.video', to: path.join(UPLOAD_DIR, name) });
+      await runner.get({ build: buildId, output: 'final.video', to: newFile(name) });
       const video = { kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' };
       await levelSound(p, [video]);
       // The new video takes the place of every video made with the old words (with the song, 4:5 and 1:1); the footage stays.
@@ -1624,7 +1631,7 @@ export async function restyle(id) {
       await finish(id, outputs, p.cost_usd, null);
     }
     const kept = new Set([p.upload, ...json(get(id).outputs, []).map(o => o.file)].filter(Boolean).map(f => path.basename(f)));
-    for (const o of before) if (!kept.has(path.basename(o.file))) fs.rmSync(path.join(UPLOAD_DIR, path.basename(o.file)), { force: true });
+    for (const o of before) if (!kept.has(path.basename(o.file))) fs.rmSync(newFile(path.basename(o.file)), { force: true });
     if (p.song_kind === 'file' && p.song_file) await mixSong(id).catch(e => log(id, 'song', e.message));
   } catch (e) {
     // A paid video stays as it was, ready, with the reason kept for its page; an upload or a variant can be tried again.
@@ -1707,7 +1714,7 @@ export function remove(id) {
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
   spend.keep(p, { deleting: true });
   run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ?', p.id, B());
-  for (const f of filesOf(p)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
+  for (const f of filesOf(p)) fs.rmSync(newFile(path.basename(f)), { force: true });
   for (const d of [`p${p.id}`, `p${p.id}-voice`]) fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', d), { recursive: true, force: true });
   run('DELETE FROM productions WHERE id = ? AND brand_id = ?', p.id, B());
 }
@@ -1722,6 +1729,9 @@ export function pictureOf(p, n) {
   const f = (json(p?.pictures, null)?.frames || []).find(x => x.n === Number(n));
   return f ? fileOf(p, f.file) : null;
 }
+// Where a file of this production is read from (its brand's uploads, lib/brand-files.js), or null when it is not one of its files.
 export function fileOf(p, name) {
-  return filesOf(p).includes(path.basename(name)) ? path.join(UPLOAD_DIR, path.basename(name)) : null;
+  return filesOf(p).includes(path.basename(name)) ? brandFileForRead('uploads', path.basename(name), p.brand_id) : null;
 }
+// Where a new file of this production is written: its brand's uploads.
+export const writePath = (p, name) => brandFile('uploads', name, p.brand_id);

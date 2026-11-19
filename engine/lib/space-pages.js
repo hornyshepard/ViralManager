@@ -3,18 +3,18 @@
 // Every page, by its route. A route not listed takes the space of the longest listed route it starts with
 // (/productions/:id/file/:n is a file of /productions/:id). Hub also holds the public pages and the machine's own paths.
 export const PAGES = {
-  hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/login', '/join/:token', '/account', '/help', '/admin/users', '/settings/members', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy',
-    '/legal/terms', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
-    '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback',
+  hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/login', '/join/:token', '/account', '/help', '/admin/users', '/settings/members', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy', '/legal/privacy.html',
+    '/legal/terms', '/legal/terms.html', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
+    '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour'],
   core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
-  lens: ['/lens', '/radar', '/radar/:id', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
+  lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
-    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks'], // /posting: the old address of /to-post
+    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge', '/publications/:id'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
     '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok'],
-  stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests'],
+  stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
   atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
 };
 const pattern = route => new RegExp(`^${route.replace(/[.]/g, '\\.').replace(/:[a-z]+/gi, '[^/]+')}`);
@@ -40,32 +40,33 @@ export const PAGE_TYPES = {
 export const TYPES = {
   // Hub, settings and public
   '/': 'A', '/now': 'B', '/hub': 'J', '/login': 'J', '/join/:token': 'J', '/account': 'I', '/help': 'H', '/admin/users': 'I', '/settings/members': 'I', '/admin/doctor': 'I', '/design': 'H',
-  '/legal/privacy': 'K', '/legal/terms': 'K', '/radar/shortcut': 'H', '/welcome': 'K', '/d/:slug': 'K', '/p/:token': 'K',
+  '/legal/privacy': 'K', '/legal/terms': 'K', '/legal/privacy.html': 'K', '/legal/terms.html': 'K', '/radar/shortcut': 'H', '/welcome': 'K', '/d/:slug': 'K', '/p/:token': 'K',
   '/onboarding/account': 'J', '/onboarding/brand': 'J',
   // Core
   '/core': 'A', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
   '/characters': 'B', '/characters/:id': 'E',
   // Lens
-  '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',
+  '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/trends': 'C', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',
   '/radar/brands/:platform/:handle': 'E', '/radar/brands/compare/:id': 'E', '/library': 'C', '/radar/download': 'F',
   // Studio
   '/studio': 'A', '/units': 'C', '/ideas': 'C', '/ideas/:id': 'E', '/units/:id': 'E', '/batches': 'D', '/batches/:id': 'E',
   '/batches/calendar': 'D', '/batches/status': 'D', '/productions': 'C', '/productions/:id': 'G', '/footage': 'C',
-  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C', '/studio/hooks': 'B',
+  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C', '/studio/hooks': 'B', '/studio/judge': 'B',
   // Signal
   '/signal': 'A', '/to-post/posted': 'C', '/to-post/tonight': 'F', '/downloads': 'F', '/learnings': 'H', '/sprints': 'C',
   '/sprints/new': 'F', '/sprints/:id': 'G', '/sprints/:id/lab': 'G', '/variants/:id': 'E', '/gates': 'G', '/gates/panel': 'G',
   '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B',
   // Stage
   '/stage': 'A', '/campaigns': 'C', '/campaigns/new': 'F', '/campaigns/:id': 'G', '/drops': 'C', '/drops/new': 'F', '/units/:id/ad-plan': 'G',
-  '/stage/store': 'B', '/stage/tests': 'B',
+  '/stage/store': 'B', '/stage/tests': 'B', '/stage/spend': 'B',
   // Atlas
   '/atlas': 'A', '/to-post/accounts': 'C', '/connect': 'I', '/account-plans': 'F',
 };
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
-  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour'];
+  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour',
+  '/publications/:id'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);
 

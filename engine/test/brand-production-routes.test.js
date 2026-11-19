@@ -47,7 +47,7 @@ before(async () => {
   ids.draft = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, status, script_status, duration, mascot, script) VALUES (?, 'generate', ?, 0, 'Rake it', 'draft', 'done', 10, 1, ?)`,
     T, ids.item, JSON.stringify({ hook: 'rake it', caption: 'rake it' })).lastInsertRowid);
   // A finished piece with its video, ticked with the mascot: the to-post card and the batches page show it.
-  fs.writeFileSync(path.join((await import('../lib/config.js')).UPLOAD_DIR, 'tb-done.mp4'), 'x');
+  fs.writeFileSync(path.join((await import('../lib/brand-files.js')).uploadDir(T), 'tb-done.mp4'), 'x');
   ids.done = Number(run(`INSERT INTO productions (brand_id, kind, title, status, duration, mascot, script, outputs) VALUES (?, 'generate', 'Done piece', 'done', 10, 1, ?, ?)`,
     T, JSON.stringify({ hook: 'rake it' }), JSON.stringify([{ kind: 'video', file: 'tb-done.mp4', label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
   ids.sprint = Number(run(`INSERT INTO sprints (brand_id, number, core_message, hypothesis, budget_cap) VALUES (?, 1, 'Plant it', 'Soil first', 100)`, T).lastInsertRowid);

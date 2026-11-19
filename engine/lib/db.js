@@ -135,6 +135,28 @@ CREATE TABLE IF NOT EXISTS reservations (
 // before any module's tables, so a brand table can point at brands(id). The rest of the migration runs at engine start.
 createAccountTables(db);
 
+// The learning jobs (lib/learning/): the daily snapshot of what was learned, proposals that wait for a yes, and the
+// competing versions of the ranking prompt. Per brand; brand_id has no DEFAULT (see learning_events).
+db.exec(`
+CREATE TABLE IF NOT EXISTS learning_snapshots (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), day TEXT NOT NULL,
+  memory TEXT NOT NULL DEFAULT '', items TEXT NOT NULL DEFAULT '{}', rubric TEXT NOT NULL DEFAULT '{}', taste TEXT NOT NULL DEFAULT '{}',
+  results TEXT NOT NULL DEFAULT '{}', report TEXT NOT NULL DEFAULT '{}', replay TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (brand_id, day)
+);
+CREATE TABLE IF NOT EXISTS learning_proposals (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), kind TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', evidence TEXT NOT NULL DEFAULT '{}', ref TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending', decided_by INTEGER, decided_at TEXT, dedupe_key TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (brand_id, dedupe_key)
+);
+CREATE TABLE IF NOT EXISTS learning_prompts (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), task TEXT NOT NULL DEFAULT 'rank',
+  label TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'challenger',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+`);
+
 // Migrations for databases created before a column existed.
 export function addColumn(table, column, type) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
@@ -146,6 +168,7 @@ addColumn('radar_items', 'duplicate_of', 'INTEGER');
 addColumn('test_rules', 'decide_on', 'TEXT');
 addColumn('radar_items', 'platform', "TEXT NOT NULL DEFAULT 'tiktok'");
 addColumn('radar_items', 'recording', 'TEXT');      // uploaded screen recording waiting to be measured (deleted after)
+addColumn('radar_items', 'source', 'TEXT');        // where the save came from: manual, api, library, study or trend:<video id>
 addColumn('radar_items', 'manual_stats', 'TEXT');   // numbers the curator typed from the screen
 addColumn('concepts', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");    // knowledge-base notes a concept is built on
 // Creative slip-box tags (creative/4-create) and the script, written per concept.

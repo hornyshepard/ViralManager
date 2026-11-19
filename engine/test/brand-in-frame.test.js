@@ -73,7 +73,7 @@ const conceptProduction = await import('../lib/concept-production.js');
 const endClip = await import('../lib/end-clip.js');
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 const builds = [];
 production.setRunner({
@@ -253,11 +253,11 @@ test('the Brand brain takes the clip: mp4 or mov, 1 to 6 s, vertical; the produc
 
   for (const [file, type, why, name] of [[wideClip, 'video/mp4', /not vertical/], [longClip, 'video/mp4', /8 s long: the clip is 1 to 6 s/],
     [shortClip, 'video/mp4', /0\.5 s long: the clip is 1 to 6 s/], [endClipFile, 'video/webm', /use mp4 or mov/, 'swipe.webm']]) {
-    const before = fs.readdirSync(UPLOAD_DIR).length;
+    const before = fs.readdirSync(UPLOADS).length;
     const r = await postClip(file, type, name);
     assert.equal(r.status, 302);
     assert.match(msg(r).err || '', why);
-    assert.equal(fs.readdirSync(UPLOAD_DIR).length, before, 'a refused file is deleted at once');
+    assert.equal(fs.readdirSync(UPLOADS).length, before, 'a refused file is deleted at once');
     assert.equal(endClip.current(), null);
   }
 
@@ -269,7 +269,7 @@ test('the Brand brain takes the clip: mp4 or mov, 1 to 6 s, vertical; the produc
   assert.match(msg(r).ok || '', /saved/);
   const c = endClip.current();
   assert.deepEqual([path.extname(c.file), c.duration, c.width, c.height, c.audio, c.by], ['.mp4', 3, 360, 640, true, 1]);
-  assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, first.file)), 'the clip it replaces is deleted');
+  assert.ok(!fs.existsSync(path.join(UPLOADS, first.file)), 'the clip it replaces is deleted');
   assert.equal((await realFetch(`${base}/brand/end-clip`, { headers: { cookie } })).status, 200);
   assert.match((await get('/brand')).text, /<video class="kit" src="\/brand\/end-clip"/);
   const ticked = (await get(`/productions/${conceptProd}`)).text;

@@ -26,7 +26,7 @@ const layout = await import('../lib/layout.js');
 const src = await import('../lib/hypit-source.js');
 const production = await import('../lib/production.js');
 const { run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 const { relevel } = await import('../scripts/relevel.js');
 // A fake Hypit: the pages only need to know one is there. Nothing here builds, so nothing can be paid.
@@ -116,7 +116,7 @@ test('a face found in a picture lands where the picture is drawn', () => {
 
 test('on the page: the hints with their fix, "Use anyway" on the spend tick, and faces found in the upload', async () => {
   // An upload of a photo, with a face at its top, and a hook over it.
-  const photo = path.join(UPLOAD_DIR, 'face-photo.jpg');
+  const photo = path.join(UPLOADS, 'face-photo.jpg');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=1080x1920', '-frames:v', '1', photo]);
   layout.setFaceDetector(async file => (file === photo ? [{ x: 0.3, y: 0.18, w: 0.4, h: 0.12 }] : []));
   const overlay = { title: 'faces', duration: 7, beats: [{ start: 0.1, end: 3, text: 'when they ask what you want to eat' }], cta: '', caption: 'c' };
@@ -146,7 +146,7 @@ test('on the page: the hints with their fix, "Use anyway" on the spend tick, and
 });
 
 test('the re-levelling script says what it would change, changes nothing without --apply, keeps a copy and checks again', async () => {
-  const quiet = path.join(UPLOAD_DIR, 'old-quiet.mp4');
+  const quiet = path.join(UPLOADS, 'old-quiet.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-f', 'lavfi', '-i', 'aevalsrc=0.0316*sin(2*PI*440*t):s=48000',
     '-t', '3', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', quiet]);
   const outputs = [{ kind: 'video', file: 'old-quiet.mp4', label: 'Video 9:16', mime: 'video/mp4' }];

@@ -94,6 +94,26 @@ cd cloudflare
 npx wrangler deploy --env dev          # from the dev branch only
 ```
 
+### Public media host (`media.vetto.world`, dev only)
+
+TikTok's inbox photo post pulls each slide from a public URL whose prefix is verified in the TikTok portal (`PULL_FROM_URL`). The dev Worker answers that host itself, before the container (`cloudflare/src/media-host.js`):
+
+- `/pub/<public_id>/<token>/<n>.jpg`: one slide of one send. The engine writes a manifest per send (`uploads/pub/<public_id>.json`: the token's sha256, the expiry, the file names). The Worker reads it and the slide from R2 (`PUB_FILES`, bucket `vetto-dev`), checks the token hash, the expiry (2 hours) and the file name, and answers `image/jpeg` with `no-store`. Any failure is `404 Not found`. The token is never stored, only its hash.
+- The TikTok signature file at `TIKTOK_PREFIX_SIG_PATH`, for the URL prefix check.
+- `/legal/*`: forwarded to the engine (the privacy and terms pages the TikTok portal names).
+- Anything else on the host: 404. The app itself is never reachable there.
+
+Vars, in `env.dev` only (`cloudflare/wrangler.jsonc`): `PUBLIC_MEDIA_HOST`, `PUBLIC_MEDIA_BASE` (the engine reads it too), `PUB_PREFIX`, `TIKTOK_PREFIX_SIG_PATH`, `TIKTOK_PREFIX_SIG`, `POSTING_MODE` (`off` until the first test send; `inbox` turns sending on) and `TIKTOK_SCOPES`. Staging and production have none of them.
+
+Manual steps (not done by code):
+1. Remove the custom domain `media.vetto.world` from the Reel Mill Worker `reelmill-preview` (Workers, Settings, Domains & Routes).
+2. Deploy dev from the `dev` branch. The custom domain route attaches the host and makes its DNS record.
+3. Check that no Access application covers `media.vetto.world`.
+4. Smoke test: the signature file gives 200 with the same text as before, `/legal/privacy.html` gives 200, `/` gives 404, `/pub/pub_0000000000000000/<64 zeros>/0.jpg` gives 404. The TikTok portal still shows the prefix `https://media.vetto.world/pub/` as verified.
+5. In the TikTok portal (sandbox app): add the dev redirect URI `https://vetto-engine-dev.jetskibay.workers.dev/auth/tiktok/callback` and the sandbox target users.
+6. Paste `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET` (`wrangler secret put … --env dev`), after `ENGINE_SECRET_KEY`: with posting on, the engine refuses to store TikTok tokens or send without it.
+7. Connect TikTok on dev, then set `POSTING_MODE` to `inbox` (a one-line PR to `dev`) and send one carousel to the test account's inbox.
+
 ## Secrets
 
 Secrets are set per environment, never written in a file of the repository. Each command asks for the value:
@@ -145,6 +165,8 @@ Access asks for a one-time email code before anyone reaches the app. These paths
 | `/go/*` | people tapping a tracked link in a bio or an ad (`engine/routes/links.js`) | none needed: it only counts the tap and redirects; at most 5 counted taps an hour per address and link, bots not counted, no IP kept |
 | `/p/*` | panel members | the member's token in the link |
 | `/legal/*` | TikTok's app review, the drop pages | none, public text |
+| `media.vetto.world /pub/*` (dev only) | TikTok pulling the slides of an inbox send | a per-send token, checked against its hash, that expires after 2 hours |
+| `media.vetto.world /legal/*` (dev only) | TikTok's app review | none, public text |
 | `/tiktokPUYffIZpmVRCFhi4HdKjqRoN5cS99Nyf.txt` | TikTok's domain check (`engine/verify/`) | none |
 | `/welcome` | visitors of the landing page | none |
 | `/static/*` | every public page above (styles, scripts, fonts, logo) | none, no user data |
