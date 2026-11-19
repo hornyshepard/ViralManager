@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { execFileSync } from 'node:child_process';
 
 const { createAccountTables, migrateBrands } = await import('../lib/brand-migrate.js');
 const { validateKit, GROUPS } = await import('../lib/brand-kit.js');
@@ -53,15 +54,34 @@ test('brand 1 kit carries the identity', () => {
 test('import dry-run prints plan and writes nothing', () => {
   const f = tmpDb('dry.db');
   const r = importRun(f, { dryRun: true });
-  assert.equal(r.written.length, 15);
+  assert.equal(r.written.length, 16);
   assert.equal(kitRows(f).length, 0);
+});
+
+// The script must not load lib/db.js: that opens ENGINE_DATA_DIR/engine.db and runs the start migration (the kit backfill
+// included) on it, so a dry run against that file would write.
+test('the script dry run writes nothing, even to the database in ENGINE_DATA_DIR', () => {
+  const dataDir = fs.mkdtempSync(path.join(tmp, 'data-'));
+  const f = path.join(dataDir, 'engine.db');
+  fs.renameSync(tmpDb('marker1.db'), f);
+  const c = new DatabaseSync(f);
+  c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, 'kit:goal', ?)`).run(JSON.stringify({ primary: 'Mine', kpis: [] }));
+  c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, 'kit_fields_version', '1')`).run();
+  const all = () => c.prepare('SELECT brand_id, key, value FROM brand_settings ORDER BY brand_id, key').all();
+  const before = all();
+  const out = execFileSync(process.execPath, ['scripts/brand1-import.js', '--db', f, '--mode=fields', '--dry-run'],
+    { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, ENGINE_DATA_DIR: dataDir }, encoding: 'utf8' });
+  assert.match(out, /Would fill: .*goal\.target/);
+  assert.deepEqual(all(), before);
+  assert.deepEqual(fs.readdirSync(dataDir).filter(x => !x.startsWith('engine.db')), [], 'nothing else made in the data folder');
+  c.close();
 });
 
 test('import apply then re-apply is idempotent', () => {
   const f = tmpDb('apply.db');
-  assert.equal(importRun(f, { dryRun: false }).written.length, 15);
+  assert.equal(importRun(f, { dryRun: false }).written.length, 16);
   const first = kitRows(f);
-  assert.equal(first.length, 15);
+  assert.equal(first.length, 16);
   importRun(f, { dryRun: false });
   assert.deepEqual(kitRows(f), first);
 });
@@ -72,9 +92,9 @@ test('rollback removes kit rows only', () => {
   c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, 'link', 'x')`).run();
   c.close();
   importRun(f, { dryRun: false });
-  assert.equal(importRun(f, { rollback: true, dryRun: true }).removed, 15);
-  assert.equal(kitRows(f).length, 15, 'a dry-run rollback removes nothing');
-  assert.equal(importRun(f, { rollback: true, dryRun: false }).removed, 15);
+  assert.equal(importRun(f, { rollback: true, dryRun: true }).removed, 16);
+  assert.equal(kitRows(f).length, 16, 'a dry-run rollback removes nothing');
+  assert.equal(importRun(f, { rollback: true, dryRun: false }).removed, 16);
   assert.equal(kitRows(f).length, 0);
   const d = new DatabaseSync(f);
   assert.equal(d.prepare(`SELECT value FROM brand_settings WHERE key = 'link'`).get().value, 'x');
@@ -98,7 +118,7 @@ test('startup import is insert-missing', () => {
   const c = new DatabaseSync(f);
   try {
     migrateBrands(c, { quiet: true });
-    assert.equal(c.prepare(`SELECT COUNT(*) AS n FROM brand_settings WHERE key LIKE 'kit:%'`).get().n, 15);
+    assert.equal(c.prepare(`SELECT COUNT(*) AS n FROM brand_settings WHERE key LIKE 'kit:%'`).get().n, 16);
     c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:goal'`).run(JSON.stringify({ primary: 'changed by hand', kpis: [] }));
     c.prepare(`DELETE FROM brand_settings WHERE brand_id = 1 AND key = 'kit:people'`).run();
     migrateBrands(c, { quiet: true });

@@ -16,6 +16,7 @@ import { B, withBrand, currentBrand } from './brand-context.js';
 import { FEEDME_BRAND_ID } from './brand.js';
 import { brandCtx } from './brand-kit-store.js';
 import { promptMissing } from './brand-kit.js';
+import * as trends from './trends.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -86,12 +87,12 @@ function mondayMorning(d) {
 export async function tick(now = new Date(), deps = {}) {
   // Each live brand in turn; one brand failing does not stop the next one.
   for (const b of all('SELECT id, slug, name FROM brands WHERE archived_at IS NULL ORDER BY id')) {
-    try { await withBrand(b, () => brandWork(now)); } catch (e) { log(b.slug, 'failed:', e.message); }
+    try { await withBrand(b, () => brandWork(now, deps)); } catch (e) { log(b.slug, 'failed:', e.message); }
   }
   await machineWork(now, deps);
 }
 
-async function brandWork(now) {
+async function brandWork(now, deps = {}) {
   const miss = promptMissing(brandCtx());
   if (miss.length) return log(currentBrand().slug, 'skipped: kit incomplete, missing', miss.join(', '));
   const ms = now.getTime();
@@ -101,6 +102,15 @@ async function brandWork(now) {
     bset('last_metrics_pull', String(ms));
     try { log(currentBrand().slug, 'metrics', await pullAllMetrics(), 'variants and posts updated'); }
     catch (e) { bset('last_metrics_error', e.message); log(currentBrand().slug, 'metrics failed:', e.message); }
+  }
+  // trend radar, once a day (UTC): the day is recorded before the paid scan, so a crash cannot run it twice
+  const utcDay = now.toISOString().slice(0, 10);
+  if (trends.enabled() && trends.cleanTerms(brandCtx().content?.watch_terms).length && bget('last_trend_scan_day') !== utcDay) {
+    bset('last_trend_scan_day', utcDay);
+    try {
+      const r = await trends.scan('daily', deps.trendFetch, now);
+      log(currentBrand().slug, 'trend scan', r.terms, 'terms,', r.videos, 'videos', r.stopped ? `stopped: ${r.stopped}` : '', r.errors.length ? `${r.errors.length} errors` : '');
+    } catch (e) { log(currentBrand().slug, 'trend scan failed:', String(e.message).slice(0, 200)); }
   }
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
   const week = mondayMorning(now);

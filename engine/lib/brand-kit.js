@@ -1,4 +1,4 @@
-// Brand kit: the per-brand text that used to live in code. Pure (no DB, no brand-context import): the schema of the 15
+// Brand kit: the per-brand text that used to live in code. Pure (no DB, no brand-context import): the schema of the 16
 // stored groups, hand-written validators, and the D10 required-minimum check that says whether a brand is ready.
 // Writes reject unknown keys; reads drop them, so a field added and later reverted cannot break the brand. Every text field has a length limit.
 
@@ -19,6 +19,8 @@ const bool = () => ({ type: 'bool' });
 // The top-level folders of engine/public/ that are not a brand's own: a brand's logo folder (look.logo.dir) cannot be one of them.
 export const RESERVED_ASSET_DIRS = ['brand', 'fonts', 'fx', 'r16', 'vendor'];
 const HEX = /^#[0-9A-F]{6}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const AD_ID = /^$|^\d{6,25}$/;
 const IMAGE_FILE = /^$|^[\w.-]+\.(png|jpg|webp)$/;
 const font = () => obj({ family: short('Font family name', 'Fraunces', { pattern: /^[\w .-]+$/ }), file: short('Font file in public/fonts', 'Fraunces-Regular.ttf', { pattern: /^[\w.-]+\.(ttf|otf|woff2?)$/ }) });
 
@@ -100,14 +102,27 @@ export const SCHEMA = {
       hint: sentence('What goes in it', 'New models and what they change'),
       short: short('A short label for charts, or empty', 'Launches'),
     } }, 20),
-    native_share: { type: 'number', min: 0, max: 1 },
+    native_share: { type: 'number', min: 0, max: 1, default: 0.9 },
+    watch_terms: list(short('A TikTok search term the trend radar watches, 2-60 characters', 'desk setup', { min: 2, max: 60 }), 10, { default: [] }),
   },
   goal: {
     primary: sentence('Main goal', 'Grow the newsletter list'),
     kpis: list(short('A measure of success', 'Newsletter sign-ups'), 6),
+    // The month's target; {} is no goal. A missing goal row reads target {}; a stored goal row without a target reads an object of
+    // empty values, so callers test target.metric for "no goal". An empty number (0) under a field's minimum (here value, ads.days)
+    // means "not set": readers refuse with a sentence naming the kit field.
+    target: { ...obj({
+      metric: { type: 'enum', values: ['downloads', 'vouchers'] },
+      label: short('What the target counts, on the cards', 'Signal downloads'),
+      room: short('What the target counts, in the room', 'Signal app downloads'),
+      unit: short('The unit after the number', 'downloads'),
+      value: { type: 'number', min: 1, max: 1e7 },
+      from: short('First day, YYYY-MM-DD', '2026-11-01', { pattern: DAY }),
+      until: short('Last day, YYYY-MM-DD', '2026-11-30', { pattern: DAY }),
+    }), default: {} },
   },
   capabilities: {
-    vouchers: bool(), tracked_links: bool(), downloads: bool(), drops: bool(), app_store: bool(),
+    vouchers: bool(), tracked_links: bool(), downloads: bool(), drops: bool(), app_store: bool(), analytics: bool(),
   },
   people: {
     approvers: list(short('Who approves posts', 'Alex'), 6),
@@ -117,12 +132,28 @@ export const SCHEMA = {
     site: short('Website', 'https://signal.example'),
     drop_page: short('Drop page', 'https://signal.example/drop'),
     utm_param: short('UTM parameter', 'utm_source'),
+    target: text(300, { desc: 'Where a tracked link without its own address goes, with {code} once', example: 'https://signal.example/l?c={code}', pattern: /^https:\/\/[^\s]+$/, check: 'code' }),
   },
   store: {
     app_store_url: short('App store URL', 'https://apps.apple.com/app/signal'),
     ct_code: short('Campaign token', 'signal'),
+    app_id: short('App Store app id', '1234567890', { pattern: /^$|^\d{6,12}$/ }),
+    country: short('App Store country, lower case', 'us', { pattern: /^$|^[a-z]{2}$/ }),
+    lang: short('App Store page language', 'en-US', { pattern: /^$|^[a-z]{2}-[A-Z]{2}$/ }),
   },
-  ads: { formats: list(short('An ad format', 'story')) },
+  ads: {
+    formats: list(short('An ad format', 'story')),
+    advertisers: list(obj({ id: short('TikTok advertiser id', '1234567890123456789', { pattern: /^\d{6,25}$/ }), name: short('Ad account name', 'Signal Ads') }), 6),
+    bc: short('TikTok Business Center id', '1234567890123456789', { pattern: AD_ID }),
+    app: short('TikTok app id', '1234567890123456789', { pattern: AD_ID }),
+    geo_ids: list(short('A TikTok location id', '6252001', { pattern: /^\d{1,12}$/ }), 20),
+    identities: list(obj({ handle: short('TikTok @handle, without @', 'signaldaily', { pattern: /^[\w.]{2,30}$/ }), id: short('Its identity id', 'a1b2c3d4-0000-0000-0000-000000000000') }), 10),
+    min_daily: { type: 'number', min: 0, max: 1e6 },
+    daily: { type: 'number', min: 0, max: 1e6 },
+    days: { type: 'number', min: 1, max: 90 },
+    cap: { type: 'number', min: 0, max: 1e7 },
+    landing: sentence('What the traffic objective links to', 'tracked link: signal.example/l?c=…'),
+  },
   look: {
     colours: list(obj({
       name: short('Colour name', 'blue'),
@@ -144,6 +175,7 @@ export const SCHEMA = {
       shows: sentence('What the logo shows, in the kit text', 'a blue S in a circle'),
       accent_name: short('What the kit text calls the accent colour', 'signal blue'),
     }),
+    uploaded: bool(),   // true: the logo and font files come from the brand's upload folder
   },
   book: {
     source: sentence('Where the brand book comes from', 'Signal brand book, printed 1 Jan 2026'),
@@ -152,6 +184,9 @@ export const SCHEMA = {
     name_rule: sentence('How the full name is written', 'one word, lowercase'),
     colour_rule: sentence('What the brand book says about using colours, on the book page', 'Colours carry no meaning of their own.'),
     type_samples: obj({ display: short('Sample line in the display face, on the book page', 'Big news.'), reading: short('Sample line in the reading face, on the book page', 'Small print.') }),
+  },
+  files: {
+    characters: short('Folder of the character files under system/', 'characters', { pattern: /^$|^[a-z0-9-]+$/ }),
   },
   characters: null, // a list group, set below
 };
@@ -176,10 +211,12 @@ function check(spec, value, path, group, drop) {
       if (typeof value !== 'string') fail('must be text');
       const v = value.trim();
       if (v.length > spec.max) fail(`too long (max ${spec.max})`);
+      if (spec.min && v.length < spec.min) fail(`too short (min ${spec.min})`);
       if (spec.required && !v) fail('is required');
       if (v && spec.pattern && !spec.pattern.test(v)) fail('is malformed');
       if (v && spec.check === 'regex') { try { new RegExp(v, 'i'); } catch { fail('is not a valid regular expression'); } }
       if (v && spec.check === 'assetdir' && RESERVED_ASSET_DIRS.includes(v)) fail('is a reserved folder');
+      if (v && spec.check === 'code' && v.split('{code}').length !== 2) fail('must hold {code} exactly once');
       if (v && spec.check === 'currency' && !CURRENCIES.has(v)) fail('is not a known currency');
       if (v && spec.check === 'locale') {
         try { if (Intl.getCanonicalLocales(v).length !== 1) fail('is not a locale'); } catch (e) { if (e instanceof KitError) throw e; fail('is not a locale'); }

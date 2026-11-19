@@ -6,6 +6,7 @@ import * as swaptest from '../swaptest.js';
 import { LINE_MAX_WORDS } from '../copylint.js';
 import { ask } from '../claude/client.js';
 import { brandCtx } from '../brand-kit-store.js';
+import { mascotOf } from '../shots.js';
 import { str, arr, TEAM_CHOICES, BRANDING_DEFAULT, brandingOf } from './shared.js';
 
 // Brand first (system/CONTENT-BRAIN.md, section 2). Skills test #1 found the lines written with the slip-box more generic
@@ -18,10 +19,9 @@ import { str, arr, TEAM_CHOICES, BRANDING_DEFAULT, brandingOf } from './shared.j
 // precedents from what was tried and how it went. A precedent can be followed, adapted or broken; breaking one is an
 // experiment, not a mistake. So each entry carries its strength (lib/db.js brandText), and only the team's own guardrail
 // on BLOB and the logo is fixed. The brand brain still comes before the playbook and the notes.
-const mascotOf = ctx => ctx.identity.mascot?.name || '';
-export const RULEBOOK = (ctx = brandCtx()) => `${ctx.core.name} brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: ${mascotOf(ctx) ? `${mascotOf(ctx)} and the logo appear` : 'the logo appears'} only when the team ticked or asked for them. The brand brain comes before the notes below:`;
+export const RULEBOOK = (ctx = brandCtx()) => `${ctx.core.name} brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: ${(mascotOf(ctx)?.name || '') ? `${(mascotOf(ctx)?.name || '')} and the logo appear` : 'the logo appears'} only when the team ticked or asked for them. The brand brain comes before the notes below:`;
 export const PLAYBOOK = "Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.";
-export const ANCHOR_SPEC = (ctx = brandCtx()) => `anchor (what only ${ctx.core.name} has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; ${mascotOf(ctx) ? `${mascotOf(ctx)}, the mascot, and the logo` : 'the logo'} only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
+export const ANCHOR_SPEC = (ctx = brandCtx()) => `anchor (what only ${ctx.core.name} has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; ${(mascotOf(ctx)?.name || '') ? `${(mascotOf(ctx)?.name || '')}, the mascot, and the logo` : 'the logo'} only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
 export const ANCHOR_RULE = (ctx = brandCtx()) => `Branding is a choice per piece: some pieces carry a ${ctx.core.name} anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.`;
 export const cleanAnchor = x => ({ anchor: str(x?.anchor, 160).trim(), anchor_words: str(x?.anchor_words, 200).trim() });
 
@@ -34,7 +34,7 @@ export const BRAND_CODES = (ctx = brandCtx()) => ctx.identity.codes;
 export function anchorRule(anchor, { mascot = false, branding = BRANDING_DEFAULT, ctx = brandCtx() } = {}) {
   const a = cleanAnchor(anchor);
   const name = ctx.core.name;
-  const m = mascot ? mascotOf(ctx) : '';
+  const m = mascot ? (mascotOf(ctx)?.name || '') : '';
   const codes = [...BRAND_CODES(ctx), ...(m ? [m] : [])];
   const list = codes.join(', ');
   const level = brandingOf(branding);
@@ -111,7 +111,7 @@ ${brand}
 
 The team asked to make these pieces more ${name} ("Make it more ${name}"). Rewrite each one so that only ${name} could post it.
 - Keep its idea, its job and its length.
-- Rebuild the quoted words around a ${name} anchor from the rulebook: what the app does, the name play, the common enemy, or a feature from the Offer section. Putting the name or the logo on it is not enough, and never add ${mascotOf(ctx) ? `${mascotOf(ctx)} or the logo` : 'the logo'}: a person decides when they appear.
+- Rebuild the quoted words around a ${name} anchor from the rulebook: what the app does, the name play, the common enemy, or a feature from the Offer section. Putting the name or the logo on it is not enough, and never add ${(mascotOf(ctx)?.name || '') ? `${(mascotOf(ctx)?.name || '')} or the logo` : 'the logo'}: a person decides when they appear.
 - Write in the rulebook's Voice. Claim nothing the rulebook does not.
 
 ${list}

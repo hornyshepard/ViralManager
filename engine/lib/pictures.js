@@ -53,14 +53,16 @@ export function batch(n) {
   return { count: n, usd: total, text: `${n} slide${n === 1 ? '' : 's'} × ${usd(rate())} = ${usd(total)}` };
 }
 
-// This month's pictures, for the cap: approved and not failed counts in full; failed after Hypit started its build may
-// have been charged; failed before it, nothing was sent. One total for the machine (one Cloudflare account pays); the
-// per-brand cap comes in PR6.
-const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
-spend.countAlso(() => one(`SELECT
+// A month's pictures, for the caps: approved and not failed counts in full; failed after Hypit started its build may
+// have been charged; failed before it, nothing was sent. With no arguments, this month for the machine (one Cloudflare
+// account pays); with a month key and a brand, that brand's (lib/spend.js brandMonth).
+spend.countAlso((key, brandId) => {
+  const [when, at] = spend.inMonth('approved_at', key);
+  return one(`SELECT
     COALESCE(SUM(CASE WHEN status IN ('queued', 'running', 'done') THEN usd ELSE 0 END), 0) AS made,
     COALESCE(SUM(CASE WHEN status = 'error' AND build_id IS NOT NULL THEN usd ELSE 0 END), 0) AS charged
-  FROM picture_jobs WHERE ${THIS_MONTH} /* every brand */`));
+  FROM picture_jobs WHERE ${when} AND (? IS NULL OR brand_id = ?) /* every brand */`, ...at, ...spend.brandSql(brandId));
+});
 
 // Jobs live in memory, so a picture still waiting or running when the app stopped is marked here, at start.
 // Hypit may still finish a build that started; its picture is not picked up, so generating again pays again. Every brand.

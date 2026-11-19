@@ -23,8 +23,11 @@ const B1 = FEEDME_BRAND_ID;
 // The start fills brand 1's empty kit fields from scripts/brand1-kit.js once per version, so a value a person cleared later
 // stays cleared. Raise it when brand1-kit.js gains fields that stored kits should receive. The version done is the
 // brand_settings row KIT_FIELDS_KEY of brand 1 (not a kit:* row, so removeKit leaves it).
-export const KIT_FIELDS_VERSION = 1;
+export const KIT_FIELDS_VERSION = 3;
 export const KIT_FIELDS_KEY = 'kit_fields_version';
+// The default brand cap went from $30 to $200 a month (lib/spend.js). The machine `settings` key that says the brands
+// still at the old default were moved, once (migrateBrands).
+export const CAP_200_KEY = 'brand_cap_default_200';
 const roleList = ROLES.map(r => `'${r}'`).join(', ');
 
 // Step 2. lib/db.js calls it right after users, so a table made by any module can already point at brands(id).
@@ -32,7 +35,7 @@ export function createAccountTables(db) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS brands (
   id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_by INTEGER REFERENCES users(id),
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP, archived_at TEXT, monthly_cap_usd REAL NOT NULL DEFAULT 30, timezone TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, archived_at TEXT, monthly_cap_usd REAL NOT NULL DEFAULT 200, timezone TEXT,
   onboarded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS memberships (
@@ -329,6 +332,16 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
     const done = Number(db.prepare('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?').get(B1, KIT_FIELDS_KEY)?.value) || 0;
     const opts = done < kitFieldsVersion ? { mode: 'fields', marker: { key: KIT_FIELDS_KEY, value: kitFieldsVersion } } : { mode: 'missing' };
     for (const bad of importKit(db, B1, BRAND1_KIT, opts).invalid || []) log(`brand ${B1}: kit row left as it is, it does not validate: ${bad}`);
+  }
+  // Once per database: a brand still at the old $30 default cap moves to $200. A cap set after that, $30 included, stays.
+  if (tableExists(db, 'settings') && !db.prepare('SELECT 1 FROM settings WHERE key = ?').get(CAP_200_KEY)) {
+    db.exec('BEGIN');
+    try {
+      const moved = Number(db.prepare('UPDATE brands SET monthly_cap_usd = 200 WHERE monthly_cap_usd = 30 /* every brand */').run().changes);
+      db.prepare("INSERT INTO settings (key, value) VALUES (?, '1')").run(CAP_200_KEY);
+      db.exec('COMMIT');
+      if (moved) log(`brand cap: ${moved} brand${moved === 1 ? '' : 's'} moved from the old $30 default to $200 a month`);
+    } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
   }
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);

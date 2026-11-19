@@ -112,7 +112,8 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
   assert.ok(lines.some(l => /62 brand tables, 0 rows without a brand/.test(l)), lines.join('\n'));
 
   const after = mig.rowCounts(old);
-  for (const t of Object.keys(before)) assert.equal(after[t], before[t], `rows of ${t}`);
+  // settings gains one row: the machine marker of the $200 default brand cap (mig.CAP_200_KEY)
+  for (const t of Object.keys(before)) assert.equal(after[t], before[t] + (t === 'settings' ? 1 : 0), `rows of ${t}`);
   const ids = (t, col = 'id') => old.prepare(`SELECT ${col} AS v FROM ${t} ORDER BY 1`).all().map(x => x.v);
   assert.deepEqual(ids('users'), [1, 2, 4]);
   assert.deepEqual({ ...old.prepare('SELECT name, api_token, password_hash, email FROM users WHERE id = 4').get() },
@@ -149,7 +150,7 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
     { brand_id: 1, key: 'paid_measurement', value: '{"on":false}' }]);
   assert.deepEqual(old.prepare('SELECT user_id, brand_id, key FROM user_settings ORDER BY user_id, key').all().map(x => ({ ...x })), [
     { user_id: 1, brand_id: 1, key: 'last_seen' }, { user_id: 1, brand_id: 1, key: 'layout:core' }, { user_id: 2, brand_id: 1, key: 'r16:seen' }]);
-  assert.equal(old.prepare('SELECT COUNT(*) AS n FROM settings').get().n, 7);
+  assert.equal(old.prepare('SELECT COUNT(*) AS n FROM settings').get().n, 8, 'the 7 old rows and the cap marker');
 
   // The keys are per brand now: a second brand may reuse FeedMe's names, days and picks, one brand may not repeat them.
   old.exec(`INSERT INTO brands (id, slug, name) VALUES (2, 'other', 'Other')`);
@@ -324,6 +325,21 @@ test('the start (migrateBrands) backfills a PR2a-shaped kit:identity row and log
   assert.ok(logs.some(m => /brand 1: kit row left as it is.*goal/.test(m)));
 });
 
+// A brand 1 database the start brought to kit-fields version 1 (PR2b): goal and ads rows without the version 2 fields.
+test('the start brings a version 1 brand 1 kit to version 2: goal.target and ads.advertisers come in, set values stay', () => {
+  const c = kitDb();
+  putRow(c, 1, 'goal', { primary: 'Mine', kpis: ['downloads'] });
+  putRow(c, 1, 'ads', { formats: ['9:16'] });
+  c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, ?, '1')`).run(mig.KIT_FIELDS_KEY);
+  mig.migrateBrands(c, { log: quiet, quiet: true });
+  const row = (g) => JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(`kit:${g}`).value);
+  assert.deepEqual(row('goal').target, BRAND1_KIT.goal.target);
+  assert.equal(row('goal').primary, 'Mine');
+  assert.deepEqual(row('ads').advertisers, BRAND1_KIT.ads.advertisers);
+  assert.deepEqual(row('ads').formats, ['9:16']);
+  assert.equal(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(mig.KIT_FIELDS_KEY).value, String(mig.KIT_FIELDS_VERSION));
+});
+
 test('the start backfills once per kit-fields version: a cleared field stays cleared until the version goes up', () => {
   const c = kitDb();
   const identity = () => JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value);
@@ -379,4 +395,24 @@ test('fields mode dry run writes nothing, through importKit and the script', () 
 
 test('importKit refuses an unknown mode', () => {
   assert.throws(() => importKit(kitDb(), 1, BRAND1_KIT, { mode: 'fieldz' }), /unknown mode/);
+});
+
+// The default brand cap went from $30 to $200 a month (lib/spend.js): once per database, a brand still at exactly $30
+// moves to $200, and a cap set after that, $30 included, is never changed again.
+test('the start moves brands at the old $30 default cap to $200, once', () => {
+  const c = kitDb();
+  c.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
+  c.prepare('UPDATE brands SET monthly_cap_usd = 30 WHERE id = 1').run();
+  c.prepare('UPDATE brands SET monthly_cap_usd = 50 WHERE id = 2').run();
+  const caps = () => c.prepare('SELECT id, monthly_cap_usd AS cap FROM brands ORDER BY id').all().map(x => [x.id, x.cap]);
+  mig.migrateBrands(c, { log: quiet, quiet: true });
+  assert.deepEqual(caps(), [[1, 200], [2, 50]]);
+  assert.ok(c.prepare('SELECT 1 FROM settings WHERE key = ?').get(mig.CAP_200_KEY), 'the marker is written');
+  c.prepare('UPDATE brands SET monthly_cap_usd = 30 WHERE id = 1').run();
+  mig.migrateBrands(c, { log: quiet, quiet: true });
+  assert.deepEqual(caps(), [[1, 30], [2, 50]], 'a $30 cap set later stays');
+  const fresh = new DatabaseSync(':memory:');
+  fresh.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+  mig.createAccountTables(fresh);
+  assert.equal(fresh.prepare('SELECT monthly_cap_usd AS cap FROM brands WHERE id = 1').get().cap, 200, 'a new brand starts at $200');
 });

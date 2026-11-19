@@ -1,15 +1,17 @@
 // The kit store: each kit group is one JSON row in brand_settings under `kit:<group>`. getBrandContext reads them with the
 // brands columns and the Voice rule into one validated, frozen context. A broken row throws and names the brand and the
-// group: no half-filled context, no fallback to defaults. No cache: every call reads the database.
+// group: no half-filled context, no fallback to defaults. Cached per withBrand scope until a write on the same connection (total_changes() moves); inside a transaction or outside a scope every call reads (ROLLBACK does not move total_changes()).
 import { db } from './db.js';
-import { B } from './brand-context.js';
+import { B, currentBrand } from './brand-context.js';
 import { GROUPS, SCHEMA, KitError, validateGroup, deepFreeze } from './brand-kit.js';
 import { put } from './brand-kit-write.js';
 
 export { importKit, removeKit } from './brand-kit-write.js';
 
-// The empty value of a spec: '' for text, 0 for a number, false for a bool, [] for a list, an object of empties for an object.
+// The empty value of a spec: its default when it has one, else '' for text, 0 for a number, false for a bool, [] for a list,
+// an object of empties for an object.
 function empty(spec) {
+  if (spec.default !== undefined) return structuredClone(spec.default);
   switch (spec.type) {
     case 'number': return 0;
     case 'bool': return false;
@@ -26,7 +28,7 @@ function fillObj(fields, v) {
 }
 const fill = (g, v) => (SCHEMA[g]._list ? v : fillObj(SCHEMA[g], v));
 
-export function getBrandContext(brandId, conn = db) {
+function readBrandContext(brandId, conn) {
   const brand = conn.prepare('SELECT id, slug, name, archived_at, monthly_cap_usd, timezone FROM brands WHERE id = ?').get(brandId);
   if (!brand) throw new Error(`unknown brand ${brandId}`);
   const rows = new Map(conn.prepare(`SELECT key, value FROM brand_settings WHERE brand_id = ? AND key LIKE 'kit:%'`).all(brandId).map((r) => [r.key, r.value]));
@@ -45,6 +47,20 @@ export function getBrandContext(brandId, conn = db) {
   const voice = conn.prepare(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Voice' ORDER BY position, id`).all(brandId);
   ctx.brain = { voice: voice.map((r) => r.rule).join('\n') };
   return deepFreeze(ctx);
+}
+
+const cache = new WeakMap();
+export function getBrandContext(brandId, conn = db) {
+  const scope = currentBrand();
+  if (!scope || conn.isTransaction) return readBrandContext(brandId, conn);
+  const changes = conn.prepare('SELECT total_changes() AS n').get().n;
+  let byBrand = cache.get(scope);
+  if (!byBrand) cache.set(scope, byBrand = new Map());
+  const hit = byBrand.get(brandId);
+  if (hit && hit.conn === conn && hit.changes === changes) return hit.ctx;
+  const ctx = readBrandContext(brandId, conn);
+  byBrand.set(brandId, { conn, changes, ctx });
+  return ctx;
 }
 
 export const brandCtx = () => getBrandContext(B());

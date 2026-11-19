@@ -299,14 +299,19 @@ export function promptSize(s) {
 // waiting for the anchor's yes is held, so the month never pays an anchor for a video it could not finish.
 // A call counts in the month it was sent (its `at`): the real background can be approved in a later month than the swap.
 // The real background's cut-outs still to come are held while it runs, like the video behind an anchor.
-// One total for the machine (one Cloudflare account and one Replicate key pay); the per-brand cap comes in PR6.
-const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
-export function monthOf() {
+// One total for the machine (one Cloudflare account and one Replicate key pay), and one per brand for its own cap.
+// With no arguments, this month for the machine; with a month key ('YYYY-MM') and a brand, that brand's month
+// (lib/spend.js brandMonth). A background still running holds its rest in the current month only.
+export function monthOf(key, brandId) {
   let made = 0;
   let charged = 0;
-  const since = one("SELECT datetime('now', 'start of month') AS t").t;
-  const inMonth = c => !c.at || String(c.at).replace('T', ' ').slice(0, 19) >= since;
-  for (const r of all(`SELECT status, estimate_usd, calls, background, ${THIS_MONTH} AS current FROM character_swaps WHERE ${THIS_MONTH} OR background LIKE '%"approved_at"%' /* every brand */`)) {
+  const [when, at] = spend.inMonth('approved_at', key);
+  const since = key === undefined ? one("SELECT datetime('now', 'start of month') AS t").t : `${key}-01 00:00:00`;
+  const until = key === undefined ? null : one("SELECT datetime(?, '+1 month') AS t", since).t;
+  const inMonth = c => { const t = String(c.at).replace('T', ' ').slice(0, 19); return !c.at || (t >= since && (until === null || t < until)); };
+  const now = key === undefined || key === spend.monthKey();
+  for (const r of all(`SELECT status, estimate_usd, calls, background, ${when} AS current FROM character_swaps
+      WHERE (${when} OR background LIKE '%"approved_at"%') AND (? IS NULL OR brand_id = ?) /* every brand */`, ...at, ...at, ...spend.brandSql(brandId))) {
     const calls = (json(r.calls, []) || []).filter(inMonth);
     for (const c of calls) {
       if (['done', 'running'].includes(c.outcome)) made += Number(c.usd) || 0;
@@ -314,7 +319,7 @@ export function monthOf() {
     }
     if (r.status === 'anchor' && r.current) made += Number(r.estimate_usd) || 0;
     const bg = json(r.background, null);
-    if (bg?.status === 'running') {
+    if (now && bg?.status === 'running') {
       const sent = (json(r.calls, []) || []).filter(c => c.model === realbg.MODEL && c.at >= bg.approved_at && ['done', 'running', 'unknown'].includes(c.outcome));
       made += Math.max(0, (Number(bg.estimate_usd) || 0) - sent.reduce((a, c) => a + (Number(c.usd) || 0), 0));
     }

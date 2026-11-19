@@ -23,10 +23,11 @@ export const TESTBRAND_KIT = {
     territories: [{ key: 'spring', label: 'Spring planting', hint: 'Seeds, soil and first tools', short: 'Spring' }, { key: 'autumn', label: 'Autumn tidy-up', hint: 'Rakes, pruning and storage' }],
     native_share: 0.5,
   },
-  goal: { primary: 'downloads', kpis: ['downloads'] },
-  capabilities: { vouchers: true, tracked_links: true, downloads: true, drops: true, app_store: true },
+  goal: { primary: 'downloads', kpis: ['downloads'],
+    target: { metric: 'vouchers', label: 'Gutscheine eingelöst', room: 'Test Brand Gutscheine', unit: 'Gutscheine', value: 240, from: '2026-11-01', until: '2026-11-30' } },
+  capabilities: { vouchers: true, tracked_links: true, downloads: true, drops: true, app_store: true, analytics: true },
   people: { approvers: ['Tess', 'Theo'], team_size: 2 },
-  links: {},
+  links: { target: 'https://garden.example/l?c={code}' },
   store: {},
   ads: { formats: ['9:16'] },
   look: {
@@ -40,6 +41,7 @@ export const TESTBRAND_KIT = {
     fonts: { display: { family: 'Fraunces', file: 'Fraunces-Bold.ttf' }, reading: { family: 'Karla', file: 'Karla-Regular.ttf' }, reading_bold: { family: 'Karla', file: 'Karla-Bold.ttf' } },
   },
   book: {},
+  files: {},
   characters: [{ name: 'Gus', role: 'host', look: 'A friendly gardener in a straw hat', image: '' }],
 };
 
