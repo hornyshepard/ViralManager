@@ -94,6 +94,16 @@ export async function build(now = new Date(), { userId = null } = {}) {
   if (!made.changes) return { setId: setOn(dayOf(now, ctx)).id, options: 0, done: Promise.resolve() };
   const setId = Number(made.lastInsertRowid);
   const finish = (status, error = null) => run('UPDATE daily_sets SET status = ?, error = ? WHERE id = ? AND brand_id = ?', status, error, setId, B());
+  // Whatever throws from here on ends the set as an error: it is never left running.
+  try {
+    return await fill(setId, n, now, { ctx, userId, finish });
+  } catch (e) {
+    finish('error', String(e.message).slice(0, 600));
+    return { setId, options: 0, done: Promise.resolve() };
+  }
+}
+
+async function fill(setId, n, now, { ctx, userId, finish }) {
   try {
     spend.guard('media', n * (TEXT_USD + coverDrafts.estimate()));
   } catch (e) { finish('error', e.message); return { setId, options: 0, done: Promise.resolve() }; }

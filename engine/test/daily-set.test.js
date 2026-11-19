@@ -9,7 +9,7 @@ const images = await import('../lib/images.js');
 const daily = await import('../lib/daily-set.js');
 const spend = await import('../lib/spend.js');
 const sch = await import('../lib/scheduler.js');
-const { run, one, all } = await import('../lib/db.js');
+const { db, run, one, all } = await import('../lib/db.js');
 const { B } = await import('../lib/brand-context.js');
 const { brandCtx } = await import('../lib/brand-kit-store.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
@@ -156,6 +156,7 @@ test('candidates rank by outperformance, else newest first', () => withTestBrand
 
 test('the cap refuses the build before any call', () => withTestBrand(async () => {
   for (let i = 0; i < 3; i++) save();
+  const before = spend.limits(T).cap;
   spend.setLimits(T, { cap: 0.01 });
   try {
     const r = await daily.build(NOON);
@@ -166,7 +167,19 @@ test('the cap refuses the build before any call', () => withTestBrand(async () =
     assert.equal(carousels(), 0, 'no carousel written');
     assert.equal(paints, 0, 'nothing painted');
     assert.equal(one('SELECT COUNT(*) AS n FROM generations WHERE brand_id = ? AND task = ?', T, 'daily_carousel')?.n ?? 0, 0);
-  } finally { spend.setLimits(T, { cap: null }); }
+  } finally { spend.setLimits(T, { cap: before }); }
+  assert.equal(spend.limits(T).cap, before);
+}));
+
+test('a failure after the set row ends the set as an error, not running', () => withTestBrand(async () => {
+  save();
+  db.exec('ALTER TABLE remix_sets RENAME TO remix_sets_away');   // candidates() now throws
+  let r;
+  try { r = await daily.build(NOON); } finally { db.exec('ALTER TABLE remix_sets_away RENAME TO remix_sets'); }
+  const set = one('SELECT * FROM daily_sets WHERE id = ? AND brand_id = ?', r.setId, T);
+  assert.equal(set.status, 'error');
+  assert.match(set.error, /no such table: remix_sets/);
+  assert.equal(r.options, 0);
 }));
 
 test('pick returns shown order and losers; a second pick throws', () => withTestBrand(async () => {
@@ -196,12 +209,44 @@ test('another brand cannot pick this brand\'s set', async () => {
 
 test('the scheduler builds at 06:00 local, not before', () => withTestBrand(async () => {
   for (let i = 0; i < 3; i++) save();
-  const deps = { pullOrganic: async () => ({}), pullReport: async () => ({}) };
+  const jobs = [];
+  const deps = { pullOrganic: async () => ({}), pullReport: async () => ({}), onDaily: j => jobs.push(j) };
   await sch.tick(new Date('2026-11-25T04:45:00Z'), deps);   // 05:45 in Berlin
+  assert.equal(jobs.length, 0);
   assert.equal(one(`SELECT COUNT(*) AS n FROM daily_sets WHERE brand_id = ? AND day = '2026-11-25'`, T).n, 0);
   await sch.tick(new Date('2026-11-25T05:00:00Z'), deps);   // 06:00 in Berlin
+  assert.equal(jobs.length, 1);
+  await Promise.all(jobs);
   const set = one(`SELECT * FROM daily_sets WHERE brand_id = ? AND day = '2026-11-25'`, T);
   assert.ok(set, 'built at 06:00');
   assert.equal(optionsOf(set.id).length, 3);
+  assert.equal(set.brand_id, T, 'the options were written after awaits, still in this brand');
+  assert.ok(optionsOf(set.id).every(o => o.brand_id === T));
   assert.equal(one(`SELECT COUNT(*) AS n FROM daily_sets WHERE brand_id = 1`).n, 0, 'brand 1 has no set');
 }));
+
+test('a hanging build for one brand does not stop the next brand or the machine work', async () => {
+  const { TESTBRAND, TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
+  const { importKit } = await import('../lib/brand-kit-store.js');
+  const next = Number(run('INSERT INTO brands (slug, name, timezone) VALUES (?, ?, ?)', 'daily-next', 'Daily Next', TESTBRAND.timezone).lastInsertRowid);
+  importKit(db, next, TESTBRAND_KIT, { mode: 'missing' });
+  assert.ok(next > T, 'built after Test Brand in the tick');
+  const calls = [], jobs = [], afterAwait = [];
+  const dailyBuild = async () => {
+    const id = B();
+    calls.push(id);
+    if (id === T) return new Promise(() => {});   // never ends
+    await new Promise(r => setTimeout(r, 5));
+    afterAwait.push(B());
+    return { setId: 0, options: 0 };
+  };
+  const deps = { pullOrganic: async () => ({}), pullReport: async () => ({}), dailyBuild, onDaily: j => jobs.push(j) };
+  run(`DELETE FROM settings WHERE key = 'last_backup_day'`);
+  let timer;
+  const stuck = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('the tick waited for the build')), 5000); });
+  await Promise.race([sch.tick(new Date('2026-11-26T05:30:00Z'), deps), stuck]).finally(() => clearTimeout(timer));
+  assert.deepEqual(calls, [T, next], 'the next brand got its build in the same tick');
+  assert.equal(one(`SELECT value FROM settings WHERE key = 'last_backup_day'`)?.value, '2026-11-26', 'the machine work ran');
+  await jobs[1];
+  assert.deepEqual(afterAwait, [next], 'the build kept its brand after an await, outside the tick');
+});
