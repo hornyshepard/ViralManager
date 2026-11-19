@@ -53,7 +53,7 @@ function stayAwake() {
 let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopping = true; children.forEach(c => c.kill('SIGTERM')); process.exit(0); });
 
-console.log(`Starting FeedMe Engine on port ${port}${base ? ` · public address ${base}` : ''}`);
+console.log(`Starting Vetto engine on port ${port}${base ? ` · public address ${base}` : ''}`);
 stayAwake();
 startApp();
 startTunnel();

@@ -216,6 +216,5 @@
  {"file":"engine/scripts/radar-relabel.js","term":"feedme","max":1,"reason":"comment uses brand 1 (feedme) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/scripts/relevel.js","term":"Dumitru","max":1,"reason":"comment credits Dumitru by name (who asked or approved); text only, no runtime effect","slice":"PR5"},
  {"file":"engine/scripts/relevel.js","term":"feedme","max":3,"reason":"comment uses brand 1 (feedme) as the worked example; text only, no runtime effect","slice":"PR5"},
- {"file":"engine/scripts/tiles-gray.py","term":"Dumitru","max":1,"reason":"hand-run maintenance script prints or defaults to brand 1 names; run by a person, not on the request path","slice":"PR5"},
- {"file":"engine/scripts/up.js","term":"FeedMe","max":1,"reason":"hand-run maintenance script prints or defaults to brand 1 names; run by a person, not on the request path","slice":"PR5"}
+ {"file":"engine/scripts/tiles-gray.py","term":"Dumitru","max":1,"reason":"hand-run maintenance script prints or defaults to brand 1 names; run by a person, not on the request path","slice":"PR5"}
 ]

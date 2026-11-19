@@ -122,11 +122,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   // Express 5 hands a listen error (such as a busy port) to this callback: say so instead of claiming to run.
   app.listen(config.port, config.host, err => {
     if (err) {
-      console.error(`\nFeedMe Engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
+      console.error(`\nVetto engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
       process.exit(1);
     }
     const lan = Object.values(os.networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
-    console.log(`\nFeedMe Engine is running:`);
+    console.log(`\nVetto engine is running:`);
     console.log(`  local:        http://localhost:${config.port}`);
     if (lan && !config.host) console.log(`  on Wi-Fi:     http://${lan}:${config.port}`);
     console.log(`  public URL:   ${config.baseUrl}`);
