@@ -349,3 +349,12 @@ test('the script adds the 4 test accounts by their names: --dry-run changes noth
     sqlite.close();
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
 });
+
+test('neutral copy: the handle example names no brand; a demo cover is the kit app icon, or none', async () => {
+  assert.throws(() => social.normHandle('meme feed'), /such as @yourbrand\./);
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const covers = await withTestBrand(async () => { tiktok.connectDemo(); return (await tiktok.listVideos()).map(v => v.cover_image_url); });
+  assert.equal(covers.length, 3);
+  assert.deepEqual(covers, [undefined, undefined, undefined], 'Test Brand has no app icon in its kit');
+  assert.equal((await tiktok.listVideos())[0].cover_image_url, '/static/feedme/app-icon.png', 'brand 1 keeps its cover: the kit app icon');
+});

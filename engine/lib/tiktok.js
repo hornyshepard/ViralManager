@@ -8,6 +8,7 @@ import { config, modes, redirectUri } from './config.js';
 import { db, one, run, all, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as secrets from './secrets.js';
+import { faceOf } from './brandbook.js';
 
 const API = 'https://open.tiktokapis.com';
 const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,share_url,duration,view_count,like_count,comment_count,share_count';
@@ -183,7 +184,7 @@ function demoVideo(v) {
   const shareRate = 0.008 + (h % 32) / 1000;
   return {
     id: v.id, title: v.title, video_description: v.title, create_time: Math.floor(v.created_ms / 1000),
-    cover_image_url: '/static/feedme/app-icon.png', share_url: `https://www.tiktok.com/@demo/video/${v.id}`, duration: 9,
+    cover_image_url: faceOf()?.appIcon || undefined, share_url: `https://www.tiktok.com/@demo/video/${v.id}`, duration: 9,
     view_count: views, like_count: Math.round(views * 0.08), comment_count: Math.round(views * 0.01),
     share_count: Math.round(views * shareRate),
   };
