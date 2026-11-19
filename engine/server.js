@@ -11,6 +11,7 @@ import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
 import { dashboards } from './routes/dashboards.js';
 import { radar } from './routes/radar.js';
+import { trendsRouter } from './routes/trends.js';
 import { cleanRouter } from './routes/clean.js';
 import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
@@ -37,6 +38,7 @@ import { paidRouter } from './routes/paid.js';
 import { tasteRouter } from './routes/taste.js';
 import { campaignsRouter } from './routes/campaigns.js';
 import { marketingRouter } from './routes/marketing.js';
+import { spendRouter } from './routes/spend.js';
 import { boardRouter } from './routes/board.js';
 import { onboardingRouter, onboardingGate } from './routes/onboarding.js';
 import { linksRouter } from './routes/links.js';
@@ -93,7 +95,7 @@ export function createApp() {
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, linksRouter, connectionsRouter, tiktokRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

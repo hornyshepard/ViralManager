@@ -57,6 +57,7 @@
         // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token
         // (the secret ENGINE_KB_TOKEN, for the English edition; without it the Romanian one is read).
         "ENGINE_KB_SYNC": "off",
+        "ENGINE_CAP_200_MOVE": "on",
         "EMAIL_FROM": "Vetto <login@mail.vetto.world>"
       }
     },
@@ -84,6 +85,7 @@
         "R2_BUCKET": "vetto-dev",
         "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
         "ENGINE_KB_SYNC": "off",
+        "ENGINE_CAP_200_MOVE": "on",
         "ENGINE_PRODUCE_MONTHLY_USD": "0",
         // The host the Worker answers itself; the engine reads PUBLIC_MEDIA_BASE to build the slide URLs it gives TikTok.
         "PUBLIC_MEDIA_HOST": "media.vetto.world",

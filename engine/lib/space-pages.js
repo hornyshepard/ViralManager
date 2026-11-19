@@ -8,13 +8,13 @@ export const PAGES = {
     '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour'],
   core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
-  lens: ['/lens', '/radar', '/radar/:id', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
+  lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
     '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/publications/:id'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
     '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok'],
-  stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests'],
+  stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
   atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
 };
 const pattern = route => new RegExp(`^${route.replace(/[.]/g, '\\.').replace(/:[a-z]+/gi, '[^/]+')}`);
@@ -46,7 +46,7 @@ export const TYPES = {
   '/core': 'A', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
   '/characters': 'B', '/characters/:id': 'E',
   // Lens
-  '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',
+  '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/trends': 'C', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',
   '/radar/brands/:platform/:handle': 'E', '/radar/brands/compare/:id': 'E', '/library': 'C', '/radar/download': 'F',
   // Studio
   '/studio': 'A', '/units': 'C', '/ideas': 'C', '/ideas/:id': 'E', '/units/:id': 'E', '/batches': 'D', '/batches/:id': 'E',
@@ -58,7 +58,7 @@ export const TYPES = {
   '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B',
   // Stage
   '/stage': 'A', '/campaigns': 'C', '/campaigns/new': 'F', '/campaigns/:id': 'G', '/drops': 'C', '/drops/new': 'F', '/units/:id/ad-plan': 'G',
-  '/stage/store': 'B', '/stage/tests': 'B',
+  '/stage/store': 'B', '/stage/tests': 'B', '/stage/spend': 'B',
   // Atlas
   '/atlas': 'A', '/to-post/accounts': 'C', '/connect': 'I', '/account-plans': 'F',
 };

@@ -258,7 +258,7 @@ export function gateTabs() {
 // Tabs: the pages of one space (rebrand stage 3, 2 Nov 2026), the same rows as its preview in the menu. Quiet, one row,
 // scrolls on a phone. The old names stay as aliases, so a page keeps asking for "its" tabs.
 // Lens: what our audience already sees. The Ads library joined it (decided 28 Oct).
-export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
+export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/trends', 'Trends'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
 export const LENS_TABS = RADAR_TABS;
 // Studio: what we are making, from the idea to the piece ready to post.
 export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
@@ -275,7 +275,7 @@ export function signalTabs() {
   return paidOn() ? [...list, ['/paid', 'Paid ads']] : list;
 }
 // Stage: how we make it bigger.
-export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests']];
+export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests'], ['/stage/spend', 'Spend']];
 export const stageTabs = () => { const off = offPages(); return STAGE_TABS.filter(([h]) => !off.has(h)); };
 // The older sprint tests' own two tabs, shown only on their pages.
 export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];

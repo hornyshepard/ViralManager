@@ -11,6 +11,7 @@ import * as trace from './trace.js';
 import { brandCtx } from './brand-kit-store.js';
 import { needKit } from './brand-kit.js';
 import * as openrouter from './claude/openrouter.js';
+import * as spend from './spend.js';
 
 export const MODEL = process.env.ENGINE_KB_PICK_MODEL || 'claude-sonnet-5-5';
 // Where Claude picks: the campaign room by default; content only with ENGINE_KB_PICK=all. Never in demo mode.
@@ -31,6 +32,7 @@ export const userText = ({ query, what, slots, k, ctx = brandCtx() }) => {
 export async function pick(notes, { query, what, slots = null, k = 15, model = MODEL, timeoutMs = 20000, ctx = brandCtx() }) {
   if (modes.claude === 'demo') return [];   // no key: nothing picked, the caller uses word matching
   needKit(ctx);
+  spend.guard('text');   // SpendCapError at the brand cap, before the call: the caller falls back to word matching
   const user = userText({ query, what, slots, k, ctx });
   const t0 = Date.now();
   const or = openrouter.on();   // through OpenRouter on its one model (lib/claude/openrouter.js)

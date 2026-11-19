@@ -120,3 +120,14 @@ test('a kit without native_share reads as 0.9', () => {
   assert.equal(validateGroup('content', { territories: [] }, { drop: true }).native_share, 0.9);
   assert.equal(validateGroup('content', { native_share: 0.5 }).native_share, 0.5);
 });
+
+test('content.watch_terms validates', () => {
+  assert.throws(() => validateGroup('content', { watch_terms: ['x'.repeat(61)] }), /kit:content: watch_terms/);
+  assert.throws(() => validateGroup('content', { watch_terms: Array.from({ length: 11 }, (_, i) => `term ${i}`) }), /kit:content: watch_terms/);
+  assert.deepEqual(validateGroup('content', { watch_terms: ['desk setup'] }).watch_terms, ['desk setup']);
+  assert.deepEqual(validateGroup('content', {}).watch_terms, []);
+});
+
+test('content.watch_terms refuses a term under 2 characters', () => {
+  assert.throws(() => validateGroup('content', { watch_terms: ['x'] }), /kit:content: watch_terms\[0\] too short/);
+});
