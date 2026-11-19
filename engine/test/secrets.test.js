@@ -67,3 +67,39 @@ test('start-up re-seals v1 to v2', async () => {
   assert.ok(row.refresh_token.startsWith('enc:v2:'));
   assert.equal(await withBrand(1, () => tiktok.accessToken(id)), 'plain-access');
 });
+
+// Posting on, no key: the refresh call must not be made (TikTok rotates the refresh token on use, a guard after the
+// call would lose the new tokens), and saveTokens refuses real rows.
+function withPostingNoKey(fn) {
+  return async () => {
+    const realFetch = globalThis.fetch;
+    const seen = [];
+    globalThis.fetch = async (url) => { seen.push(String(url)); return new Response(JSON.stringify({ access_token: 'a2', refresh_token: 'r2', expires_in: 100, refresh_expires_in: 1000, open_id: 'oid-new' })); };
+    process.env.POSTING_MODE = 'inbox';
+    process.env.ENGINE_SECRET_KEY = '';
+    try { await fn(seen); } finally {
+      globalThis.fetch = realFetch;
+      process.env.ENGINE_SECRET_KEY = KEY;
+      delete process.env.POSTING_MODE;
+    }
+  };
+}
+
+test('refresh with posting on and no key: refused before the token call, row unchanged', withPostingNoKey(async (seen) => {
+  const now = Math.floor(Date.now() / 1000);
+  const id = withBrand(1, () => Number(run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, access_token, refresh_token, expires_at, refresh_expires_at, scope)
+    VALUES (1, 'real', 'oid-expired', 'old-access', 'old-refresh', ?, ?, 'user.info.basic')`, now - 100, now + 10000).lastInsertRowid));
+  await assert.rejects(withBrand(1, () => tiktok.accessToken(id)), secrets.SecretError);
+  assert.equal(seen.filter(u => u.includes('/v2/oauth/token/')).length, 0);
+  const row = one('SELECT access_token, refresh_token, expires_at FROM tiktok_accounts WHERE id = ?', id);
+  assert.deepEqual({ ...row }, { access_token: 'old-access', refresh_token: 'old-refresh', expires_at: now - 100 });
+  run('DELETE FROM tiktok_accounts WHERE id = ?', id);
+}));
+
+test('saveTokens fails closed for a real row with posting on and no key; the demo row still connects', withPostingNoKey(async () => {
+  await assert.rejects(withBrand(1, () => tiktok.exchangeCode('code')), secrets.SecretError);
+  assert.equal(one(`SELECT COUNT(*) n FROM tiktok_accounts WHERE open_id = 'oid-new'`).n, 0);
+  assert.doesNotThrow(() => withBrand(1, () => tiktok.connectDemo()));
+  assert.equal(one(`SELECT COUNT(*) n FROM tiktok_accounts WHERE brand_id = 1 AND mode = 'demo'`).n, 1);
+  run(`DELETE FROM tiktok_accounts WHERE brand_id = 1`);
+}));

@@ -212,6 +212,21 @@ test('TikTok tokens: AES-256-GCM at rest, rows in clear sealed at start, and wit
   }
 });
 
+test('doctor: a missing ENGINE_SECRET_KEY is bad when posting is on, a warning otherwise', async () => {
+  const grade = async () => Object.fromEntries((await doctor.report()).sections.flatMap(s => s.items).map(i => [i.name, i.state]));
+  delete process.env.ENGINE_SECRET_KEY;
+  try {
+    delete process.env.POSTING_MODE;
+    const off = await grade();
+    assert.equal(off.ENGINE_SECRET_KEY, 'warn');
+    assert.equal(off['TikTok tokens'], 'warn');
+    process.env.POSTING_MODE = 'inbox';
+    const on = await grade();
+    assert.equal(on.ENGINE_SECRET_KEY, 'bad');
+    assert.equal(on['TikTok tokens'], 'bad');
+  } finally { process.env.ENGINE_SECRET_KEY = KEY; delete process.env.POSTING_MODE; }
+});
+
 test('doctor: tools and versions, env names never values, data folders, Hypit, Chrome; the same list on /admin/doctor', async () => {
   process.env.CLOUDFLARE_API_TOKEN = 'sentinel-cloudflare-value-7f3a';
   try {

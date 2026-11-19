@@ -42,4 +42,5 @@ test('privacy page describes the private image link and the drafts inbox', async
 test('terms page says nothing is posted without a person in the TikTok app', async () => {
   const { text } = await get('/legal/terms.html');
   assert.match(text, /TikTok app/);
+  assert.match(text, /drafts inbox/);
 });

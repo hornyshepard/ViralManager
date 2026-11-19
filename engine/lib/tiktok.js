@@ -107,7 +107,7 @@ export function sealStoredTokens() {
     const bind = bindOf(r);
     const up = (v, f) => {
       if (!secrets.isV1(v)) return secrets.seal(v, f, bind);
-      try { return secrets.seal(secrets.open(v, f), f, bind); } catch { return v; } // unreadable with this key: left for the doctor
+      try { return secrets.seal(secrets.open(v, f), f, bind); } catch { return v; } // unreadable with this key: left untouched, the account must be connected again
     };
     const a = up(r.access_token, ACCESS), b = up(r.refresh_token, REFRESH);
     if (a !== r.access_token || b !== r.refresh_token) { run('UPDATE tiktok_accounts SET access_token = ?, refresh_token = ? WHERE id = ? /* every brand */', a, b, r.id); n++; }
@@ -138,6 +138,7 @@ export async function exchangeCode(code, { userId = null } = {}) {
 export async function accessToken(which) {
   const a = resolve(which);
   if (a.mode === 'demo') return 'demo';
+  secrets.requireKeyWhenPosting(); // before any refresh call: TikTok rotates the refresh token on use, new tokens could not be stored
   const now = Math.floor(Date.now() / 1000);
   if (a.expires_at - 60 > now) return secrets.open(a.access_token, ACCESS, bindOf(a));
   if (a.refresh_expires_at <= now) throw new TikTokError('The TikTok session expired. Connect the account again.');
