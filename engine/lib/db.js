@@ -226,7 +226,15 @@ export const run = (sql, ...p) => db.prepare(sql).run(...p);
 export const token = (n = 24) => crypto.randomBytes(n).toString('base64url');
 export const json = (s, fallback = null) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
 
+// All of fn or none of it. Inside another transaction it is a savepoint: its part rolls back alone, and the outer one
+// decides the rest (lib/brand-create.js makes a brand and its owner's invitation in one).
+let savepoints = 0;
 export function tx(fn) {
+  if (db.isTransaction) {
+    const sp = `tx_${++savepoints}`;
+    db.exec(`SAVEPOINT ${sp}`);
+    try { const r = fn(); db.exec(`RELEASE ${sp}`); return r; } catch (e) { db.exec(`ROLLBACK TO ${sp}`); db.exec(`RELEASE ${sp}`); throw e; } finally { savepoints--; }
+  }
   db.exec('BEGIN');
   try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
 }

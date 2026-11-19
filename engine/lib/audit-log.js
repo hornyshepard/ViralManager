@@ -3,7 +3,7 @@
 // link or a code. (lib/store-page.js has its own `audit`, a different thing: keep the names apart.)
 import { all, run } from './db.js';
 
-export const ACTIONS = ['invite', 'invite_revoked', 'role_changed', 'member_removed', 'joined', 'settings_changed', 'approved', 'archived'];
+export const ACTIONS = ['invite', 'invite_revoked', 'role_changed', 'member_removed', 'joined', 'settings_changed', 'approved', 'archived', 'restored', 'brand_created'];
 const iso = ms => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
 
 export function record({ brandId, userId, action, target = null, detail = null, now = Date.now() }) {

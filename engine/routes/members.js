@@ -17,7 +17,7 @@ const guard = [requireUser, requireRole('owner'), requireOwnLogin];
 const ROLE_LABEL = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
 const ROLE_LINE = { owner: 'decides money, people and the brand', editor: 'makes and approves the work', viewer: 'reads only' };
 const EVENT_WORDS = { invite: 'invited', invite_revoked: 'ended an invitation', role_changed: 'changed a role', member_removed: 'removed someone',
-  joined: 'joined', settings_changed: 'changed the settings', approved: 'approved', archived: 'archived' };
+  joined: 'joined', settings_changed: 'changed the settings', approved: 'approved', archived: 'archived', restored: 'restored', brand_created: 'created the brand' };
 const actorOf = req => ({ id: req.user.id, role: req.membership?.role });
 const back = (res, kind, msg) => res.redirect(`${HERE}?${kind}=${encodeURIComponent(msg)}`);
 const roleSelect = (gives, chosen, label) => html`<select name="role" aria-label="${label}">${gives.map(r =>
