@@ -14,6 +14,7 @@ import * as ailabel from './ailabel.js'; // adds productions.publish_id
 import * as tiktok from './tiktok.js';
 import * as production from './production.js';
 import * as ledger from './ledger.js';
+import * as posted from './posted.js';
 import { captionOf } from './posted.js';
 
 const { SLIDES_MAX } = carousel;
@@ -300,4 +301,30 @@ export function abandon(publicationId, { userId = null, role = null } = {}) {
        WHERE id = ? AND brand_id = ?`, userName(userId), row.id, B());
   removeManifest(row.public_id);
   return publicationById(row.id);
+}
+
+// The 6-hour run (lib/scheduler.js pullAllMetrics): asks TikTok about this brand's open sends of the last 7 days, one at
+// a time (one failure is logged and the rest go on, Reel Mill publish.ts:286-292), links the post when TikTok published
+// it and the piece has none yet, and deletes the manifests no pull needs any more. deps: { refresh } for tests.
+export async function refreshOpen({ now = Date.now() } = {}, deps = {}) {
+  const done = { checked: 0, linked: 0, cleaned: 0 };
+  if (postingMode() === 'off') return done;
+  const check = deps.refresh || refresh;
+  const since = new Date(now - 7 * 86400000).toISOString().replace('T', ' ').slice(0, 19);
+  const open = all(`SELECT id FROM publications WHERE brand_id = ? AND status IN ('processing', 'in_inbox') AND publish_id IS NOT NULL
+                    AND created_at >= ? ORDER BY id`, B(), since);
+  for (const { id } of open) {
+    let row;
+    try { row = await check(id); done.checked++; } catch (e) { console.error(`[publish] status of send #${id} failed: ${e.message}`); continue; }
+    const ids = json(row?.tiktok_post_ids, []);
+    if (row?.status !== 'published' || !ids.length) continue;
+    if (one('SELECT tiktok_video_id FROM productions WHERE id = ? AND brand_id = ?', row.production_id, B())?.tiktok_video_id) continue;
+    try { await posted.link(row.production_id, ids[0], { accountId: null, userId: null }); done.linked++; }
+    catch (e) { console.error(`[publish] linking the post of send #${id} failed: ${e.message}`); }
+  }
+  for (const r of all('SELECT public_id, status, media_expires_at FROM publications WHERE brand_id = ?', B())) {
+    const stale = !['sending', 'processing'].includes(r.status) || (r.media_expires_at && Date.parse(r.media_expires_at) < now);
+    if (stale && fs.existsSync(manifestPath(r.public_id))) { removeManifest(r.public_id); done.cleaned++; }
+  }
+  return done;
 }
