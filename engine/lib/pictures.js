@@ -28,6 +28,7 @@ import * as spend from './spend.js';
 import './images.js';   // image_calls: made with the pictures, counted with them
 import * as statics from './statics.js';
 import * as carousel from './carousel.js';
+import * as ledger from './ledger.js';
 import { brandingOf, wantsBrandLook } from './claude.js';
 import { colour, lookOf as kitLook } from './brandbook.js';
 import { brandCtx } from './brand-kit-store.js';
@@ -305,6 +306,7 @@ export async function start(productionId, requests, { userId = null } = {}) {
   if (spent + total > production.MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${production.MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and ${specs.length === 1 ? 'this picture needs' : 'these pictures need'} about $${total.toFixed(2)}.`);
   }
+  spend.guard('media', total);   // the brand's own cap (lib/spend.js)
   const ids = [];
   for (const s of specs) {
     const note = String(s.change || s.note || '').trim().slice(0, NOTE_MAX);
@@ -319,6 +321,9 @@ export async function start(productionId, requests, { userId = null } = {}) {
     }
     ids.push(id);
   }
+  // Recorded once every job is prepared: a batch that fails part-way marks its jobs failed and records nothing.
+  ids.forEach((id, i) => ledger.record({ userId }, { kind: 'change', action: 'repaint', subject: { type: 'picture_job', id }, dedupeKey: `picture_jobs:${id}`,
+    payload: { target: specs[i].key, mode: specs[i].change ? 'edit' : 'new', instruction: String(specs[i].change || specs[i].note || '').trim().slice(0, NOTE_MAX), usd: each, production: p.id } }));
   return { ids, done: Promise.all(ids.map(enqueue)) };
 }
 

@@ -16,6 +16,7 @@ import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, 
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
+import * as ledger from '../lib/ledger.js';
 import * as endClip from '../lib/end-clip.js';
 import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
@@ -756,6 +757,9 @@ productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
   try {
     const axis = String(req.body.axis || '');
     const ids = await production.createVariants(id, { axis, count: Number(req.body.count) || 3, userId: req.user.id });
+    const note = String(req.body.note || '').trim().slice(0, 300);
+    ledger.record({ userId: req.user.id }, { kind: 'change', action: 'regenerate', subject: { type: 'variant_set', id },
+      payload: { what: 'variants', axis, ...(note && { instruction: note }), ids } });
     spawn(production.runVariants(id, ids, { note: req.body.note }));
     const n = ids.length === 1 ? 'one variant' : `${ids.length} variants`;
     back(res, `/productions/${id}#iterate`, production.AXES()[axis].free ? `Claude is writing ${n}. They render here at no charge; the page updates by itself.`
@@ -767,7 +771,7 @@ productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
 productions.post('/productions/:id/again', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
-    spawn(production.retryVariant(id));
+    spawn(production.retryVariant(id, req.user.id));
     back(res, `/productions/${id}`, 'Started again. The page updates by itself.');
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
@@ -777,7 +781,7 @@ productions.post('/productions/:id/again', requireUser, (req, res) => {
 productions.post('/productions/:id/more-feedme', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { render } = await production.moreFeedMe(id);
+    const { render } = await production.moreFeedMe(id, req.user.id);
     if (render) spawn(render);
     back(res, `/productions/${id}`, `A more ${brandCtx().core.name} hook is in.${render ? ' It renders again, free.' : ''} Undo brings the original back.`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
@@ -785,7 +789,7 @@ productions.post('/productions/:id/more-feedme', requireUser, async (req, res) =
 productions.post('/productions/:id/more-feedme/undo', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { render, record } = production.undoFeedMe(id);
+    const { render, record } = production.undoFeedMe(id, req.user.id);
     if (render) spawn(render);
     // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
     const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: record.to });
@@ -802,7 +806,7 @@ productions.post('/productions/:id/look', requireUser, (req, res) => {
   const base = String(req.body.look ?? '');
   const look = base && req.body.bg && Object.hasOwn(BACKGROUNDS, String(req.body.bg)) ? `${base.split('@')[0]}@${req.body.bg}` : base;
   try {
-    const r = lookChoice.setLook(id, { look, target: req.body.target || 'piece' });
+    const r = lookChoice.setLook(id, { look, target: req.body.target || 'piece' }, req.user.id);
     if (r.render) spawn(r.render);
     if (asJson) return res.json({ ok: true, look: r.look, target: r.target, rendering: Boolean(r.render), message: r.message });
     back(res, lookBack(req.body.back, id), r.message);

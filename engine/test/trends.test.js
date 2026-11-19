@@ -91,6 +91,7 @@ const { migrateBrands } = await import('../lib/brand-migrate.js');
 const { DATA_DIR } = await import('../lib/config.js');
 const { saveKitGroup, brandCtx } = await import('../lib/brand-kit-store.js');
 const { setLimits } = await import('../lib/spend.js');
+const ledger = await import('../lib/ledger.js');
 const { withBrand } = await import('../lib/brand-context.js');
 const sch = await import('../lib/scheduler.js');
 migrateBrands(db, { backupDir: DATA_DIR + '/backups' });
@@ -148,6 +149,38 @@ test('scan sends brand region and a per-brand per-day key, with the term encoded
   await trends.scan('daily', f, new Date('2026-11-19T10:00:00Z'));
   assert.equal(seen[0].key, `trend:1:2026-11-19:daily:${encodeURIComponent('café desk')}`);
   assert.ok(seen[0].url.includes(`region=${brandCtx().market.country}`));
+});
+
+test('each manual scan has its own key, so a second Scan now the same day is a new search', async () => {
+  reset(); setTerms(['desk setup']);
+  const keys = [];
+  const f = async (url, opts) => { keys.push(opts.headers['Idempotency-Key']); return res(200, {}); };
+  const day = new Date('2026-11-19T10:00:00Z');
+  await trends.scan('manual', f, day);
+  await trends.scan('manual', f, day);
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
+  for (const k of keys) assert.match(k, /^trend:1:2026-11-19:manual:[0-9a-f-]{36}:desk%20setup$/);
+});
+
+test('scan writes one cost event per term', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']);
+  const events = () => all(`SELECT subject_id, dedupe_key, payload FROM learning_events WHERE brand_id = 1 AND kind = 'cost' AND action = 'trend_scan' ORDER BY id`);
+  // reset() deletes trend_scans, so ids would restart where earlier tests' events already hold trend_scans:<id> (and be
+  // deduped away). Production never deletes scan rows; here a row of the other brand moves the next id past them.
+  run(`INSERT INTO trend_scans (id, brand_id, term, ok, created_at) VALUES (10000000, ?, 'x', 1, 0)`, BRAND2);
+  const was = events().length;
+  await trends.scan('manual', fakeFetch({ 'desk setup': { items: [item('1')] }, 'cable tidy': { status: 500 } }));
+  const got = events().slice(was);
+  assert.equal(got.length, 2);
+  const ids = scans().map(x => String(x.id));
+  assert.deepEqual(got.map(e => e.subject_id), ids);
+  assert.deepEqual(got.map(e => e.dedupe_key), ids.map(id => `trend_scans:${id}`));
+  const [a, b] = got.map(e => JSON.parse(e.payload));
+  assert.deepEqual(a, { task: 'trend_scan', usd: 0.004, term: 'desk setup', tool: TREND_TOOL, videos: 1, ok: true });
+  assert.equal(b.ok, false, 'a failed term still records what it cost');
+  ledger.record({ vetto: true }, { kind: 'cost', action: 'trend_scan', subject: { type: 'trend_scan', id: ids[0] }, dedupeKey: `trend_scans:${ids[0]}`, payload: { task: 'trend_scan' } });
+  assert.equal(events().length, was + 2, 'the same dedupeKey adds no row');
 });
 
 test('scan stops at the trend cap mid-run and keeps paid rows', async () => {

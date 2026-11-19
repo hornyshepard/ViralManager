@@ -1,11 +1,13 @@
 // Trend radar core: search TikTok through treg, parse, score outperformance, and the three per-brand tables.
 // Pure parts are tested in test/trends.test.js. The token comes from the caller (env TREG_TOKEN) and goes only in a
 // request header: it is never logged or stored. Every function that calls out takes a fetcher so tests never use the network.
+import crypto from 'node:crypto';
 import { db, one, all, run, tx } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 // spend.js imports this file for the tables: the cycle is safe because neither module calls the other at load time.
 import { guard, SpendCapError } from './spend.js';
+import * as ledger from './ledger.js';
 
 export const TREND_TOOL = 'tikhub.tiktok.search.videos';
 export const TREND_PER_TERM = 20;
@@ -141,7 +143,9 @@ function keepVideos(brandId, term, videos, at) {
 
 // The current brand's watch terms, one treg search each. The cap is asked before every term; a call that fails still
 // records what it cost. stopped: 'cap' (a term was not run), 'no_token', 'no_terms', or null. `now` is the clock of the
-// caller (the scheduler passes its own), used for the day in the Idempotency-Key and for the stored times.
+// caller (the scheduler passes its own), used for the day in the Idempotency-Key and for the stored times. A daily scan's
+// key is one per brand, day and term, so a retry is not paid twice; each manual scan gets its own run id in the key
+// (product ruling), so a second Scan now on the same day is a new search, not the first one's replay.
 export async function scan(trigger = 'daily', fetcher = fetch, now = new Date()) {
   const out = { terms: 0, videos: 0, costUsd: 0, stopped: null, errors: [] };
   const token = process.env.TREG_TOKEN;
@@ -153,16 +157,22 @@ export async function scan(trigger = 'daily', fetcher = fetch, now = new Date())
   const region = ctx.market?.country || undefined;
   const at = Math.floor(now.getTime() / 1000);
   const utcDay = now.toISOString().slice(0, 10);
+  const runKey = trigger === 'manual' ? `:${crypto.randomUUID()}` : '';
   for (const term of terms) {
     try { guard('trend'); } catch (e) {
       if (e instanceof SpendCapError) { out.stopped = 'cap'; break; }
       throw e;
     }
     out.terms++;
-    const idempotencyKey = `trend:${brandId}:${utcDay}:${trigger}:${encodeURIComponent(term)}`;
-    const row = (ok, videos, costUsd, callId, error) => run(
-      `INSERT INTO trend_scans (brand_id, term, trigger, tool, call_id, videos, cost_usd, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      brandId, term, trigger, TREND_TOOL, callId, videos, costUsd, ok, error, at);
+    const idempotencyKey = `trend:${brandId}:${utcDay}:${trigger}${runKey}:${encodeURIComponent(term)}`;
+    // Each scan row is also a ledger cost event, keyed to the row so it is written once.
+    const row = (ok, videos, costUsd, callId, error) => {
+      const id = Number(run(
+        `INSERT INTO trend_scans (brand_id, term, trigger, tool, call_id, videos, cost_usd, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        brandId, term, trigger, TREND_TOOL, callId, videos, costUsd, ok, error, at).lastInsertRowid);
+      ledger.record({ vetto: true }, { kind: 'cost', action: 'trend_scan', subject: { type: 'trend_scan', id }, dedupeKey: `trend_scans:${id}`,
+        payload: { task: 'trend_scan', usd: costUsd, term, tool: TREND_TOOL, videos, ok: Boolean(ok) } });
+    };
     let r;
     try {
       r = await searchTrend({ token, term, region, idempotencyKey }, fetcher);

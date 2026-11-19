@@ -15,7 +15,7 @@ const LEVEL = { ok: ['OK', 'ok'], warn: ['Near the cap', 'warn'], over: ['Over t
 const levelPill = level => html`<span class="pill ${LEVEL[level][1]}">${LEVEL[level][0]}</span>`;
 // 80 (percent) → 0.8; an empty field is not a number, so setLimits refuses it.
 const percent = s => (String(s ?? '').trim() === '' ? NaN : Number(s) / 100);
-// An empty field means none (no cap, no sub-cap); anything else is a number setLimits checks.
+// An empty field means the default brand cap (spend.DEFAULT_CAP), or no trend sub-cap; anything else is a number setLimits checks.
 const usdOrNone = s => (String(s ?? '').trim() === '' ? null : Number(s));
 const shown = v => (v === null || v === undefined ? '' : v);
 
@@ -35,18 +35,18 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
     ${bad ? html`<div class="flash bad" role="alert">${bad}</div>` : flash(req)}
     ${pageHead({ title: 'Spend', lead: 'What this brand has spent this month, against the cap. Counted at published rates: the real bill is in the provider dashboards.' })}
     <section class="card">
-      <div class="card-head"><h2>This month</h2>${l.cap === null ? html`<span class="pill">No brand cap set</span>` : levelPill(s.level)}</div>
+      <div class="card-head"><h2>This month</h2>${levelPill(s.level)}</div>
       <div class="stats">
-        <div class="stat"><b>${usd(m.total)}</b><span>${l.cap === null ? 'spent, with no brand cap set' : `of ${usd(l.cap)} · warns at ${Math.round(l.warnShare * 100)}%`}</span></div>
+        <div class="stat"><b>${usd(m.total)}</b><span>of ${usd(l.cap)} · warns at ${Math.round(l.warnShare * 100)}%</span></div>
         <div class="stat"><b>${usd(m.parts.text)}</b><span>Text</span></div>
         <div class="stat"><b>${usd(m.parts.media)}</b><span>Media</span></div>
         <div class="stat"><b>${usd(m.parts.trend)}</b><span>Trend data</span></div>
       </div>
       <div class="table-wrap"><table class="tbl"><thead><tr><th>Cap</th><th class="num">Spent</th><th class="num">Cap</th><th>Level</th></tr></thead><tbody>
-        <tr><th scope="row">Brand, all parts</th><td class="num">${usd(m.total)}</td><td class="num">${l.cap === null ? 'none' : usd(l.cap)}</td><td>${l.cap === null ? 'No brand cap set' : LEVEL[s.level][0]}</td></tr>
+        <tr><th scope="row">Brand, all parts</th><td class="num">${usd(m.total)}</td><td class="num">${usd(l.cap)}</td><td>${LEVEL[s.level][0]}</td></tr>
         <tr><th scope="row">Trend data</th><td class="num">${usd(s.sub.trend.spent)}</td><td class="num">${s.sub.trend.cap === null ? 'none' : usd(s.sub.trend.cap)}</td><td>${s.sub.trend.cap === null ? 'No sub-cap' : LEVEL[s.sub.trend.level][0]}</td></tr>
       </tbody></table></div>
-      <p class="small muted">Today the brand cap stops trend searches only; text and media calls are not blocked yet.</p>
+      <p class="small muted">At the cap, text, media and trend calls stop until the month ends or the cap is raised.</p>
       ${m.unpriced.calls ? html`<p class="small muted">${m.unpriced.calls} ${m.unpriced.calls === 1 ? 'call has' : 'calls have'} no price yet (${usd(m.unpriced.usd)} in all), counted at the highest known rate.</p>`
     : html`<p class="small muted">Every call this month has a price. A call without one is counted at the highest known rate.</p>`}
     </section>
@@ -58,10 +58,10 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
     </section>
     ${admin ? html`<section class="card"><h2>Caps for this brand</h2>
       <form method="post" action="/stage/spend" class="grid-form">
-        <label>Brand cap per month, USD <input type="number" name="cap" value="${v.cap}" step="0.01" min="0.01" placeholder="Empty: no cap"></label>
+        <label>Brand cap per month, USD <input type="number" name="cap" value="${v.cap}" step="0.01" min="0.01" placeholder="Empty: ${usd(spend.DEFAULT_CAP)}"></label>
         <label>Warn at, % of the cap <input type="number" name="warn_percent" value="${v.warn}" step="1" min="1" max="100" required></label>
         <label>Trend data cap per month, USD <input type="number" name="trend_cap" value="${v.trend}" step="0.01" min="0" placeholder="Empty: no sub-cap"></label>
-        <p class="small muted span2">An empty brand cap means no cap; it cannot be 0. A trend cap of 0 stops all trend searches.</p>
+        <p class="small muted span2">An empty brand cap means the default, ${usd(spend.DEFAULT_CAP)}; it cannot be 0. A trend cap of 0 stops all trend searches.</p>
         <div class="form-actions span2"><button class="primary">Save caps</button></div>
       </form></section>` : html`<p class="small muted">An admin sets the caps.</p>`}
   `));

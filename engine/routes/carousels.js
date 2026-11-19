@@ -236,7 +236,7 @@ carousels.post('/productions/carousel', requireUser, (req, res) => {
 // The words and options of the form, and its new pictures. `notes` gets what happened.
 async function saveForm(id, req, notes) {
   const files = req.files || [];
-  carousel.save(id, req.body);
+  carousel.save(id, req.body, req.user.id);
   for (const f of files.filter(x => /^picture_\d+$/.test(x.fieldname))) await carousel.replacePicture(id, Number(f.fieldname.slice(8)), f);
   const added = files.filter(x => x.fieldname === 'pictures');
   if (added.length) {
@@ -258,9 +258,9 @@ carousels.post('/productions/:id/carousel', requireUser, uploadPictures.any(), a
   try {
     await saveForm(id, req, notes);
     const [act, n] = String(req.body.action || 'save').split(':');
-    if (act === 'up' || act === 'down') carousel.move(id, Number(n), act);
-    else if (act === 'remove') carousel.remove(id, Number(n));
-    else if (act === 'add') carousel.addSlide(id);
+    if (act === 'up' || act === 'down') carousel.move(id, Number(n), act, req.user.id);
+    else if (act === 'remove') carousel.remove(id, Number(n), req.user.id);
+    else if (act === 'add') carousel.addSlide(id, req.user.id);
     else if (act === 'render') {
       spawn(carousel.startRender(id));
       return back(res, `/productions/${id}`, [...notes, 'Drawing the slides. The page updates by itself.'].join('. '));

@@ -294,6 +294,14 @@ test('the cap counts each picture; a failed build counts when Hypit had started 
   const r = await post(`/productions/${id}/static/generate`, { action: 'generate:second', gen_confirm_second: '1' });
   assert.match(msg(r), /This month's cap is \$1: \$0\.98 is spent or running and this picture needs about \$0\.14\./);
   run(`DELETE FROM productions WHERE kind = 'generate'`);
+  // The brand's own cap (lib/spend.js) stops a picture the machine's cap would allow, before any build.
+  const spend = await import('../lib/spend.js');
+  spend.setLimits(1, { cap: 0.2 });
+  try {
+    const n = fake.builds.length;
+    await assert.rejects(pictures.start(id, [{ target: 'main' }], { userId: 1 }), e => e instanceof spend.SpendCapError && /Stage → Spend/.test(e.message));
+    assert.equal(fake.builds.length, n);
+  } finally { spend.setLimits(1, { cap: null }); }
 });
 
 test('a carousel slide gets its own picture, and "every empty slide" shows its total and fills them', async () => {

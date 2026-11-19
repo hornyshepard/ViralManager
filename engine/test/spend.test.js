@@ -210,12 +210,28 @@ test('brand 2 spend does not block brand 1', () => {
   assert.throws(() => spend.guard('text', 0, b2), spend.SpendCapError);
 });
 
-test('no cap means no brand block', () => {
+test('no cap of its own means the $200 default cap', () => {
   reset();
   spend.setLimits(1, { cap: null });
-  assert.equal(spend.limits(1).cap, null);
-  gen(500);
-  spend.guard('media', 999);
+  assert.equal(spend.limits(1).cap, 200);
+  run('UPDATE brands SET monthly_cap_usd = 0 WHERE id = 1');
+  assert.equal(spend.limits(1).cap, 200, 'a stored 0 reads as the default');
+  gen(199);
+  spend.guard('media', 1);
+  assert.throws(() => spend.guard('media', 1.01), e => e instanceof spend.SpendCapError && e.cap === 200);
+  reset();
+});
+
+test('production canSpend reports the brand cap before any build', async () => {
+  reset();
+  const id = await draft();
+  spend.setLimits(1, { cap: 0.01 });
+  gen(0.02);
+  const n = builds.length;
+  assert.throws(() => production.startGenerate(id, 1), e => e instanceof spend.SpendCapError && /Stage → Spend/.test(e.message));
+  assert.equal(builds.length, n, 'nothing was built');
+  run('DELETE FROM productions');
+  reset();
 });
 
 test('guard outside a brand (machine work) blocks nothing', () => {
@@ -243,7 +259,7 @@ test('setLimits rejects bad values', () => {
   reset();
   assert.throws(() => spend.setLimits(1, { warnShare: 0 }), RangeError);
   assert.throws(() => spend.setLimits(1, { cap: -1 }), RangeError);
-  assert.throws(() => spend.setLimits(1, { cap: 0 }), /Leave the field empty for no cap/);
+  assert.throws(() => spend.setLimits(1, { cap: 0 }), /Leave the field empty for the default, \$200/);
   assert.throws(() => spend.setLimits(1, { subcaps: { trend: -1 } }), RangeError);
   assert.deepEqual(spend.limits(1), { cap: 200, warnShare: 0.8, subcaps: { trend: 25 } }, 'the default brand cap, nothing stored');
 });

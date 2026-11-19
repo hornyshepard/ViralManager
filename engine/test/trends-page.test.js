@@ -41,6 +41,8 @@ before(async () => {
   });
   await new Promise(r => treg.listen(0, '127.0.0.1', r));
   process.env.TREG_BASE_URL = `http://127.0.0.1:${treg.address().port}`;
+  // A scan is paid: it needs Dumitru's own password; Alina keeps the shared one.
+  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
   cookie = r.headers.get('set-cookie').split(';')[0];
   run(`INSERT INTO brands (id, slug, name) VALUES (2, 'other', 'Other')`);
@@ -145,6 +147,18 @@ test('scan shows the cap message', async () => {
   const t = await get(loc);
   assert.match(t, /Trend data cap reached/);
   spend.setLimits(1, { subcaps: { trend: 25 } });
+});
+
+test('only the approver can scan: an editor gets no button and a 403', async () => {
+  const r0 = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+  const editor = r0.headers.get('set-cookie').split(';')[0];
+  const before = one('SELECT COUNT(*) n FROM trend_scans').n;
+  const t = await (await fetch(base + '/radar/trends', { headers: { cookie: editor, accept: 'text/html' } })).text();
+  assert.doesNotMatch(t, /action="\/radar\/trends\/scan"/);
+  const r = await fetch(base + '/radar/trends/scan', { method: 'POST', redirect: 'manual', headers: { cookie: editor } });
+  assert.equal(r.status, 403);
+  assert.equal(one('SELECT COUNT(*) n FROM trend_scans').n, before, 'nothing was searched');
+  assert.match(await get('/radar/trends'), /action="\/radar\/trends\/scan"/, 'the approver still has the button');
 });
 
 test('page without token says so and has no scan button', async () => {
