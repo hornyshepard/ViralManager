@@ -1,15 +1,22 @@
-// Send a finished carousel to TikTok's inbox (D141-D146). Nothing here sends: it holds the rules (what the screen
-// asks, what a post may hold), the `publications` table and the guards. Off unless POSTING_MODE=inbox (lib/secrets.js
+// Send a finished carousel to TikTok's inbox (D141-D146): the rules (what the screen asks, what a post may hold), the
+// `publications` table, the guards, the send itself, the status check and the give-up. Off unless POSTING_MODE=inbox (lib/secrets.js
 // reads the same variable) and PUBLIC_MEDIA_BASE is set. Token values never go into rows or errors.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { UPLOAD_DIR } from './config.js';
-import { db, one, json } from './db.js';
+import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
 import * as secrets from './secrets.js';
-import { SLIDES_MAX } from './carousel.js';
-import './tiktok-accounts.js'; // adds productions/variants.tiktok_account_id and publish_at
-import './ailabel.js'; // adds productions.publish_id
+import * as carousel from './carousel.js';
+import * as accounts from './tiktok-accounts.js'; // adds productions/variants.tiktok_account_id and publish_at
+import * as ailabel from './ailabel.js'; // adds productions.publish_id
+import * as tiktok from './tiktok.js';
+import * as production from './production.js';
+import * as ledger from './ledger.js';
+import { captionOf } from './posted.js';
+
+const { SLIDES_MAX } = carousel;
 
 export const TITLE_MAX = 90; // TikTok photo title limit, UTF-16 units
 export const DESCRIPTION_MAX = 4000;
@@ -124,4 +131,173 @@ export function guard({ p, role, accountId }) {
   if (!s.ok) throw new PublishError(409, s.why);
   if (liveFor(p.id)) throw new PublishError(409, 'This post was already sent.');
   if (recentSends(accountId) >= INBOX_PER_24H) throw new PublishError(429, `TikTok allows ${INBOX_PER_24H} inbox sends per account in 24 hours. Try again later.`);
+}
+
+// ---------------------------------------------------------------- the send
+const FILE_NAME = /^[\w.-]+\.jpe?g$/;
+const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
+export const manifestPath = publicId => path.join(UPLOAD_DIR, 'pub', `${publicId}.json`);
+const mediaBase = () => String(process.env.PUBLIC_MEDIA_BASE || '').trim().replace(/\/+$/, '');
+const userName = id => (id ? one('SELECT name FROM users WHERE id = ?', id)?.name : null) || 'someone';
+export const publicationById = id => one('SELECT * FROM publications WHERE id = ? AND brand_id = ?', Number(id), B()) || null;
+const setRow = (id, fields) => {
+  const keys = Object.keys(fields);
+  const set = keys.map(k => k + ' = ?').join(', ');
+  run(`UPDATE publications SET ${set}, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+    ...keys.map(k => fields[k]), Number(id), B());
+};
+const needsCheckOf = p => Boolean(carousel.needsCheck?.(p)); // the carousel port's "Check before posting", when present
+
+// The account a send goes to (picked, else the person's default), or null with the reason.
+function pickAccount(accountId, userId) {
+  try { return { account: accounts.chosen(accountId, userId), why: null }; } catch (e) { return { account: null, why: e.message }; }
+}
+
+// What the send screen shows. TikTok's creator_info is asked only when a send could go (guideline 1a/1b).
+export async function screen(id, { userId = null, role = null, accountId = null } = {}) {
+  const p = production.get(id);
+  if (!p) throw new PublishError(404, 'This production does not exist.');
+  const mode = postingMode();
+  const missing = setupMissing();
+  const { account, why: accountError } = pickAccount(accountId, userId);
+  let creator = null, creatorError = null;
+  if (mode === 'inbox' && !missing.length && account && tiktok.hasScope(account, 'video.publish')) {
+    try { creator = await tiktok.creatorInfo(account); } catch (e) { creatorError = e.message; }
+  }
+  const recent = account ? recentSends(account.id) : 0;
+  const publications = all(`SELECT pb.*, u.name AS sender FROM publications pb LEFT JOIN users u ON u.id = pb.created_by
+    WHERE pb.brand_id = ? AND pb.production_id = ? ORDER BY pb.id DESC`, B(), p.id);
+  return {
+    p, mode, setupMissing: missing, account, accountError, creator, creatorError, sendable: sendable(p), canSend: canSend(role),
+    needsCheck: needsCheckOf(p), live: liveFor(p.id), ai: carousel.anyAi(p),
+    defaults: { title: String(p.title || '').slice(0, TITLE_MAX), description: String(captionOf(p) || '').slice(0, DESCRIPTION_MAX) },
+    limits: { title: TITLE_MAX, description: DESCRIPTION_MAX, perDay: INBOX_PER_24H }, recent, publications,
+  };
+}
+
+// The manifest the media host reads (cloudflare/src/media-host.js): the token's hash, the expiry, the slide files.
+function writeManifest(publicId, m) {
+  fs.mkdirSync(path.dirname(manifestPath(publicId)), { recursive: true });
+  const fd = fs.openSync(manifestPath(publicId), 'w');
+  try { fs.writeSync(fd, JSON.stringify(m)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
+export function removeManifest(publicId) {
+  try { fs.rmSync(manifestPath(publicId), { force: true }); } catch { /* gone already */ }
+}
+
+// One send, in this order (Reel Mill publish.ts:146-236): every check, the row (the unique index stops a second live
+// send), then in real mode the manifest and a preflight through the public host, then one init call, never retried.
+// A TikTokError (TikTok said no) fails the row, so the post can be sent again; any other error after the init call
+// started leaves it 'sending' until an approver gives it up. deps: { fetch, now, sleep } for tests.
+export async function sendCarousel(id, { userId = null, role = null, accountId = null, body = {} } = {}, deps = {}) {
+  const f = deps.fetch || globalThis.fetch;
+  const now = deps.now || Date.now;
+  const sleep = deps.sleep || (ms => new Promise(r => setTimeout(r, ms)));
+  const p = production.get(id);
+  if (!p) throw new PublishError(404, 'This production does not exist.');
+  const { account, why } = pickAccount(accountId, userId);
+  guard({ p, role, accountId: account?.id ?? 0 });
+  if (!account) throw new PublishError(409, why);
+  try { secrets.requireKeyWhenPosting(); } catch (e) { throw new PublishError(503, e.message); }
+  const real = account.mode !== 'demo';
+  if (real && !tiktok.hasScope(account, 'video.upload')) throw new PublishError(409, 'The TikTok login has no video.upload permission: connect the account again.');
+  let creator = null;
+  if (tiktok.hasScope(account, 'video.publish')) {
+    try { creator = await tiktok.creatorInfo(account); } catch (e) { throw new PublishError(409, `TikTok says this account cannot post now: ${e.message}`); }
+  }
+  const needsCheck = needsCheckOf(p);
+  const { choices, problems } = checkChoices({ ...body, needs_check: needsCheck ? '1' : undefined }, creator);
+  if (problems.length) throw new PublishError(400, problems.join('; '));
+  const files = sendable(p).slides.map(o => path.basename(o.file));
+  if (files.some(n => !FILE_NAME.test(n))) throw new PublishError(409, 'A slide is not a JPEG. Draw the slides again.');
+
+  const ai = carousel.anyAi(p);
+  const publicId = `pub_${crypto.randomBytes(8).toString('hex')}`;
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(now() + MEDIA_TTL_MS).toISOString();
+  let pubId;
+  try {
+    pubId = Number(run(`INSERT INTO publications (brand_id, public_id, production_id, tiktok_account_id, mode, status, title, description,
+        privacy_level, allow_comment, disclose, your_brand, branded_content, is_aigc, declaration, checked, creator_nickname, slide_count,
+        media_token_sha256, media_expires_at, created_by)
+      VALUES (?, ?, ?, ?, 'inbox', 'sending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    B(), publicId, p.id, account.id, choices.title, choices.description, choices.privacy_level, choices.allow_comment ? 1 : 0,
+    choices.disclose ? 1 : 0, choices.your_brand ? 1 : 0, choices.branded_content ? 1 : 0, ai ? 1 : 0, declaration(choices.branded_content),
+    needsCheck ? 1 : 0, creator?.creator_nickname ?? accounts.label(account), files.length, sha256(token), expiresAt, userId).lastInsertRowid);
+  } catch (e) {
+    if (String(e.message).includes('UNIQUE')) throw new PublishError(409, 'This post is already being sent.');
+    throw e;
+  }
+  const clean = msg => String(msg ?? '').split(token).join('[token]');
+
+  const imageUrls = files.map((_, n) => `${mediaBase()}/pub/${publicId}/${token}/${n}.jpg`);
+  if (real) {
+    writeManifest(publicId, { v: 1, token_sha256: sha256(token), expires_at: expiresAt, files });
+    let status = null;
+    for (let i = 0; i < 10; i++) {
+      try {
+        const r = await f(imageUrls[0], { signal: AbortSignal.timeout(10000) });
+        status = r.status;
+        await r.body?.cancel?.().catch(() => {});
+        if (r.ok) break;
+      } catch { status = 'no answer'; }
+      if (i < 9) await sleep(1500);
+    }
+    if (status !== 200) {
+      const error = `The public media host did not serve the slides (HTTP ${status}). Nothing was sent to TikTok.`;
+      setRow(pubId, { status: 'failed', error });
+      removeManifest(publicId);
+      throw new PublishError(502, error);
+    }
+  }
+
+  let publishId;
+  try {
+    publishId = await tiktok.initPhotoPost(account, { title: choices.title, description: choices.description, imageUrls, isAigc: ai });
+  } catch (e) {
+    const refused = e instanceof tiktok.TikTokError;
+    setRow(pubId, { status: refused ? 'failed' : 'sending', error: clean(e.message) });
+    if (refused) removeManifest(publicId);
+    throw refused ? new PublishError(502, clean(e.message)) : Object.assign(new Error(clean(e.message)), { unknown: true });
+  }
+  setRow(pubId, { status: 'processing', publish_id: publishId, error: null });
+  accounts.recordSend('productions', p.id, { publishId, accountId: account.id, userId });
+  if (ai) ailabel.record('productions', p.id, userId, body.ai_label === '1');
+  ledger.record({ userId }, { kind: 'decide', action: 'send', subject: { type: 'production', id: p.id }, dedupeKey: `productions:${p.id}:send:${publishId}`,
+    payload: { channel: 'tiktok_inbox', publish_id: publishId, account_id: account.id, media: 'photo', slides: files.length } });
+  return publicationById(pubId);
+}
+
+// TikTok's status → ours (Reel Mill publish.ts:243-248).
+export function mapStatus(s) {
+  if (s === 'SEND_TO_USER_INBOX') return 'in_inbox';
+  if (s === 'PUBLISH_COMPLETE') return 'published';
+  if (s === 'FAILED') return 'failed';
+  return 'processing';
+}
+
+// Asks TikTok where a send is, and mirrors it on the production.
+export async function refresh(publicationId) {
+  const row = publicationById(publicationId);
+  if (!row) throw new PublishError(404, 'This send does not exist.');
+  if (!row.publish_id) throw new PublishError(409, 'TikTok never confirmed this send, so there is nothing to check.');
+  const st = await tiktok.publishStatus(row.publish_id, row.tiktok_account_id);
+  const ids = Array.isArray(st.publicaly_available_post_id) && st.publicaly_available_post_id.length // TikTok's spelling
+    ? JSON.stringify(st.publicaly_available_post_id.map(String)) : row.tiktok_post_ids;
+  setRow(row.id, { status: mapStatus(st.status), tiktok_status: st.status ?? null, fail_reason: st.fail_reason ?? null, tiktok_post_ids: ids });
+  run('UPDATE productions SET publish_status = ?, publish_error = ? WHERE id = ? AND brand_id = ? AND publish_id = ?',
+    st.status ?? null, st.fail_reason ?? null, row.production_id, B(), row.publish_id);
+  return publicationById(row.id);
+}
+
+// A send whose outcome is unknown blocks a resend until an approver has checked TikTok and gives up on it.
+export function abandon(publicationId, { userId = null, role = null } = {}) {
+  if (!canSend(role)) throw new PublishError(403, 'Only an owner or an editor can give up a send.');
+  const row = publicationById(publicationId);
+  if (!row) throw new PublishError(404, 'This send does not exist.');
+  if (row.status !== 'sending' || row.publish_id) throw new PublishError(409, 'Only a send TikTok never confirmed can be given up.');
+  run(`UPDATE publications SET status = 'failed', error = TRIM(COALESCE(error, '') || ' (given up by ' || ? || ')'), updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND brand_id = ?`, userName(userId), row.id, B());
+  removeManifest(row.public_id);
+  return publicationById(row.id);
 }
