@@ -185,7 +185,6 @@
  {"file":"engine/routes/board.js","term":"FeedMe","max":1,"reason":"comment uses brand 1 (FeedMe) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/routes/brand.js","term":"Alina","max":3,"reason":"comment credits Alina by name (who asked or approved); text only, no runtime effect","slice":"PR5"},
  {"file":"engine/routes/brand.js","term":"Dumitru","max":9,"reason":"UI text names Dumitru as approver, editor or contact; becomes the brand's role holders when roles ship","slice":"PR4"},
- {"file":"engine/routes/brand.js","term":"FeedMe","max":3,"reason":"UI copy and route paths written for FeedMe (page leads, buttons, hints, file names)","slice":"PR2b"},
  {"file":"engine/routes/brands.js","term":"feedme","max":2,"reason":"rename pending: function, route, field or label named \"more FeedMe\" / feedme_version / feedme_rewrite","slice":"PR5"},
  {"file":"engine/routes/campaigns.js","term":"Alina","max":2,"reason":"UI text names Alina as approver, editor or contact; becomes the brand's role holders when roles ship","slice":"PR4"},
  {"file":"engine/routes/campaigns.js","term":"Dumitru","max":2,"reason":"UI text names Dumitru as approver, editor or contact; becomes the brand's role holders when roles ship","slice":"PR4"},

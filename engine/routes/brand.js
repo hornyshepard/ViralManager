@@ -11,7 +11,7 @@
 // click turns it into suggestions.
 // Tests (12 Oct 2026): the content method's small experiments (method/TESTS.md) as proposed precedents, each with its
 // question, what changes, the notes it feeds, its cost and a place to record what came out (lib/methodtests.js).
-// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; FeedMe's own book is the Brand book.
+// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; the brand's own book is the Brand book.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -190,7 +190,7 @@ function entryEdit(r, ctx, from = null) {
     ${from ? html`<input type="hidden" name="from_proposal" value="${from.id}"><p class="bb-editing">The suggestion's words are in${sum ? ', in the summary' : ''}. Saving uses it.</p>` : ''}
     <div class="bb-fields"><label>Name${name !== r.section ? html` <span class="muted">· shows as ${name}</span>` : ''}<input name="section_${r.id}" value="${r.section}" maxlength="120"></label>
       <label>Strength<select name="status_${r.id}">${strengthOptions(r)}</select></label></div>
-    <label>What it means<textarea name="rule_${r.id}" rows="6" placeholder="${r.guide || 'What it means for FeedMe'}">${v('text', 'rule')}</textarea></label>
+    <label>What it means<textarea name="rule_${r.id}" rows="6" placeholder="${r.guide || `What it means for ${ctx.name}`}">${v('text', 'rule')}</textarea></label>
     <div class="grid2"><label>Yes<textarea name="yes_${r.id}" rows="2" placeholder="A yes example">${v('yes_example', 'yes_example')}</textarea></label>
       <label>No<textarea name="no_${r.id}" rows="2" placeholder="A no example">${v('no_example', 'no_example')}</textarea></label></div>
     <label>Summary for the page <span class="muted">· up to ${proposals.SUMMARY_MAX} words; the AI reads the full text</span>
@@ -353,7 +353,7 @@ brand.get('/brand', requireUser, (req, res) => {
   const groups = view.GROUPS.filter(x => x.id !== 'more' || byGroup.get('more').length);
   const count = id => (id === 'shows' ? o.kinds.filter(k => k.values.length).length : id === 'tests' ? t.tests.length : byGroup.get(id).length);
   const meta = id => (id === 'tests' ? `${count(id)} tests · about ${usd(t.total)}` : `${count(id)} entr${count(id) === 1 ? 'y' : 'ies'}`);
-  const ctx = { admin, byRule, open };
+  const ctx = { admin, byRule, open, name: brandCtx().core.name };
   const v = brandVersion();
 
   const section = gr => html`<section class="bb-group" id="g-${gr.id}" data-group="${gr.id}" aria-labelledby="h-${gr.id}" ${gr.id === g ? '' : raw('hidden')}>
