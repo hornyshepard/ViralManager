@@ -118,6 +118,9 @@ export const ACCOUNT_TABLES = [
   'user_settings',
 ];
 
+// Account tables that carry brand_id; the brand-scope lint scans them too (they stay in ACCOUNT_TABLES: migration counts and the isolation sweep use SCOPED_TABLES).
+export const BRAND_KEYED_TABLES = ['brand_settings'];
+
 // Sign-in tables, made by lib/auth.js (stage S2): a person's codes and sessions, not a brand's.
 export const LOGIN_TABLES = [
   'login_codes',

@@ -132,3 +132,10 @@ test('brand 1: the voucher helpers keep the old regex output, with its imported 
     assert.match(axes.style.brief, /a real place\)\. BLOB, the mascot, only when the team's note asks for it\. variant_note describes/);
   });
 });
+
+test('prompts have no own mascotOf', () => {
+  for (const f of ['production.js', 'brand.js']) {
+    const src = fs.readFileSync(new URL(`../lib/prompts/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /const mascotOf\s*=/, f);
+  }
+});

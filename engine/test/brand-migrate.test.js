@@ -324,6 +324,21 @@ test('the start (migrateBrands) backfills a PR2a-shaped kit:identity row and log
   assert.ok(logs.some(m => /brand 1: kit row left as it is.*goal/.test(m)));
 });
 
+// A brand 1 database the start brought to kit-fields version 1 (PR2b): goal and ads rows without the version 2 fields.
+test('the start brings a version 1 brand 1 kit to version 2: goal.target and ads.advertisers come in, set values stay', () => {
+  const c = kitDb();
+  putRow(c, 1, 'goal', { primary: 'Mine', kpis: ['downloads'] });
+  putRow(c, 1, 'ads', { formats: ['9:16'] });
+  c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, ?, '1')`).run(mig.KIT_FIELDS_KEY);
+  mig.migrateBrands(c, { log: quiet, quiet: true });
+  const row = (g) => JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(`kit:${g}`).value);
+  assert.deepEqual(row('goal').target, BRAND1_KIT.goal.target);
+  assert.equal(row('goal').primary, 'Mine');
+  assert.deepEqual(row('ads').advertisers, BRAND1_KIT.ads.advertisers);
+  assert.deepEqual(row('ads').formats, ['9:16']);
+  assert.equal(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(mig.KIT_FIELDS_KEY).value, '2');
+});
+
 test('the start backfills once per kit-fields version: a cleared field stays cleared until the version goes up', () => {
   const c = kitDb();
   const identity = () => JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value);
