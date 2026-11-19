@@ -351,6 +351,28 @@ snap('hook-matrix', () => marketingPrompts.hookMatrix({ brief: 'Next FMPT2 ad: g
     cells: [{ segment: 0, format: 0, see: 'phone buzzing', hear: 'I said anything is fine.', read: 'dinner chat', ad_text: 'Everyone swipes, one order.', voucher: 10 },
       { segment: 0, format: 1, see: 'a poll', hear: 'Zero votes.', read: 'day 2', ad_text: 'x', voucher: 15 }, { segment: 3, format: 0 }], hypotheses: ['A beats C on 6-second views'], note: 'guesses' }]);
 
+// The photo carousel (lib/prompts/carousel-ai.js): run as Test Brand, so the request carries its words and none of brand 1's.
+const carouselPrompts = await import('../lib/prompts/carousel-ai.js');
+const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+const asTestBrand = run => () => withTestBrand(run);
+const CAROUSEL_ITEM = { id: 3, title: 'five tools every small garden needs', why: 'a short list people save', territory: 'Spring planting', mechanism: 'Useful list' };
+const CAROUSEL_REMIX = { title: 'The rake test', hook: 'one rake, four jobs', twist: 'each slide uses the rake once more', for_whom: 'people with a small garden' };
+snap('carousel-cover-directions', asTestBrand(() => carouselPrompts.writeCoverDirections({ title: 'Five tools for a small garden', note: 'warmer light, no flowers',
+  slides: [{ text: 'one rake, four jobs' }, { text: 'it levels soil' }, { text: 'it clears leaves' }], n: 3 })),
+[{ directions: [{ prompt: 'A rake leaning on a wooden fence at dawn, low warm light.', why: 'a calm, specific object' }, { prompt: 'A rake lying across fresh soil rows, seen from above.', why: 'order is satisfying' }, { prompt: '', why: 'dropped: no picture' }] }]);
+snap('carousel-inspect-image', asTestBrand(async () => ({
+  plain: await carouselPrompts.inspectImage({ image: IMG[0], slideText: 'it clears leaves', background: 'a rake on a lawn with a few leaves', ctx: brandCtx() }),
+  rubric: await carouselPrompts.inspectImage({ image: IMG[0], slideText: 'it clears leaves', background: 'a rake on a lawn with a few leaves', ctx: brandCtx(), rubric: true }) })),
+[{ contains_text: false, contains_logo: false, contains_people: false, breaks_safety: [], matches_description: true, notes: 'a rake on grass' },
+  { contains_text: false, contains_logo: true, contains_people: false, breaks_safety: [1], matches_description: true, notes: 'a logo on the handle',
+    scores: { stopping_power: 6, fits_hook: 7, brand_fit: 5, text_space: 8, image_quality: 9 } }]);
+snap('carousel-judge', asTestBrand(() => carouselPrompts.judgePost({ image: IMG[0], caption: 'one rake, four jobs #GardenTips' })),
+[{ scores: { stopping_power: 7, fits_hook: 8, brand_fit: 6, text_space: 9, image_quality: 8 }, notes: 'a clear story with readable words' }]);
+snap('carousel-daily', asTestBrand(() => carouselPrompts.writeDailyCarousel({ item: CAROUSEL_ITEM, remix: CAROUSEL_REMIX, exploration: 'autumn tidy-up' })),
+[{ title: 'One rake, four jobs', caption: 'a small garden, one tool. #GardenTips', slides: [
+  { text: 'one rake, four jobs', bg: 'a rake leaning on a fence at dawn' }, { text: 'it levels the soil', bg: 'fresh soil rows from above' }, { text: '', bg: 'dropped: no words' },
+  { text: 'it clears the leaves', bg: 'a lawn with a few leaves' }, { text: 'it covers the seeds', bg: 'seed rows under a thin layer of soil' }, { text: 'one tool, small garden, done', bg: 'a tidy bed in soft light' }] }]);
+
 for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
 test('snapshot brand context is the imported kit', () => {
   assert.equal(brandCtx().identity.end_card, 'Stop scrolling. Just eat.');
