@@ -129,6 +129,18 @@ test('the plan: one paused Smart+ campaign, equal paused ad groups and paused Sp
   assert.equal(chosen.requests[0].query.advertiser_id, '7677533817220186113');
 });
 
+// Brand 1's plan, captured before the ads account moved into the kit (PR3). The kit must give the same JSON.
+const GOLDEN = path.join(import.meta.dirname, 'fixtures', 'tiktok-ads-brand1-build.json');
+test('brand 1 build is unchanged', () => {
+  const opts = { start: new Date('2026-10-10T00:00:00Z') };
+  const plans = {
+    install: tta.build(ads.unit(itemId), setOf(SET), { ...opts, daily: 30, days: 5, cap: 500 }),
+    chosen: tta.build(ads.unit(itemId), setOf(SET), { ...opts, advertiserId: '7677533817220186113' }),
+    traffic: tta.build(ads.unit(itemId), setOf(setRow({ ads: DATA.ads.map(x => ({ ...x, objective: 'traffic' })), plan: { first: [1, 2], why: '', order: [] } })), opts),
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(plans)), JSON.parse(fs.readFileSync(GOLDEN, 'utf8')));
+});
+
 test('the key and the blockers: the same plan gives the same key, and a piece without a post id, an unlinked account, a high budget or a new creative are named', () => {
   const u = ads.unit(itemId);
   const a = tta.build(u, setOf(SET), { daily: 30, days: 5 });
@@ -212,4 +224,20 @@ test('the unit page links the dry run, and the plan page shows the requests and 
   const empty = Number(run(`INSERT INTO radar_items (brand_id, url, why) VALUES (1, 'https://www.tiktok.com/@e/video/2', 'empty')`).lastInsertRowid);
   assert.match((await get(`/units/${empty}/ad-plan`)).text, /No ad suggestions yet/);
   assert.equal((await get('/units/999999/ad-plan')).status, 404);
+});
+
+test('another brand plans with its own kit: its locations, its currency, its name, and no other brand\'s ad account', async () => {
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const u = ads.unit(itemId), set = setOf(SET);   // brand 1's unit and set, planned under the other brand's kit
+  await withTestBrand(() => {
+    const plan = tta.build(u, set, { daily: 30, days: 5 });
+    const [group] = plan.requests.filter(r => r.path === '/smart_plus/adgroup/create/');
+    assert.deepEqual(group.body.targeting_spec, { location_ids: ['2276'] });
+    assert.equal(plan.budget.currency, 'USD');
+    assert.ok(plan.name.startsWith('Test Brand · unit'), plan.name);
+    assert.ok(plan.checks.some(x => /minimum daily budget in USD/.test(x)));
+    assert.equal(plan.advertiser, null);
+    assert.ok(plan.blockers.includes(tta.NO_ADVERTISER));
+    assert.deepEqual(Object.keys(tta.accountOf().advertisers), []);
+  });
 });
