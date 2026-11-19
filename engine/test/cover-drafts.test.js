@@ -3,12 +3,15 @@
 import './as-feedme.js';
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const images = await import('../lib/images.js');
 const drafts = await import('../lib/cover-drafts.js');
 const carousel = await import('../lib/carousel.js');
 const production = await import('../lib/production.js');
 const spend = await import('../lib/spend.js');
+const { UPLOAD_DIR } = await import('../lib/config.js');
 const { run, one, all } = await import('../lib/db.js');
 const { withBrand } = await import('../lib/brand-context.js');
 
@@ -111,7 +114,8 @@ test('a pick puts the draft on slide 1 as AI', async () => {
   const d = drafts.roundsOf(id).current[2];
   drafts.pick(id, d.id, { userId: 1 });
   const s = carousel.slidesOf(production.get(id))[0];
-  assert.deepEqual([s.file, s.ai], [d.file, true]);
+  assert.deepEqual([s.file !== d.file, s.ai], [true, true]);
+  assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, s.file)), PNG);
   assert.equal(production.get(id).cover_draft_id, d.id);
 });
 
@@ -124,4 +128,21 @@ test('another brand cannot see or pick the drafts', async () => {
     assert.deepEqual([r.newest, r.current.length, r.earlier.length], [0, 0, 0]);
     assert.throws(() => drafts.pick(id, d.id, {}), /does not exist/);
   });
+});
+
+test('a pick is refused while a round is running', async () => {
+  await round();
+  const d = drafts.roundsOf(id).current[0];
+  const r = drafts.startRound(id, {});
+  assert.throws(() => drafts.pick(id, d.id, {}), /Drafts are being painted\./);
+  await r.done;
+});
+
+test('a later pick keeps the earlier draft file', async () => {
+  await round();
+  const a = drafts.roundsOf(id).current[0];
+  drafts.pick(id, a.id, {});
+  await round();
+  drafts.pick(id, drafts.roundsOf(id).current[1].id, {});
+  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, a.file)));
 });

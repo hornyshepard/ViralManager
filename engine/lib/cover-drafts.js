@@ -4,6 +4,7 @@
 // Only the newest round can be picked, and at most MAX_ROUNDS rounds are made. One round at a time, as lib/pictures.js.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { UPLOAD_DIR } from './config.js';
 import { one, all, run, addColumn } from './db.js';
 import { B, withBrand } from './brand-context.js';
@@ -131,6 +132,7 @@ export async function draftRound(productionId, round, note = '') {
 export function pick(productionId, draftId, { userId = null, why = '' } = {}) {
   const p = production.get(productionId);
   if (p?.kind !== 'carousel') throw new Error('This carousel does not exist.');
+  if (active.has(keyOf(p.id))) throw new Error('Drafts are being painted.');
   const draft = one('SELECT * FROM cover_drafts WHERE id = ? AND production_id = ? AND brand_id = ?', Number(draftId), p.id, B());
   if (!draft) throw new Error('This draft does not exist.');
   if (draft.round !== roundsMade(p.id).newest) throw new Error('That draft is from an earlier round');
@@ -138,7 +140,10 @@ export function pick(productionId, draftId, { userId = null, why = '' } = {}) {
   if (p.cover_draft_id) throw new Error('A cover is already picked for this round');
   const reason = String(why || '').trim().slice(0, WHY_MAX);
   const [w, h] = sizeFor(p.frame === '9:16' ? '9:16' : '3:4');
-  carousel.setGenerated(p.id, carousel.slideKey(p.id, 0), { file: draft.file, w, h, ai: true });
+  // The slide gets its own copy: carousel code deletes slide files, and the draft row keeps its picture.
+  const copy = `ai-${crypto.randomBytes(8).toString('hex')}${path.extname(draft.file)}`;
+  fs.copyFileSync(path.join(UPLOAD_DIR, draft.file), path.join(UPLOAD_DIR, copy));
+  carousel.setGenerated(p.id, carousel.slideKey(p.id, 0), { file: copy, w, h, ai: true });
   run('UPDATE productions SET cover_draft_id = ?, cover_why = ? WHERE id = ? AND brand_id = ?', draft.id, reason || null, p.id, B());
   const agrees = p.cover_checker_id === draft.id;
   // TODO(ledger #214): record('cover.picked', { production: p.id, draft: draft.id, checker: p.cover_checker_id, agrees, why: reason })
