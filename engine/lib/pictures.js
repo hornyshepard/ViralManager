@@ -25,6 +25,7 @@ import { B } from './brand-context.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
 import * as spend from './spend.js';
+import './images.js';   // image_calls: made with the pictures, counted with them
 import * as statics from './statics.js';
 import * as carousel from './carousel.js';
 import { brandingOf, wantsBrandLook } from './claude.js';
