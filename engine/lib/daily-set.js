@@ -17,6 +17,7 @@ import * as carousel from './carousel.js';
 import * as coverDrafts from './cover-drafts.js';
 import { flagOf } from './finals.js';
 import { writeDailyCarousel } from './prompts/carousel-ai.js';
+import { record } from './ledger.js';
 
 const { REMIX_AXES, REMIX_ORDER } = remix;
 export { REMIX_AXES };
@@ -175,7 +176,13 @@ export function pick(setId, k, { userId = null, why = '' } = {}) {
   if (!r.changes) throw new Error('Today\'s pick is already made.');
   const shown = opts.map(o => ({ key: o.k, production_id: o.production_id, ...(o.exploration ? { exploration: true } : {}) }));
   const losers = opts.filter(o => o !== chosen).map(o => o.k);
-  // TODO(ledger #214): record decide/pick {chosen: productionId, shown, losers, exploration_k, exploration_chosen} and decide/why {reason: why}
+  // The option key (daily_options.k) is the key everywhere: chosen, shown[].key, losers and exploration_k.
+  const explore = opts.find(o => o.exploration);
+  const keyOf = `daily_sets:${set.id}:pick`;
+  const subject = { type: 'daily_set', id: set.id };
+  record({ userId }, { kind: 'decide', action: 'pick', subject, dedupeKey: keyOf,
+    payload: { chosen: chosen.k, production_id: chosen.production_id, shown, losers, exploration_k: explore ? explore.k : null, exploration_chosen: Boolean(chosen.exploration) } });
+  if (reason) record({ userId }, { kind: 'decide', action: 'why', subject, parent: keyOf, dedupeKey: `${keyOf}:why`, payload: { reason } });
   return { productionId: chosen.production_id, key: chosen.k, shown, losers };
 }
 

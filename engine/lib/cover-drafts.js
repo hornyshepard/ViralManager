@@ -15,6 +15,7 @@ import * as carousel from './carousel.js';
 import { paint, imagePrompt, sizeFor, IMAGE_USD } from './images.js';
 import { writeCoverDirections, inspectImage } from './prompts/carousel-ai.js';
 import { checkImage, rubricScore } from './hard-rules.js';
+import { record } from './ledger.js';
 
 run(`CREATE TABLE IF NOT EXISTS cover_drafts (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), production_id INTEGER NOT NULL,
@@ -123,9 +124,16 @@ export async function draftRound(productionId, round, note = '') {
     } catch (e) { Object.assign(row, { passed: false, note: `The picture was not checked: ${String(e.message).slice(0, 250)}` }); }
     put(idx, row);
   }
-  const pick = checkerPick(all('SELECT * FROM cover_drafts WHERE production_id = ? AND round = ? AND brand_id = ?', p.id, round, B()));
+  const rows = all('SELECT * FROM cover_drafts WHERE production_id = ? AND round = ? AND brand_id = ? ORDER BY idx', p.id, round, B());
+  const pick = checkerPick(rows);
   run('UPDATE productions SET cover_checker_id = ? WHERE id = ? AND brand_id = ?', pick, p.id, B());
-  // TODO(ledger #214): record('cover.checker_pick', { production: p.id, round, checker: pick })
+  // The checker's prediction, made before the person sees the round. No draft passed: the checker picked nothing.
+  if (pick !== null) {
+    const shown = rows.map(d => d.id);
+    record({ vetto: true }, { kind: 'decide', action: 'pick', subject: { type: 'cover_round', id: `${p.id}:${round}` },
+      dedupeKey: `cover_drafts:${p.id}:${round}:checker`,
+      payload: { chosen: pick, shown, losers: shown.filter(x => x !== pick), by: 'checker', scores: Object.fromEntries(rows.map(d => [d.id, d.score])) } });
+  }
 }
 
 // The person's pick, from the newest round. Puts the draft on slide 1 as an AI picture and says whether the checker agrees.
@@ -146,6 +154,11 @@ export function pick(productionId, draftId, { userId = null, why = '' } = {}) {
   carousel.setGenerated(p.id, carousel.slideKey(p.id, 0), { file: copy, w, h, ai: true });
   run('UPDATE productions SET cover_draft_id = ?, cover_why = ? WHERE id = ? AND brand_id = ?', draft.id, reason || null, p.id, B());
   const agrees = p.cover_checker_id === draft.id;
-  // TODO(ledger #214): record('cover.picked', { production: p.id, draft: draft.id, checker: p.cover_checker_id, agrees, why: reason })
+  const shown = all('SELECT id FROM cover_drafts WHERE production_id = ? AND round = ? AND brand_id = ? ORDER BY idx', p.id, draft.round, B()).map(d => d.id);
+  const key = `cover_drafts:${p.id}:${draft.round}:pick`;
+  const subject = { type: 'cover_round', id: `${p.id}:${draft.round}` };
+  record({ userId }, { kind: 'decide', action: 'pick', subject, dedupeKey: key,
+    payload: { chosen: draft.id, shown, losers: shown.filter(x => x !== draft.id), checker: p.cover_checker_id ?? null, agrees } });
+  if (reason) record({ userId }, { kind: 'decide', action: 'why', subject, parent: key, dedupeKey: `${key}:why`, payload: { reason } });
   return { draft, checker: p.cover_checker_id ?? null, agrees };
 }

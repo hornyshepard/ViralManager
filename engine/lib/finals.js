@@ -15,6 +15,7 @@ import { paint, imagePrompt, sizeFor, IMAGE_USD } from './images.js';
 import { inspectImage } from './prompts/carousel-ai.js';
 import { checkImage, checkText, flagLine } from './hard-rules.js';
 import { INSPECT_USD, MEDIA } from './cover-drafts.js';
+import { record } from './ledger.js';
 
 export const FINAL_ATTEMPTS = 3;
 
@@ -24,9 +25,13 @@ const toPaint = p => carousel.slidesOf(p).filter(s => !s.file).length;
 // The worst case: every slide to paint takes every attempt, each attempt painted and inspected.
 export const estimate = p => Math.round(toPaint(p) * FINAL_ATTEMPTS * (IMAGE_USD + INSPECT_USD) * 1e4) / 1e4;
 
-// Called when a final is painted again: {productionId, slide, attempt, failed: string[], usd}. A no-op until the ledger lands.
-let onRepaint = () => {};
-export const setOnRepaint = fn => { onRepaint = fn || (() => {}); };
+// Called when a final is painted again: {productionId, slide, attempt, failed: string[], usd}. It goes to the ledger as the
+// checker's repaint; slide is 0-based, attempt is the one that failed.
+const toLedger = ({ productionId, slide, attempt, failed, usd }) => record({ vetto: true }, { kind: 'change', action: 'repaint',
+  subject: { type: 'carousel', id: productionId }, dedupeKey: `finals:${productionId}:${slide}:${attempt}`,
+  payload: { target: slide, mode: 'checker', instruction: failed.join(','), usd } });
+let onRepaint = toLedger;
+export const setOnRepaint = fn => { onRepaint = fn || toLedger; };
 
 // The runs in progress, as brand:production keys. In memory: a restart ends a run, and the person may start it again.
 const active = new Set();
@@ -107,7 +112,6 @@ export async function paintFinals(productionId) {
       if (c) check = { passed: c.passed, matches: c.matches, results: c.results };
       if (c && !c.repaint) break;
       if (attempt < FINAL_ATTEMPTS - 1) {
-        // TODO(ledger #214): record repaint via onRepaint({productionId, slide, attempt, failed, usd})
         onRepaint({ productionId: p.id, slide: n, attempt: attempts, failed: c ? failedOf(c) : ['error'], usd });
       }
     }
