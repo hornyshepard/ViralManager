@@ -3,7 +3,6 @@
 import { modes } from '../config.js';
 import * as playbook from '../playbook.js';
 import * as shotlist from '../shots.js';
-import { mascotOf } from '../shots.js';
 import * as characters from '../characters.js';
 import { ask, ClaudeError } from '../claude/client.js';
 import { str, arr, kbBlock, validRefs, teamBlock, BRANDING_DEFAULT, brandingOf, SCRIPT_DURATIONS, VOUCHERS, voucherList } from './shared.js';
@@ -38,12 +37,12 @@ function cleanScript(r, d, kbNotes = [], cast = []) {
 // `source` is a Radar save's format and the adaptation chosen from it (lib/production.js); `mascot` true puts BLOB in the
 // cast, false keeps it out, null leaves it to the concept. `learnings` is what our own tests say (lib/learnings.js).
 export const mascotLine = (m, ctx = brandCtx()) => {
-  const name = (mascotOf(ctx)?.name || '');
+  const name = (shotlist.mascotOf(ctx)?.name || '');
   return !name ? '' : m === true ? `\nThe mascot ${name} is the main character: put it in the cast and in the shots.`
     : m === false ? `\nNo mascot: ${name} does not appear anywhere. Cast original adults, food and places only.` : '';
 };
 // The brand code a concept lists when a person ticks the mascot.
-export const mascotCode = (ctx = brandCtx()) => ((mascotOf(ctx)?.name || '') ? `mascot (${(mascotOf(ctx)?.name || '')})` : 'mascot');
+export const mascotCode = (ctx = brandCtx()) => ((shotlist.mascotOf(ctx)?.name || '') ? `mascot (${(shotlist.mascotOf(ctx)?.name || '')})` : 'mascot');
 // `anchor` is { anchor, anchor_words } from the adaptation, the concept or the variant's parent (lib/production.js anchorOf).
 // `branding` is the piece's level (BRANDING): it sets anchorRule, and with "human" the end card may be plain or empty.
 // Our characters (lib/characters.js): one the concept, the source or the anchor names by its full name ("with Fred May",
@@ -79,7 +78,7 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
       caption: level === 'human' ? first : `${first} #FeedMe`, cta: level === 'human' ? '' : 'Stop scrolling. Just eat.',
     }, d, kbNotes, cast);
   }
-  const mascotName = (mascotOf(ctx)?.name || '');
+  const mascotName = (shotlist.mascotOf(ctx)?.name || '');
   const r = await ask(`${RULEBOOK(ctx)}
 ${brand}
 
@@ -165,7 +164,7 @@ export const VARIANT_AXES = (ctx = brandCtx()) => ({
   tov: { label: 'Tone of voice', free: true, hint: 'each in another tone that still fits the Voice',
     brief: 'the tone of voice: each variant says the same thing in a different tone that still fits the rulebook\'s Voice (for example lowercase meme, deadpan, hype, wholesome). variant_note names the tone.' },
   style: { label: 'Style', free: false, hint: 'a new look needs new footage',
-    brief: `the visual style of new footage: how it is filmed or drawn (for example a phone POV at night with the flash on, stop-motion on a table, a doodle drawn over a real place). ${(mascotOf(ctx)?.name || '') ? `${(mascotOf(ctx)?.name || '')}, the mascot, only when the team's note asks for it. ` : ''}variant_note describes the style in one plain sentence a shot list can follow; the words fit that style.` },
+    brief: `the visual style of new footage: how it is filmed or drawn (for example a phone POV at night with the flash on, stop-motion on a table, a doodle drawn over a real place). ${(shotlist.mascotOf(ctx)?.name || '') ? `${(shotlist.mascotOf(ctx)?.name || '')}, the mascot, only when the team's note asks for it. ` : ''}variant_note describes the style in one plain sentence a shot list can follow; the words fit that style.` },
 });
 export const VARIANTS_MAX = 5;
 

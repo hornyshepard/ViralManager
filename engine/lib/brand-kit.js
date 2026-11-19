@@ -107,7 +107,9 @@ export const SCHEMA = {
   goal: {
     primary: sentence('Main goal', 'Grow the newsletter list'),
     kpis: list(short('A measure of success', 'Newsletter sign-ups'), 6),
-    // The month's target; {} is no goal.
+    // The month's target; {} is no goal. A missing goal row reads target {}; a stored goal row without a target reads an object of
+    // empty values, so callers test target.metric for "no goal". An empty number (0) under a field's minimum (here value, ads.days)
+    // means "not set": readers refuse with a sentence naming the kit field.
     target: { ...obj({
       metric: { type: 'enum', values: ['downloads', 'vouchers'] },
       label: short('What the target counts, on the cards', 'Signal downloads'),

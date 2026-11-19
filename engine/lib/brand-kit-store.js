@@ -1,6 +1,6 @@
 // The kit store: each kit group is one JSON row in brand_settings under `kit:<group>`. getBrandContext reads them with the
 // brands columns and the Voice rule into one validated, frozen context. A broken row throws and names the brand and the
-// group: no half-filled context, no fallback to defaults. Cached per withBrand scope until a write on the same connection (total_changes() moves); outside a scope every call reads.
+// group: no half-filled context, no fallback to defaults. Cached per withBrand scope until a write on the same connection (total_changes() moves); inside a transaction or outside a scope every call reads (ROLLBACK does not move total_changes()).
 import { db } from './db.js';
 import { B, currentBrand } from './brand-context.js';
 import { GROUPS, SCHEMA, KitError, validateGroup, deepFreeze } from './brand-kit.js';
@@ -52,7 +52,7 @@ function readBrandContext(brandId, conn) {
 const cache = new WeakMap();
 export function getBrandContext(brandId, conn = db) {
   const scope = currentBrand();
-  if (!scope) return readBrandContext(brandId, conn);
+  if (!scope || conn.isTransaction) return readBrandContext(brandId, conn);
   const changes = conn.prepare('SELECT total_changes() AS n').get().n;
   let byBrand = cache.get(scope);
   if (!byBrand) cache.set(scope, byBrand = new Map());
