@@ -18,6 +18,7 @@ import { brandCtx } from './brand-kit-store.js';
 import { promptMissing } from './brand-kit.js';
 import * as trends from './trends.js';
 import * as dailySet from './daily-set.js';
+import * as nightly from './learning/nightly.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -128,6 +129,15 @@ async function brandWork(now, deps = {}) {
       const r = await trends.scan('daily', deps.trendFetch, now);
       log(currentBrand().slug, 'trend scan', r.terms, 'terms,', r.videos, 'videos', r.stopped ? `stopped: ${r.stopped}` : '', r.errors.length ? `${r.errors.length} errors` : '');
     } catch (e) { log(currentBrand().slug, 'trend scan failed:', String(e.message).slice(0, 200)); }
+  }
+  // learning, once a night from 03:00 in the brand's time zone, only for a brand with learning on (lib/learning/nightly.js).
+  // A failed step leaves the day open, so the next tick retries. deps.learning: the job's test stand-ins.
+  if (nightly.due(now)) {
+    const slug = currentBrand().slug;
+    try {
+      const r = await nightly.run(now, { deps: { pullAllMetrics: account() ? () => pullAllMetrics() : null, ...deps.learning } });
+      log(slug, 'learning', r.day, Object.entries(r.steps).map(([k, v]) => `${k}: ${v}`).join(', '));
+    } catch (e) { log(slug, 'learning failed:', String(e.message).slice(0, 200)); }
   }
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
   const week = mondayMorning(now);

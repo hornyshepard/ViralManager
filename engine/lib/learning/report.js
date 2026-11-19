@@ -1,0 +1,32 @@
+// The "what I learned today" card: plain template sentences from the numbers, no model call, so it costs nothing and
+// says the same thing for the same numbers. Later tasks add their own lines through `extra` (a list of strings).
+import { B } from '../brand-context.js';
+import * as cp from '../checkpoints.js';
+import { scorable } from './outcomes.js';
+
+export const TITLE = 'What I learned today';
+const pct = x => `${Math.round(x * 100)}%`;
+const FORTNIGHT = 14 * 864e5;
+const sqlTime = t => new Date(t).toISOString().replace('T', ' ').slice(0, 19);
+
+// The brand's 48h checkpoints of posts from the last fortnight: how many, how many could be judged, how many beat the median.
+export function outcomes48(now = Date.now()) {
+  const rows = cp.forBrand(B(), { mark: '48h', since: sqlTime(new Date(now).getTime() - FORTNIGHT) });
+  const judged = rows.filter(scorable);
+  return { reached: rows.length, judged: judged.length, beat: judged.filter(r => r.ratio > 1).length };
+}
+
+// calibration: the 7d calibration() (30 days); fortnight: the pick calibration() over 14 days (its topMatch).
+export function build({ day, calibration, fortnight, outcomes, extra = [] }) {
+  const lines = [];
+  if (!outcomes.judged) lines.push('Not enough posts to judge yet.');
+  else lines.push(`${outcomes.judged} ${outcomes.judged === 1 ? 'post' : 'posts'} reached 48h; ${outcomes.beat} beat the median.`);
+  const tm = fortnight?.topMatch;
+  if (tm?.n) lines.push(`Top pick matched your pick ${Math.round(tm.rate * tm.n)} of ${tm.n} times this fortnight.`);
+  if (calibration?.n) lines.push(`Calibration: predictions said ${pct(calibration.predicted)}, ${pct(calibration.observed)} happened.`);
+  lines.push(...extra.filter(Boolean));
+  return { title: TITLE, day, lines,
+    numbers: { reached48: outcomes.reached, judged48: outcomes.judged, beat48: outcomes.beat,
+      topMatch: tm ? { n: tm.n, rate: tm.rate } : { n: 0, rate: null },
+      calibration: calibration ? { n: calibration.n, brier: calibration.brier, predicted: calibration.predicted, observed: calibration.observed } : null } };
+}

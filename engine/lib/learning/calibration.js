@@ -52,5 +52,6 @@ export function calibration({ days = 30, checkpoint = '7d', now = Date.now() } =
     return { lo, hi, n: xs.length, predicted: mean(xs.map(e => e.payload.predicted_p)), observed: mean(xs.map(e => (e.payload.beat_median ? 1 : 0))) };
   });
   return { n: at.length, brier: mean(at.map(e => e.payload.brier)), buckets,
+    predicted: mean(at.map(e => e.payload.predicted_p)), observed: mean(at.map(e => (e.payload.beat_median ? 1 : 0))),
     topMatch: { n: picks.length, rate: mean(picks.map(e => (e.payload.top_match ? 1 : 0))) } };
 }
