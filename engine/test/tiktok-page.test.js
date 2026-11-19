@@ -107,7 +107,8 @@ test('the target form posts, redirects back with ok, and the page shows the pace
   const bad = await fetch(`${base}/tiktok/target.json`, { method: 'POST', redirect: 'manual', headers: { ...who, 'content-type': 'application/x-www-form-urlencoded' }, body: `month=${month}&views=-3` });
   assert.match(bad.headers.get('location'), /^\/tiktok\?err=/);
   const v = await fetch(`${base}/tiktok/target.json`, { method: 'POST', redirect: 'manual', headers: { ...(await login(viewer1)), 'content-type': 'application/x-www-form-urlencoded' }, body: `month=${month}&views=1` });
-  assert.match(v.headers.get('location'), /^\/tiktok\?err=/);
+  assert.equal(v.status, 403, 'the brand guard refuses a viewer\'s write (lib/brand-request.js)');
+  assert.equal(await v.text(), 'Viewers can look but not change things.');
   assert.equal(store.getTarget(1, 'views', month), 50000);
 });
 
