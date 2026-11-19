@@ -59,7 +59,9 @@ const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform
 // The brand's territory labels, in the kit's order. A save stores the label.
 export const territories = (ctx = brandCtx()) => ctx.content.territories.map(t => t.label);
 
-function addItem({ url, territory, mechanism, why, signal }, userId) {
+// The one save path. A repeat (same url) returns the existing save and
+// keeps its source; it never adds a row or a second analysis. Returns {id, duplicate, job?, restored?, platform}.
+export function addItem({ url, territory, mechanism, why, signal, source }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
   const where = detect(found);
@@ -67,10 +69,10 @@ function addItem({ url, territory, mechanism, why, signal }, userId) {
   // Saved again after it was archived: the team wants it, so it comes back.
   if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
   // auto_remix: once the analysis is done, the save gets its 3 remixes by itself (lib/remix.js auto, with its guards).
-  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
     B(), where.url, where.platform, where.platform === 'instagram' ? where.id : null,
     territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
-    String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId);
+    String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId, String(source || 'manual').slice(0, 100));
   const id = Number(r.lastInsertRowid);
   const job = jobs.spawn(jobs.analyzeRadar(id));
   return { id, duplicate: false, job, platform: where.platform };
@@ -81,7 +83,7 @@ radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), a
   const user = bearerUser(req);
   if (!user) return res.status(401).json({ ok: false, error: 'Invalid token' });
   try {
-    const r = addItem(req.body || {}, user.id);
+    const r = addItem({ ...(req.body || {}), source: 'api' }, user.id);
     if (req.query.wait === '1' && r.job) await r.job;
     res.json({ ok: true, id: r.id, duplicate: r.duplicate, message: savedMessage(r) });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
@@ -245,7 +247,7 @@ radar.get('/radar', requireUser, (req, res) => {
 
 radar.post('/radar', requireUser, (req, res) => {
   try {
-    const r = addItem(req.body, req.user.id);
+    const r = addItem({ ...req.body, source: 'manual' }, req.user.id);
     res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
       ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : startedMessage())}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);

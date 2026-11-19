@@ -143,6 +143,7 @@ addColumn('radar_items', 'duplicate_of', 'INTEGER');
 addColumn('test_rules', 'decide_on', 'TEXT');
 addColumn('radar_items', 'platform', "TEXT NOT NULL DEFAULT 'tiktok'");
 addColumn('radar_items', 'recording', 'TEXT');      // uploaded screen recording waiting to be measured (deleted after)
+addColumn('radar_items', 'source', 'TEXT');        // where the save came from: manual, api, library, study or trend:<video id>
 addColumn('radar_items', 'manual_stats', 'TEXT');   // numbers the curator typed from the screen
 addColumn('concepts', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");    // knowledge-base notes a concept is built on
 // Creative slip-box tags (creative/4-create) and the script, written per concept.

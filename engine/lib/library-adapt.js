@@ -49,8 +49,8 @@ export function adapt(exampleId, { lib = winning.load(), userId = null, analyze 
     if (!same.library_id) run('UPDATE radar_items SET library_id = ? WHERE id = ? AND brand_id = ?', x.id, same.id, B());
     return { id: same.id, duplicate: true };
   }
-  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, video_id, author_name, title, thumbnail_url, why, signal, library_id, saved_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'library', ?, ?)`, B(), src.url, src.platform, src.video_id, x.brand || null, captionOf(x), x.thumbnail_url || null,
+  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, video_id, author_name, title, thumbnail_url, why, signal, library_id, saved_by, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'library', ?, ?, 'library')`, B(), src.url, src.platform, src.video_id, x.brand || null, captionOf(x), x.thumbnail_url || null,
   noteOf(x), x.id, userId).lastInsertRowid);
   jobs.spawn(analyze(id));
   return { id, duplicate: false, media: src.media };
