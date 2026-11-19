@@ -22,7 +22,9 @@ export function kitPaths(schema) {
 }
 
 const PIN = new URL('./kit-fields-version.json', import.meta.url);
-if (process.env.UPDATE_KIT_PIN) {
+// Regenerating may only follow a version bump: with the same version and changed paths the pin stays, so the test below fails.
+export const mayRewritePin = (pin, version, paths) => version !== pin.version || JSON.stringify(paths) === JSON.stringify(pin.paths);
+if (process.env.UPDATE_KIT_PIN && mayRewritePin(JSON.parse(fs.readFileSync(PIN, 'utf8')), KIT_FIELDS_VERSION, kitPaths(SCHEMA))) {
   const lines = kitPaths(SCHEMA).map((p) => `    ${JSON.stringify(p)}`).join(',\n');
   fs.writeFileSync(PIN, `{\n  "version": ${KIT_FIELDS_VERSION},\n  "paths": [\n${lines}\n  ]\n}\n`);
 }
@@ -35,4 +37,11 @@ test('the pin carries the current KIT_FIELDS_VERSION', () => {
 test('the kit field paths match the pin', () => {
   assert.deepEqual(kitPaths(SCHEMA), pin.paths,
     'kit fields changed: raise KIT_FIELDS_VERSION in lib/brand-migrate.js, then update test/kit-fields-version.json');
+});
+
+test('regenerating the pin is refused unless the version was raised', () => {
+  const pin = { version: 1, paths: ['a.b'] };
+  assert.equal(mayRewritePin(pin, 1, ['a.b', 'a.c']), false);
+  assert.equal(mayRewritePin(pin, 2, ['a.b', 'a.c']), true);
+  assert.equal(mayRewritePin(pin, 1, ['a.b']), true);
 });
