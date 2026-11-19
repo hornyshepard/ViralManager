@@ -3,9 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { ROOT, config, modes, redirectUri, DATA_DIR } from './lib/config.js';
-import { db, one } from './lib/db.js';
+import { db } from './lib/db.js';
 import { migrateBrands } from './lib/brand-migrate.js';
-import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
+import { sessionMiddleware } from './lib/auth.js';
 import { sealStoredTokens } from './lib/tiktok.js';
 import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
@@ -119,7 +119,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log(`  public URL:   ${config.baseUrl}`);
     console.log(`  TikTok: ${modes.tiktok} · Claude: ${modes.claude}`);
     if (modes.tiktok === 'real') console.log(`  Redirect URI to register in TikTok: ${redirectUri()}`);
-    if (!sharedPasswordOn() && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1')) console.log('  WARNING: nobody can log in: set APP_PASSWORD in .env, or run npm run password -- Dumitru');
     try { const m = sealStoredTokens(); if (m) console.log(`  ${m}`); } catch (e) { console.log(`  TikTok tokens: ${e.message}`); }
     console.log('');
     jobs.recoverInterrupted();

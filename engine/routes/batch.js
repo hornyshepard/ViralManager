@@ -64,7 +64,7 @@ export function readySection(req) {
       })}</tbody></table></div>
       ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
       : !admin ? html`<p class="small muted">The owner approves the spend and starts them.</p>`
-      : !own ? html`<p class="small muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
+      : !own ? html`<p class="small muted">Approving a spend needs your own sign-in: <a href="/login">sign in with your email code</a>.</p>`
       : html`<div class="form-actions row"><button class="primary">Generate the ticked ones</button><span class="small muted" data-sum-line>Nothing starts on this click: the total comes first.</span></div>`}
     </form></section>` : ''}`;
 }

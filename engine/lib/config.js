@@ -37,9 +37,6 @@ export const config = {
   host: env.ENGINE_HOST || undefined,
   trustProxy: trustProxy(env.ENGINE_TRUST_PROXY || 'loopback'),
   baseUrl: (env.PUBLIC_BASE_URL || `http://localhost:${env.PORT || 8787}`).replace(/\/$/, ''),
-  // The team's shared password, for whoever has no password of their own yet. ENGINE_SHARED_PASSWORD=off ends it.
-  appPassword: env.APP_PASSWORD || '',
-  sharedPassword: env.ENGINE_SHARED_PASSWORD !== 'off',
   sessionSecret: persistentSecret(),
   tiktok: {
     clientKey: env.TIKTOK_CLIENT_KEY || '',

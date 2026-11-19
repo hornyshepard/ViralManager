@@ -309,7 +309,7 @@ function picturesCard(p, { admin, own, hints, before = [] }) {
     ${all.length ? html`<p class="small muted">Technical hints: fix them, or make the clips anyway. You decide.</p>` : ''}
     ${retriesLine(p)}
     ${!admin ? html`<p class="muted">The owner approves the spend and makes the clips.</p>`
-    : !own ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
+    : !own ? html`<p class="muted">Approving a spend needs your own sign-in: <a href="/login">sign in with your email code</a>.</p>`
     : html`<div class="row">
       <form method="post" action="/productions/${p.id}/clips" class="stack">
         <label class="check"><input type="checkbox" name="confirm" value="1" required> ${all.length ? html`Use anyway, with the ${all.length} hint${all.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(p.estimate_usd)} on the clips</label>
@@ -610,7 +610,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         ${retriesLine(p, { quiet: true })}
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">The owner approves the spend and starts it.</p>`
-        : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
+        : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own sign-in: <a href="/login">sign in with your email code</a>.</p>`
         : blocking.length ? html`<p class="muted">Fix the shot list first.</p>`
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>

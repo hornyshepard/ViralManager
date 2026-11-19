@@ -4,13 +4,13 @@ import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all, run, today } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
-import { verifyLogin, sharedPasswordOn, setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
+import { setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
   signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie, issueJoinCode, checkJoinCode, liveUserByEmail, WRONG_CODE } from '../lib/auth.js';
 import { openInvitation, invitationById, acceptInvitation, nameProblem, NAME_MAX } from '../lib/invitations.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
-import { loginGuard, limit } from '../lib/ratelimit.js';
+import { limit } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
 import * as posted from '../lib/posted.js';
@@ -21,7 +21,6 @@ import * as board from '../lib/board.js';
 import { ideasCss, icon, pieceView } from './ideas.js';
 import { canSpend } from '../lib/brand-request.js';
 
-const guard = loginGuard();
 // Where a sign-in lands when no other page was asked for: the welcome (GET /hub), where the opening logo plays.
 const HOME = '/hub';
 
@@ -30,7 +29,7 @@ export const core = Router();
 // ---------------------------------------------------------------- sign in (stage S2: email + one-time code)
 // Decision of 3 Nov 2026: email and a code, no password; the code works 10 minutes, a new one after 30 s. The page never
 // lists people and never says whether an email has an account ("If this email has access, a code is on its way").
-// The old ways (name + own password, or the team's shared password) stay behind "Other ways to sign in" until stage S8.
+// PR4: there is no other way. Passwords and the team's shared password are gone; a copy without email signs in by Access.
 // Cloudflare Access: a valid Access header with a live user's email signs the person in by itself (lib/auth.js);
 // after "Log out" it waits for "Continue as …" here.
 // The screen: round 16's start.html (signin and code steps): "vetto" in the corner, an empty artwork frame on the left,
@@ -63,8 +62,7 @@ const signinStep = async (req, out) => {
       <input type="hidden" name="next" value="${safeNext(req.query.next || pending.next)}">
       <button class="primary si-full">Email me a code</button>
     </form>
-    <p class="si-foot"><b>New to Vetto?</b> Vetto is by invitation. Open the link in your invitation email, or ask someone on your brand's team to invite you.</p>
-    <p class="si-other"><a href="/login?step=other${req.query.next ? `&next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Other ways to sign in</a></p></div>`;
+    <p class="si-foot"><b>New to Vetto?</b> Vetto is by invitation. Open the link in your invitation email, or ask someone on your brand's team to invite you.</p></div>`;
 };
 
 const codeStep = (req, pending) => {
@@ -77,7 +75,8 @@ const codeStep = (req, pending) => {
     <span class="si-eyebrow">Step 2 of 2</span><h1>Check your email</h1>
     ${join ? html`<p class="si-line">A 6-digit code is on its way to <b>${pending.email}</b>. It works for 10 minutes.</p>`
     : html`<p class="si-line">If <b>${pending.email}</b> has access to Vetto, a 6-digit code is on its way. It works for 10 minutes.</p>`}
-    ${pending.dev ? html`<p class="si-note si-dev" role="status">No email is set up on this copy, so the code is here: <b>${pending.dev}</b></p>` : ''}</header>
+    ${pending.dev ? html`<p class="si-note si-dev" role="status">No email is set up on this copy, so the code is here: <b>${pending.dev}</b></p>`
+    : mailConfigured() ? '' : html`<p class="si-note" role="status">Email sign-in is not set up here. Use the Access sign-in.</p>`}</header>
     <div class="si-body">
     ${flash(req)}
     <form method="post" action="/login/verify" class="si-form" data-si="code">
@@ -90,32 +89,11 @@ const codeStep = (req, pending) => {
     <p class="si-foot">${join ? 'No email after a minute? Look in spam, or send a new code.' : 'No email after a minute? Look in spam. If this email has no Vetto account yet, you need an invitation first.'}</p></div>`;
 };
 
-// The fallback until stage S8: a typed name (never a list of names) and a password.
-const otherStep = req => {
-  const shared = sharedPasswordOn();
-  const noPass = !shared && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1');
-  return html`
-    <header class="si-head">
-    <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Sign in with your email</span></a>
-    <span class="si-eyebrow">Other ways</span><h1>Sign in with a password</h1>
-    <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p></header>
-    <div class="si-body">
-    ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- &lt;name&gt;</code>.</div>` : ''}
-    ${flash(req)}
-    <form method="post" action="/login" class="si-form">
-      <label><span class="si-lab">Your name</span> <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
-      <label><span class="si-lab">Password</span> <input type="password" name="password" autocomplete="current-password" required></label>
-      <input type="hidden" name="next" value="${safeNext(req.query.next)}">
-      <button class="primary si-full">Sign in</button>
-    </form></div>`;
-};
-
 core.get('/login', async (req, res) => {
   if (req.user && !getPending(req).join) return res.redirect(safeNext(req.query.next));   // a join code step shows even when signed in
   const step = String(req.query.step || '');
   const pending = getPending(req);
-  const body = step === 'other' ? otherStep(req)
-    : step === 'code' && pending.email ? codeStep(req, pending)
+  const body = step === 'code' && pending.email ? codeStep(req, pending)
       : await signinStep(req, ['1', 'all'].includes(req.query.out) ? req.query.out : null);
   res.send(page(req, step === 'code' && pending.email ? 'Your code' : 'Sign in', body, { auth: true }));
 });
@@ -152,7 +130,7 @@ async function sendCode(req, res) {
       const r = await sendMail({ to: email, ...codeEmail(code) });
       if (!r.sent) console.error(`[login] the code email did not go out: ${r.reason}`);
     } else {
-      console.log(`[login] no EMAIL_API_KEY: the code for ${email} is ${code}`);
+      console.log('[login] no EMAIL_API_KEY: no code was sent');   // never the code or the email
       if (localCopy(req)) dev = code;
     }
   }
@@ -186,23 +164,6 @@ core.post('/login/access', async (req, res) => {
   if (!user) return res.redirect('/login');
   signedIn(req, res, user, 'access');
   res.redirect(safeNext(req.body?.next));
-});
-
-// The fallback: a typed name and a password. `uid` still works (the tests and old bookmarks of the form).
-core.post('/login', async (req, res) => {
-  const named = req.body.name ? one('SELECT * FROM users WHERE name = ? COLLATE NOCASE', String(req.body.name).trim()) : null;
-  const uid = named ? named.id : Number(req.body.uid) || 0;
-  const back = m => res.redirect(`/login?step=other&err=${encodeURIComponent(m)}`);
-  const wait = guard.blocked(req, uid);
-  if (wait) return back(`Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? 's' : ''}.`);
-  const user = named || (uid ? one('SELECT * FROM users WHERE id = ?', uid) : null);
-  const via = await verifyLogin(user, req.body.password || '');
-  if (!via) { guard.fail(req, uid); return back('Wrong password'); }
-  guard.clear(req, uid);
-  signedIn(req, res, user, via === 'own' ? 'password' : 'shared');
-  const next = safeNext(req.body.next);
-  // The shared password is for the move to own logins: whoever uses it is asked to set their own first.
-  res.redirect(via === 'shared' ? `/account?next=${encodeURIComponent(next)}` : next);
 });
 
 core.post('/logout', (req, res) => { logout(req, res); res.redirect('/login?out=1'); });
@@ -249,7 +210,7 @@ async function mailJoinCode(req, res, inv, pending) {
     const r = await sendMail({ to: inv.email, ...codeEmail(code) });
     if (!r.sent) console.error(`[join] the code email did not go out: ${r.reason}`);
   } else {
-    console.log(`[join] no EMAIL_API_KEY: the code for ${inv.email} is ${code}`);
+    console.log('[join] no EMAIL_API_KEY: no code was sent');   // never the code or the email
     if (localCopy(req)) dev = code;
   }
   setPending(res, { email: inv.email, join: inv.id, name: pending.name || '', back: pending.back, next: HOME, sentAt: Date.now(), ...(dev ? { dev } : {}) });

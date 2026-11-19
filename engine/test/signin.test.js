@@ -1,5 +1,5 @@
 // Stage S2 (PLAN-CONTURI-BRANDURI.md; decision of 3 Nov 2026): sign in with an email and a one-time code, sessions in a
-// table, "Log out everywhere", the Cloudflare Access bridge, and the old ways behind "Other ways to sign in".
+// table, "Log out everywhere" and the Cloudflare Access bridge. PR4: no other way (no passwords, no shared password).
 // The code: 6 digits, stored only as an HMAC, 10 minutes, 5 tries, one alive per email, a new one after 30 s,
 // 3 per email per 15 minutes and 10 per address per hour, the same neutral answer for every email. Nothing is paid and
 // nothing leaves the machine: the mail provider is a local stub, the Access keys are made here.
@@ -143,18 +143,34 @@ test('sign in with a code: the email goes out through the provider, the session 
   assert.doesNotMatch((await b.post('/productions/999/generate', { confirm: '1' })).text, /own email code/);
 });
 
-test('without a mail key the code is logged, and shown on the page only on localhost', async () => {
+// Everything the app writes to the console while f runs.
+async function logged(f) {
+  const lines = [];
+  const keep = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+  for (const k of Object.keys(keep)) console[k] = (...a) => { lines.push(a.map(String).join(' ')); };
+  try { await f(); } finally { Object.assign(console, keep); }
+  return lines;
+}
+
+test('without a mail key neither the code nor the email reaches the logs; the code shows on the page only on localhost', async () => {
   const b = browser();
-  const code = await askCode(b, 'dumitru@example.test');
+  let code;
+  const lines = await logged(async () => { code = await askCode(b, 'dumitru@example.test'); });
   assert.match(code, /^\d{6}$/, 'a copy on this machine (127.0.0.1, PUBLIC_BASE_URL localhost) shows it');
+  assert.ok(lines.some(l => /no EMAIL_API_KEY/.test(l)), 'the log says no code was sent');
+  assert.ok(!lines.some(l => l.includes(code) || l.includes('dumitru@example.test')), 'no code and no email in the log');
   // the same request to a public host: never shown
   const saved = config.baseUrl;
   config.baseUrl = 'https://staging.vetto.world';
   try {
     shift(31_000);
     const c = browser();
-    await c.post('/login/code', { email: 'dumitru@example.test' }, { headers: { 'x-forwarded-host': 'staging.vetto.world' } });
-    assert.equal(devCode((await c.get('/login?step=code')).text), undefined);
+    const lines2 = await logged(() => c.post('/login/code', { email: 'dumitru@example.test' }, { headers: { 'x-forwarded-host': 'staging.vetto.world' } }));
+    const page = (await c.get('/login?step=code')).text;
+    assert.equal(devCode(page), undefined);
+    assert.match(page, /Email sign-in is not set up here\. Use the Access sign-in\./);
+    const live = one(`SELECT code_hash FROM login_codes WHERE email = 'dumitru@example.test' AND used_at IS NULL ORDER BY id DESC LIMIT 1`);
+    assert.ok(!lines2.some(l => /\b\d{6}\b/.test(l) || l.includes('dumitru@example.test') || (live && l.includes(live.code_hash))));
   } finally { config.baseUrl = saved; unshift(); }
 });
 
@@ -177,7 +193,7 @@ test('the answer is the same for every email; unknown and disabled people get no
   assert.equal(one('SELECT COUNT(*) n FROM login_codes').n, before + 1);
   assert.equal(errOf(await unknown.post('/login/verify', { code: '123456' })), auth.WRONG_CODE, 'a code for an unknown email fails with the same words');
 
-  // disabled: no code, the session ends, the password does not work either
+  // disabled: no code, the session ends
   const d = browser();
   shift(93_000);
   let code;
@@ -188,8 +204,6 @@ test('the answer is the same for every email; unknown and disabled people get no
   try {
     assert.equal(await signedIn(d), false, 'a disabled person is out on the next click');
     assert.equal(auth.issueCode('alina@example.test'), null);
-    assert.equal(await auth.verifyLogin(one('SELECT * FROM users WHERE id = 2'), 'test-password-only'), null);
-    assert.match(errOf(await browser().post('/login', { uid: '2', password: 'test-password-only' })), /Wrong password/);
   } finally { run('UPDATE users SET disabled_at = NULL WHERE id = 2'); }
 });
 
@@ -232,7 +246,8 @@ test('log out ends this session; "Log out everywhere" ends every one, old cookie
   const legacy = browser();
   const body = Buffer.from(JSON.stringify({ uid: 1, via: 'shared', sv: one('SELECT session_version FROM users WHERE id = 1').session_version, exp: realNow() + 3600e3 })).toString('base64url');
   legacy.jar.set('fm_session', `${body}.${crypto.createHmac('sha256', config.sessionSecret).update(body).digest('base64url')}`);
-  assert.ok(await signedIn(one1) && await signedIn(two) && await signedIn(legacy), 'an old cookie is still accepted');
+  assert.ok(await signedIn(one1) && await signedIn(two), 'two browsers in');
+  assert.equal(await signedIn(legacy), false, 'an old shared-password cookie is not accepted');
   assert.match((await one1.get('/hub')).text, /action="\/logout\/everywhere"/, 'in the account menu');
 
   const sid = auth.getSession({ headers: { cookie: `fm_session=${two.jar.get('fm_session')}` } }).sid;
@@ -243,26 +258,39 @@ test('log out ends this session; "Log out everywhere" ends every one, old cookie
 
   assert.equal((await one1.post('/logout/everywhere', {})).location, '/login?out=all');
   assert.equal(await signedIn(one1), false);
-  assert.equal(await signedIn(legacy), false, 'the old cookie ends too');
   assert.equal(auth.liveSessions(1).length, 0);
   assert.match((await one1.get('/login?out=all')).text, /You signed out on every device/);
 });
 
-test('an old cookie (before the sessions table) still works until it expires', async () => {
-  const pw = 'dumitru-own-password-s2';
-  await auth.setPassword(1, pw);
-  const u = one('SELECT session_version FROM users WHERE id = 1');
+test('passwords are gone: POST /login opens nothing, and there is no other way on the page', async () => {
+  const b = browser();
+  const r = await b.post('/login', { uid: '1', password: 'an-old-password', next: '/radar' });
+  assert.notEqual(r.location, '/radar');
+  assert.equal(b.jar.get('fm_session'), undefined, 'no session cookie');
+  assert.equal(await signedIn(b), false);
+  const page = (await b.get('/login')).text;
+  assert.doesNotMatch(page, /type="password"|step=other|Other ways/);
+  assert.doesNotMatch((await b.get('/login?step=other')).text, /type="password"/);
+});
+
+test('an old password cookie, or a password or shared session row, signs out quietly; the rows stay', async () => {
   const mk = s => { const body = Buffer.from(JSON.stringify(s)).toString('base64url'); return `${body}.${crypto.createHmac('sha256', config.sessionSecret).update(body).digest('base64url')}`; };
   const b = browser();
-  b.jar.set('fm_session', mk({ uid: 1, via: 'own', sv: u.session_version, exp: realNow() + 3600e3 }));
-  assert.ok(await signedIn(b));
-  b.jar.set('fm_session', mk({ uid: 1, via: 'own', sv: u.session_version, exp: realNow() - 1 }));
-  assert.equal(await signedIn(b), false, 'expired');
-  // the password fallback opens a row, via password, and counts as an own login
-  const p = browser();
-  assert.equal((await p.post('/login', { name: 'dumitru', password: pw, next: '/radar' })).location, '/radar');
-  assert.equal(one('SELECT via FROM sessions WHERE user_id = 1 ORDER BY rowid DESC LIMIT 1').via, 'password');
-  assert.match(errOf(await browser().post('/login', { name: 'Nobody', password: pw })), /Wrong password/);
+  b.jar.set('fm_session', mk({ uid: 1, via: 'own', sv: one('SELECT session_version FROM users WHERE id = 1').session_version, exp: realNow() + 3600e3 }));
+  const r = await b.get('/hub');
+  assert.equal(r.status, 302);
+  assert.match(r.location, /^\/login/);
+  const now = realNow();
+  for (const via of ['password', 'shared']) {
+    const sid = `test-${via}-row`;
+    run(`INSERT INTO sessions (id, user_id, via, created_at, last_seen_at, expires_at) VALUES (?, 1, ?, ?, ?, ?)`, sid, via, now, now, now + 3600e3);
+    const c = browser();
+    c.jar.set('fm_session', mk({ sid, exp: now + 3600e3 }));
+    assert.equal(await signedIn(c), false, `a ${via} session no longer signs in`);
+    assert.ok(one('SELECT id FROM sessions WHERE id = ?', sid), 'the row is kept (going back to the old code keeps it)');
+  }
+  assert.equal(typeof auth.verifyLogin, 'undefined');
+  assert.equal(typeof auth.hashPassword, 'undefined');
 });
 
 test('/login never lists the people', async () => {
@@ -277,8 +305,6 @@ test('/login never lists the people', async () => {
   assert.match(t, /<span class="lockup">vetto<\/span>/);
   assert.match(t, /<canvas class="si-bg" aria-hidden="true">/, 'the clips behind the fluted glass');
   assert.match(t, /Email me a code/);
-  assert.match(t, /href="\/login\?step=other">Other ways to sign in/);
-  assert.match((await b.get('/login?step=other')).text, /name="name"[^>]*autocomplete="username"/, 'a typed name, never a list');
 });
 
 // ---------------------------------------------------------------- the Cloudflare Access bridge

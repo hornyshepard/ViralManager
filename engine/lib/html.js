@@ -182,7 +182,7 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
 // The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
-const ACCOUNT_LINKS = [['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
+const ACCOUNT_LINKS = [['/account', 'Your account'], ['/radar/shortcut', 'iOS Shortcut']];
 const SETTINGS_LINKS = (owner, platformAdmin) => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
   ...(owner ? [['/settings/members', 'Members'], ['/design', 'Design system']] : []), ...(platformAdmin ? [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
 const ROLE_NAMES = { viewer: 'Viewer', editor: 'Editor', owner: 'Owner' };
@@ -279,7 +279,7 @@ export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
   hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, signal: signalTabs(), stage: STAGE_TABS, atlas: ATLAS_TABS,
 }[space] || [])];
 const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
-// The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
+// The hub's pages that are not tabs sit under the account icon: Account (sign-in, iOS Shortcut) or Settings.
 const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };
 
 // Where a page sits in the frame: its space, the lit tab, and whether it is the base page, a tab page or an adjacent page.

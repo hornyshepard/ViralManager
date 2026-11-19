@@ -182,8 +182,6 @@ Save `ENGINE_SECRET_KEY` in your password manager too. Without it the TikTok tok
 | `ENGINE_TRUST_PROXY` | `loopback` | Caddy on the same machine may set the visitor's address; login limits count that address |
 | `ENGINE_SECRET_KEY` | new, from `openssl` | Encrypts the TikTok tokens in the database (AES-256-GCM) |
 | `SESSION_SECRET` | new, from `openssl` | Signs the login cookie. Everyone logs in again once after the move |
-| `APP_PASSWORD` | the team's shared password | Only for someone without a password of their own; remove it once everyone has theirs |
-| `ENGINE_SHARED_PASSWORD` | empty, then `off` | `off` ends the shared password (first-day checklist) |
 | `ANTHROPIC_API_KEY` | from the Mac | Claude. Without it, demo mode |
 | `CLAUDE_MODEL`, `CLAUDE_SYNTH_MODEL` | from the Mac | The Claude models |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | only in dev | Text calls through OpenRouter on one model (`anthropic/claude-haiku-5.5`) instead of the Anthropic API |
@@ -451,10 +449,10 @@ A restart is safe: the engine marks or resumes what was interrupted, and the Hyp
 
 1. `npm run doctor` as `feedme` shows no `MISS`.
 2. `https://<domain>/login` opens with a valid certificate; `http://` sends you to `https://`.
-3. Dumitru logs in with the shared password, sets his own password (the app asks right away), then logs in again with it.
-4. Alina does the same. Or Dumitru sets hers on **Account → Users** and gives it to her privately.
-5. **Account → Users** shows an own password for everyone. Then `ENGINE_SHARED_PASSWORD=off` in `.env`, remove `APP_PASSWORD`, `sudo systemctl restart feedme-engine`.
-6. **Account → This machine**: logins own, shared password off, TikTok tokens encrypted at rest, cookie Secure.
+3. Each person signs in with their email and the one-time code (`EMAIL_API_KEY` set), or by Access.
+4. A brand's owner invites the rest on **Settings → Members**.
+5. **Account → Users** lists everyone; each has an email.
+6. **Account → This machine**: email sign-in set, TikTok tokens encrypted at rest, cookie Secure.
 7. TikTok page: **Test: read my latest videos** works.
 8. A Radar save from the iOS Shortcut, with the new URL: the pack is built (frames, transcript) and analysed.
 9. A carousel of two pictures, one of them an iPhone HEIC: the slides are drawn.

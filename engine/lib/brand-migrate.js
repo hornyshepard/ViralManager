@@ -259,6 +259,30 @@ function copySettings(db) {
   return { brand, person };
 }
 
+// ---------------------------------------------------------------- PR4: admins by role become platform admins, once
+// With passwords gone (PR4), the admin pages follow users.platform_admin. Every user whose old users.role is 'admin' and
+// is not a platform admin yet gets it, once: the settings row ADMIN_GRANT_KEY records when and whom, and its being there
+// stops a second run (a later change by hand stands). scripts/platform-admin-rollback.js reads it to take exactly that
+// back. Nothing else in the row changes; password_hash keeps its data. Run by lib/auth.js after it adds the column.
+// Returns the ids given it now.
+export const ADMIN_GRANT_KEY = 'pr4_platform_admin_grant';
+export function grantPlatformAdmins(db, { now = new Date() } = {}) {
+  const cols = tableExists(db, 'users') ? db.prepare('PRAGMA table_info(users)').all().map(c => c.name) : [];
+  if (!cols.includes('platform_admin') || !cols.includes('role')) return [];
+  db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
+  if (db.prepare('SELECT 1 FROM settings WHERE key = ?').get(ADMIN_GRANT_KEY)) return [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (db.prepare('SELECT 1 FROM settings WHERE key = ?').get(ADMIN_GRANT_KEY)) { db.exec('COMMIT'); return []; }   // another process was first
+    const ids = db.prepare(`SELECT id FROM users WHERE role = 'admin' AND platform_admin = 0 ORDER BY id`).all().map(r => Number(r.id));
+    const give = db.prepare('UPDATE users SET platform_admin = 1 WHERE id = ?');
+    for (const id of ids) give.run(id);
+    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(ADMIN_GRANT_KEY, JSON.stringify({ at: now.toISOString(), ids }));
+    db.exec('COMMIT');
+    return ids;
+  } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+}
+
 // ---------------------------------------------------------------- step 7: the check
 // For every brand table: whether it has brand_id, and its rows without one. Tables this database lacks are listed apart.
 export function check(db) {

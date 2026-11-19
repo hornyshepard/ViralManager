@@ -21,7 +21,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:8787 and log in as Dumitru or Alina with your own password. Until you have one, the team's shared password from `.env` (`APP_PASSWORD`) still works, and the app asks you to set your own right after (see "Logins and passwords").
+Open http://localhost:8787 and sign in with your email: on this machine without `EMAIL_API_KEY`, the one-time code shows on the sign-in page (see "Signing in").
 
 The Home page has **The test flow, end to end**: a list of 14 steps. Each one ticks itself when you do it and links to where it is done.
 
@@ -54,12 +54,12 @@ The app is reachable from the internet, so the public routes are limited:
 
 Behind a proxy on the same machine (Caddy, or ngrok on the Mac) the limits count the visitor's address, not the proxy's (`ENGINE_TRUST_PROXY`, `loopback` by default). The login cookie is always HttpOnly and SameSite=Lax, and Secure when `PUBLIC_BASE_URL` is https. With `ENGINE_SECRET_KEY` set, the TikTok tokens are encrypted in the database (AES-256-GCM); tokens stored before it was set are encrypted at the next start. Without it the app works as before and the start-up log warns.
 
-## Logins and passwords
+## Signing in
 
-- **Everyone has a password of their own**, stored as a scrypt hash with a salt of its own. **Account → Password** changes it; a new password logs that person out on every other device.
-- **Dumitru sets or resets** anyone's password on **Account → Users**. On the machine itself, `npm run password -- <name>` does the same, for the first login on a server or a forgotten password.
-- **The shared password** (`APP_PASSWORD`) still works for whoever has no password of their own yet, and the app asks them to set one right after. Once everyone has theirs, `ENGINE_SHARED_PASSWORD=off` turns it off.
-- **Approving a spend and the Users page need Dumitru's own password**, not the shared one.
+- **Sign-in is an email and a one-time code**, or Cloudflare Access where it is set up. There are no passwords: the old password columns stay in the database, unread.
+- **Without `EMAIL_API_KEY`** no code goes out and none is written to the log. On this machine (localhost) the code shows on the sign-in page; anywhere else, sign in by Access.
+- **People join by invitation**: a brand's owner invites on **Settings → Members** (`npm run invite` from the terminal). Without email, the link shows once to the person who invited.
+- **Log out everywhere** (the account menu) ends every session of that person.
 
 ## On a server
 

@@ -50,7 +50,6 @@ const GATES = [
   ['GET', '/admin/doctor', 'admin'],                          // routes/admin.js: this machine, every brand
   ['GET', '/admin/users', 'admin'],
   ['GET', '/admin/spaces.json', 'admin'],
-  ['POST', '/admin/users/1/password', 'admin'],
   ['POST', '/ideas/restore', 'editor'],                       // routes/ideas.js: any other write
   ['POST', '/campaigns/1/archive', 'editor'],                 // routes/campaigns.js
   ['POST', '/radar/1/delete', 'editor'],                      // routes/radar.js

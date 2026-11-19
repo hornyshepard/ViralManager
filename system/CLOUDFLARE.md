@@ -97,7 +97,6 @@ npx wrangler deploy --env dev          # from the dev branch only
 Secrets are set per environment, never written in a file of the repository. Each command asks for the value:
 
 ```sh
-npx wrangler secret put APP_PASSWORD --env staging
 npx wrangler secret put TIKTOK_BIZ_APP_ID --env staging
 npx wrangler secret put TIKTOK_BIZ_APP_SECRET --env staging
 npx wrangler secret put TIKTOK_REQUEST_STATS --env staging   # optional flag: 1
@@ -105,13 +104,12 @@ npx wrangler secret put TIKTOK_REQUEST_STATS --env staging   # optional flag: 1
 
 The engine reads every plain value of the Worker (vars and secrets) as an environment variable.
 
-A running container keeps the values it started with. After a `wrangler secret put` (or a changed var), the next page load restarts it with the new values, if the engine is idle; that load takes about 10 seconds. Cloudflare keeps the engine's Durable Object on the Worker version it started with, so the object never sees the new values itself: the Worker sends when its version was made, an object on an older version is reset, and the fresh object starts the container again if the values changed (`cloudflare/src/engine-fetch.js`). A deploy that changes only the Worker's code resets the object the same way, but keeps the container. Uploads and forms never trigger it, and a busy engine is checked again at the next page load. Check the login page after a password change: it says "Nobody can log in yet" while the engine has no `APP_PASSWORD`.
+A running container keeps the values it started with. After a `wrangler secret put` (or a changed var), the next page load restarts it with the new values, if the engine is idle; that load takes about 10 seconds. Cloudflare keeps the engine's Durable Object on the Worker version it started with, so the object never sees the new values itself: the Worker sends when its version was made, an object on an older version is reset, and the fresh object starts the container again if the values changed (`cloudflare/src/engine-fetch.js`). A deploy that changes only the Worker's code resets the object the same way, but keeps the container. Uploads and forms never trigger it, and a busy engine is checked again at the next page load.
 
 | Name | Staging | Production | What it is |
 |---|---|---|---|
 | `SESSION_SECRET` | yes | yes | Signs the login cookie. Random, 32 bytes. |
 | `ENGINE_SECRET_KEY` | yes | yes, a new one | Encrypts the TikTok tokens in the database. The Mac never had one (its `engine.env`, 28 Oct 2026), so its tokens are in clear and still read with any key; new ones are sealed. If the Mac gets a key before the cut-over, production must use that same key. |
-| `APP_PASSWORD` | yes | until each person has their own | The team's shared password. |
 | `ANTHROPIC_API_KEY` | own staging key | own production key | Claude. Without it, demo mode. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | later | yes | Paid images and videos through Hypit. |
 | `REPLICATE_API_KEY` | later | yes | Character swap (Kling). |

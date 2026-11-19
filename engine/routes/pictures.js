@@ -30,7 +30,7 @@ function blocker(req) {
   const ready = pictures.readiness();
   if (!ready.ok) return html`<p class="small bad-text">${ready.reason}</p>`;
   if (!canSpend(req)) return html`<p class="small muted">The owner approves the spend and starts it.</p>`;
-  if (req.session?.via !== 'own') return html`<p class="small muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`;
+  if (req.session?.via !== 'own') return html`<p class="small muted">Approving a spend needs your own sign-in: <a href="/login">sign in with your email code</a>.</p>`;
   return null;
 }
 

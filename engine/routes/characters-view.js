@@ -429,7 +429,7 @@ export function swapPage(req, s) {
   // The yes before money: the owner with their own sign-in, the box ticked, the price on the button (routes/characters.js
   // and lib/character-swap.js check all of it again).
   const yes = ({ action, label, cost, setUp = ready, primary = true, id = '', extra = '', after = '' }) => (!admin ? html`<p class="sec">The owner approves the spend and makes it.</p>`
-    : !own ? html`<p class="sec">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
+    : !own ? html`<p class="sec">Approving a spend needs your own sign-in: <a href="/login">sign in with your email code</a>.</p>`
     : !setUp.ok ? html`<p class="warn-text small">${setUp.reason}</p>`
     : html`<form method="post" action="${action}" class="go" ${id ? raw(`id="${id}"`) : ''}>${extra}
         <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(cost)} from the Cloudflare credits</label>
