@@ -146,7 +146,9 @@ const TILES = {
 function offPages() {
   if (!currentBrand()) return new Set();
   const cap = brandCtx().capabilities;
-  return new Set([...(cap.downloads ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links'])]);
+  // the store page: the same test as lib/store-page.js storeOf (analytics on and an app id), read here without its tables
+  const store = cap.analytics && brandCtx().store.app_id;
+  return new Set([...(cap.downloads ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(store ? [] : ['/stage/store'])]);
 }
 // Each space's preview: its question on top, then its pages (the same as its tabs).
 const PREVIEWS = (chars, name) => ({
@@ -274,6 +276,7 @@ export function signalTabs() {
 }
 // Stage: how we make it bigger.
 export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests']];
+export const stageTabs = () => { const off = offPages(); return STAGE_TABS.filter(([h]) => !off.has(h)); };
 // The older sprint tests' own two tabs, shown only on their pages.
 export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
@@ -291,8 +294,8 @@ export const spaceBase = space => (space === 'hub' ? '/' : `/${space}`);
 export const spaceDrawing = space => `/static/brand/spaces/${space === 'hub' ? 'vetto' : space}.svg`;
 // The Hub's own tabs (Today, Veto, Make, Measure) come with its dashboard; until then it has its Overview.
 export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
-  hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, stage: STAGE_TABS, atlas: ATLAS_TABS,
-}[space] || (space === 'signal' ? signalTabs() : []))];
+  hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, atlas: ATLAS_TABS,
+}[space] || (space === 'signal' ? signalTabs() : space === 'stage' ? stageTabs() : []))];
 const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
 // The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
 const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };

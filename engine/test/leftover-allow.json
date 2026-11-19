@@ -123,7 +123,6 @@
  {"file":"engine/lib/statics.js","term":"Feed Me","max":1,"reason":"comment uses brand 1 (Feed Me) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/stats-import.js","term":"feedme","max":1,"reason":"comment uses brand 1 (feedme) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/stats-import.js","term":"feedmeplzthanks","max":1,"reason":"comment uses brand 1 (feedmeplzthanks) as the worked example; text only, no runtime effect","slice":"PR5"},
- {"file":"engine/lib/store-page.js","term":"FeedMe","max":2,"reason":"comment uses brand 1 (FeedMe) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/swaptest.js","term":"Dumitru","max":1,"reason":"comment credits Dumitru by name (who asked or approved); text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/swaptest.js","term":"feedme","max":3,"reason":"rename pending: function, route, field or label named \"more FeedMe\" / feedme_version / feedme_rewrite","slice":"PR5"},
  {"file":"engine/lib/swaptest.js","term":"FeedMe","max":9,"reason":"rename pending: function, route, field or label named \"more FeedMe\" / feedme_version / feedme_rewrite","slice":"PR5"},
