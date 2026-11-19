@@ -154,6 +154,17 @@ export function setGenerated(id, key, pic) {
   edited(p.id);
 }
 
+// The picture check of one slide (lib/finals.js), found by its key as setGenerated does; a slide removed meanwhile is skipped.
+export function setCheck(id, key, check) {
+  const p = production.get(id);
+  if (p?.kind !== 'carousel') throw new Error('This carousel does not exist.');
+  const slides = slidesOf(p);
+  const s = slides.find(x => x.key === key);
+  if (!s) return;
+  s.check = check;
+  saveSlides(p.id, slides);
+}
+
 // ---------------------------------------------------------------- words and order
 const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
 // The whole form: each slide's words, credit, AI tick, fit and place, the frame and the title.

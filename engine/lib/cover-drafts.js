@@ -28,11 +28,11 @@ addColumn('productions', 'cover_why', 'TEXT');
 
 export const MAX_ROUNDS = 3;
 export const DRAFTS_PER_ROUND = Number(process.env.ENGINE_COVER_DRAFTS ?? 4);
-const INSPECT_USD = 0.004;
+export const INSPECT_USD = 0.004;
 const DIRECTIONS_USD = 0.005;
 const WHY_MAX = 200;
 const NOTE_MAX = 400;
-const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+export const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 
 // What one round may cost: each draft is painted and inspected, and the directions are written once.
 export const estimate = (n = DRAFTS_PER_ROUND) => Math.round((n * IMAGE_USD + n * INSPECT_USD + DIRECTIONS_USD) * 1e4) / 1e4;
