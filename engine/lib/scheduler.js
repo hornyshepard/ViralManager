@@ -30,18 +30,23 @@ const HOUR = 3600 * 1000;
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const KEEP_BACKUPS = 14;
 
-// The sprint variants under test, and every production whose TikTok post was linked on its page (lib/posted.js),
+// The open TikTok inbox sends (lib/publish.js), the sprint variants under test, and every production whose TikTok post was linked on its page (lib/posted.js),
 // each read with the account it is on. One account failing does not stop the rest: the errors are thrown at the end.
-export async function pullAllMetrics() {
+export async function pullAllMetrics(deps = {}) {
   const { pullSprint } = await import('../routes/sprints.js');
   const posted = await import('./posted.js');
+  const publish = await import('./publish.js');
+  const checkpoints = await import('./checkpoints.js');
+  const refreshOpen = deps.refreshOpen || publish.refreshOpen, pullAll = deps.pullAll || posted.pullAll, capture = deps.capture || checkpoints.capture;
   const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id AND v.brand_id = s.brand_id
                        WHERE s.brand_id = ? AND s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`, B());
   let n = 0;
   const errors = [];
   const step = async f => { try { n += await f(); } catch (e) { n += e.saved || 0; errors.push(e.message); } };
+  await step(async () => (await refreshOpen()).linked); // the inbox sends first: a post TikTok published is linked, then pulled below
   for (const s of sprints) await step(() => pullSprint(s.id));
-  await step(() => posted.pullAll());
+  await step(() => pullAll());
+  await step(async () => capture()); // the 24h/48h/7d checkpoints from the numbers just pulled
   if (errors.length) throw Object.assign(new Error([...new Set(errors)].join(' · ')), { saved: n });
   return n;
 }

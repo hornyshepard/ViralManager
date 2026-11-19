@@ -12,6 +12,7 @@ import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import * as production from '../lib/production.js';
 import * as carousel from '../lib/carousel.js';
+import * as publish from '../lib/publish.js';
 import * as song from '../lib/song.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
@@ -107,6 +108,7 @@ function resultView(p) {
     <ul class="small plain">
       <li><b>Post it:</b> ${own ? html`with your own sound, post the <a href="#video">video version</a>; a TikTok photo post cannot take a sound file.`
         : html`in TikTok, choose Photo, pick the slides in order${tiktok ? html`, then add the sound <b>${tiktok}</b>` : ', then add the sound'}.`}</li>
+      ${publish.postingMode() === 'inbox' ? html`<li><a href="/productions/${p.id}/send">Send to the TikTok inbox</a></li>` : ''}
       ${carousel.anyAi(p) ? html`<li class="warn-text"><b>Turn on the AI label:</b> some pictures are AI-generated.</li>` : ''}
       ${credits.length ? html`<li><b>Credits for the caption:</b> ${credits.join(' · ')}</li>` : ''}
     </ul></section>`;

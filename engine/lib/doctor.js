@@ -18,6 +18,8 @@ import { currentBrand } from './brand-context.js';
 import { getBrandContext } from './brand-kit-store.js';
 import { KitError } from './brand-kit.js';
 import * as secrets from './secrets.js';
+import './publish.js'; // makes the publications table on every start, until the send routes import it themselves
+import './checkpoints.js'; // makes the result_checkpoints table on every start (the scheduler loads it only at the 6-hour pull)
 import { tokensInClear } from './tiktok.js';
 import { sharedPasswordOn } from './auth.js';
 import * as kb from './knowledge.js';
@@ -71,6 +73,8 @@ export const ENV = [
   ['ENGINE_KB_DIR', 'optional', 'Another knowledge base folder.'],
   ['ENGINE_HYPIT_DIR', 'optional', 'The Hypit project (production/hypit).'],
   ['ENGINE_HYPIT_BIN', 'optional', 'The Hypit command, when it is not on PATH.'],
+  ['POSTING_MODE', 'optional', '"inbox" lets a finished carousel be sent to the TikTok inbox. Anything else: posting is off.'],
+  ['PUBLIC_MEDIA_BASE', 'optional', 'The public https address TikTok pulls slide images from when a post is sent.'],
   ['ENGINE_PRODUCE_MONTHLY_USD', 'optional', 'The monthly cap on paid videos (30).'],
   ['ENGINE_PICKUP_POLL_MS', 'optional', 'How often a picked-up Hypit build is checked.'],
   ['ENGINE_ADS_COUNT', 'optional', 'How many ad suggestions are written.'],
@@ -145,6 +149,7 @@ function env() {
     const set = Boolean(String(process.env[name] ?? '').trim());
     if (name === 'ENGINE_SECRET_KEY' && secrets.keyStatus() === 'invalid') return item('bad', name, 'set, but not 32 bytes in base64', 'openssl rand -base64 32', what);
     if (name === 'PUBLIC_BASE_URL' && set && !config.baseUrl.startsWith('https://')) return item('warn', name, 'set, not https: the login cookie is not Secure', 'https://<your domain> on a server', what);
+    if (name === 'ENGINE_SECRET_KEY' && !set && secrets.postingOn()) return item('bad', name, 'missing, and posting is on (nothing is sent to TikTok without it)', 'openssl rand -base64 32', what);
     if (set) return item('ok', name, 'set', '', what);
     if (group === 'optional') return item('info', name, 'not set (default)', '', what);
     return item('warn', name, group === 'server' ? 'missing (needed on a public server)' : 'missing (demo mode)', what);
@@ -233,7 +238,7 @@ function security() {
     shared && !without.length ? 'Everyone has their own password: set ENGINE_SHARED_PASSWORD=off and restart.' : ''));
   const key = secrets.keyStatus();
   const clear = tokensInClear();
-  items.push(item(key === 'set' ? 'ok' : key === 'invalid' ? 'bad' : 'warn', 'TikTok tokens', key === 'set'
+  items.push(item(key === 'set' ? 'ok' : key === 'invalid' || secrets.postingOn() ? 'bad' : 'warn', 'TikTok tokens', key === 'set'
     ? (clear ? `${clear} account row${clear === 1 ? '' : 's'} still in clear: restart the app to encrypt ${clear === 1 ? 'it' : 'them'}` : 'encrypted at rest')
     : key === 'invalid' ? 'ENGINE_SECRET_KEY is not 32 bytes in base64' : 'stored in clear (ENGINE_SECRET_KEY is not set)', key === 'set' ? '' : 'openssl rand -base64 32, into ENGINE_SECRET_KEY'));
   const https = config.baseUrl.startsWith('https://');
