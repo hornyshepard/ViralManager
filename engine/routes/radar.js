@@ -6,7 +6,7 @@ import { B } from '../lib/brand-context.js';
 import { mascotOf } from '../lib/shots.js';
 import { money } from '../lib/market.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
-import { requireUser, bearerUser } from '../lib/auth.js';
+import { requireUser, bearerUser, ownToken } from '../lib/auth.js';
 import { atLeast } from '../lib/brand-request.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
 import { upload } from './sprints.js';
@@ -270,13 +270,13 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
         <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>URLs</b> and <b>Text</b>. Under "If there's no input": <b>Get Clipboard</b>.</li>
         <li><b>List</b> with these items, written exactly like this: ${territories().join(' · ')}. Then <b>Choose from List</b> (prompt "Territory") → <b>Set Variable</b> "Territory".</li>
         <li><b>Ask for Input</b> (Text): "Why is this about us?" → <b>Set Variable</b> "Why".</li>
-        <li><b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input, <code>territory</code> = Territory, <code>why</code> = Why.</li>
+        <li><b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${ownToken(req.user)}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input, <code>territory</code> = Territory, <code>why</code> = Why.</li>
         <li><b>Get Dictionary Value</b> "message" → <b>Show Notification</b>.</li>
       </ol>
       <p class="muted">The token above is personal (${req.user.name}). Do not share it: whoever has it can add to the Radar.</p>
       <p>Your own clips, from Photos: the <a href="/footage#shortcut">"Vetto Footage" Shortcut</a>.</p>
       <h2>Quick test from the terminal</h2>
-      <pre>curl -X POST ${endpoint} -H "Authorization: Bearer ${req.user.api_token}" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@creator/video/123","territory":"Group chat chaos","why":"test"}'</pre>
+      <pre>curl -X POST ${endpoint} -H "Authorization: Bearer ${ownToken(req.user)}" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@creator/video/123","territory":"Group chat chaos","why":"test"}'</pre>
     </section>`));
 });
 

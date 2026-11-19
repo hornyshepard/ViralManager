@@ -8,7 +8,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { config, UPLOAD_DIR } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, bearerUser } from '../lib/auth.js';
+import { requireUser, bearerUser, ownToken } from '../lib/auth.js';
 import { atLeast } from '../lib/brand-request.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
@@ -77,7 +77,7 @@ function shortcutHelp(req) {
     <ol class="small">
       <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>Media</b> and <b>Images</b>. Name it <b>Vetto Footage</b>.</li>
       <li><b>Repeat with Each</b> item in <b>Shortcut Input</b>.</li>
-      <li>Inside it, <b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>Form</b>: a <b>File</b> field <code>file</code> = Repeated Item.</li>
+      <li>Inside it, <b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${ownToken(req.user)}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>Form</b>: a <b>File</b> field <code>file</code> = Repeated Item.</li>
       <li>After <b>End Repeat</b>: <b>Show Notification</b> "Sent to Vetto".</li>
     </ol>
     <p class="small">Then, in Photos: select the clips → Share → <b>Vetto Footage</b>. Clips sent within ${footage.SEND_GAP_MIN} minutes are one send.</p>

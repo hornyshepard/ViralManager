@@ -103,7 +103,9 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   return {
     asOf: today(now), brand,
     lastSeen: user ? lastSeen(user.id, now) : today(now),
-    people: q('SELECT name FROM users ORDER BY id').map(r => r.name),
+    // the people of this brand only (live members), never another brand's
+    people: q(`SELECT u.name FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.brand_id = ? AND m.removed_at IS NULL AND u.disabled_at IS NULL ORDER BY u.id`, [], B()).map(r => r.name),
     me: user ? user.name : null,
     radar, units, batches, productions, proposals, accounts, metrics,
     campaigns: has('campaigns') ? n1('SELECT COUNT(*) AS n FROM campaigns WHERE brand_id = ? AND archived_at IS NULL', B()) : 0,

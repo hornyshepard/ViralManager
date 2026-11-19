@@ -160,7 +160,9 @@ const sets = o => Object.keys(o).map(k => `${k} = ?`).join(', ');
 const cleanLetter = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX.letter);
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
 const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(new Date(`${v}T12:00:00`).getTime());
-const users = () => all('SELECT id, name FROM users ORDER BY id');
+// The people of this brand (live members), for the board's owner pick: never another brand's.
+const users = () => all(`SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.brand_id = ? AND m.removed_at IS NULL AND u.disabled_at IS NULL ORDER BY u.id`, B());
 
 // ---------------------------------------------------------------- the accounts, as the board shows them
 // The accounts of Posting → Accounts, in their order. Each says what kind it is: a character's account when it carries

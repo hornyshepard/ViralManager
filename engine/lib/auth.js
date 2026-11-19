@@ -154,8 +154,12 @@ export function logout(req, res) {
   markOut(res);
 }
 
-// Never on a request: the password columns stay in the row, unread.
-const safeUser = user => { const { password_hash, password_set_at, ...safe } = user; return safe; };
+// Never on a request: the password columns stay in the row, unread, and the Shortcut token is read only where the
+// person is shown it (ownToken), so no page or answer can carry it by passing req.user along.
+const safeUser = user => { const { password_hash, password_set_at, api_token, ...safe } = user; return safe; };
+
+// The person's own Shortcut token (users.api_token), for the pages that show it to them.
+export const ownToken = user => (user?.id ? one('SELECT api_token FROM users WHERE id = ?', user.id)?.api_token : null) || '';
 
 // The first platform admin (PR4; no person is made by code). An email listed in PLATFORM_ADMINS (config.platformAdmins)
 // that no user has yet, disabled ones included, becomes a user: named after the part before the @ (they can tell the
