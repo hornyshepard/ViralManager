@@ -41,6 +41,7 @@ export const ENV = [
   ['OPENROUTER_API_KEY', 'keys', 'Sends the text calls through OpenRouter instead of the Anthropic API, on OPENROUTER_MODEL.'],
   ['TIKTOK_CLIENT_KEY', 'keys', 'TikTok Login Kit. Without it and the secret, TikTok runs in demo mode.'],
   ['TIKTOK_CLIENT_SECRET', 'keys', 'TikTok Login Kit secret.'],
+  ['TREG_TOKEN', 'keys', 'Trend radar search (treg)'],
   ['CLOUDFLARE_API_TOKEN', 'keys', 'Paid video generation through Hypit\'s Cloudflare Provider. The Hypit worker needs it in its own environment.'],
   ['CLOUDFLARE_ACCOUNT_ID', 'keys', 'The Cloudflare account the videos are billed to.'],
   ['PORT', 'optional', 'The app\'s port (8787).'],

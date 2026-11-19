@@ -103,6 +103,7 @@ export const SCHEMA = {
       short: short('A short label for charts, or empty', 'Launches'),
     } }, 20),
     native_share: { type: 'number', min: 0, max: 1, default: 0.9 },
+    watch_terms: list(short('A TikTok search term the trend radar watches, 2-60 characters', 'desk setup', { min: 2, max: 60 }), 10, { default: [] }),
   },
   goal: {
     primary: sentence('Main goal', 'Grow the newsletter list'),
@@ -210,6 +211,7 @@ function check(spec, value, path, group, drop) {
       if (typeof value !== 'string') fail('must be text');
       const v = value.trim();
       if (v.length > spec.max) fail(`too long (max ${spec.max})`);
+      if (spec.min && v.length < spec.min) fail(`too short (min ${spec.min})`);
       if (spec.required && !v) fail('is required');
       if (v && spec.pattern && !spec.pattern.test(v)) fail('is malformed');
       if (v && spec.check === 'regex') { try { new RegExp(v, 'i'); } catch { fail('is not a valid regular expression'); } }

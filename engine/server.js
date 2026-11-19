@@ -7,6 +7,7 @@ import { db, one } from './lib/db.js';
 import { migrateBrands } from './lib/brand-migrate.js';
 import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
 import { sealStoredTokens } from './lib/tiktok.js';
+import './lib/trends.js'; // makes the trend radar tables (until its routes import it)
 import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
 import { dashboards } from './routes/dashboards.js';

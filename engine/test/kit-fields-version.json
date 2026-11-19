@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "paths": [
     "ads.advertisers[].id",
     "ads.advertisers[].name",
@@ -45,6 +45,7 @@
     "content.territories[].key",
     "content.territories[].label",
     "content.territories[].short",
+    "content.watch_terms[]",
     "files.characters",
     "goal.kpis[]",
     "goal.primary",

@@ -92,6 +92,10 @@ export const BRAND_TABLES = [
   'tiktok_video_snapshots',
   'tiktok_account_days', // PRIMARY KEY (brand_id, account_ref, day)
   'brand_targets',     // PRIMARY KEY (brand_id, metric, month)
+  // lib/trends.js (the trend radar)
+  'trend_videos',      // PRIMARY KEY (brand_id, id)
+  'trend_snapshots',
+  'trend_scans',
 ];
 
 export const PERSON_BRAND_TABLES = [

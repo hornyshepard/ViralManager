@@ -336,7 +336,7 @@ test('the start brings a version 1 brand 1 kit to version 2: goal.target and ads
   assert.equal(row('goal').primary, 'Mine');
   assert.deepEqual(row('ads').advertisers, BRAND1_KIT.ads.advertisers);
   assert.deepEqual(row('ads').formats, ['9:16']);
-  assert.equal(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(mig.KIT_FIELDS_KEY).value, '2');
+  assert.equal(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(mig.KIT_FIELDS_KEY).value, String(mig.KIT_FIELDS_VERSION));
 });
 
 test('the start backfills once per kit-fields version: a cleared field stays cleared until the version goes up', () => {
