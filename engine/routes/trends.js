@@ -11,7 +11,7 @@ import { isRadarUrl } from '../lib/platforms.js';
 import * as shelf from '../lib/radar-archive.js';
 import * as spend from '../lib/spend.js';
 import * as trends from '../lib/trends.js';
-import { addItem } from './radar.js';
+import { addItem, startedMessage } from './radar.js';
 
 export const trendsRouter = Router();
 
@@ -110,5 +110,5 @@ trendsRouter.post('/radar/trends/save', requireUser, (req, res) => {
   try {
     addItem({ url, why: `${v.term} · ${v.score.toFixed(1)}× outperformance`, signal: 'save', source: `trend:${id}` }, req.user.id);
   } catch (e) { return back(res, 'err', e.message); }
-  back(res, 'ok', 'Saved to Ideas. The analysis is starting.');
+  back(res, 'ok', startedMessage());
 });

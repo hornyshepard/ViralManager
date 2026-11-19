@@ -36,7 +36,15 @@ export const monthKey = (d = new Date()) => d.toISOString().slice(0, 7);
 // text, or unix seconds when `unix`.
 export const inMonth = (col, key, unix = false) => (key === undefined
   ? [`${col} >= ${unix ? "unixepoch('now', 'start of month')" : "datetime('now', 'start of month')"}`, []]
-  : [`strftime('%Y-%m', ${col}${unix ? ", 'unixepoch'" : ''}) = ?`, [key]]);
+  : monthRange(col, key, unix));
+// A half-open range on the raw column, so an index on it can be used: text 'YYYY-MM-01' up to the next month's, or the
+// same two moments in unix seconds.
+function monthRange(col, key, unix) {
+  const [y, m] = key.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 1, 1)), to = new Date(Date.UTC(y, m, 1));
+  return unix ? [`${col} >= ? AND ${col} < ?`, [from.getTime() / 1000, to.getTime() / 1000]]
+    : [`${col} >= ? AND ${col} < ?`, [from.toISOString().slice(0, 10), to.toISOString().slice(0, 10)]];
+}
 // A source's brand condition: `(? IS NULL OR brand_id = ?)` with brandSql(id) as its params; undefined is every brand.
 export const brandSql = id => [id ?? null, id ?? null];
 
@@ -69,7 +77,8 @@ function media(key, brandId) {
 // one UTC month: text, the Claude calls (generations; a call with no price counts at the highest rate listed,
 // lib/trace.js unpricedRate); media, the paid builds, pictures and swaps above; trend, the treg searches (trend_scans).
 // The cap is brands.monthly_cap_usd (0 is no cap: the column is NOT NULL); the warn share and the sub-caps are
-// brand_settings keys. Every model call, media build and trend scan asks guard() first.
+// brand_settings keys. guard() below is the check. Today only the trend scan (lib/trends.js) asks it first: text and
+// media calls are not blocked by the cap yet, though they count toward it.
 const WARN_KEY = 'spend_warn_share';
 const SUBCAPS_KEY = 'spend_subcaps';
 export const DEFAULT_WARN_SHARE = 0.8;
@@ -106,10 +115,11 @@ export function limits(brandId = B()) {
   return { cap, warnShare: validShare(share) ? share : DEFAULT_WARN_SHARE, subcaps };
 }
 
-// Sets what is given: cap (USD ≥ 0, or null for no cap, stored as 0), warnShare (0 < x ≤ 1), subcaps ({ trend: USD ≥ 0,
+// Sets what is given: cap (USD > 0, or null for no cap, stored as 0), warnShare (0 < x ≤ 1), subcaps ({ trend: USD ≥ 0,
 // or null for none }). Throws RangeError before writing anything when a value does not validate.
 export function setLimits(brandId, { cap, warnShare, subcaps } = {}) {
-  if (cap !== undefined && cap !== null && !validUsd(cap)) throw new RangeError(`The brand cap must be $0 or more, or none: ${cap}`);
+  if (cap === 0) throw new RangeError('A brand cap of 0 is not allowed. Leave the field empty for no cap.');
+  if (cap !== undefined && cap !== null && !validUsd(cap)) throw new RangeError(`The brand cap must be above $0, or none: ${cap}`);
   if (warnShare !== undefined && !validShare(warnShare)) throw new RangeError(`The warn share must be above 0 and at most 1: ${warnShare}`);
   if (subcaps !== undefined) {
     if (!subcaps || typeof subcaps !== 'object') throw new RangeError('The sub-caps must be an object.');

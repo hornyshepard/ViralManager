@@ -96,6 +96,21 @@ test('an empty cap field means no cap, an empty trend field no sub-cap', async (
   assert.equal(l.cap, null); assert.equal(l.subcaps.trend, null);
 });
 
+test('a brand cap of 0 is refused and nothing is stored', async () => {
+  reset();
+  spend.setLimits(1, { cap: 30 });
+  const r = await post('cap=0&warn_percent=80&trend_cap=10');
+  assert.equal(r.status, 400);
+  assert.match(await r.text(), /Leave the field empty for no cap/);
+  assert.deepEqual(spend.limits(1), { cap: 30, warnShare: 0.8, subcaps: { trend: 25 } });
+  assert.match(await get('/stage/spend'), /name="cap"[^>]*min="0.01"/);
+});
+
+test('the page says what the cap stops today', async () => {
+  reset();
+  assert.match(await get('/stage/spend'), /Today the brand cap stops trend searches only; text and media calls are not blocked yet\./);
+});
+
 test('bad values are refused', async () => {
   reset();
   spend.setLimits(1, { cap: 30 });

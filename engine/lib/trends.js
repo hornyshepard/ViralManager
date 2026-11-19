@@ -88,6 +88,7 @@ export async function searchTrend({ token, term, region, idempotencyKey }, fetch
   const url = `${process.env.TREG_BASE_URL || 'https://treg.to'}/call/${TREND_TOOL}?keyword=${encodeURIComponent(term)}${region ? `&region=${encodeURIComponent(region)}` : ''}&count=${TREND_PER_TERM}&sort_type=0`;
   const res = await fetcher(url, {
     headers: { 'X-Treg-Token': token, 'Idempotency-Key': idempotencyKey, 'X-Treg-Route-Max-Cost': '0.01', accept: 'application/json' },
+    signal: AbortSignal.timeout(30000),
   });
   const micro = Number(res.headers.get('X-Treg-Cost-Micro') ?? 0);
   const costUsd = Number.isFinite(micro) && micro > 0 ? micro / 1e6 : 0;
@@ -162,24 +163,24 @@ export async function scan(trigger = 'daily', fetcher = fetch, now = new Date())
     const row = (ok, videos, costUsd, callId, error) => run(
       `INSERT INTO trend_scans (brand_id, term, trigger, tool, call_id, videos, cost_usd, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       brandId, term, trigger, TREND_TOOL, callId, videos, costUsd, ok, error, at);
+    let r;
     try {
-      const r = await searchTrend({ token, term, region, idempotencyKey }, fetcher);
+      r = await searchTrend({ token, term, region, idempotencyKey }, fetcher);
       keepVideos(brandId, term, r.videos, at);
       row(1, r.videos.length, r.costUsd, r.callId, null);
       out.videos += r.videos.length;
       out.costUsd += r.costUsd;
     } catch (e) {
-      const cost = Number(e?.costUsd) || 0;
+      // A failure after the paid search (the database) still records what that search cost.
+      const cost = r ? r.costUsd : Number(e?.costUsd) || 0;
       const text = errorText(e, token);
-      row(0, 0, cost, e?.callId ?? null, text);
+      row(0, 0, cost, r ? r.callId : e?.callId ?? null, text);
       out.costUsd += cost;
       out.errors.push(`${term}: ${text}`);
     }
   }
   return out;
 }
-
-const hasSourceColumn = () => all('PRAGMA table_info(radar_items)').some(c => c.name === 'source');
 
 // A video id inside a url as /video/<id>, not as the start of a longer number.
 const urlHas = (url, id) => {
@@ -188,14 +189,15 @@ const urlHas = (url, id) => {
 };
 
 // The brand's videos first seen in the last 30 days, each with its latest snapshot, best outperformance first.
-// saved: the brand has a radar item from it (source 'trend:<id>' once radar_items has that column, or its url).
+// saved: the brand has a radar item from it that is not archived (source 'trend:<id>', or its url). An archived one
+// reads as not saved, so the page offers Save, which brings it back.
 export function radar({ nowSec = nowSecs(), limit = 100 } = {}) {
   const rows = all(`SELECT v.id, v.author, s.followers AS followers, v."desc" AS "desc", v.hashtags, v.music, v.duration, v.created_at, v.share_url, v.region,
       v.first_term AS term, v.first_seen, s.plays, s.likes, s.comments, s.shares, s.saves, s.taken_at
     FROM trend_videos v JOIN trend_snapshots s ON s.brand_id = v.brand_id AND s.video_id = v.id AND s.rowid =
       (SELECT x.rowid FROM trend_snapshots x WHERE x.brand_id = v.brand_id AND x.video_id = v.id ORDER BY x.taken_at DESC, x.rowid DESC LIMIT 1)
     WHERE v.brand_id = ? AND v.first_seen >= ?`, B(), nowSec - 30 * DAY);
-  const items = all(`SELECT url, ${hasSourceColumn() ? 'source' : 'NULL AS source'} FROM radar_items WHERE brand_id = ?`, B());
+  const items = all(`SELECT url, source FROM radar_items WHERE brand_id = ? AND status IS NOT 'archived'`, B());
   const sources = new Set(items.map(i => i.source).filter(Boolean));
   return rows
     .map(r => ({

@@ -105,10 +105,27 @@ test("save of another brand's video is 404", async () => {
 });
 
 test('terms form writes the kit and rejects junk', async () => {
+  const before = getBrandContext(1).content;
   const r = await post('/radar/trends/terms', { terms: 'desk setup\nx\ndesk setup' });
   assert.equal(r.status, 302);
+  const { watch_terms: _w, ...others } = getBrandContext(1).content;
+  const { watch_terms: _b, ...othersBefore } = before;
+  assert.ok(Object.keys(othersBefore).length >= 2, 'territories and native_share are there to keep');
+  assert.deepEqual(others, othersBefore, 'the other content fields are unchanged');
   assert.deepEqual(getBrandContext(1).content.watch_terms, ['desk setup']);
   assert.match(await get('/radar/trends'), /desk setup<\/textarea>/);
+});
+
+test('an archived save shows Save again, and Save brings it back', async () => {
+  seed(1, '5005', { plays: 8000 });
+  await post('/radar/trends/save', { id: '5005' });
+  assert.match(await get('/radar/trends'), /<span class="pill ok">Saved<\/span>/);
+  run(`UPDATE radar_items SET status = 'archived', archived_from = 'new' WHERE brand_id = 1 AND source = 'trend:5005'`);
+  assert.match(await get('/radar/trends'), /name="id" value="5005"/);
+  const r = await post('/radar/trends/save', { id: '5005' });
+  assert.match(flashOf(r), /back in the list/);
+  assert.equal(items('5005').length, 1);
+  assert.notEqual(items('5005')[0].status, 'archived');
 });
 
 test('scan now runs the terms and flashes videos and cost', async () => {

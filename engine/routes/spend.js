@@ -46,6 +46,7 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
         <tr><th scope="row">Brand, all parts</th><td class="num">${usd(m.total)}</td><td class="num">${l.cap === null ? 'none' : usd(l.cap)}</td><td>${l.cap === null ? 'No brand cap set' : LEVEL[s.level][0]}</td></tr>
         <tr><th scope="row">Trend data</th><td class="num">${usd(s.sub.trend.spent)}</td><td class="num">${s.sub.trend.cap === null ? 'none' : usd(s.sub.trend.cap)}</td><td>${s.sub.trend.cap === null ? 'No sub-cap' : LEVEL[s.sub.trend.level][0]}</td></tr>
       </tbody></table></div>
+      <p class="small muted">Today the brand cap stops trend searches only; text and media calls are not blocked yet.</p>
       ${m.unpriced.calls ? html`<p class="small muted">${m.unpriced.calls} ${m.unpriced.calls === 1 ? 'call has' : 'calls have'} no price yet (${usd(m.unpriced.usd)} in all), counted at the highest known rate.</p>`
     : html`<p class="small muted">Every call this month has a price. A call without one is counted at the highest known rate.</p>`}
     </section>
@@ -57,10 +58,10 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
     </section>
     ${admin ? html`<section class="card"><h2>Caps for this brand</h2>
       <form method="post" action="/stage/spend" class="grid-form">
-        <label>Brand cap per month, USD <input type="number" name="cap" value="${v.cap}" step="0.01" min="0" placeholder="Empty: no cap"></label>
+        <label>Brand cap per month, USD <input type="number" name="cap" value="${v.cap}" step="0.01" min="0.01" placeholder="Empty: no cap"></label>
         <label>Warn at, % of the cap <input type="number" name="warn_percent" value="${v.warn}" step="1" min="1" max="100" required></label>
         <label>Trend data cap per month, USD <input type="number" name="trend_cap" value="${v.trend}" step="0.01" min="0" placeholder="Empty: no sub-cap"></label>
-        <p class="small muted span2">An empty cap means no cap. A trend cap of 0 stops all trend searches.</p>
+        <p class="small muted span2">An empty brand cap means no cap; it cannot be 0. A trend cap of 0 stops all trend searches.</p>
         <div class="form-actions span2"><button class="primary">Save caps</button></div>
       </form></section>` : html`<p class="small muted">An admin sets the caps.</p>`}
   `));

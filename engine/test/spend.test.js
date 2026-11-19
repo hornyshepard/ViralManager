@@ -243,6 +243,7 @@ test('setLimits rejects bad values', () => {
   reset();
   assert.throws(() => spend.setLimits(1, { warnShare: 0 }), RangeError);
   assert.throws(() => spend.setLimits(1, { cap: -1 }), RangeError);
+  assert.throws(() => spend.setLimits(1, { cap: 0 }), /Leave the field empty for no cap/);
   assert.throws(() => spend.setLimits(1, { subcaps: { trend: -1 } }), RangeError);
   assert.deepEqual(spend.limits(1), { cap: 200, warnShare: 0.8, subcaps: { trend: 25 } }, 'the default brand cap, nothing stored');
 });

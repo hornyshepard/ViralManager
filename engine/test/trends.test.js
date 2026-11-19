@@ -173,6 +173,37 @@ test('failed call still records its cost', async () => {
   assert.ok(!bad.error.includes('tok-secret'));
 });
 
+test('a call that times out is an ok=0 row and the scan goes on', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']);
+  const ok = fakeFetch({ 'cable tidy': { items: [item('2')] } });
+  let calls = 0;
+  const f = async (url, opts) => {
+    calls++;
+    assert.ok(opts.signal instanceof AbortSignal, 'a timeout signal is passed');
+    if (calls === 1) throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    return ok(url, opts);
+  };
+  const r = await trends.scan('manual', f);
+  assert.equal(r.errors.length, 1);
+  assert.equal(scans().length, 2);
+  assert.equal(scans()[0].ok, 0);
+  assert.match(scans()[0].error, /timeout/);
+  assert.equal(scans()[1].ok, 1);
+});
+
+test('a database failure after a paid search records its real cost once', async () => {
+  reset(); setTerms(['desk setup']);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS t_fail BEFORE INSERT ON trend_videos BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+  try {
+    const r = await trends.scan('manual', fakeFetch({ 'desk setup': { items: [item('1')], cost: 4000 } }));
+    assert.equal(r.errors.length, 1);
+    assert.equal(scans().length, 1);
+    assert.equal(scans()[0].ok, 0);
+    assert.equal(scans()[0].cost_usd, 0.004);
+    assert.match(scans()[0].error, /disk full/);
+  } finally { db.exec('DROP TRIGGER t_fail'); }
+});
+
 test('scan needs a token and terms', async () => {
   reset(); setTerms(['desk setup']);
   const f = fakeFetch({});
@@ -197,9 +228,6 @@ test('radar ranks by outperformance and marks saved', async () => {
   assert.equal(trends.radar({ nowSec, limit: 2 }).length, 2);
   assert.equal(trends.scoresFor(['b', 'zzz'], nowSec).get('b'), 50);
   assert.equal(trends.scoresFor(['zzz'], nowSec).size, 0);
-  // Task 5 adds radar_items.source; the same helper keeps that migration idempotent
-  const { addColumn } = await import('../lib/db.js');
-  addColumn('radar_items', 'source', 'TEXT');
   run(`INSERT INTO radar_items (brand_id, url, source) VALUES (1, 'https://example.test/x', 'trend:b')`);
   run(`INSERT INTO radar_items (brand_id, url) VALUES (1, 'https://example.test/@m/video/a')`);
   const after = Object.fromEntries(trends.radar({ nowSec }).map(r => [r.id, r.saved]));

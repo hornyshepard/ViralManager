@@ -52,7 +52,7 @@ const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: 
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.'
   : remix.autoOn() ? 'Saved. 3 remixes are on the way.' : 'Saved to the Radar');
 // On the Radar page, with the cost: the 3 remixes come by themselves once the analysis is done (lib/remix.js auto).
-const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writes 3 remixes (about $${remix.REMIX_USD.toFixed(2)}). The plan comes when you Use one.`
+export const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writes 3 remixes (about $${remix.REMIX_USD.toFixed(2)}). The plan comes when you Use one.`
   : 'Saved. The analysis is starting.');
 const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
