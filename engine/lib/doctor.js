@@ -19,6 +19,7 @@ import { getBrandContext } from './brand-kit-store.js';
 import { KitError } from './brand-kit.js';
 import * as secrets from './secrets.js';
 import './publish.js'; // makes the publications table on every start, until the send routes import it themselves
+import './checkpoints.js'; // makes the result_checkpoints table on every start (the scheduler loads it only at the 6-hour pull)
 import { tokensInClear } from './tiktok.js';
 import { sharedPasswordOn } from './auth.js';
 import * as kb from './knowledge.js';

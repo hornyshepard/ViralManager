@@ -36,7 +36,8 @@ export async function pullAllMetrics(deps = {}) {
   const { pullSprint } = await import('../routes/sprints.js');
   const posted = await import('./posted.js');
   const publish = await import('./publish.js');
-  const refreshOpen = deps.refreshOpen || publish.refreshOpen, pullAll = deps.pullAll || posted.pullAll;
+  const checkpoints = await import('./checkpoints.js');
+  const refreshOpen = deps.refreshOpen || publish.refreshOpen, pullAll = deps.pullAll || posted.pullAll, capture = deps.capture || checkpoints.capture;
   const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id AND v.brand_id = s.brand_id
                        WHERE s.brand_id = ? AND s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`, B());
   let n = 0;
@@ -45,6 +46,7 @@ export async function pullAllMetrics(deps = {}) {
   await step(async () => (await refreshOpen()).linked); // the inbox sends first: a post TikTok published is linked, then pulled below
   for (const s of sprints) await step(() => pullSprint(s.id));
   await step(() => pullAll());
+  await step(async () => capture()); // the 24h/48h/7d checkpoints from the numbers just pulled
   if (errors.length) throw Object.assign(new Error([...new Set(errors)].join(' · ')), { saved: n });
   return n;
 }
