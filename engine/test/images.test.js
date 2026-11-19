@@ -11,7 +11,7 @@ process.env.ENGINE_IMAGE_RETRY_MS = '1';
 const images = await import('../lib/images.js');
 await import('../lib/production.js');   // the productions table the month count reads
 const spend = await import('../lib/spend.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const { UPLOAD_DIR, config } = await import('../lib/config.js');
 const { run, one, all } = await import('../lib/db.js');
 const { withBrand } = await import('../lib/brand-context.js');
 
@@ -90,4 +90,60 @@ test('imagePrompt adds no-people unless asked', () => {
   assert.ok(images.imagePrompt('a cup').includes(images.IMAGE_SUFFIX));
   assert.ok(!images.imagePrompt('a cup', { people: true }).includes(images.NO_PEOPLE));
   assert.ok(images.imagePrompt('a cup', { people: true }).startsWith('a cup'));
+});
+
+// The real painter, with fetch stubbed and a made-up key: what it charges and retries.
+async function withFetch(answer, fn) {
+  const realFetch = globalThis.fetch, realKey = config.openrouter.apiKey;
+  const sent = [];
+  globalThis.fetch = async (url, init) => { sent.push({ url, body: JSON.parse(init.body), auth: init.headers.Authorization }); return answer(); };
+  config.openrouter.apiKey = 'test-key';
+  try { await fn(sent); } finally { globalThis.fetch = realFetch; config.openrouter.apiKey = realKey; }
+}
+const reply = (status, json) => () => new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json' } });
+const paintOnce = () => images.paint({ prompt: 'a cup', seed: 3, frame: '9:16', purpose: 'draft' });
+
+test('the real painter decodes the picture and reads usage.cost', async () => {
+  await withFetch(reply(200, { data: [{ b64_json: PNG.toString('base64'), media_type: 'image/png' }], usage: { cost: 0.0117 } }), async sent => {
+    const r = await paintOnce();
+    assert.equal(r.usd, 0.0117);
+    assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, r.file)), PNG);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, 'https://openrouter.ai/api/v1/images');
+    assert.equal(sent[0].auth, 'Bearer test-key');
+    assert.deepEqual([sent[0].body.model, sent[0].body.aspect_ratio, sent[0].body.seed], [images.MODEL, '9:16', 3]);
+    assert.equal(one('SELECT ok FROM image_calls').ok, 1);
+  });
+});
+
+test('the real painter falls back to the estimate when usage has no cost', async () => {
+  await withFetch(reply(200, { data: [{ b64_json: PNG.toString('base64') }] }), async () => {
+    assert.equal((await paintOnce()).usd, images.IMAGE_USD);
+  });
+});
+
+for (const status of [400, 402]) {
+  test(`the real painter on a ${status}: one try, one row at 0`, async () => {
+    await withFetch(reply(status, { error: { message: 'refused' } }), async sent => {
+      await assert.rejects(paintOnce(), e => e instanceof images.ImageError && /refused/.test(e.message));
+      assert.equal(sent.length, 1);
+      const rows = all('SELECT ok, usd FROM image_calls');
+      assert.deepEqual(rows.map(r => [r.ok, r.usd]), [[0, 0]]);
+    });
+  });
+}
+
+test('the real painter on a 503: 3 tries, 3 rows at the estimate', async () => {
+  await withFetch(reply(503, { error: { message: 'down' } }), async sent => {
+    await assert.rejects(paintOnce(), images.ImageError);
+    assert.equal(sent.length, 3);
+    assert.deepEqual(all('SELECT ok, usd FROM image_calls').map(r => [r.ok, r.usd]), Array(3).fill([0, images.IMAGE_USD]));
+  });
+});
+
+test('the real painter retries a 429', async () => {
+  await withFetch(reply(429, { error: { message: 'slow down' } }), async sent => {
+    await assert.rejects(paintOnce(), images.ImageError);
+    assert.equal(sent.length, 3);
+  });
 });
