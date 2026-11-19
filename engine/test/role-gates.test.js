@@ -47,12 +47,16 @@ const GATES = [
   ['GET', '/sprints/new', 'owner'],
   ['POST', '/productions/1/static/generate', 'owner'],        // routes/statics.js (paid)
   ['POST', '/units/1/ad-plan/launch', 'owner'],               // routes/units.js (ad spend)
+  ['POST', '/radar/trends/scan', 'owner'],                    // routes/trends.js: only approvers run a (paid) trend scan
+  ['POST', '/learning/proposals/1', 'owner'],                 // routes/learning.js: a learning proposal is a decision
   ['GET', '/admin/doctor', 'admin'],                          // routes/admin.js: this machine, every brand
   ['GET', '/admin/users', 'admin'],
   ['GET', '/admin/spaces.json', 'admin'],
   ['POST', '/ideas/restore', 'editor'],                       // routes/ideas.js: any other write
   ['POST', '/campaigns/1/archive', 'editor'],                 // routes/campaigns.js
   ['POST', '/radar/1/delete', 'editor'],                      // routes/radar.js
+  ['POST', '/productions/1/send', 'editor'],                  // routes/publish.js: a send to the TikTok inbox
+  ['POST', '/publications/1/abandon', 'editor'],
 ];
 
 for (const [m, p, min] of GATES) test(`${m} ${p} needs ${min}`, async () => {
