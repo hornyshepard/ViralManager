@@ -82,7 +82,7 @@ test('every failure is a plain 404 and never reaches the engine', async () => {
 
 test('anything else on the host is a 404, no forward', async () => {
   const s = setup();
-  for (const p of ['/', '/b/x/', '/api/radar', '/static/app.js']) assert.equal((await s.run(p)).status, 404, p);
+  for (const p of ['/', '/b/x/', '/api/radar', '/static/app.js', '/pub/../x', '/pub/%2e%2e/x']) assert.equal((await s.run(p)).status, 404, p);
   assert.equal((await s.run(slide(), { method: 'POST', body: 'x' })).status, 404);
   assert.equal(s.calls.length, 0);
 });
