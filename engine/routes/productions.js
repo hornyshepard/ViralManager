@@ -474,7 +474,7 @@ function iterateCard(p) {
         <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
       </div>
       <div class="form-actions"><button class="primary">Write the variants</button></div>
-      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
+      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and an owner approves the spend before anything is generated.</p>
     </form>`}
     ${kids.length ? html`<div class="cards">${kids.map(variantTile)}</div>` : ''}
   </section>`;
