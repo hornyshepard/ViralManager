@@ -7,7 +7,8 @@ import { B } from '../lib/brand-context.js';
 import * as book from '../lib/brandbook.js';
 import { brandCtx, getBrandContext } from '../lib/brand-kit-store.js';
 import { html, page, flash, options, logoUrl, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser } from '../lib/auth.js';
+import { requireRole, atLeast } from '../lib/brand-request.js';
 import { upload } from './sprints.js';
 import { limit } from '../lib/ratelimit.js';
 import * as dropsLib from '../lib/drops.js';
@@ -34,12 +35,12 @@ drops.get('/drops', requireUser, (req, res) => {
         <p><b>${d.n}</b> reservations · ${byUtm.map(u => `${u.utm}: ${u.n}`).join(' · ')}</p>
         <p class="small">Public link: ${copyField(html`<input class="copy" readonly value="${config.baseUrl}/d/${d.slug}">`)}</p>
         <p class="small muted">For an ad, append <code>?utm=v&lt;variant id&gt;</code>; reservations then count as results in the Lab.</p>
-        ${req.user.role === 'admin' ? html`<form method="post" action="/drops/${d.id}/toggle"><button>${d.status === 'live' ? 'Stop the page' : 'Restart the page'}</button></form>` : ''}</section>`;
+        ${atLeast(req.membership?.role, 'owner') ? html`<form method="post" action="/drops/${d.id}/toggle"><button>${d.status === 'live' ? 'Stop the page' : 'Restart the page'}</button></form>` : ''}</section>`;
     })}
     ${list.length ? '' : html`<div class="empty"><p><b>No drops yet.</b></p><p>A drop is made from the Lab, when a winner gets the "Graduate → merch" decision, or from a campaign's merch.</p></div>`}`));
 });
 
-drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
+drops.get('/drops/new', requireUser, requireRole('owner'), (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.query.concept), B());
   if (!c) return res.status(404).send('Concept not found');
   const ctx = brandCtx();
@@ -57,7 +58,7 @@ drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
       </form></section>`));
 });
 
-drops.post('/drops', requireUser, requireAdmin, upload.single('image'), (req, res) => {
+drops.post('/drops', requireUser, requireRole('owner'), upload.single('image'), (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.body.concept_id), B());
   if (!c) return res.status(400).send('Concept not found');
   const slug = token(6).toLowerCase();
@@ -70,7 +71,7 @@ drops.post('/drops', requireUser, requireAdmin, upload.single('image'), (req, re
   res.redirect(`/drops?ok=${encodeURIComponent(msg)}`);
 });
 
-drops.post('/drops/:id/toggle', requireUser, requireAdmin, (req, res) => {
+drops.post('/drops/:id/toggle', requireUser, requireRole('owner'), (req, res) => {
   run(`UPDATE drops SET status = CASE status WHEN 'live' THEN 'stopped' ELSE 'live' END WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
   res.redirect('/drops');
 });

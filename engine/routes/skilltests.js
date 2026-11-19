@@ -4,7 +4,8 @@ import { one, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { html, raw, page, pageHead, flash, pct, localTime } from '../lib/html.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser } from '../lib/auth.js';
+import { requireRole, atLeast } from '../lib/brand-request.js';
 import * as skilltests from '../lib/skilltests.js';
 import { ARMS, SETS, FAMILY_LABELS } from '../lib/skilltests.js';
 import { usd, secs } from '../lib/trace.js';
@@ -44,7 +45,7 @@ export function sprintSection(s, admin) {
   </section>`;
 }
 
-skillTestsRouter.post('/sprints/:id/skill-tests', requireUser, requireAdmin, (req, res) => {
+skillTestsRouter.post('/sprints/:id/skill-tests', requireUser, requireRole('owner'), (req, res) => {
   const s = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!s) return res.status(404).send('Not found');
   if (skilltests.running()) return back(res, `/sprints/${s.id}#skills-test`, 'A test is already being written. Wait for it to finish.', true);
@@ -58,7 +59,7 @@ skillTestsRouter.get('/skill-tests/:id', requireUser, (req, res) => {
   if (!t) return res.status(404).send('Not found');
   const s = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', t.sprint_id, B());
   const { core, words } = brandCtx();
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   const arms = json(t.arms, []);
   const r = ['voting', 'closed'].includes(t.status) ? skilltests.results(t.id) : null;
   const p = skilltests.progress(t.id);
@@ -132,12 +133,12 @@ skillTestsRouter.post('/skill-tests/:id/vote', requireUser, (req, res) => {
   res.redirect(`/skill-tests/${Number(req.params.id)}/vote`);
 });
 
-skillTestsRouter.post('/skill-tests/:id/close', requireUser, requireAdmin, (req, res) => {
+skillTestsRouter.post('/skill-tests/:id/close', requireUser, requireRole('owner'), (req, res) => {
   skilltests.close(Number(req.params.id));
   back(res, `/skill-tests/${Number(req.params.id)}`, 'The vote is closed. The result is below.');
 });
 
-skillTestsRouter.post('/skill-tests/:id/delete', requireUser, requireAdmin, (req, res) => {
+skillTestsRouter.post('/skill-tests/:id/delete', requireUser, requireRole('owner'), (req, res) => {
   const t = skilltests.get(Number(req.params.id));
   if (!t) return res.status(404).send('Not found');
   if (t.status === 'pending' || t.status === 'voting') return back(res, `/skill-tests/${t.id}`, 'Close the vote first.', true);

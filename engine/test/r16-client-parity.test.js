@@ -2,6 +2,7 @@
 // block (git db1c4cf) and now are run under node against the same brand 1 data with stubbed browser globals; every
 // block render, status, ask and section output is compared byte for byte. Skips when the old commit is not in the clone.
 // (An /i regex written with different letter case counts as equal.) Allowed differences (PO decision 4): r5charts topic labels (territory `short`), onboarding placeholders (not run here).
+// PR4: the copy names roles, not people ("Dumitru or Alina approves" is "An owner or an editor approves"); ROLE_COPY turns the old copy into the new.
 import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,8 @@ const { liveData } = await import('../lib/r16-data.js');
 
 const OLD = 'db1c4cf';
 const root = path.resolve(import.meta.dirname, '..');
-const oldSrc = f => { try { return execFileSync('git', ['show', `${OLD}:engine/public/r16/${f}`], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return null; } };
+const ROLE_COPY = [['Dumitru or Alina approves; the other can reopen it', 'An owner or an editor approves; someone else on the team can reopen it'], ['Dumitru or Alina approves', 'An owner or an editor approves']];
+const oldSrc = f => { try { return ROLE_COPY.reduce((s, [a, b]) => s.replaceAll(a, b), execFileSync('git', ['show', `${OLD}:engine/public/r16/${f}`], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString()); } catch { return null; } };
 const newSrc = f => fs.readFileSync(path.join(root, 'public/r16', f), 'utf8');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

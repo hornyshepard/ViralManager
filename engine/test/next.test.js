@@ -215,7 +215,7 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
 
   const a = await home(2);
   assert.match(a, /<h1>Hi, Editor Two\.<\/h1>/);
-  assert.match(a, /<span>with Dumitru · \$/);
+  assert.match(a, /<span>with the owner · \$/);
   assert.doesNotMatch(a, /Tests ·|Lock the test rules|ideas the panel is voting on/);
   assert.match(a, /id="attention"/);
 });

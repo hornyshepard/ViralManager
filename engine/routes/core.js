@@ -19,6 +19,7 @@ import { accountsToday, mediaOf } from '../lib/ideas.js';
 import * as proposals from '../lib/proposals.js';
 import * as board from '../lib/board.js';
 import { ideasCss, icon, pieceView } from './ideas.js';
+import { canSpend } from '../lib/brand-request.js';
 
 const guard = loginGuard();
 // Where a sign-in lands when no other page was asked for: the welcome (GET /hub), where the opening logo plays.
@@ -99,7 +100,7 @@ const otherStep = req => {
     <span class="si-eyebrow">Other ways</span><h1>Sign in with a password</h1>
     <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p></header>
     <div class="si-body">
-    ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- Dumitru</code>.</div>` : ''}
+    ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- &lt;name&gt;</code>.</div>` : ''}
     ${flash(req)}
     <form method="post" action="/login" class="si-form">
       <label><span class="si-lab">Your name</span> <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
@@ -301,7 +302,7 @@ const usd = x => `$${Number(x || 0).toFixed(2)}`;
 
 // ---------------------------------------------------------------- Now (was Home; Option B, 8 Oct 2026)
 // One next step (a single primary button), the day on each account, what needs a person (one action per row), the
-// month's target from today, and where the work is. Different for Dumitru and Alina: the spend, the pictures' yes and
+// month's target from today, and where the work is. Different for the owner and an editor: the spend, the pictures' yes and
 // the footage to edit are his; the plan cards and the footage to film show for both. Every number is read from the
 // list its link opens (lib/next.js contentFlow), so a count and its page agree; nothing is a placeholder.
 const fmt = n => Number(n).toLocaleString('en-GB');
@@ -326,7 +327,7 @@ function goalCard(g) {
 
 // The old Now page; / is the Hub's dashboard since rebrand stage 0b (routes/dashboards.js).
 core.get('/now', requireUser, async (req, res) => {
-  const admin = req.user.role === 'admin';
+  const admin = canSpend(req);
   const now = new Date();
   const f = await contentFlow();
   const step = flowNext(f, admin);
@@ -345,7 +346,7 @@ core.get('/now', requireUser, async (req, res) => {
     [f.toAdapt.length, 'to adapt', '/radar#adapt'],
     [f.waiting.length, f.waiting.length === 1 ? 'needs footage' : 'need footage', '/ideas?show=footage'],
     [f.toMake.length, 'ready to make', f.toMake[0]?.href || '/ideas'],
-    [f.drafts.list.length, `${admin ? 'to approve' : 'with Dumitru'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
+    [f.drafts.list.length, `${admin ? 'to approve' : 'with the owner'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
     [f.ready.length, 'ready to post', POST_QUEUE],
     [f.posted, 'posted', `${POST_QUEUE}#posted`],
   ];
@@ -387,7 +388,7 @@ core.get('/now', requireUser, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- the welcome (/hub)
-// Dumitru, 2 Nov 2026: "vetto.world/hub should be the welcome page I made in the first version, which sends you to the
+// 2 Nov 2026: "vetto.world/hub should be the welcome page I made in the first version, which sends you to the
 // space you choose" (creative/brand-book/round15/app.js, welcome()). A still, soft field of the brand's colours; "Since"
 // the person's last visit here; the greeting by the hour; one sentence whose numbers are chips, each with its space's
 // drawing and each a link that plays the space switch (data-space, public/fx/portal.js); two ways on. Every number is

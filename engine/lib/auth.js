@@ -260,11 +260,6 @@ export function requireUser(req, res, next) {
   res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
 }
 
-export function requireAdmin(req, res, next) {
-  if (req.user?.role === 'admin') return next();
-  res.status(403).send('Only Dumitru (brand) can do this.');
-}
-
 // Spending and managing people need the person's own login (email code, Access or own password), not the shared password.
 export function requireOwnLogin(req, res, next) {
   if (req.user && req.session.via === 'own') return next();

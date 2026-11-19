@@ -3,7 +3,8 @@
 import { Router } from 'express';
 import { one, all } from '../lib/db.js';
 import { html, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin, verifyLogin, setPassword, passwordProblem, openSession, sharedPasswordOn, PASSWORD_MIN } from '../lib/auth.js';
+import { requireUser, requireOwnLogin, verifyLogin, setPassword, passwordProblem, openSession, sharedPasswordOn, PASSWORD_MIN } from '../lib/auth.js';
+import { requirePlatformAdmin } from '../lib/brand-request.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as doctor from '../lib/doctor.js';
 import * as spaces from '../lib/spaces.js';
@@ -52,8 +53,8 @@ admin.post('/account', requireUser, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- people (Dumitru)
-admin.get('/admin/users', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
-  const users = all('SELECT id, name, role, password_hash IS NOT NULL AS own, password_set_at FROM users ORDER BY id');
+admin.get('/admin/users', requireUser, requirePlatformAdmin, requireOwnLogin, (req, res) => {
+  const users = all('SELECT id, name, platform_admin, password_hash IS NOT NULL AS own, password_set_at FROM users ORDER BY id');
   const without = users.filter(u => !u.own).length;
   const shared = sharedPasswordOn();
   res.send(page(req, 'Users', html`
@@ -65,7 +66,7 @@ admin.get('/admin/users', requireUser, requireAdmin, requireOwnLogin, (req, res)
         : without ? 'People without their own password cannot log in.' : ''}</p></section>
     <section class="card stack">
       ${users.map(u => html`<div class="stack">
-        <div class="row"><b>${u.name}</b><span class="small muted">${u.role === 'admin' ? 'brand, approves spend' : u.role}</span>
+        <div class="row"><b>${u.name}</b>${u.platform_admin ? html`<span class="small muted">platform admin</span>` : ''}
           ${u.own ? html`<span class="pill ok">own password</span><span class="small muted">since ${localTime(u.password_set_at)}</span>`
             : html`<span class="pill ${shared ? 'warn' : 'bad'}">${shared ? 'shared password' : 'no password'}</span>`}</div>
         <form method="post" action="/admin/users/${u.id}/password" class="row">
@@ -76,7 +77,7 @@ admin.get('/admin/users', requireUser, requireAdmin, requireOwnLogin, (req, res)
     </section>`));
 });
 
-admin.post('/admin/users/:id/password', requireUser, requireAdmin, requireOwnLogin, async (req, res) => {
+admin.post('/admin/users/:id/password', requireUser, requirePlatformAdmin, requireOwnLogin, async (req, res) => {
   const u = one('SELECT * FROM users WHERE id = ?', Number(req.params.id));
   if (!u) return back(res, '/admin/users', 'This person does not exist.', true);
   try {
@@ -88,7 +89,7 @@ admin.post('/admin/users/:id/password', requireUser, requireAdmin, requireOwnLog
 
 // ---------------------------------------------------------------- this machine (the same list as npm run doctor)
 const PILL = { ok: ['ok', 'ok'], warn: ['warn', 'look at it'], bad: ['bad', 'missing'], info: ['muted', 'info'] };
-admin.get('/admin/doctor', requireUser, requireAdmin, async (req, res) => {
+admin.get('/admin/doctor', requireUser, requirePlatformAdmin, async (req, res) => {
   const r = await doctor.report();
   const count = st => r.sections.flatMap(s => s.items).filter(i => i.state === st).length;
   res.send(page(req, 'This machine', html`
@@ -102,4 +103,4 @@ admin.get('/admin/doctor', requireUser, requireAdmin, async (req, res) => {
 // ---------------------------------------------------------------- the six spaces (rebrand, stage 1)
 // Records per space and per table, read-only, so the plan's inventory (.claude/board/PLAN-REBRAND.md) can be checked on
 // staging and production. A table in "unmapped" was added without a space; "missing" lists mapped tables this database lacks.
-admin.get('/admin/spaces.json', requireUser, requireAdmin, (req, res) => res.json(spaces.counts()));
+admin.get('/admin/spaces.json', requireUser, requirePlatformAdmin, (req, res) => res.json(spaces.counts()));

@@ -1,6 +1,6 @@
 // The campaign room (lib/campaigns.js, 26 Oct 2026): a campaign grows a posted piece the team says worked into several
 // channels, in 8 fixed steps, one card each. Vetto proposes a step when a person clicks (its rough cost on the button),
-// people edit it, approve it or say no; Gate 1 (the brief) and Gate 2 (the route) are approved by Dumitru or Alina, and
+// people edit it, approve it or say no; Gate 1 (the brief) and Gate 2 (the route) are approved by an owner or an editor, and
 // the other can veto later (Reopen). Every no asks "Why? (optional)" after it (lib/taste.js, routes/taste.js).
 // - /campaigns: the list, under Posting (a campaign is built on posts that worked; the menu keeps its five places);
 // - /campaigns/new: pick a post, or paste its link and its numbers (they land in the results log, lib/results-log.js);
@@ -321,7 +321,7 @@ function stepCard(c, st, key, ctx) {
       : !has ? proposeForm(c, key, ctx.brand, { primary: isCurrent })
       : html`<div class="cg-acts">${key === 'idea' ? '' : html`<form method="post" action="/campaigns/${c.id}/steps/${key}/approve" class="cg-inline"><button class="${isCurrent && s.status !== 'rejected' ? 'primary' : ''}" ${s.status === 'rejected' ? raw('disabled') : ''}>${meta.gate ? `Approve the brief (Gate ${meta.gate})` : 'Approve'}</button></form>`}
           ${key === 'brief' && s.status !== 'rejected' ? tiny(`/campaigns/${c.id}/brief/reject`, 'Not this brief') : ''}</div>
-        ${key === 'idea' ? html`<p class="meta">Gate 2: pick one route; Dumitru or Alina. Kill the ones you would not run.</p>` : ''}
+        ${key === 'idea' ? html`<p class="meta">Gate 2: pick one route; an owner or an editor. Kill the ones you would not run.</p>` : ''}
         ${editable ? editForm(c, key, s) : ''}
         ${blocked ? '' : html`<details class="cg-more"><summary>Propose again</summary>${proposeForm(c, key, ctx.brand, { again: true })}</details>`}`}
     </div>

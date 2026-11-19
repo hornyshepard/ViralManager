@@ -4,7 +4,8 @@
 import { Router } from 'express';
 import { json } from '../lib/db.js';
 import { html, raw, page, pageHead } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import { requireRole, canSpend } from '../lib/brand-request.js';
 import { BRANDING, brandingOf } from '../lib/claude.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
@@ -47,7 +48,7 @@ function queueCard(admin) {
 export function readySection(req) {
   const mascot = mascotOf(brandCtx());
   const drafts = batch.readyDrafts();
-  const admin = req.user?.role === 'admin';
+  const admin = canSpend(req);
   const own = req.session?.via === 'own';
   const ready = production.readiness();
   return html`${queueCard(admin)}${drafts.length ? html`<section class="card" id="ready"><div class="card-head"><h2>Ready to generate <span class="count">${drafts.length}</span></h2></div>
@@ -62,7 +63,7 @@ export function readySection(req) {
           <td>${BRANDING[brandingOf(p.branding)]}</td><td class="num">~${usd(batch.costOf(p))}</td></tr>`;
       })}</tbody></table></div>
       ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
-      : !admin ? html`<p class="small muted">Dumitru approves the spend and starts them.</p>`
+      : !admin ? html`<p class="small muted">The owner approves the spend and starts them.</p>`
       : !own ? html`<p class="small muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
       : html`<div class="form-actions row"><button class="primary">Generate the ticked ones</button><span class="small muted" data-sum-line>Nothing starts on this click: the total comes first.</span></div>`}
     </form></section>` : ''}`;
@@ -82,7 +83,7 @@ function generateConfirm(req, res, ids) {
       <p class="small muted">Hypit makes one video at a time, about 2 minutes per shot. Each is checked against the cap before it starts. No automatic retries: a failed one is reported.</p></section>`));
 }
 
-batchRouter.post('/batch/generate', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
+batchRouter.post('/batch/generate', requireUser, requireRole('owner'), requireOwnLogin, (req, res) => {
   const ids = idsOf(req.body);
   if (req.body.confirm !== '1') return generateConfirm(req, res, ids);
   if (req.body.approve !== '1') return back(res, '/productions#ready', 'Tick the box to approve the spend.', true);
@@ -92,7 +93,7 @@ batchRouter.post('/batch/generate', requireUser, requireAdmin, requireOwnLogin, 
   back(res, '/productions#queue', `${plural(added.length, 'video')} in the queue, made one after another. The page updates by itself.${why ? ` Left out: ${why}.` : ''}`);
 });
 
-batchRouter.post('/batch/generate/clear', requireUser, requireAdmin, (req, res) => {
+batchRouter.post('/batch/generate/clear', requireUser, requireRole('owner'), (req, res) => {
   const n = batch.clearWaiting();
   back(res, '/productions', n ? `${plural(n, 'draft')} taken out of the queue. Nothing was spent on them.` : 'The list is cleared.');
 });

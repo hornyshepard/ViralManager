@@ -143,7 +143,7 @@ test('Alina reads: no fields, no Edit, no menus; an empty entry stays out; Dumit
   const alina = (await get('/brand?g=look', 2)).text;
   assert.doesNotMatch(alina, /<textarea|<select|bb-edit-btn|name="status"|Add a precedent/);
   assert.match(alina, /<span class="pill">(Experiment|Strong precedent|Open)<\/span>/);
-  assert.match(alina, /Dumitru edits this page\./);
+  assert.match(alina, /The owner edits this page\./);
   assert.ok(!alina.includes(`id="rule-${empty}"`), 'an entry with nothing written stays out for her');
   const dumitru = (await get('/brand?g=look')).text;
   assert.match(entry(dumitru, empty), /<h3>Sound<\/h3>[\s\S]*Nothing written yet\./);

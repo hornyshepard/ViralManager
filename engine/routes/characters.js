@@ -14,7 +14,8 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import { requireRole } from '../lib/brand-request.js';
 import { spawn } from '../lib/jobs.js';
 import * as characters from '../lib/characters.js';
 import * as swap from '../lib/character-swap.js';
@@ -123,18 +124,18 @@ charactersRouter.post('/characters/swaps/:id/rewrite', requireUser, act((id, req
   spawn(swap.prepare(id, { prompt: req.body.prompt }));
   return 'Claude is writing the instructions again.';
 }));
-charactersRouter.post('/characters/swaps/:id/make', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
+charactersRouter.post('/characters/swaps/:id/make', requireUser, requireRole('owner'), requireOwnLogin, act((id, req) => {
   confirmed(req);
   spawn(swap.make(id, req.user.id));
   return 'Making it. The page updates by itself.';
 }));
-charactersRouter.post('/characters/swaps/:id/anchor', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
+charactersRouter.post('/characters/swaps/:id/anchor', requireUser, requireRole('owner'), requireOwnLogin, act((id, req) => {
   confirmed(req);
   spawn(swap.approveAnchor(id, req.user.id));
   return 'Making the video from the anchor picture. The page updates by itself.';
 }));
 // "Not him? A new first frame" is a no to the picture on the page (lib/taste.js): the page asks "Why? (optional)".
-charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
+charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireRole('owner'), requireOwnLogin, (req, res) => {
   const id = Number(req.params.id);
   try {
     confirmed(req);
@@ -147,7 +148,7 @@ charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireA
     res.redirect(askWhy(`/characters/swaps/${id}?ok=${encodeURIComponent('Making a new anchor picture.')}`, why));
   } catch (e) { backTo(res, id, e.message, true); }
 });
-charactersRouter.post('/characters/swaps/:id/background', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
+charactersRouter.post('/characters/swaps/:id/background', requireUser, requireRole('owner'), requireOwnLogin, act((id, req) => {
   confirmed(req);
   spawn(swap.makeBackground(id, req.user.id));
   return 'Keeping the real background. The page updates by itself.';

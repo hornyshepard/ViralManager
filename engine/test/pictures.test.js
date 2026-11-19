@@ -199,7 +199,7 @@ test('only Dumitru, with his own password and the box ticked, approves a picture
   const r0 = await post(`/productions/${id}/static/generate`, { action: 'generate:main', gen_confirm_main: '1', headline: 'Dinner, decided' }, 2);
   assert.equal(r0.status, 403, 'Alina cannot approve a spend');
   const alina = await get(`/productions/${id}`, 2);
-  assert.match(alina, /Dumitru approves the spend and starts it\./);
+  assert.match(alina, /The owner approves the spend and starts it\./);
   const mine = await get(`/productions/${id}`);
   assert.match(mine, /I approve spending about \$0\.14 from the Cloudflare credits/);
   assert.match(mine, /name="action" value="generate:main"/);

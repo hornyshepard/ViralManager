@@ -469,7 +469,7 @@ test('style: new footage is paid, so each style variant is a draft with its shot
   assert.doesNotMatch(page, /action="\/radar\/\d+\/adaptations\/\d+\/develop"/, 'not the adaptation\'s own shot list');
   assert.match(page, /Write the shot list again/);
   page = (await get(`/productions/${parent.id}`)).text;
-  assert.match(page, /Shot list ready: about <b>\$\d+\.\d\d<\/b> to generate, once Dumitru approves\./);
+  assert.match(page, /Shot list ready: about <b>\$\d+\.\d\d<\/b> to generate, once the owner approves\./);
   assert.equal((await post(`/productions/${kids[0].id}/generate`, { confirm: '1' }, 2)).status, 403);
   // Writing the adaptation's own shot list again does not take a style draft.
   const r = await post(`/radar/${itemId}/adaptations/1/develop`, { duration: '8' });

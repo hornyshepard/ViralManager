@@ -9,7 +9,8 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import { requireRole, atLeast } from '../lib/brand-request.js';
 import { VOUCHERS } from '../lib/prompts/shared.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { money } from '../lib/market.js';
@@ -186,7 +187,7 @@ adFormats.get('/productions/:id', requireUser, (req, res, next) => {
       <p class="small muted" id="look-now" data-look-preview>Now: <b>${isLook(p.look) ? lookNamed(p.look).label : 'the layouts\' brand type'}</b>. A TikTok or Instagram look draws the headline, the big number and the line under it like native text, for example over your photo. Drawn statics are drawn again, free.</p></section>
     ${designForm(req, p, d)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
-      ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this static and its files</button></form>` : ''}</section>
+      ${atLeast(req.membership?.role, 'owner') && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this static and its files</button></form>` : ''}</section>
   `, { refresh: running || headlinesBusy(p.id) ? 2 : pictures.busy(p.id) ? 3 : 0 }));
 });
 
@@ -247,7 +248,7 @@ adFormats.post('/productions/:id/static', requireUser, uploadPictures.any(), asy
 
 // "Generate the picture" or "Change this picture" for one slot (lib/pictures.js): paid, so only Dumitru, with his own
 // password, and with the box ticked. The form is saved first, so typed words are kept and the prompt reads them.
-adFormats.post('/productions/:id/static/generate', requireUser, requireAdmin, requireOwnLogin, uploadPictures.any(), async (req, res) => {
+adFormats.post('/productions/:id/static/generate', requireUser, requireRole('owner'), requireOwnLogin, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);
   const files = req.files || [];
   const notes = [];

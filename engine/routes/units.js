@@ -10,7 +10,8 @@
 // Files are served by the production routes (/productions/:id/file/:n) and the Radar's frames (/radar/:id/media/:file).
 import { Router } from 'express';
 import { html, raw, page, pageHead, flash, localTime, statusLabel } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import { requireRole } from '../lib/brand-request.js';
 import { json, all } from '../lib/db.js';
 import { modes } from '../lib/config.js';
 import * as ads from '../lib/ads.js';
@@ -450,7 +451,7 @@ units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
 });
 
 // Create the plan in TikTok, paused. An admin with their own password: it is the step before any spend.
-units.post('/units/:id/ad-plan/launch', requireUser, requireAdmin, requireOwnLogin, async (req, res, next) => {
+units.post('/units/:id/ad-plan/launch', requireUser, requireRole('owner'), requireOwnLogin, async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const u = ads.unit(req.params.id);
   if (!u) return res.status(404).send('Not found');
@@ -464,7 +465,7 @@ units.post('/units/:id/ad-plan/launch', requireUser, requireAdmin, requireOwnLog
 });
 
 // Turn on: the admin ticks the ceiling they approve; it must be the launch's own.
-units.post('/units/:id/ad-plan/launches/:launch/on', requireUser, requireAdmin, requireOwnLogin, async (req, res) => {
+units.post('/units/:id/ad-plan/launches/:launch/on', requireUser, requireRole('owner'), requireOwnLogin, async (req, res) => {
   const l = adLaunch.get(req.params.launch);
   const here = `/units/${req.params.id}/ad-plan#launches`;
   if (!l || String(l.radar_item_id) !== req.params.id) return res.status(404).send('Not found');

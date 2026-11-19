@@ -42,6 +42,8 @@ const isStaff = user => Boolean(user?.platform_admin);
 // role on any brand) counts above the owner on every live brand.
 export const RANK = { viewer: 1, editor: 2, owner: 3, admin: 4 };
 export const atLeast = (role, min) => (RANK[role] || 0) >= RANK[min];
+// Money (spend approvals, paid tools, budgets) stays with the owner: the views that show a money button ask this.
+export const canSpend = req => atLeast(req.membership?.role, 'owner');
 
 // The person's role in a live brand: 'admin' for a platform admin, else their membership's role, or null.
 export function roleIn(user, brandId) {

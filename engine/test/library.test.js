@@ -110,7 +110,7 @@ test('with no library, the page says what it is and how to fill it', async () =>
   assert.match(text, /<a href="\/lens"\s*>Overview<\/a><a href="\/radar"\s*>Saves<\/a><a href="\/radar\/patterns"\s*>Patterns<\/a><a href="\/radar\/tensions"\s*>Feelings<\/a><a href="\/radar\/brands"\s*>Accounts<\/a><a href="\/library" class="on" aria-current="page">Ads library<\/a>/);
   // Anyone else is told who imports it.
   const ed = (await get('/library', editor)).text;
-  assert.match(ed, /Ask Dumitru to import it on this page\./);
+  assert.match(ed, /Ask the owner to import it on this page\./);
   assert.doesNotMatch(ed, /action="\/library\/import"/);
   // The unit page has a place for pins, with the way to the library.
   const unit = (await get(`/units/${unitId}`)).text;

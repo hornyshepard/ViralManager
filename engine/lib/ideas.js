@@ -243,7 +243,7 @@ export function idea(id) {
 }
 
 // The one next step on an idea's page, from the data, closest to a post first. { label, why, href | make, button }.
-// Approving a spend and the pictures' yes are Dumitru's (admin); the others see who has it.
+// Approving a spend and the pictures' yes are the owner's; the others see who has it.
 export function nextFor(d, { admin = true } = {}) {
   const ready = d.pieces.filter(x => x.ready);
   if (ready.length) {
@@ -258,7 +258,7 @@ export function nextFor(d, { admin = true } = {}) {
   const approve = d.pieces.find(x => x.state.label.startsWith('To approve'));
   if (approve) {
     return admin ? { label: `Approve #${approve.id}`, why: `${firstLine(approve.title)}. ${approve.state.label.split(' · ')[1]} once you approve; nothing is spent before.`, href: `/productions/${approve.id}`, button: 'Review' }
-      : { label: `#${approve.id} waits for Dumitru`, why: 'It costs money, so he approves it. Nothing to do here.', href: `/productions/${approve.id}`, button: 'Open it', quiet: true };
+      : { label: `#${approve.id} waits for the owner`, why: 'It costs money, so the owner approves it. Nothing to do here.', href: `/productions/${approve.id}`, button: 'Open it', quiet: true };
   }
   const toMake = d.plans.find(p => p.open && !p.material);
   if (toMake) {

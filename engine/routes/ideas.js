@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { Router } from 'express';
 import { html, raw, page, flash, chip, info, working, tabs, unitTabs } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
+import { atLeast } from '../lib/brand-request.js';
 import { limit } from '../lib/ratelimit.js';
 import { BRANDING } from '../lib/claude.js';
 import * as ideas from '../lib/ideas.js';
@@ -75,7 +76,7 @@ function ideasPage(req, res) {
   const list = ideas.shown(rows, filter);
   const older = filter === 'active' ? rows.filter(r => r.older) : [];
   const showOld = req.query.older === '1';
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   const undo = String(req.query.undo || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
   const concepts = filter === 'active' ? conceptProduction.conceptUnits() : [];
   const e = EMPTY[filter === 'active' && remix.autoOn() ? 'activeAuto' : filter];
@@ -105,13 +106,13 @@ function ideasPage(req, res) {
   <div popover id="tip-ideas" class="fb-tip">One idea is one saved video and everything made from it: the remixes, the plan, the pieces, the ads, the results. The last worked on first.</div>`));
 }
 ideasRouter.get('/ideas', requireUser, ideasPage);
-// /ideas is the one address of the Ideas list (Dumitru, 2 Nov 2026, Q4); the old /units keeps working, query and all.
+// /ideas is the one address of the Ideas list (2 Nov 2026, Q4); the old /units keeps working, query and all.
 ideasRouter.get('/units', (req, res) => res.redirect(301, `/ideas${req.url.slice('/units'.length)}`));
 
 // The older saves in one click, with Undo on the next page (lib/radar-archive.js: nothing is deleted).
 // Archiving them is one no for the batch (lib/taste.js), named by the first ones; Undo takes it back.
 ideasRouter.post('/ideas/archive-older', requireUser, (req, res) => {
-  if (req.user.role !== 'admin') return res.redirect('/ideas?err=Only Dumitru archives saves from here.');
+  if (!atLeast(req.membership?.role, 'owner')) return res.redirect('/ideas?err=Only an owner archives saves from here.');
   const rows = ideas.list().filter(r => r.older);
   const done = shelf.archive(rows.map(r => r.id), req.user.id);
   const names = rows.filter(r => done.includes(r.id)).map(r => r.title).filter(Boolean);
@@ -315,7 +316,7 @@ ideasRouter.get('/ideas/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const d = ideas.idea(req.params.id);
   if (!d) return next();
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   const step = ideas.nextFor(d, { admin });
   const now = d.path.find(s => s.state === 'now');
   const tab = TABS.some(([k]) => k === req.query.tab) ? req.query.tab : TAB_OF[now?.key || 'results'];

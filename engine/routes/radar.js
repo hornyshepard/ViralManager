@@ -7,6 +7,7 @@ import { mascotOf } from '../lib/shots.js';
 import { money } from '../lib/market.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
+import { atLeast } from '../lib/brand-request.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
 import { upload } from './sprints.js';
 import * as jobs from '../lib/jobs.js';
@@ -285,7 +286,7 @@ radar.get('/radar/tensions', requireUser, (req, res) => {
   // While a new grouping runs (or if it failed), the last finished one stays on screen.
   const shown = last?.status === 'done' ? last : one(`SELECT * FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
   const list = shown ? all('SELECT * FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', shown.id, B()) : [];
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   res.send(page(req, 'Tensions', html`
     ${flash(req)}
     ${pageHead({ title: 'Tensions', lead: "Claude groups the saves into lived problems that keep coming back. The sprint's Core Message starts from one of them.",
@@ -408,7 +409,7 @@ function deepView(a, i) {
 }
 
 // Adapt it part by part (lib/parts.js): the original's four parts, then a direction for each. Nothing is adapted before
-// all four have one (Dumitru, 6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
+// all four have one (6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
 const costOf = usd => (modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `One Claude call, about $${usd.toFixed(2)}.`);
 function partsView(a, i) {
   if (i.signal === 'study') return '';
@@ -742,7 +743,7 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) return res.redirect('/radar');
-  if (req.user.role !== 'admin' && i.saved_by !== req.user.id) return res.status(403).send('Only Dumitru or the person who saved it can delete it.');
+  if (!atLeast(req.membership?.role, 'owner') && i.saved_by !== req.user.id) return res.status(403).send('Only an owner or the person who saved it can delete it.');
   const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? AND brand_id = ? ORDER BY id', id, B());
   const dir = path.join(PACK_DIR, String(id));
   tx(() => {

@@ -1,6 +1,6 @@
 // The next step, read from the data: what the person in front of the screen should do now.
 // - The content flow (Home, 6 Oct 2026): a Radar save becomes a plan, the plan a piece, the piece a post. contentFlow
-//   counts what waits at each step and what needs attention; flowNext picks the one step for Dumitru or Alina.
+//   counts what waits at each step and what needs attention; flowNext picks the one step for the owner or an editor.
 // - The sprint loop (the tests): sprintNext and currentSprint, on the sprint pages and in their menu. Off Home's main path.
 import { one, all, json } from './db.js';
 import { B } from './brand-context.js';
@@ -119,7 +119,7 @@ function attention({ items, prods, production, batch, remixes, now }) {
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind
     && q.radar_item_id === p.radar_item_id && (q.adaptation ?? null) === (p.adaptation ?? null));
   for (const p of prods) {
-    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for Dumitru's yes before
+    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for the owner's yes before
     // its clips are paid. Nothing moves until then.
     if (p.status === 'pictures') {
       out.push({ kind: 'waits', yes: true, label: `${title(p)}: its pictures wait for a yes`, href: `/productions/${p.id}#pictures`, at: at(p.approved_at || p.created_at),
@@ -158,7 +158,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const prods = all('SELECT * FROM productions WHERE brand_id = ? ORDER BY id', B());
 
   const plans = openPlans(items, prods, a => deepOf(a));
-  // Drafts whose shot list is written and passes its checks, not in the generate queue: Dumitru approves them. The same
+  // Drafts whose shot list is written and passes its checks, not in the generate queue: the owner approves them. The same
   // list as "Ready to generate" on /productions.
   const approvable = batch.readyDrafts().map(p => ({ id: p.id, title: firstLine(p.title) || `Production #${p.id}`, usd: batch.costOf(p) }));
   // The finished pieces with no post yet: the same list, in the same order, as "To post today" (posted.toPost), so the
@@ -243,18 +243,18 @@ export async function contentFlow({ now = Date.now() } = {}) {
 export const NUMBERS_PAGE = '/to-post/tonight';
 // The one step for the person looking. First the numbers of the posts that are about 24 h old: two minutes, and without
 // them nothing Vetto proposes knows what worked (the day starts with yesterday's numbers, §7 of the 19 Oct analysis).
-// Then closest to a post first. Approving a spend is Dumitru's (admin).
+// Then closest to a post first. Approving a spend is the owner's.
 // Each step carries its button's words (verb + object, vetto-brand text.md §2.5).
 export function flowNext(f, admin = true) {
   const due = f.numbersDue || [];
   if (due.length) return { label: `Type the numbers of ${plural(due.length, 'post')}`, why: 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', href: NUMBERS_PAGE, button: 'Add numbers' };
   if (f.ready.length) return { label: `Post ${plural(f.ready.length, 'ready piece')}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE, button: 'Open the queue' };
-  // Pictures that wait for a yes: the closest a generated video gets to done without Dumitru. The clips cost money.
+  // Pictures that wait for a yes: the closest a generated video gets to done without the owner. The clips cost money.
   const yes = f.attention.filter(x => x.yes);
   if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href, button: 'Look' };
   const pick = f.attention.find(x => x.kind === 'pickup');
   if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href, button: 'Fetch' };
-  // Alina films, Dumitru edits (PLAN-CONTURI): the clips are his next step, not the sender's.
+  // An editor films, the owner edits (PLAN-CONTURI): the clips are the owner's next step, not the sender's.
   if (admin && f.footage?.clips) {
     const from = [...new Set(f.footage.sends.map(s => s.sender))].join(' and ');
     return { label: `Edit the footage · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting', button: 'Edit' };
@@ -264,7 +264,7 @@ export function flowNext(f, admin = true) {
   }
   if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href, button: 'Open the plan' };
   if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href, button: 'Upload' };
-  // The footage is Dumitru's to edit, and the yes on pictures his to give: for the others they are not things to fix.
+  // The footage is the owner's to edit, and the yes on pictures the owner's to give: for the others they are not things to fix.
   const fix = f.attention.filter(x => admin || (x.kind !== 'footage' && !x.yes));
   if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention', button: 'See them' };
   // Remixes first (lib/remix.js): nothing is adapted 1:1. A new save gets its 3 by itself; the plan comes with Use. The
@@ -318,7 +318,7 @@ export async function goalOf({ kind = goalKind(), now = new Date() } = {}) {
 // ---------------------------------------------------------------- Now: "Needs you"
 // One row per thing that waits for a person, each with one action (Option B): what failed, the evening's numbers, the
 // paid video to fetch, the footage to edit, the plan cards to write, the plans that need footage, what to fix. The
-// pictures' yes and the footage are Dumitru's (admin); the cap is about his drafts. `pull` is the TikTok numbers' last
+// pictures' yes and the footage are the owner's; the cap is about the owner's drafts. `pull` is the TikTok numbers' last
 // error (lib/scheduler.js), `evening` whether tonight's numbers are due and not typed.
 const ROW = {
   pickup: ['Ready to fetch', 'warn', 'clock', 'Fetch'], footage: ['Footage', 'tint', 'upload', 'Edit'], plan: ['Plan card', 'tint', 'note', 'Write'],
@@ -347,7 +347,7 @@ export function needsYou(f, { admin = true, pull = null, evening = false } = {})
 }
 
 // ---------------------------------------------------------------- the sprint loop (tests)
-// For one sprint. `admin` is Dumitru (Gate 1, rules, decisions); anyone else gets the steps they can take.
+// For one sprint. `admin` is the owner (Gate 1, rules, decisions); anyone else gets the steps they can take.
 export function sprintNext(s, admin = true) {
   if (!s) return admin ? { label: 'Start a sprint', why: 'A sprint tests one Core Message from the Radar.', href: '/sprints/new' }
     : { label: 'Save a video to the Radar', why: 'The next sprint starts from what the team saves.', href: '/radar?add=1' };
@@ -360,14 +360,14 @@ export function sprintNext(s, admin = true) {
   const openRound = count(`SELECT COUNT(*) n FROM panel_rounds WHERE sprint_id = ? AND brand_id = ? AND status = 'open'`, s.id, B()) > 0;
 
   if (!locked) return admin ? { label: 'Lock the test rules', why: 'Before any concept, decide how a winner is judged.', href: `/sprints/${s.id}#rules` }
-    : { label: 'Save a video to the Radar', why: 'Dumitru is setting up this sprint.', href: '/radar?add=1' };
+    : { label: 'Save a video to the Radar', why: 'The owner is setting up this sprint.', href: '/radar?add=1' };
   if (s.concepts_status === 'pending') return { label: 'Claude is writing the concepts…', why: 'This takes about a minute.', href: `/sprints/${s.id}#concepts`, busy: true };
   if (!total) return admin ? { label: 'Generate the concepts', why: '12 ideas from the Core Message and the Radar.', href: `/sprints/${s.id}#concepts` }
     : { label: 'Save a video to the Radar', why: 'Concepts for this sprint are not written yet.', href: '/radar?add=1' };
   if (by('proposed') && admin) return { label: `Gate 1 · ${by('proposed')} waiting`, why: 'Decide which ideas sound like FeedMe.', href: '/gates' };
   if (openRound) return { label: 'Gate 2 · the panel is voting', why: admin ? 'Send the links, then wait for the votes.' : 'Cast your vote on each concept.', href: '/gates/panel' };
   if (by('brand_ok')) return admin ? { label: `Open a panel round · ${by('brand_ok')} ready`, why: 'They passed Gate 1 and wait for the panel.', href: '/gates/panel' }
-    : { label: 'Gate 2 · waiting for a round', why: 'Dumitru opens the next panel round.', href: '/gates/panel' };
+    : { label: 'Gate 2 · waiting for a round', why: 'The owner opens the next panel round.', href: '/gates/panel' };
   const ready = all(`SELECT c.id FROM concepts c WHERE c.sprint_id = ? AND c.brand_id = ? AND c.status = 'panel_ok' AND NOT EXISTS (SELECT 1 FROM variants v WHERE v.concept_id = c.id AND v.brand_id = c.brand_id) ORDER BY c.id`, s.id, B());
   if (ready.length && !variants) return { label: `Start a test · ${ready.length} ready`, why: 'Upload the video and start a variant.', href: `/concepts/${ready[0].id}` };
   if (variants && !decided) return { label: 'Read the Lab verdict', why: `${variants} variant${variants === 1 ? '' : 's'} in test.`, href: `/sprints/${s.id}/lab` };

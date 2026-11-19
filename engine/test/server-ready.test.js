@@ -103,6 +103,7 @@ test('a cookie from before own passwords counts as a shared login', async () => 
 });
 
 test("spending and managing people need the admin's own login", async () => {
+  run('UPDATE users SET platform_admin = 1 WHERE id = 1');   // the people pages are a platform admin's (PR4)
   const D = (await login(1, SHARED)).cookie;
   const A = (await login(2, 'alina-own-password')).cookie;
   const spend = await post('/productions/999/generate', D, { confirm: '1' });
