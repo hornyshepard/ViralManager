@@ -257,7 +257,7 @@ export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/signal/diagnosis', 'Diagnosis']];
 export const signalTabs = () => (paidOn() ? [...SIGNAL_TABS, ['/paid', 'Paid ads']] : SIGNAL_TABS);
 // Stage: how we make it bigger.
-export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests']];
+export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests'], ['/stage/spend', 'Spend']];
 // The older sprint tests' own two tabs, shown only on their pages.
 export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
