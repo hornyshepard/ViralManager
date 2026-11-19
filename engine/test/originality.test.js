@@ -128,3 +128,16 @@ test('the page: the format\'s chip with who uses it, a chip on every remix and p
   assert.match(card(2), /<span class="pill warn">Everyone&#39;s doing it<\/span>[\s\S]*>Use anyway<\/button>/, 'a precedent, never a block');
   assert.match(page, /<li id="plan-a0">[\s\S]*<p class="fb-plan-fresh"><span class="pill warn">Everyone&#39;s doing it<\/span> <span class="fb-meta">The same hook as the original\. The same words on screen\. The same scenes\.<\/span><\/p>/);
 });
+
+test('own words are per brand: brand 1 is the set it was; Test Brand skips its own words and not brand 1\'s', async () => {
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const { brandCtx } = await import('../lib/brand-kit-store.js');
+  const before = JSON.parse(fs.readFileSync(new URL('./fixtures/brand1-words-before-t8.json', import.meta.url), 'utf8')).ours;
+  assert.deepEqual([...o.ownWords(brandCtx())], before, 'brand 1 own words equal the old OURS, in order');
+  assert.ok(o.ownWords(brandCtx()).has('swipe'));
+  await withTestBrand(() => {
+    const ours = o.ownWords(brandCtx());
+    assert.deepEqual([...ours], ['rake', 'spade', 'garden']);
+    assert.ok(!ours.has('swipe') && !ours.has('feedme'));
+  });
+});

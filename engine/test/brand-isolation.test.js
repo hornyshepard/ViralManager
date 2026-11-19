@@ -17,6 +17,7 @@ import path from 'node:path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-isolation-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
+const { TESTBRAND } = await import('./fixtures/testbrand-kit.js');
 const { createApp } = await import('../server.js');
 const { db, one, all, run } = await import('../lib/db.js');
 const { withBrand } = await import('../lib/brand-context.js');
@@ -25,8 +26,8 @@ const { isBrandPath } = await import('../lib/brand-request.js');
 const jobs = await import('../lib/jobs.js');
 const production = await import('../lib/production.js');
 
-// The fixture brand of section 7.2.
-const TEST_BRAND = { slug: 'testbrand', name: 'Test Brand', country: 'DE', currency: 'USD', language: 'de-DE', category: 'garden tools' };
+// The fixture brand of section 7.2 (test/fixtures/testbrand-kit.js).
+const TEST_BRAND = TESTBRAND;
 const ID = { fm: 900001, tb: 900002 };            // every seeded row's id, per brand: the same id in every table
 const mark = (who, t) => `leak-${who}-${t}`;     // the words of a seeded row
 // Text columns a page shows, marked even where they may be empty (a NOT NULL text column without a default is marked anyway).

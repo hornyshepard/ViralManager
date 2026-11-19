@@ -1,0 +1,139 @@
+<?svml using="@hypit/markup@1"?>
+
+<svml>
+  <import as="text" from="@hypit/text@1"/>
+  <import as="asset" from="@hypit/media@1"/>
+  <import as="nano" from="@hypit/nano-banana@1"/>
+  <import as="seedance" from="@hypit/seedance@1"/>
+  <import as="pipeline" from="@hypit/media-pipeline@1"/>
+  <import as="time" from="@hypit/timeline-author@1"/>
+  <import as="media-track" from="@hypit/media-track@1"/>
+  <import as="typo" from="@hypit/typography-track@1"/>
+  <import as="space" from="@hypit/spatial@1"/>
+  <import as="film" from="@hypit/film@1"/>
+  <import as="render" from="@hypit/render-hyperframes@1"/>
+  <import as="look" source="../recipes.svs"/>
+  <import as="audio" from="@hypit/audio-track@1"/>
+
+  <!-- FeedMe production: 3 shots, 10 s, mascot on. Written by the engine. -->
+  <asset:Image id="blob-sheet" src="../../assets/blob-sheet.png"/>
+  <text:Value id="frame-1-prompt">A vertical frame from real phone footage, real rather than glossy, with slightly uneven exposure, faint grain and deep focus, the background sharp. No stray people in the background.
+Filmed handheld on a phone; the phone itself is not in the picture.
+The frame shows only the first instant of the shot. Sam already holds the fridge door open.
+Sam is a man in his early twenties with curly dark hair and an oversized grey hoodie.
+Everyone looks ordinary, with real skin texture, pores and small flaws, not model-like, not retouched.
+The place is a kitchen at night.
+A coral mug and a charger cable are in view.
+The palette is cream and coral.
+The only light is a warm desk lamp from camera-left, with no fill light and a visible falloff.
+The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.
+Any packaging, cup or bag is blank, with no label, no text and no markings.
+No text, no logos, no readable labels, no phone screens.
+Not studio, not commercial.</text:Value>
+  <nano:ProImage id="frame-1" prompt={frame-1-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg"/>
+  <text:Value id="shot-1-prompt">The action is already underway at the first frame. Sam stares into the nearly empty fridge. Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details. Medium shot, static, handheld phone held still, slight sway, normal autofocus. The only light is a warm desk lamp from camera-left. Sam looks bored; heavy eyelids. The reaction stays small and natural, not acted or posed. Natural blinking, micro-expressions, subtle facial motion; no frozen stare, mannequin-like stillness or beauty filter. Real-time speed; no slow motion, cinematic feeling, film lighting, studio polish, drift, deformation or flicker. Vertical 9:16. Natural sound of the place and the food only: no speech, no singing, no music. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.</text:Value>
+  <seedance:FrameVideo id="shot-1" model="mini" prompt={shot-1-prompt} duration="4" resolution="720p" aspect-ratio="9:16"
+    generate-audio="true" first-frame={frame-1.image} first-frame-person-reference="true"/>
+  <text:Value id="frame-2-prompt">A vertical frame from real phone footage, real rather than glossy, with slightly uneven exposure, faint grain and deep focus, the background sharp. No stray people in the background.
+Filmed handheld on a phone; the phone itself is not in the picture.
+Attached image 1 is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.
+The character is BLOB, exactly as drawn on its reference sheet, a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive, and the place around it stays realistic and true to life, not illustrated or painted.
+The frame shows only the first instant of the shot. The cone of fries on the counter, BLOB beside it.
+The fries are a paper cone of thick-cut fries.
+The place is a kitchen at night.
+A coral mug and a charger cable are in view.
+The palette is cream and coral.
+The only light is a warm desk lamp from camera-left, with no fill light and a visible falloff.
+The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.
+The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.
+Any packaging, cup or bag is blank, with no label, no text and no markings.
+No text, no logos, no readable labels, no phone screens.
+Not studio, not commercial.</text:Value>
+  <nano:ProImage id="frame-2" prompt={frame-2-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg">
+    <nano:Reference image={blob-sheet}/>
+  </nano:ProImage>
+  <text:Value id="shot-2-prompt">BLOB leans toward the fries and sniffs once. BLOB moves like a flat drawing; the background stays realistic and true to life, not illustrated or painted. Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details. Close-up, gentle pan, handheld phone, slight sway, normal autofocus. The only light is a warm desk lamp from camera-left. BLOB looks curious; eyes wide. The reaction stays small and natural, not acted or posed. Real-time speed; no slow motion, cinematic feeling, film lighting, studio polish, beautified food, drift, deformation or flicker. Vertical 9:16. Natural sound of the place and the food only: no speech, no singing, no music. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.</text:Value>
+  <seedance:FrameVideo id="shot-2" model="mini" prompt={shot-2-prompt} duration="4" resolution="720p" aspect-ratio="9:16"
+    generate-audio="true" first-frame={frame-2.image} first-frame-person-reference="false"/>
+  <text:Value id="frame-3-prompt">A vertical frame from real phone footage, real rather than glossy, with slightly uneven exposure, faint grain and deep focus, the background sharp. No stray people in the background.
+Filmed handheld on a phone; the phone itself is not in the picture.
+Attached image 1 is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.
+Attached image 2 is the first frame of shot 1 of this video. Keep its place, light and palette.
+Attached image 3 is the first frame of shot 2, the shot just before this one. Keep the same food and props.
+The character is BLOB, exactly as drawn on its reference sheet, a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive, and the place around it stays realistic and true to life, not illustrated or painted.
+The frame shows only the first instant of the shot. Sam turns toward BLOB and the counter.
+At the end of the shot before, BLOB next to the cone.
+Sam is a man in his early twenties with curly dark hair and an oversized grey hoodie.
+Everyone looks ordinary, with real skin texture, pores and small flaws, not model-like, not retouched.
+The fries are a paper cone of thick-cut fries.
+The place is a kitchen at night.
+A coral mug and a charger cable are in view.
+The palette is cream and coral.
+The only light is a warm desk lamp from camera-left, with no fill light and a visible falloff.
+The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.
+The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.
+Any packaging, cup or bag is blank, with no label, no text and no markings.
+No text, no logos, no readable labels, no phone screens.
+Not studio, not commercial.</text:Value>
+  <nano:ProImage id="frame-3" prompt={frame-3-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg">
+    <nano:Reference image={blob-sheet}/>
+    <nano:Reference image={frame-1.image}/>
+    <nano:Reference image={frame-2.image}/>
+  </nano:ProImage>
+  <text:Value id="shot-3-prompt">Sam leans in toward the fries and BLOB, grinning. BLOB moves like a flat drawing; the background stays realistic and true to life, not illustrated or painted. Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details. Medium shot, slow push-in, handheld phone, slight sway, normal autofocus. The only light is a warm desk lamp from camera-left. Sam looks delighted. The reaction stays small and natural, not acted or posed. Natural blinking, micro-expressions, subtle facial motion; no frozen stare, mannequin-like stillness or beauty filter. Real-time speed; no slow motion, cinematic feeling, film lighting, studio polish, beautified food, drift, deformation or flicker. Vertical 9:16. Natural sound of the place and the food only: no speech, no singing, no music. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.</text:Value>
+  <seedance:FrameVideo id="shot-3" model="mini" prompt={shot-3-prompt} duration="4" resolution="720p" aspect-ratio="9:16"
+    generate-audio="true" first-frame={frame-3.image} first-frame-person-reference="true"/>
+  <time:Clock id="clock" frame-rate="30"/>
+  <time:Timeline id="program" clock={clock} end="10s"/>
+  <pipeline:Normalize id="shot-1-media" source={shot-1.video} video="primary-moving" audio="default" span-authority="video" clock={clock}/>
+  <pipeline:Normalize id="shot-2-media" source={shot-2.video} video="primary-moving" audio="default" span-authority="video" clock={clock}/>
+  <pipeline:Normalize id="shot-3-media" source={shot-3.video} video="primary-moving" audio="default" span-authority="video" clock={clock}/>
+  <space:Canvas id="vertical" width="1080" height="1920"/>
+  <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
+  <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
+    <media-track:Item id="shot-1-item" media={shot-1-media.media} frame={full} start="0s" end="4s" appearance={look.media.cover}/>
+    <media-track:Item id="shot-2-item" media={shot-2-media.media} frame={full} start="4s" end="7s" appearance={look.media.cover}/>
+    <media-track:Item id="shot-3-item" media={shot-3-media.media} frame={full} start="7s" end="10s" appearance={look.media.cover}/>
+  </media-track:Track>
+  <audio:Track id="sound" timeline={program.timeline}>
+    <audio:Item id="shot-1-sound" source={shot-1-media.media} start="0s" end="4s" playback="once" gain="0.7" fade-in="20ms" fade-out="20ms"/>
+    <audio:Item id="shot-2-sound" source={shot-2-media.media} start="4s" end="7s" playback="once" gain="0.7" fade-in="20ms" fade-out="20ms"/>
+    <audio:Item id="shot-3-sound" source={shot-3-media.media} start="7s" end="10s" playback="once" gain="0.7" fade-in="20ms" fade-out="20ms"/>
+  </audio:Track>
+  <asset:Font id="native" src="../../assets/fonts/TikTokSans-Bold.ttf" weight="700" style="normal"/>
+  <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
+  <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
+  <space:Frame id="caption-frame" within={vertical} left="7%" top="12%" right="93%" bottom="40%"/>
+  <typo:Style id="tiktok-classic-beat-white" recipe={look.text.tiktok-classic-beat} font={native}>
+    <typo:Stroke color="#000000" width="8" placement="outside"/>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>
+  <typo:Style id="tiktok-classic-beat-pink" recipe={look.text.tiktok-classic-beat} font={native}>
+    <typo:Stroke color="#000000" width="8" placement="outside"/>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>
+  <typo:Style id="tiktok-classic-beat-caption" recipe={look.text.tiktok-classic-caption} font={native}>
+    <typo:Stroke color="#000000" width="7" placement="outside"/>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>
+  <typo:Style id="tiktok-classic-end-card" recipe={look.text.tiktok-classic-end} font={native}>
+    <typo:Box target="line" continuity="isolated" color="#FFFFFF" padding="8 18" radius="12"/>
+    <typo:Fill color="#000000"/>
+  </typo:Style>
+  <typo:Track id="words" timeline={program.timeline}>
+    <typo:Area id="beat-1" placement={beat-frame} style={tiktok-classic-beat-white} start="0.2s" end="3.8s"><typo:P>Fridge: empty.</typo:P></typo:Area>
+    <typo:Area id="beat-2" placement={beat-frame} style={tiktok-classic-beat-pink} start="4.2s" end="8s"><typo:P>Dinner: decided.</typo:P></typo:Area>
+    <typo:Area id="end" placement={end-frame} style={tiktok-classic-end-card} start="8.4s" end="10s"><typo:P>Just eat.</typo:P></typo:Area>
+  </typo:Track>
+  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+    <film:Track source={shots.visual}/>
+    <film:Track source={sound.audio}/>
+    <film:Track source={words.track}/>
+  </film:Film>
+  <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
+  <film:Film id="clean-film" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+    <film:Track source={shots.visual}/>
+    <film:Track source={sound.audio}/>
+  </film:Film>
+  <render:Video id="clean" composition={clean-film.composition} timeline={program.timeline}/>
+</svml>

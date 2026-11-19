@@ -4,6 +4,7 @@
 // Words over the original's picture start in TikTok Sans unless the original's own words are clearly a meme caption.
 // Carousels draw with the real TikTok Sans file.
 // Nothing here calls a paid service: the Sources are only written.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

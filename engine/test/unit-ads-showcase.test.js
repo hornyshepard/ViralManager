@@ -166,7 +166,7 @@ test('the parse keeps the voucher to €5, €10, €15 or none, the copy to the
   assert.equal(c.voucher, null, '"up to 15" is not a voucher');
   assert.equal(c.disclosure.ai_label, true, 'an AI brief needs the label even when Claude says no');
   assert.deepEqual(plan, { first: [1, 3], why: '', order: [2] });
-  for (const ad of list) assert.ok(claude.AD_CTAS.includes(ad.cta_button) && [null, ...claude.AD_VOUCHERS].includes(ad.voucher));
+  for (const ad of list) assert.ok(claude.AD_CTAS.includes(ad.cta_button) && [null, ...claude.AD_VOUCHERS()].includes(ad.voucher));
 
   // A real run (5 Oct 2026) cited Spyglass ids without their "spy:" prefix: they are the same ads, kept as the library writes them.
   const spy = { id: 'spy:dc2218d8-efa2-49d0-997d-1dfc132a6fbe' };
@@ -219,7 +219,7 @@ test('the ads prompt reads the rulebook first, then the claims, the notes, the w
   const row = ads.get(sid);
   assert.equal(row.status, 'done', row.error);
   const [p, swap] = prompts.slice(before);
-  assert.ok(p.startsWith(`${claude.RULEBOOK}\n`), 'the rulebook comes first');
+  assert.ok(p.startsWith(`${claude.RULEBOOK()}\n`), 'the rulebook comes first');
   assert.match(p, /- \[open\] Offer: objections: "do i need another account\?"/);
   assert.match(p, /- \[strong precedent\] Code: colours: Cream #FCF1D4/, 'a campaign ad wears the brand look (the 90/10 rule)');
   assert.match(p, /The Offer and Audience sections above decide every claim/);

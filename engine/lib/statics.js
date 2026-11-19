@@ -2,7 +2,7 @@
 // layouts, never a vendor's). A static is a production of kind 'static'. Its words come from an ad suggestion
 // (lib/ads.js: hook, headline, button, voucher) or are typed; its picture is an upload or a still from a finished video.
 // A person picks the layouts and the sizes, edits the words, then draws them. Each layout is a small HTML page in the
-// FeedMe codes (lib/brandbook.js: Lilita One and Onest; ink, cream and pink; the face only when ticked), screenshotted by
+// the brand's codes (lib/brandbook.js: its typefaces and colours; the face only when ticked), screenshotted by
 // headless Chrome like a carousel slide
 // (lib/carousel.js), at 1080×1920, 1080×1350 and 1080×1080, words inside each frame's safe zone. Free.
 // A text look picked for the static (POST /productions/:id/look, lib/text-looks.js) draws the headline, the big number and
@@ -10,7 +10,7 @@
 // The team decides and always has a veto (Dumitru, 5 Oct 2026): the content checks warn, they never forbid. Another
 // amount than the voucher, "up to", words that read as a review, a comment reply not ticked as real or over an AI photo,
 // a still from another creator's video, and an AI picture without the "no AI customer" tick are cautions: the page shows them above the button, which becomes
-// "Draw anyway", and drawing past them is recorded (lib/overrides.js). What stays hard: BLOB comes in only when a person
+// "Draw anyway", and drawing past them is recorded (lib/overrides.js). What stays hard: the mascot comes in only when a person
 // ticks it, and the technical checks (a layout and a size, the words and pictures a layout needs, the files there).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,27 +21,33 @@ import { pathToFileURL } from 'node:url';
 import { UPLOAD_DIR } from './config.js';
 import { one, all, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { VOUCHERS } from './prompts/shared.js';
 import { esc } from './html.js';
 import { bin } from './videopack.js';
 import { lint } from './copylint.js';
 import * as ads from './ads.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
+import * as ledger from './ledger.js';
 import { recordOverride } from './overrides.js';
 import * as textcheck from './textcheck.js';
-import { COLOURS as BOOK, FACE, FONTS, NAME, emWidth } from './brandbook.js';
+import { colour, faceOf, fontsOf, nameOf, emWidth } from './brandbook.js';
+import { money, currencySymbol } from './market.js';
+import { mascotOf } from './shots.js';
 import { isLook, light, look as lookNamed, widthOf, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
 addColumn('productions', 'design', 'TEXT');
 const log = (...a) => console.log('[statics]', ...a);
 
-// FeedMe's colours from the brand book (lib/brandbook.js): the cream ground, the ink structure and the pink impulse.
-// Coral #FF5C5C, guessed from the site before the book, is gone.
-export const BRAND = { ink: BOOK.ink, cream: BOOK.cream, pink: BOOK.pink };
-// BLOB's reference sheet (production/hypit/assets): 3 poses across, 4 down. The sticker is the last pose, the thumbs up.
-const blobSheet = () => path.join(production.HYPIT_DIR, 'assets', 'blob-sheet.png');
-export const blobReady = () => fs.existsSync(blobSheet());
+// The brand's colours from its kit (lib/brandbook.js colour): the ground ("cream"), the structure ("ink") and the impulse
+// ("pink"), read when a static is drawn. Coral #FF5C5C, guessed from the site before the book, is gone.
+export const brandColours = (ctx = brandCtx()) => ({ ink: colour('structure', ctx), cream: colour('ground', ctx), pink: colour('impulse', ctx) });
+// The mascot's reference sheet (production.sheetPath, in production/hypit/assets): 3 poses across, 4 down. The sticker is
+// the last pose, the thumbs up. A brand with no mascot has no sheet, and mascotReady is false.
+export const mascotReady = (ctx = brandCtx()) => { const sheet = production.sheetPath(ctx); return Boolean(sheet && fs.existsSync(sheet)); };
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // The frames, and their safe zones in pixels from the top, right, bottom and left. In 9:16 the words stay out of the top
 // 14% and the bottom 35% and clear of the buttons on the right (claude.AD_FORMATS); the feed sizes keep a margin.
@@ -63,10 +69,13 @@ export const LAYOUTS = {
 };
 export const SLOTS = { main: 'Photo', second: 'Second photo (the "after")', screen: 'App screenshot' };
 export const COLOURS = { cream: 'Cream', pink: 'Pink', ink: 'Ink' };
-export const VOUCHERS = [5, 10, 15];
 const MAX = { headline: 120, sub: 120, cta: 24, big: 16, point: 70, label: 24, comment: 220, handle: 30, title: 120 };
 // What a voucher means, said wherever it shows: given when the account is made in the app, usable at once.
-export const voucherLine = v => `€${v} voucher when you create your account in the app. Activate it right away.`;
+export const voucherLine = (v, ctx = brandCtx()) => `${money(v, ctx.market)} voucher when you create your account in the app. Activate it right away.`;
+// The download names inside the zip: the brand's name without spaces, then the production and the layout. A name with no
+// ASCII letter or digit gives its slug instead (lib/carousel.js and routes/productions.js name their downloads the same way).
+export const fileStem = (ctx) => ctx.core.name.replace(/\W+/g, '') || ctx.core.slug;
+export const fileName = (ctx, id, suffix) => `${fileStem(ctx)}-${id}-${suffix}.jpg`;
 
 const blank = () => ({
   words: { headline: '', sub: '', cta: 'Download', voucher: null, big: '', points: ['', '', ''], before: 'Before', after: 'After' },
@@ -83,7 +92,7 @@ export function designOf(p) {
 const saveDesign = (id, d) => run('UPDATE productions SET design = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), id, B());
 // Any change after a draw makes the static a draft again: the last images stay until the next draw replaces them.
 const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND brand_id = ? AND status IN ('done', 'error')`, id, B());
-const voucherOf = v => (VOUCHERS.includes(Number(v)) ? Number(v) : null);
+const voucherOf = v => (VOUCHERS().includes(Number(v)) ? Number(v) : null);
 export const anyAi = d => Object.values(d.pictures).some(x => x?.ai);
 
 function own(id) {
@@ -93,15 +102,16 @@ function own(id) {
   return p;
 }
 
-// The Offer section's own lines (the rulebook, "Offer: what only FeedMe does"): the reasons a static may give. The section
+// The Offer section's own lines (the rulebook, "Offer: what only <brand> does"): the reasons a static may give. The section
 // is prose, so it is cut into sentences; the rulebook's own notes ("(Confirmed, 4 Oct 2026.)", "(to confirm) ...") and a
 // leading label ("Group ordering: ") never reach a picture, and the lines about the section itself (where, how ads compare)
 // are left out. Fewer than three is fine: the person writes the rest.
-export function offerLines() {
-  const r = one(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Offer: what only FeedMe does'`, B());
+export function offerLines(ctx = brandCtx()) {
+  const r = one(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section LIKE 'Offer: what only %'`, B());
+  const rivals = ctx.words.competitors ? new RegExp(`\\bother ${reEsc(ctx.words.competitors)}\\b`, 'i') : null;
   return String(r?.rule || '').replace(/\((?:confirmed|verified)[^)]*\)/gi, '').split(/\n|;|(?<=[.!?])\s+/)
     .map(l => l.replace(/^\s*[-•*\d.)]+\s*/, '').trim())
-    .filter(l => l && !/\(to confirm\)/i.test(l) && !/^(where|in ads|since)\b/i.test(l) && !/\bother delivery apps\b/i.test(l))
+    .filter(l => l && !/\(to confirm\)/i.test(l) && !/^(where|in ads|since)\b/i.test(l) && !rivals?.test(l))
     .map(l => l.replace(/^[A-Z][\w ]{0,30}:\s+/, ''))
     .map(l => l[0].toUpperCase() + l.slice(1))
     .filter(l => l.length <= MAX.point);
@@ -113,6 +123,7 @@ const offerText = () => all(`SELECT rule FROM brand_rules WHERE brand_id = ? AND
 // typed words with an uploaded picture (`file`, from multer). A still is taken at once when the ad runs on a finished
 // piece, or when it starts from a production.
 export async function create({ setId = null, n = null, fromProduction = null, title = '', headline = '', voucher = null, file = null, ai = false, userId = null } = {}) {
+  const ctx = brandCtx();
   const d = blank();
   let radar = null;
   let still = null;
@@ -122,7 +133,7 @@ export async function create({ setId = null, n = null, fromProduction = null, ti
     if (!a) throw new Error('This ad suggestion does not exist.');
     radar = set.radar_item_id;
     Object.assign(d.words, { headline: clean(a.hook, MAX.headline), sub: clean(a.headline, MAX.sub), cta: clean(a.cta_button, MAX.cta) || 'Download',
-      voucher: voucherOf(a.voucher), big: voucherOf(a.voucher) ? `€${a.voucher}` : '' });
+      voucher: voucherOf(a.voucher), big: voucherOf(a.voucher) ? money(voucherOf(a.voucher), ctx.market) : '' });
     d.ad = { set: set.id, n: Number(n), funnel: a.funnel, primary_text: a.primary_text, headline: a.headline, cta_button: a.cta_button };
     if (Number.isInteger(a.creative?.use)) still = a.creative.use;
     title = title || a.headline || a.hook;
@@ -134,8 +145,8 @@ export async function create({ setId = null, n = null, fromProduction = null, ti
     title = title || `${src.title || `Production #${src.id}`}, static`;
   }
   if (headline) d.words.headline = clean(headline, MAX.headline);
-  if (voucherOf(voucher)) Object.assign(d.words, { voucher: voucherOf(voucher), big: d.words.big || `€${voucher}` });
-  const reasons = offerLines();
+  if (voucherOf(voucher)) Object.assign(d.words, { voucher: voucherOf(voucher), big: d.words.big || money(voucherOf(voucher), ctx.market) });
+  const reasons = offerLines(ctx);
   d.words.points = [0, 1, 2].map(i => reasons[i] || '');
   const id = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, title, design, status, created_by) VALUES (?, 'static', ?, ?, ?, 'draft', ?)`,
     B(), radar, clean(title, MAX.title) || 'Static ad', JSON.stringify(d), userId).lastInsertRowid);
@@ -145,6 +156,7 @@ export async function create({ setId = null, n = null, fromProduction = null, ti
     try { await takeStill(id, 'main', { from: still, at: 1 }); } catch (e) { log(id, 'still', e.message); }
   }
   pickDefaults(id);
+  if (d.ad) production.recordPick('static', id, { shown: json(ads.get(d.ad.set)?.data, {})?.ads || [], chosen: d.ad.n, what: a => a?.hook || a?.headline, userId, extra: { ad_set: d.ad.set } });
   return id;
 }
 
@@ -259,9 +271,15 @@ const handleOf = v => String(v ?? '').trim().replace(/^@+/, '').replace(/[^\w.]/
 const listOf = (v, keys) => [...new Set([v].flat().map(String).filter(k => keys.includes(k)))];
 
 // The whole form: words, comment, layouts, sizes, colour and ticks.
-export function save(id, body = {}) {
+// What the form can change, flat, for the ledger's before and after.
+const flat = (d, title) => ({ title, ...Object.fromEntries(Object.entries(d.words).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x, i) => [`words.${k}[${i}]`, x]) : [[`words.${k}`, v]]))),
+  'comment.handle': d.comment?.handle ?? '', 'comment.text': d.comment?.text ?? '', 'comment.real': Boolean(d.comment?.real),
+  layouts: [...(d.layouts || [])].join(','), sizes: [...(d.sizes || [])].join(','), mascot: Boolean(d.mascot), wordmark: Boolean(d.wordmark), face: Boolean(d.face),
+  no_ai_customer: Boolean(d.no_ai_customer), colour: d.colour ?? null, ...Object.fromEntries(Object.entries(d.pictures || {}).map(([k, x]) => [`pictures.${k}.ai`, Boolean(x?.ai)])) });
+export function save(id, body = {}, userId = null) {
   const p = own(id);
   const d = designOf(p);
+  const was = flat(d, p.title);
   const w = d.words;
   Object.assign(w, {
     headline: clean(body.headline ?? w.headline, MAX.headline), sub: line(body.sub ?? w.sub, MAX.sub), cta: line(body.cta ?? w.cta, MAX.cta),
@@ -282,12 +300,18 @@ export function save(id, body = {}) {
     for (const [slot, pic] of Object.entries(d.pictures)) if (pic && !pic.from && !pic.generated) pic.ai = body[`ai_${slot}`] === '1';
   }
   if (Object.hasOwn(COLOURS, body.colour)) d.colour = body.colour;
-  run('UPDATE productions SET design = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), clean(body.title, MAX.title) || p.title, p.id, B());
+  const title = clean(body.title, MAX.title) || p.title;
+  run('UPDATE productions SET design = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), title, p.id, B());
   edited(p.id);
+  try {   // the write is done: a ledger fault never reaches the caller
+    const now = flat(d, title);
+    const changes = Object.keys({ ...was, ...now }).filter(f => (was[f] ?? null) !== (now[f] ?? null)).map(f => ({ field: f, before: was[f] ?? null, after: now[f] ?? null }));
+    if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'static', id: p.id }, payload: { changes } });
+  } catch { /* see above */ }
 }
 
 // ---------------------------------------------------------------- checks
-const moneyIn = text => [...new Set([...String(text).matchAll(ads.MONEY)].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
+const moneyIn = text => [...new Set([...String(text).matchAll(ads.MONEY())].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
 // The words each picked layout draws: the checks read only what goes on the picture.
 function drawnWords(d) {
   const w = d.words;
@@ -300,6 +324,8 @@ function drawnWords(d) {
 // content risks the team may draw past with "Draw anyway" (recorded); `warnings` only inform, as an ad suggestion's do;
 // `notes` are precedents, shown as plain information.
 export function checks(d) {
+  const ctx = brandCtx();
+  const sym = reEsc(currencySymbol(ctx.market));
   const blocking = [];
   const cautions = [];
   const warnings = [];
@@ -325,9 +351,10 @@ export function checks(d) {
   const comment = d.layouts.includes('comment') ? d.comment.text : '';
   const values = moneyIn(`${words}\n${comment}`);
   const other = values.filter(v => v !== w.voucher);
-  if (other.length) cautions.push(w.voucher ? `The words name €${other.join(' and €')}, but this ad's voucher is €${w.voucher}: an ad usually names only its own value.`
-    : `The words name €${other.join(' and €')}, but this static has no voucher: check that the amount is live.`);
-  if (/\bup to\s*€?\s*\d/i.test(words) || (values.length && /\bup to\b/i.test(words))) cautions.push('The words say "up to": it can read as a promise the voucher does not keep.');
+  const named = other.map(v => money(v, ctx.market)).join(' and ');
+  if (other.length) cautions.push(w.voucher ? `The words name ${named}, but this ad's voucher is ${money(w.voucher, ctx.market)}: an ad usually names only its own value.`
+    : `The words name ${named}, but this static has no voucher: check that the amount is live.`);
+  if (new RegExp(`\\bup to\\s*(?:${sym})?\\s*\\d`, 'i').test(words) || (values.length && /\bup to\b/i.test(words))) cautions.push('The words say "up to": it can read as a promise the voucher does not keep.');
   if (ads.FAKE_PEOPLE.test(words)) cautions.push('The words sound like a testimonial or a review: a made-up customer can mislead viewers. Check before you use it.');
   if (d.layouts.includes('comment')) {
     if (!d.comment.real) cautions.push('Comment reply: the comment is not ticked as real. A made-up comment can mislead viewers.');
@@ -337,12 +364,12 @@ export function checks(d) {
   if (anyAi(d) && !d.no_ai_customer) cautions.push('A picture is AI-made and not ticked as showing no AI person as a customer: an AI person shown as a customer can mislead viewers.');
   // Claims and the rest only warn, like an ad suggestion's checks: a person decides.
   const offer = offerText().toLowerCase();
-  for (const [re, what] of ads.CLAIMS) {
+  for (const [re, what] of ads.CLAIMS()) {
     const m = re.exec(words);
     if (m && !offer.includes(m[0].toLowerCase())) warnings.push(`It claims ${what} ("${m[0]}"), which the Offer section does not list.`);
   }
-  const rival = ads.COMPETITORS.exec(words)?.[0];
-  if (rival) warnings.push(`It names a competitor ("${rival}"): say "delivery apps".`);
+  const rival = ads.rivalIn(words, undefined, { codes: false });
+  if (rival) warnings.push(`It names a competitor ("${rival}"): say "${ctx.words.competitors}".`);
   for (const x of lint(w.headline, { onScreen: true })) warnings.push(`Headline: ${x}.`);
   for (const x of lint(w.sub, { onScreen: true })) warnings.push(`Line under it: ${x}.`);
   // Typos and grammar on every word drawn (lib/textcheck.js), as warnings with a fix; the precedents (casing, the name,
@@ -350,7 +377,7 @@ export function checks(d) {
   const onScreen = textcheck.screenText(textcheck.itemsOfStatic(d), { campaign: Boolean(d.ad) });
   for (const x of onScreen.warnings) warnings.push(textcheck.line(x));
   notes.push(...onScreen.hints.map(textcheck.line));
-  if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Offer: deals and call to action'`, B()).map(r => r.rule).join(' '))) {
+  if (w.voucher && !new RegExp(`(voucher|${sym}|deal|sign.?up|bonus)`, 'i').test(all(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Offer: deals and call to action'`, B()).map(r => r.rule).join(' '))) {
     warnings.push('The Offer section lists no deals yet: check that the voucher is live before the ad runs.');
   }
   return { blocking, cautions, warnings, notes };
@@ -365,7 +392,8 @@ export function checks(d) {
 export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'display', cap = null } = {}) {
   if (cap) max = Math.min(max, cap);
   const paras = String(text || '').split('\n').map(p => p.split(/\s+/).filter(Boolean));
-  const measure = t => (font === 'display' || font === 'reading' ? emWidth(t, font) : widthOf(t, font));
+  const ctx = font === 'display' || font === 'reading' ? brandCtx() : null;
+  const measure = t => (ctx ? emWidth(t, font, ctx) : widthOf(t, font));
   const space = measure(' ');
   for (let s = max; s > min; s -= 2) {
     const room = boxW / s;
@@ -387,29 +415,33 @@ export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'dis
 }
 
 const url = file => esc(pathToFileURL(file).href);
-// A file in CSS (the fonts, BLOB's sheet): no quote, bracket or space left that could end the url('…').
+// A file in CSS (the fonts, the mascot's sheet): no quote, bracket or space left that could end the url('…').
 const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
 const pic = (d, slot) => (d.pictures[slot] ? url(path.join(UPLOAD_DIR, path.basename(d.pictures[slot].file))) : '');
 // Emoji are drawn in Noto Color Emoji (lib/text-looks.js emojiHtml), so every machine has them.
 const text = s => emojiHtml(s);
 
-// The parts every layout shares: the name, the face, BLOB and the button, and the voucher's meaning. The name, the face
-// and BLOB are each a person's tick, never required (Dumitru, 5 Oct 2026): "Feed Me" typeset is ticked by default, as
-// before; the face (the brand book's logo, lib/brandbook.js) and BLOB are not. The face shows as it is on a light ground
+// The parts every layout shares: the name, the face, the mascot and the button, and the voucher's meaning. The name, the face
+// and the mascot are each a person's tick, never required (Dumitru, 5 Oct 2026): "Feed Me" typeset is ticked by default, as
+// before; the face (the brand book's logo, lib/brandbook.js) and the mascot are not. The face shows as it is on a light ground
 // (`ink`: the words are ink), and as the app icon, on a cream tile, over a photo or on ink, where its ink would not show.
 // It is the original vector, never redrawn.
 function foot(d, f, { ink = false, pinkBg = false } = {}) {
   const w = d.words;
-  const mark = `${d.face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(FACE.file)}" alt=""></span>` : ''}${d.wordmark ? text(NAME.everyday) : ''}`;
+  const face = d.face ? faceOf(f.ctx) : null;   // null for a brand with no logo: nothing to sign with
+  const mark = `${face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(face.file)}" alt=""></span>` : ''}${d.wordmark ? text(nameOf(f.ctx).everyday) : ''}`;
   return `<div class="foot">${mark ? `<span class="mark ${ink ? 'ink' : ''}">${mark}</span>` : ''}${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
     ${d.mascot && f.blob ? '<i class="blob"></i>' : ''}</div>
-    ${w.voucher ? `<p class="fine ${ink ? 'ink' : ''}">${text(voucherLine(w.voucher))}</p>` : ''}`;
+    ${w.voucher ? `<p class="fine ${ink ? 'ink' : ''}">${text(voucherLine(w.voucher, f.ctx))}</p>` : ''}`;
 }
-// Room the foot takes: the row (taller with BLOB) and the voucher line.
+// Room the foot takes: the row (taller with the mascot) and the voucher line.
 const footH = (d, s) => (d.mascot ? s.blobH : s.markH) + 24 + (d.words.voucher ? s.fine * 2.6 : 0);
 
 function pageCss(f, s) {
   const [top, right, bottom, left] = f.safe;
+  const ctx = f.ctx;
+  const FONTS = fontsOf(ctx);
+  const BRAND = brandColours(ctx);
   return `@font-face{font-family:'${FONTS.display.family}';src:url('${cssUrl(FONTS.display.file)}') format('truetype');font-weight:400}
 @font-face{font-family:'${FONTS.reading.family}';src:url('${cssUrl(FONTS.reading.file)}') format('truetype');font-weight:100 900}
 :root{--ink:${BRAND.ink};--cream:${BRAND.cream};--pink:${BRAND.pink}}
@@ -463,7 +495,7 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
 .badge span{font-weight:700;font-size:${Math.round(r * 0.11)}px;line-height:1;letter-spacing:.08em;text-transform:uppercase}
 .badge small{font-weight:600;font-size:${Math.round(r * 0.075)}px;line-height:1.1;margin-top:${Math.round(r * 0.04)}px;max-width:70%}`,
     body: `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div><div class="safe">
-      <div class="badge"><b>€${v}</b><span>voucher</span><small>when you create your account</small></div><div style="flex:1"></div>
+      <div class="badge"><b>${money(v, f.ctx.market)}</b><span>voucher</span><small>when you create your account</small></div><div style="flex:1"></div>
       <h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f)}</div>` };
   },
   // Two photos, one above the other, split in the middle of the safe zone; the headline on an ink band across the seam.
@@ -540,7 +572,7 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
     const photo = Boolean(d.pictures.main);
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `${photo ? '' : 'body{background:var(--cream);color:var(--ink)}'}.scrim{position:absolute;inset:0;background:${fade},linear-gradient(rgba(22,16,12,.3),rgba(22,16,12,.3))}
-.reply{align-self:flex-start;max-width:${box.w - 40}px;background:#fff;color:${BRAND.ink};border-radius:28px;padding:34px 42px 38px;box-shadow:0 16px 50px rgba(22,16,12,.3);transform:rotate(-2deg)}
+.reply{align-self:flex-start;max-width:${box.w - 40}px;background:#fff;color:${brandColours().ink};border-radius:28px;padding:34px 42px 38px;box-shadow:0 16px 50px rgba(22,16,12,.3);transform:rotate(-2deg)}
 .reply small{display:block;font-weight:600;font-size:${head}px;color:#6E6862;margin-bottom:${Math.round(head * 0.4)}px}
 .reply p{font-weight:600;font-size:${cs.size}px;line-height:1.15;white-space:pre-line}`,
     body: `${photo ? `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div>` : ''}<div class="safe">
@@ -573,13 +605,16 @@ function scrim(f, box, wordsH) {
 // headline's size and its paint (outline, shadow, glow, a box behind each line) is drawn in ems, at any size.
 export function pageHtml(d, layout, size, look = null) {
   const f = SIZES[size];
+  const ctx = brandCtx();
+  // A brand with no mascot or no vouchers draws neither, whatever an older design says.
+  d = { ...d, mascot: Boolean(d.mascot && mascotOf(ctx)), words: { ...d.words, voucher: ctx.capabilities.vouchers ? d.words.voucher : null } };
   // The brand look is the layouts' own type (Lilita One and Onest in the brand colours): nothing to change.
   const L = isLook(look) && lookNamed(look).group !== 'brand' ? lookNamed(look).slide : null;
   // A native look's headline stays near the size the apps draw it at (1.4 times its size in a video), not a poster's.
   const s = { ...scaleOf(f), face: L ? L.face : 'display', cap: L && lookNamed(look).group !== 'brand' ? Math.round(L.size * 1080 * 1.4) : null,
     hl: t => (L?.box ? `<span class="bx">${text(t)}</span>` : text(t)) };
   const box = { w: f.w - f.safe[1] - f.safe[3], h: f.h - f.safe[0] - f.safe[2] };
-  const frame = { ...f, blob: d.mascot && blobReady() ? cssUrl(blobSheet()) : '' };
+  const frame = { ...f, ctx, blob: d.mascot && mascotReady(ctx) ? cssUrl(production.sheetPath(ctx)) : '' };
   const out = LAYOUT_HTML[layout](d, frame, s, box);
   const emoji = hasEmoji(`${drawnWords(d)}\n${d.comment?.text || ''}`);
   const faces = [...(L ? [L.face] : []), ...(emoji ? ['emoji'] : [])];
@@ -596,11 +631,13 @@ export const busy = id => drawing.has(Number(id));
 export const ANYWAY = 'You decide: press "Draw anyway" to draw it as it is.';
 export function startDraw(id, { anyway = false, userId = null } = {}) {
   const p = own(id);
+  const ctx = brandCtx();
   const d = designOf(p);
   const { blocking, cautions } = checks(d);
   if (blocking.length) throw new Error(blocking.join(' '));
   if (cautions.length && !anyway) throw new Error(`Not drawn yet. ${cautions.join(' ')} ${ANYWAY}`);
-  if (d.mascot && !blobReady()) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png, or untick BLOB.');
+  const mascot = mascotOf(ctx);
+  if (d.mascot && mascot && !mascotReady(ctx)) throw new Error(`${mascot.name}'s reference sheet is missing: copy it to production/hypit/assets/${mascot.sheet}, or untick ${mascot.name}.`);
   if (!carousel.ready()) throw new Error('Drawing the statics needs Google Chrome on this machine.');
   if (drawing.has(p.id)) throw new Error('The statics are already being drawn.');
   drawing.add(p.id);
@@ -631,7 +668,7 @@ async function draw(p, d) {
     if (bin('zip')) {
       const dir = path.join(tmp, 'zip');
       fs.mkdirSync(dir);
-      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `FeedMe-${p.id}-${o.suffix}.jpg`));
+      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, fileName(brandCtx(), p.id, o.suffix)));
       const zipName = `stat-${p.id}-all-${crypto.randomBytes(6).toString('hex')}.zip`;
       await sh('zip', ['-j', '-q', path.join(UPLOAD_DIR, zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
       outputs.push({ kind: 'zip', file: zipName, label: 'All statics (zip)', mime: 'application/zip', suffix: 'statics' });

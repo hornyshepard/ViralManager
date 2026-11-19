@@ -28,6 +28,9 @@ import { cleanBox } from './clean.js';
 import { staticsButton } from './statics.js';
 import * as reframe from '../lib/reframe.js';
 import { spawn } from '../lib/jobs.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { mascotOf } from '../lib/shots.js';
+import { money as brandMoney } from '../lib/market.js';
 import { pinnedBlock } from './library.js';
 import * as posted from '../lib/posted.js';
 import { videoAdForm, makeAdForm } from './ad-video.js';
@@ -61,8 +64,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const firstLine = t => String(t || '').split('\n')[0].trim();
 const titleOf = u => (u.concept ? firstLine(u.concept.hook) || `Concept #${u.concept.id}` : u.analysis.format_name || u.item.author_name || `Radar save #${u.id}`);
 const anchorLine = a => (a?.anchor ? anchorText(a) : '');
-const kindText = x => (x.variant ? `Variant${x.axis ? ` · ${x.axis}` : ''}`
-  : x.p.kind === 'generate' ? `Generated${x.p.mascot ? ' · with BLOB' : ''}` : x.p.kind === 'upload' ? sourceLabel(x.p)
+const kindText = (x, ctx) => (x.variant ? `Variant${x.axis ? ` · ${x.axis}` : ''}`
+  : x.p.kind === 'generate' ? `Generated${x.p.mascot && mascotOf(ctx) ? ` · with ${mascotOf(ctx).name}` : ''}` : x.p.kind === 'upload' ? sourceLabel(x.p)
   : x.p.kind === 'carousel' ? `Carousel · ${x.outputs.filter(o => o.slide).length || (json(x.p.slides, []) || []).length} slides`
   : x.p.kind === 'static' ? `Static ad · ${plural(x.outputs.filter(o => o.kind === 'image').length, 'image')}` : String(x.p.kind));
 const song = p => (p.song_kind === 'tiktok' ? `TikTok sound: ${p.song_title}` : p.song_kind === 'file' ? `Song file: ${p.song_title}` : 'No song yet');
@@ -93,11 +96,11 @@ const tiktokLine = p => {
   return html`${p.tiktok_share_url ? html`<a href="${p.tiktok_share_url}" target="_blank" rel="noopener noreferrer">posted</a>` : 'posted'} · ${posted.metricsText(m)}${m ? html`<span class="meta">${localTime(m.taken_at)}</span>` : ''}`;
 };
 
-function pieceCard(x, u) {
+function pieceCard(x, u, ctx) {
   return html`<article class="card piece ${x.variant ? 'variant' : ''}" id="piece-${x.id}">
     ${media(x)}
     <div class="row between"><a class="piece-title" href="/productions/${x.id}">#${x.id} ${x.title}</a>${statusPill(x.p)}</div>
-    <p class="small muted">${kindText(x)}${x.variant && x.parent !== null ? html` of <a href="#piece-${x.parent}">#${x.parent}</a>` : ''}${x.adaptation ? ` · adaptation ${x.adaptation.n + 1}` : ''}</p>
+    <p class="small muted">${kindText(x, ctx)}${x.variant && x.parent !== null ? html` of <a href="#piece-${x.parent}">#${x.parent}</a>` : ''}${x.adaptation ? ` · adaptation ${x.adaptation.n + 1}` : ''}</p>
     ${x.note ? html`<p class="small"><b>${x.axis || 'Note'}:</b> ${x.note}</p>` : ''}
     ${x.hook ? html`<p class="hook small-hook">${x.hook}</p>` : ''}
     <dl class="dl small">
@@ -117,10 +120,10 @@ function pieceCard(x, u) {
 }
 
 // ---------------------------------------------------------------- the ads
-const BEFORE_LAUNCH = [
+const beforeLaunch = ctx => [
   'Create every ad paused. Read it back in Ads Manager, then switch it on.',
   'Turn off Meta\'s automatic creative enhancements (Advantage+ creative), so Meta does not change the words or the picture.',
-  'EU ads (DSA): name FeedMe as the beneficiary and the payer.',
+  `EU ads (DSA): name ${ctx.core.name} as the beneficiary and the payer.`,
   'Turn on the AI label wherever a card says "AI label: yes".',
   'Put the voucher\'s conditions in the primary text or on the end card once the Offer section lists them.',
   'A Spark Ad boosts the organic post: post the piece on TikTok first, then use its post code.',
@@ -143,12 +146,12 @@ const copyText = a => `${a.primary_text}\n\nHeadline: ${a.headline}\nButton: ${a
 // What was made from one ad (lib/ad-video.js and lib/statics.js): its video, with the 4:5 and 1:1, and its statics.
 const madeFor = (u, setId, i) => u.pieces.filter(x => (x.p.ad_set_id === setId && x.p.ad_n === i)
   || (x.p.kind === 'static' && json(x.p.design, null)?.ad?.set === setId && json(x.p.design, null)?.ad?.n === i));
-const madeView = list => (list.length ? html`<div class="ad-made"><p class="small"><b>Made from this ad</b></p>
+const madeView = (list, ctx) => (list.length ? html`<div class="ad-made"><p class="small"><b>Made from this ad</b></p>
   <div class="ad-made-grid">${list.map(x => html`<div class="ad-made-item" id="ad-piece-${x.id}">${media(x)}
-    <p class="small"><a href="/productions/${x.id}">#${x.id} ${kindText(x)}</a> ${statusPill(x.p)}${x.p.kind === 'generate' && x.p.status === 'draft' && x.p.script_status === 'done' ? ` · about ${usd(x.p.estimate_usd)} to generate` : ''}</p>
+    <p class="small"><a href="/productions/${x.id}">#${x.id} ${kindText(x, ctx)}</a> ${statusPill(x.p)}${x.p.kind === 'generate' && x.p.status === 'draft' && x.p.script_status === 'done' ? ` · about ${usd(x.p.estimate_usd)} to generate` : ''}</p>
     ${x.outputs.length ? downloads(x) : ''}</div>`)}</div></div>` : '');
 
-function adCard(a, n, verdict, examples, u, setId) {
+function adCard(a, n, verdict, examples, u, setId, ctx) {
   const piece = a.creative.use === 'new' ? null : u.pieces.find(x => x.id === a.creative.use);
   const based = a.based_on.map(id => examples.get(id)).filter(Boolean);
   return html`<article class="card ad" id="ad-${n}">
@@ -158,7 +161,7 @@ function adCard(a, n, verdict, examples, u, setId) {
     <label class="small">Copy: click to select it
       <textarea class="copy" readonly rows="5">${copyText(a)}</textarea></label>
     <dl class="dl small">
-      <dt>Voucher</dt><dd>${a.voucher ? html`<span class="pill ok">€${a.voucher} sign-up voucher</span>` : 'none'}</dd>
+      <dt>Voucher</dt><dd>${a.voucher ? html`<span class="pill ok">${brandMoney(a.voucher, ctx.market)} sign-up voucher</span>` : 'none'}</dd>
       <dt>Creative</dt><dd>${piece ? html`<a href="#piece-${piece.id}">#${piece.id} ${piece.title}</a>${piece.finished ? '' : ' (not finished yet)'}${a.creative.spark ? html` <span class="pill ok">Spark Ad</span>` : ''}`
         : a.creative.use === 'new' ? html`new: ${a.creative.brief}` : html`#${a.creative.use} (no longer in this unit)`}</dd>
       <dt>Formats</dt><dd>${AD_FORMATS.filter(f => (a.creative.formats || []).includes(f.ratio)).map(f => html`<b>${f.ratio}</b> ${f.placements}<br>`)}
@@ -172,7 +175,7 @@ function adCard(a, n, verdict, examples, u, setId) {
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
       : examples.size ? html`<p class="small muted">Based on no winning ad from the library.</p>` : ''}
     ${a.issues.length ? html`<details><summary class="warn-text">${plural(a.issues.length, 'check')} to read</summary><ul class="small plain">${a.issues.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
-    ${madeView(madeFor(u, setId, n - 1))}
+    ${madeView(madeFor(u, setId, n - 1), ctx)}
     ${videoAdForm(u.id, setId, n - 1, a, piece)}
     ${staticsButton(setId, n - 1)}
   </article>`;
@@ -190,7 +193,7 @@ function libraryLine(set = null) {
     : 'No winning-ads library yet: the ads build on the rulebook, this unit and the ADC notes only. Import one on the Ads library page.';
 }
 
-function adSet(set, u) {
+function adSet(set, u, ctx) {
   const list = set.data.ads || [];
   const swap = json(set.swap, []);
   const examples = new Map((set.data.winning || []).map(w => [w.id, w]));
@@ -203,13 +206,14 @@ function adSet(set, u) {
       ${plan.first.length ? html`<p class="small"><a class="button small" href="/units/${u.id}/ad-plan?set=${set.id}">Ad plan</a> ${adLaunch.enabled() ? 'The TikTok Ads campaign for this split test: created paused, turned on only after an admin approves.' : 'The TikTok Ads requests for this split test, all paused. Nothing is sent.'}</p>` : ''}
       ${plan.order.length ? html`<p><b>Then, in this order:</b> ${plan.order.map((n, k) => html`${k ? ' → ' : ''}${link(n)}`)}.</p>` : ''}
       <ul class="small plain">${AFTER_LAUNCH.map(x => html`<li>${x}</li>`)}</ul>
-      <details><summary>Before launch</summary><ul class="small plain">${BEFORE_LAUNCH.map(x => html`<li>${x}</li>`)}</ul></details>
+      <details><summary>Before launch</summary><ul class="small plain">${beforeLaunch(ctx).map(x => html`<li>${x}</li>`)}</ul></details>
     </div>
-    <div class="ad-cards">${list.map((a, i) => adCard(a, i + 1, swap[i] || null, examples, u, set.id))}</div>
+    <div class="ad-cards">${list.map((a, i) => adCard(a, i + 1, swap[i] || null, examples, u, set.id, ctx))}</div>
     <p class="small muted">${libraryLine(set)} Written ${localTime(set.finished_at)}${set.mode === 'demo' ? ' in demo mode' : ''}.</p>`;
 }
 
 function adsSection(u, set, req) {
+  const ctx = brandCtx();
   const busy = ads.pending(u.id);
   const last = ads.lastRun(u.id);
   const older = ads.history(u.id).filter(h => h.id !== set?.id);
@@ -218,13 +222,13 @@ function adsSection(u, set, req) {
       <form method="post" action="/units/${u.id}/ads" class="row">
         <label class="inline">Ads <select name="count">${[4, 6, 8, 10].filter(n => n >= AD_COUNT.min && n <= AD_COUNT.max).map(n => html`<option value="${n}" ${n === ads.DEFAULT_COUNT ? raw('selected') : ''}>${n}</option>`)}</select></label>
         <button class="primary" ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
-    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check that says how branded each hook is. Nothing is rewritten unless you click "Make it more FeedMe" on an ad.'}
+    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : `One Claude call, about $0.05-0.15, plus a swap check that says how branded each hook is. Nothing is rewritten unless you click "Make it more ${ctx.core.name}" on an ad.`}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
     ${pinnedBlock(u)}
     ${busy ? html`<div class="flash-inline">Claude is writing ${plural(busy.count, 'ad suggestion')} (started ${localTime(busy.created_at)}). The page updates by itself.</div>` : ''}
     ${!busy && last?.status === 'error' ? html`<p class="bad-text">The last suggestion failed: ${last.error}</p>` : ''}
-    ${set ? adSet(set, u) : busy ? '' : html`<p class="muted">No ad suggestions yet.</p>`}
+    ${set ? adSet(set, u, ctx) : busy ? '' : html`<p class="muted">No ad suggestions yet.</p>`}
     ${older.length ? html`<details><summary>Earlier suggestions (${older.length})</summary><ul class="small plain">${older.map(h => html`<li><a href="/units/${u.id}?set=${h.id}#ads">${localTime(h.finished_at)}</a> · ${plural(h.count, 'ad')}${h.mode === 'demo' ? ' · demo' : ''}</li>`)}</ul></details>` : ''}
     ${req.query.set && set ? html`<p class="small"><a href="/units/${u.id}#ads">Back to the latest suggestions</a></p>` : ''}
   </section>`;
@@ -259,12 +263,13 @@ function originalSection(u) {
 }
 
 function adaptationsSection(u) {
+  const mascot = mascotOf(brandCtx());
   const made = n => u.pieces.filter(x => x.adaptation?.n === n);
   return html`<section class="card" id="adaptations">
     <div class="card-head"><h2>Adaptations</h2><a class="button" href="/radar/${u.id}#adaptations">Write a shot list or adapt footage</a></div>
     ${u.adaptations.length ? html`<div class="cards">${u.adaptations.map(a => html`<div class="card adaptation-card ${a.deep ? 'deep' : ''}">
       <div class="row between"><b>${a.n + 1}. ${a.title}</b>${a.deep ? html`<span class="pill ok">deep</span>` : ''}</div>
-      ${a.funnel || a.use || a.route || a.mascot ? html`<div class="tags">${a.funnel ? html`<span class="pill">${ads.textOf(a.funnel)}</span>` : ''}${a.use ? html`<span class="pill">use: ${ads.textOf(a.use)}</span>` : ''}${a.route ? html`<span class="pill">route: ${ads.textOf(a.route)}</span>` : ''}${a.mascot ? html`<span class="pill">BLOB fits</span>` : ''}</div>` : ''}
+      ${a.funnel || a.use || a.route || (a.mascot && mascot) ? html`<div class="tags">${a.funnel ? html`<span class="pill">${ads.textOf(a.funnel)}</span>` : ''}${a.use ? html`<span class="pill">use: ${ads.textOf(a.use)}</span>` : ''}${a.route ? html`<span class="pill">route: ${ads.textOf(a.route)}</span>` : ''}${a.mascot && mascot ? html`<span class="pill">${mascot.name} fits</span>` : ''}</div>` : ''}
       <p class="hook small-hook">${a.hook}</p>
       ${a.beats ? html`<p class="small">${ads.textOf(a.beats)}</p>` : ''}
       ${ads.anchorOf(a)?.anchor ? html`<p class="small"><b>Anchor:</b> ${anchorLine(ads.anchorOf(a))}</p>` : ''}
@@ -275,12 +280,13 @@ function adaptationsSection(u) {
 }
 
 function piecesSection(u) {
+  const ctx = brandCtx();
   const done = u.pieces.filter(x => x.finished).length;
   return html`<section class="card" id="pieces">
     <div class="card-head"><h2>Pieces</h2><span class="small muted">${done} of ${plural(u.pieces.length, 'piece')} finished</span></div>
     ${u.families.length ? u.families.map(f => html`<div class="family">
       ${f.variants.length ? html`<h3 class="family-head">#${f.root.id} ${f.root.title} <span class="small muted">and ${plural(f.variants.length, 'variant')}</span></h3>` : ''}
-      <div class="unit-grid">${[f.root, ...f.variants].map(x => pieceCard(x, u))}</div></div>`)
+      <div class="unit-grid">${[f.root, ...f.variants].map(x => pieceCard(x, u, ctx))}</div></div>`)
     : u.concept ? html`<p class="muted">Nothing made yet. Make the video on <a href="/concepts/${u.concept.id}#video">the concept's page</a>.</p>`
     : html`<p class="muted">Nothing made yet. Write a shot list for an adaptation, or adapt your own footage, on <a href="/radar/${u.id}#adaptations">the Radar save</a>.</p>`}
   </section>`;
@@ -482,13 +488,14 @@ units.post('/units/:id/ad-plan/launches/:launch/pause', requireUser, async (req,
 
 // For the team: only what is finished, best first, big, with the hook and the anchor; then the ads. Inside the login.
 function showcasePage(req, u, set) {
+  const ctx = brandCtx();
   const list = ads.showcase(u);
   const i = u.item;
   const plan = set?.data.plan;
   return page(req, `Showcase · ${titleOf(u)}`, html`${css}<div class="showcase">
     <header class="show-head">
       <a class="crumb" href="/units/${u.id}">← The content unit</a>
-      <span class="eyebrow">FeedMe content unit</span>
+      <span class="eyebrow">${ctx.core.name} content unit</span>
       <h1>${titleOf(u)}</h1>
       ${u.concept ? html`<p class="lead">From a sprint ${u.sprint?.number ?? '?'} concept: "${u.concept.hook}" <a href="/concepts/${u.concept.id}">See the concept</a>.</p>`
       : html`<p class="lead">From a ${platformName(i)}${i.author_name ? ` by ${i.author_name}` : ''}: "${i.why || '–'}" <a href="${i.url}" target="_blank" rel="noopener noreferrer">See the original</a>.</p>`}
@@ -497,7 +504,7 @@ function showcasePage(req, u, set) {
     ${list.length ? html`<section class="show-grid">${list.map(x => html`<figure class="show-piece" id="piece-${x.id}">
       ${media(x, { big: true })}
       <figcaption>
-        <div class="row between"><b>${x.title}</b><span class="tags"><span class="pill">${kindText(x)}</span>${qaPill(x.qa)}</span></div>
+        <div class="row between"><b>${x.title}</b><span class="tags"><span class="pill">${kindText(x, ctx)}</span>${qaPill(x.qa)}</span></div>
         ${x.variant && x.note ? html`<p class="small muted">${x.axis || 'Variant'}: ${x.note}</p>` : ''}
         ${x.hook ? html`<p class="hook">${x.hook}</p>` : ''}
         ${x.anchor?.anchor ? html`<p class="small"><b>Anchor:</b> ${anchorLine(x.anchor)}</p>` : ''}
@@ -508,7 +515,7 @@ function showcasePage(req, u, set) {
       <h2>Ads to run</h2>
       ${plan?.first?.length ? html`<p class="lead">First split test: ${plan.first.map(n => `ad ${n}`).join(' and ')}.${plan.why ? ` ${plan.why}` : ''}</p>` : ''}
       <div class="ad-cards">${set.data.ads.map((a, k) => html`<article class="card ad compact">
-        <div class="row between"><b>Ad ${k + 1}</b><span class="tags"><span class="pill">${a.funnel}</span>${a.voucher ? html`<span class="pill ok">€${a.voucher}</span>` : ''}</span></div>
+        <div class="row between"><b>Ad ${k + 1}</b><span class="tags"><span class="pill">${a.funnel}</span>${a.voucher ? html`<span class="pill ok">${brandMoney(a.voucher, ctx.market)}</span>` : ''}</span></div>
         <p class="hook small-hook">${a.hook}</p>
         <p>${a.primary_text}</p>
         <div class="row between"><b>${a.headline}</b><span class="pill">${a.cta_button}</span></div>
@@ -517,10 +524,10 @@ function showcasePage(req, u, set) {
   </div>`, { bare: true });
 }
 
-// "Make it more FeedMe" on one ad's hook (lib/ads.js moreFeedMe): one Claude call, on request, and "Undo". The page waits.
+// "Make it more <brand>" on one ad's hook (lib/ads.js moreFeedMe): one Claude call, on request, and "Undo". The page waits.
 units.post('/units/:id/ads/:set/:i/more-feedme', requireUser, async (req, res) => {
   const to = `/units/${Number(req.params.id)}?set=${Number(req.params.set)}#ad-${Number(req.params.i) + 1}`;
-  try { await ads.moreFeedMe(Number(req.params.set), Number(req.params.i)); back(res, to, 'A more FeedMe hook is in. Undo brings the original back.'); } catch (e) { back(res, to, e.message, true); }
+  try { await ads.moreFeedMe(Number(req.params.set), Number(req.params.i)); back(res, to, `A more ${brandCtx().core.name} hook is in. Undo brings the original back.`); } catch (e) { back(res, to, e.message, true); }
 });
 units.post('/units/:id/ads/:set/:i/more-feedme/undo', requireUser, (req, res) => {
   const to = `/units/${Number(req.params.id)}?set=${Number(req.params.set)}#ad-${Number(req.params.i) + 1}`;

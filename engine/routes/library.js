@@ -9,6 +9,7 @@
 // The team adapts an example part by part (lib/parts.js): what it keeps of the original is the team's choice.
 import { Router } from 'express';
 import multer from 'multer';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, RADAR_TABS } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as winning from '../lib/winning.js';
@@ -169,7 +170,7 @@ function filters(f, fac, unit) {
 }
 
 // The patterns, each with its strongest examples. A link opens the example's card, filtered to that pattern.
-function patternsSection(lib, link) {
+function patternsSection(lib, link, brand) {
   const p = library.patterns(lib);
   const reset = { channel: '', pattern: '', format: '', funnel: '', q: '', all: '' };
   const ex = (x, o) => html`<li><a class="pt-ex" href="${link({ ...reset, ...o })}#ex-${x.id}">
@@ -177,7 +178,7 @@ function patternsSection(lib, link) {
     <span><b>${x.brand || 'Unknown brand'}</b><span class="meta">${clip(x.hook || x.title, 90)}</span></span></a></li>`;
   return html`<section class="card" id="patterns">
     <div class="card-head"><h2>Patterns</h2><span class="small muted">${plural(p.categories.length, 'pattern')}${p.brands.length ? ` · ${plural(p.brands.length, 'brand')}` : ''}</span></div>
-    <p class="small muted">What the winning ads have in common. Take the mechanism; write FeedMe's own words, from the Brand brain.</p>
+    <p class="small muted">What the winning ads have in common. Take the mechanism; write ${brand}'s own words, from the Brand brain.</p>
     ${p.categories.length ? html`<div class="pt-grid">${p.categories.map(c => html`<article class="pt">
       <div class="row between"><h3>${c.name}</h3><span class="count">${c.n}</span></div>
       ${c.note ? html`<p class="small">${c.note}</p>` : ''}
@@ -236,6 +237,7 @@ function emptyState(admin) {
 
 // ---------------------------------------------------------------- the page
 adsLibrary.get('/library', requireUser, (req, res) => {
+  const brand = brandCtx().core.name;
   const lib = winning.load();
   const admin = req.user.role === 'admin';
   const fac = library.facets(lib);
@@ -280,7 +282,7 @@ adsLibrary.get('/library', requireUser, (req, res) => {
         <a href="#examples">The ads <span class="n">${list.length}</span></a>${admin ? html`<a href="#import">Import</a>` : ''}</nav>
       <section class="r16-sec" aria-labelledby="r16-wins-h">
         <header><h2 id="r16-wins-h">What wins</h2><p>The patterns the strongest ads share, and what brands repeat.</p></header>
-        ${patternsSection(lib, link)}
+        ${patternsSection(lib, link, brand)}
       </section>
       <section class="r16-sec" aria-labelledby="r16-lib-h">
         <header><h2 id="r16-lib-h">The library</h2><span class="r16-n">${lib.items.length}</span><p>Where it comes from and how old it is.</p></header>

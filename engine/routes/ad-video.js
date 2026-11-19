@@ -13,6 +13,8 @@ import * as libraryAdapt from '../lib/library-adapt.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import { brandingSelect, endClipOf } from './productions.js';
+import { mascotOf } from '../lib/shots.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const adMaking = Router();
 const back = (res, url, msg, bad = false) => {
@@ -33,8 +35,9 @@ export function videoAdForm(unitId, setId, i, a, piece) {
     return html`<form method="post" action="${action}" class="row small"><button ${piece.finished ? '' : raw('disabled')}>Make the video ad</button>
       <span class="muted">${piece.finished ? `Free: its hook and button over #${piece.id}'s footage, then 4:5 and 1:1.` : `Once #${piece.id} is finished.`}</span></form>`;
   }
+  const mascot = mascotOf(brandCtx());
   return html`<form method="post" action="${action}" class="row small">
-    <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1"> with BLOB</label>
+    ${mascot ? html`<label class="check" title="Only when Dumitru or Alina said yes to ${mascot.name} in this piece"><input type="checkbox" name="mascot" value="1"> with ${mascot.name}</label>` : ''}
     ${brandingSelect(adVideo.brandingFor(a))}
     <select name="duration" aria-label="Length">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === 10 ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>Make the video ad</button>

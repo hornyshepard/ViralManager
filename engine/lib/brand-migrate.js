@@ -15,9 +15,16 @@
 // It takes the database as an argument and never imports lib/db.js, which calls createAccountTables when it opens.
 import fs from 'node:fs';
 import path from 'node:path';
+import { importKit } from './brand-kit-write.js';
+import { BRAND1_KIT } from '../scripts/brand1-kit.js';
 import { FEEDME_BRAND_ID, SCOPED_TABLES, NULLABLE_BRAND_TABLES, ACCOUNT_TABLES, ROLES, BRAND_SETTING_KEYS, PERSON_SETTING_KEYS } from './brand.js';
 
 const B1 = FEEDME_BRAND_ID;
+// The start fills brand 1's empty kit fields from scripts/brand1-kit.js once per version, so a value a person cleared later
+// stays cleared. Raise it when brand1-kit.js gains fields that stored kits should receive. The version done is the
+// brand_settings row KIT_FIELDS_KEY of brand 1 (not a kit:* row, so removeKit leaves it).
+export const KIT_FIELDS_VERSION = 1;
+export const KIT_FIELDS_KEY = 'kit_fields_version';
 const roleList = ROLES.map(r => `'${r}'`).join(', ');
 
 // Step 2. lib/db.js calls it right after users, so a table made by any module can already point at brands(id).
@@ -292,8 +299,8 @@ export function rowCounts(db) {
 
 // backupDir: where the copy goes (data/backups). log: a function for the lines, console.log by default.
 // rebuilds: the key rebuilds to make (REBUILDS; a test hands its own). quiet: no closing count when nothing changed
-// (lib/db.js, which runs it in every script that opens the database).
-export function migrateBrands(db, { backupDir, log = (...a) => console.log('[brands]', ...a), rebuilds = REBUILDS, quiet = false } = {}) {
+// (lib/db.js, which runs it in every script that opens the database). kitFieldsVersion: KIT_FIELDS_VERSION (a test raises it).
+export function migrateBrands(db, { backupDir, log = (...a) => console.log('[brands]', ...a), rebuilds = REBUILDS, quiet = false, kitFieldsVersion = KIT_FIELDS_VERSION } = {}) {
   const todo = pending(db);
   let file = null;
   if (todo.length) {
@@ -314,6 +321,14 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
     if (changed.length) throw new Error(`brands: row counts changed in ${changed.join(', ')}.`);
     const ok = db.prepare('PRAGMA integrity_check').all().map(x => Object.values(x)[0]);
     if (ok.join() !== 'ok') throw new Error(`brands: integrity check failed after the migration: ${ok.slice(0, 5).join('; ')}`);
+  }
+  // Brand 1's kit (scripts/brand1-kit.js). Every start creates the absent groups (insert-missing, as in PR2a). Once per
+  // kitFieldsVersion it also fills the empty fields of the stored groups (fields mode) and writes the version in the same
+  // transaction; a value a person set, or cleared after that, is never overwritten.
+  if (tableExists(db, 'brand_settings') && db.prepare('SELECT 1 FROM brands WHERE id = ?').get(B1)) {
+    const done = Number(db.prepare('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?').get(B1, KIT_FIELDS_KEY)?.value) || 0;
+    const opts = done < kitFieldsVersion ? { mode: 'fields', marker: { key: KIT_FIELDS_KEY, value: kitFieldsVersion } } : { mode: 'missing' };
+    for (const bad of importKit(db, B1, BRAND1_KIT, opts).invalid || []) log(`brand ${B1}: kit row left as it is, it does not validate: ${bad}`);
   }
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);

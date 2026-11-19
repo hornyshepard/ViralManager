@@ -8,6 +8,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import './as-feedme.js';   // the prompts run as brand 1
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const SNAP_DIR = path.join(import.meta.dirname, 'snapshots', 'prompts');
@@ -29,6 +30,11 @@ const claude = await import('../lib/claude.js');
 const radarAdapt = await import('../lib/prompts/radar-adapt.js');
 const kbPick = await import('../lib/kb-pick.js');
 const { modes } = await import('../lib/config.js');
+// Brand 1's context is the imported kit (scripts/brand1-kit.js).
+const { db } = await import('../lib/db.js');
+const { importKit, brandCtx } = await import('../lib/brand-kit-store.js');
+const { BRAND1_KIT } = await import('../scripts/brand1-kit.js');
+importKit(db, 1, BRAND1_KIT, { mode: 'replace' });
 after(() => { modes.claude = 'real'; });
 
 // ---------------------------------------------------------------- fixtures
@@ -346,6 +352,9 @@ snap('hook-matrix', () => marketingPrompts.hookMatrix({ brief: 'Next FMPT2 ad: g
       { segment: 0, format: 1, see: 'a poll', hear: 'Zero votes.', read: 'day 2', ad_text: 'x', voucher: 15 }, { segment: 3, format: 0 }], hypotheses: ['A beats C on 6-second views'], note: 'guesses' }]);
 
 for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
+test('snapshot brand context is the imported kit', () => {
+  assert.equal(brandCtx().identity.end_card, 'Stop scrolling. Just eat.');
+});
 test('prompt snapshot: the system prompt', () => {
   assert.ok(system, 'a request was made');
   matches('system', `${system}\n`);
@@ -380,7 +389,7 @@ test('prompt snapshot: the helpers', () => {
     offerSlot: [claude.offerSlot([], 8), claude.offerSlot(PARENT.beats, 8), claude.offerSlot(HOOK_ONLY.beats, 8), claude.offerSlot([{ start: 0, end: 7.5, text: 'a' }], 8)],
     offerCaption: [claude.offerCaption(PARENT.caption, '€5 at sign-up.'), claude.offerCaption('no amount here. #a', 'Get €5.'), claude.offerCaption('x', '')],
     cleanOverlay: claude.cleanOverlay({ title: 't', beats: [{ start: -1, end: 99, text: 'w', style: 'coral' }], cta: 'c' }, 6, KB),
-    voucherOf: [5, '10', '€15', '15 euros', 'up to 15', 20, null, 'none', '0', false, ''].map(claude.voucherOf),
+    voucherOf: [5, '10', '€15', '15 euros', 'up to 15', 20, null, 'none', '0', false, ''].map(v => claude.voucherOf(v)),
     parseJson: [claude.parseJson('```json\n{"a":1}\n```'), claude.parseJson('Here: [1, 2] done')],
   };
   assert.throws(() => claude.parseJson('no json'), claude.ClaudeError);

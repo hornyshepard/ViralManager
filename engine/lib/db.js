@@ -325,9 +325,6 @@ export function brandText({ look = false } = {}) {
 export const brandSections = () => all(`SELECT section FROM brand_rules WHERE brand_id = ? AND TRIM(rule) != '' GROUP BY section ORDER BY MIN(position)`, B()).map(r => r.section)
   .filter(s => !AUDIENCE_SECTIONS.test(s.trim()));
 
-export const TERRITORIES = ['Indecision: what do we eat?', 'Group chat chaos', '3am hunger', 'Student budget',
-  'Same 3 orders', 'Food as mood / identity', 'Life in Amsterdam / NL', 'Exams and deadlines',
-  'Parties and after', 'Other'];
 export const MECHANISMS = ['Contrast', 'Absurd escalation', 'POV', 'Reaction', 'Relatable pain', 'Before / after',
   'Ranking / list', 'Skit / dialogue', 'Other'];
 export const CHANNELS = ['TikTok organic', 'TikTok Ads', 'Instagram', 'Meta Ads', 'Poster', 'Event'];

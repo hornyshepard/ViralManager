@@ -18,7 +18,8 @@ window.VETTO_CHARTS = (D) => {
   const lab = (d) => new Date(d + 'T12:00:00').getDate() + '';
   const sel = days.findIndex((d) => d[0] === '2026-10-12');
   let acc = 0; const cum = days.map(([d, n]) => [d, (acc += n)]);
-  const topics = D.radar.topics.map(([n, c]) => [n.split(/[:/]/)[0].trim().replace('Indecision', 'What to eat').replace('Life in Amsterdam', 'Amsterdam'), c]);
+  const SHORTS = Object.fromEntries(((D.brand && D.brand.territories) || []).filter((t) => t.short).map((t) => [t.label, t.short]));
+  const topics = D.radar.topics.map(([n, c]) => [SHORTS[n] || n.split(/[:/]/)[0].trim(), c]);
   const accts = D.accounts.map((a, i) => ({ name: a.name, done: i === 0 ? 3 : 0, goal: a.daily_target * 7 }));
   const kinds = (() => { const m = {}; D.proposals.forEach((p) => { const s = p.section.split(':')[0].replace(' context', '').replace(/Trait \d/, 'Trait'); m[s] = (m[s] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 7); })();
   const funnel = [['Ideas', U.idea], ['Scripted', U.scripted], ['Made', U.made], ['Posted', U.posted]];

@@ -371,3 +371,19 @@ test('a voice too long stops before the video is paid for; a failed video build 
   assert.equal(production.get(off).status, 'draft');
   assert.equal(one('SELECT COUNT(*) n FROM productions WHERE voice IS NOT NULL').n, 1);
 });
+
+test('pronounce is per brand: brand 1 is the table it was (key order too), Test Brand says its own words', async () => {
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const { brandCtx } = await import('../lib/brand-kit-store.js');
+  const before = JSON.parse(fs.readFileSync(new URL('./fixtures/brand1-words-before-t8.json', import.meta.url), 'utf8')).pronounce;
+  const brand1 = brandCtx();
+  assert.deepEqual(voice.PRONOUNCE(brand1), before);
+  assert.deepEqual(Object.keys(voice.PRONOUNCE(brand1)), Object.keys(before), 'the order is the old order');
+  assert.equal(voice.spokenText('feedme', brand1), 'Feed Me');
+  await withTestBrand(() => {
+    const ctx = brandCtx();
+    assert.equal(voice.spokenText('feedme', ctx), 'feedme', "brand 1's words are not said for another brand");
+    assert.equal(voice.spokenText('Ask testbrand, plz.', ctx), 'Ask test brand, plz.');
+    assert.equal(voice.spokenText('testbrand'), 'test brand', 'with no ctx it is the brand of the request');
+  });
+});

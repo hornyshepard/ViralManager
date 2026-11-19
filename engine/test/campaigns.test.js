@@ -239,6 +239,13 @@ test('the one-pager: the message, the chosen line and the channels; parts not ap
   assert.match(page, /<title>.*· FeedMe<\/title>/);
 });
 
+test('the one-pager keeps brand 1 money without a thousands separator', async () => {
+  const had = run(`UPDATE campaign_steps SET data = json_set(COALESCE(data, '{}'), '$.budget_eur', 1500) WHERE campaign_id = ? AND step = 'objective' AND brand_id = 1`, cid).changes;
+  assert.ok(had, 'the campaign has an objective step');
+  const page = await get(`/campaigns/${cid}/export`);
+  assert.match(page, /budget €1500 ·/);
+});
+
 test('Claude writes a step from the room and its notes; the step keeps its cost, its notes and its trace', async () => {
   const was = { mode: modes.claude, key: config.claude.apiKey, pick: process.env.ENGINE_KB_PICK, fetch: globalThis.fetch };
   const sent = [];
