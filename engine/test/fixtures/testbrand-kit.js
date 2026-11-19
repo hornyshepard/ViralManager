@@ -22,7 +22,9 @@ export const TESTBRAND_KIT = {
   content: {
     territories: [{ key: 'spring', label: 'Spring planting', hint: 'Seeds, soil and first tools', short: 'Spring' }, { key: 'autumn', label: 'Autumn tidy-up', hint: 'Rakes, pruning and storage' }],
     native_share: 0.5,
+    daily_options: 3,
   },
+  hard_rules: { ai_people: 'when_asked', safety: ['No weapons', 'No real child shown'] },
   goal: { primary: 'downloads', kpis: ['downloads'],
     target: { metric: 'vouchers', label: 'Gutscheine eingelöst', room: 'Test Brand Gutscheine', unit: 'Gutscheine', value: 240, from: '2026-11-01', until: '2026-11-30' } },
   capabilities: { vouchers: true, tracked_links: true, downloads: true, drops: true, app_store: true, analytics: true },

@@ -104,6 +104,7 @@ export const SCHEMA = {
     } }, 20),
     native_share: { type: 'number', min: 0, max: 1, default: 0.9 },
     watch_terms: list(short('A TikTok search term the trend radar watches, 2-60 characters', 'desk setup', { min: 2, max: 60 }), 10, { default: [] }),
+    daily_options: { type: 'number', min: 0, max: 5, default: 0 },   // carousels in the daily set; 0 is no daily set. Readers use Math.round.
   },
   goal: {
     primary: sentence('Main goal', 'Grow the newsletter list'),
@@ -187,6 +188,11 @@ export const SCHEMA = {
   },
   files: {
     characters: short('Folder of the character files under system/', 'characters', { pattern: /^$|^[a-z0-9-]+$/ }),
+  },
+  // Rules the hard-rule checker flags on a final (it never forbids): AI-made people, and the brand's own safety lines.
+  hard_rules: {
+    ai_people: { type: 'enum', values: ['when_asked', 'allowed'], default: 'when_asked' },
+    safety: list(sentence('A thing a picture must never show', 'No weapons'), 10, { default: [] }),
   },
   characters: null, // a list group, set below
 };

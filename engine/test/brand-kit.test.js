@@ -4,8 +4,9 @@ import { validateGroup, requiredMissing, deepFreeze, SCHEMA, GROUPS } from '../l
 
 const market = { country: 'US', country_name: 'the United States', place: '', currency: 'USD', locale: 'en-US', language: 'en' };
 
-test('GROUPS lists the 16 stored groups', () => {
-  assert.equal(GROUPS.length, 16);
+test('GROUPS lists the 17 stored groups', () => {
+  assert.equal(GROUPS.length, 17);
+  assert.ok(GROUPS.includes('hard_rules'));
   assert.ok(GROUPS.includes('look') && GROUPS.includes('book') && GROUPS.includes('files'));
   assert.deepEqual(Object.keys(SCHEMA), GROUPS);
 });
@@ -130,4 +131,21 @@ test('content.watch_terms validates', () => {
 
 test('content.watch_terms refuses a term under 2 characters', () => {
   assert.throws(() => validateGroup('content', { watch_terms: ['x'] }), /kit:content: watch_terms\[0\] too short/);
+});
+
+test('hard_rules rejects an unknown ai_people', () => {
+  assert.throws(() => validateGroup('hard_rules', { ai_people: 'never' }), /hard_rules.*ai_people/);
+});
+
+test('hard_rules safety over 10 lines throws', () => {
+  assert.throws(() => validateGroup('hard_rules', { safety: Array.from({ length: 11 }, (_, i) => `No thing ${i}`) }), /hard_rules.*safety/);
+});
+
+test('empty hard_rules is valid', () => {
+  assert.deepEqual(validateGroup('hard_rules', {}), { ai_people: 'when_asked', safety: [] });
+});
+
+test('daily_options above 5 throws', () => {
+  assert.throws(() => validateGroup('content', { daily_options: 6 }), /content.*daily_options/);
+  assert.equal(validateGroup('content', {}).daily_options, 0);
 });
