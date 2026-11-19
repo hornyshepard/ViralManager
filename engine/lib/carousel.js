@@ -190,6 +190,16 @@ export function setSlideLook(id, n, look = null) {
   saveSlides(p.id, slides);
   edited(p.id);
 }
+
+// Written slides (lib/daily-set.js): slide i gets the text and background description (bg) of slides[i]; its other
+// fields stay. Slides past the list are left as they are.
+export function fillSlides(id, slides = []) {
+  const p = own(id);
+  const out = slidesOf(p);
+  slides.slice(0, out.length).forEach((s, i) => Object.assign(out[i], { text: clean(s?.text, 300), bg: clean(s?.bg, 300) }));
+  saveSlides(p.id, out);
+  edited(p.id);
+}
 // Whether every slide has its picture, so the slides can be drawn now.
 export const drawable = p => p?.kind === 'carousel' && p.status !== 'running' && ready() && slidesOf(p).every(s => s.file && fs.existsSync(path.join(UPLOAD_DIR, s.file)));
 
