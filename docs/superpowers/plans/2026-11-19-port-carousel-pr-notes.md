@@ -1,31 +1,26 @@
 # Port carousel: PR notes
 
-Branch `claude/port-carousel`, base `56f0d1b`. Full suite at the final commit: 1369 pass, 0 fail. The 55 existing prompt snapshots are untouched; the only snapshot change is 4 added files.
+Branch `claude/port-carousel`, stacked on `claude/port-radar` (merged in at `d5d7930`; radar carries main with the learning ledger #214 and OpenRouter #217). Full suite at the final commit: 1477 pass, 0 fail. Against `claude/port-radar` the only snapshot change is 4 added files (`exports.txt` differs from main in radar already, not here).
 
-## Read this first: what is NOT in this PR
-
-- **Task 9 (the judge run) is BLOCKED and not shipped.** A permission/safety check refused a shell write of `engine/routes/judge.js` plus an edit of `engine/server.js`. It was not retried another way. The partial work is parked in `git stash@{0}`. It is not on the branch. What happens to the stash is the user's decision.
-- **Task 15 is skipped.** It depends on Task 9.
-- **Task 13 was dropped** (ruling P8). `lib/ledger.js` is not on this branch (PR #214). The four call sites carry `// TODO(ledger #214)`: the checker pick, the person's cover pick with its why, the checker repaint, and the Hub pick with its why. Picks made before #214 is wired are not in the ledger.
-- **The `ask()` `routeModel` switch (ruling P4) exists only in the stash.** Without it, every judge candidate would run on the one OpenRouter model, so the blind test would measure nothing. This is a follow-up, together with Task 9.
+All 15 tasks are in. Tasks 9, 13 and 15 were done after the radar merge; the task-9 stash was popped, finished and dropped.
 
 ## What shipped, task by task
 
 1. **Kit fields.** New `hard_rules` group (`ai_people`: when_asked or allowed; `safety`: up to 10 lines) and `content.daily_options` (0 to 5). `KIT_FIELDS_VERSION` 3 to 4, pin regenerated. Brand 1 keeps defaults, so it has no daily set.
 2. **Hard-rule checker.** Checks money, safety lines and brand marks on text and images. It flags and never forbids. A safety index that cannot be mapped fails closed.
 3. **Image client** (`lib/images.js`). Model `black-forest-labs/flux-3-image-klein` through the same OpenRouter key. One `image_calls` row per try, 3 tries with backoff, 4xx is not retried and costs 0. It checks no cap itself; `spend.guard('media', usd)` is the only cap (ruling P1), and image calls count toward each brand's month.
-4. **Judge maths.** Ranks, Spearman, winner. Library only (the run is Task 9).
+4. **Judge maths.** Ranks, Spearman, winner.
 5. **Prompts.** Cover directions, image inspector, judge, daily carousel. 4 new snapshot files, written without UPDATE_SNAPSHOTS.
 6. **Cover drafts.** Rounds of drafts, a pick from the newest round only, the checker's pick. A pick is refused while a round is painting. The slide gets its own file copy.
 7. **Finals.** Inspect each final, repaint up to 3 times, keep the last and flag "Check before posting". A picture the person added or moved during a run is never replaced.
 8. **Studio covers.** Drafts, pick bar, finals and the flag in the carousel page. Auto-refresh while painting. The pick button is disabled after the pick. Honest "not scored" state.
-9. **Judge run: BLOCKED** (see above).
+9. **Judge run** (`lib/judge-run.js`, `routes/judge.js`, Studio → `/studio/judge`, admin only; start needs the person's own login). Each candidate in `ENGINE_JUDGE_MODELS` scores every post through `ask()` with `routeModel` (the named OpenRouter model for that call; without OpenRouter the `model` goes to the Messages API). 2 models at least, 10 posts at least, one run at a time, interrupted runs marked failed at start-up. A failing call is a failed row, not a failed run.
 10. **Carousel video pan and zoom** (`videoArgs`, `makeVideo` motion option).
 11. **Daily set.** N carousel options a day from the brand's saves, ordered by trend outperformance (ruling P7), the last one labelled as a new angle. The scheduler does not wait for the build. A failure after the set row ends it as an error, so it does not stay "running".
 12. **Hub card "Today's options"** with a pick and a quick why. Before the pick, a tile shows the first draft that passed in the newest round (never the checker's pick); once slide 0 has a file, that file. A check is kept with the picture it was made on, so a picture the person puts on a flagged slide clears its "Check before posting" flag.
-13. Dropped (see above).
+13. **Ledger capture** (`learning_events`): the checker's cover pick (`decide/pick`, vetto, `cover_drafts:<pid>:<round>:checker`), the person's cover pick and its why (`:pick`, `why` parented to it), each checker repaint of a final (`change/repaint`, `finals:<pid>:<slide>:<attempt>`), and the Hub pick and its why (`daily_sets:<set>:pick`). Ruling: the `daily_options.k` option key is the key everywhere: `chosen`, `shown[].key`, `losers` and `exploration_k`; the new angle is last in `shown` with `exploration: true`. The pick also carries `production_id`.
 14. This file.
-15. Skipped (see above).
+15. **Judge on the radar corpus.** `postsFor({source: 'radar'})`: the brand's saves (not archived, not a study, not a duplicate) whose TikTok video has trend numbers with plays, ranked against plays ÷ max(followers, 1000). The picture is the save's cover (`radarFocus.coverFile`). The result says `rho_target` and the column reads "ρ outperformance". Radar is the default source while own posts are fewer than 10; the page has a source select. `judge_runs.source` is a new column (default `own`).
 
 ## Decisions and defaults
 
@@ -35,7 +30,10 @@ Branch `claude/port-carousel`, base `56f0d1b`. Full suite at the final commit: 1
 - Daily set is made at 06:00 (`ENGINE_DAILY_HOUR`).
 - Image price assumed at 0.02 USD per picture (`ENGINE_IMAGE_USD`); the model id can be overridden with `ENGINE_IMAGE_MODEL`.
 - Hard rules flag, they never forbid. A failed final is kept and flagged.
-- Spend: `spend.guard('media', ...)` per brand is the only cap. There is no second machine-wide check (ruling P1). A per-brand cap for the daily set in a later PR is still open.
+- Spend: `lib/spend.js` `guard()` per brand is the only cap (ruling P1). Images: the draft round, the finals run and the daily build each ask `guard('media', estimate)` before any paint; `image_calls` count as media in `spend.status()` per brand (`countAlso` with the brand filter). The judge's calls are text: `start()` asks `guard('text')`, and `ask()` asks it again on every call.
+- The judge run is refused when the brand is already at its cap, not when the run's estimate would cross it: `guard('text')` ignores a planned cost. The plan asked for "would cross"; the ruling "text is 'text'" won. A run that reaches the cap midway ends with its remaining calls failed (counted, not fatal).
+- `spend.countAlso` does not count `judge_scores.cost_usd` (the plan asked for it): the judge's calls are already in `generations`, so a second count would double it.
+- `KIT_FIELDS_VERSION` is 4: radar's 3 plus this branch's one bump.
 - New tables are registered in `lib/brand.js` BRAND_TABLES and `lib/spaces.js` BY_SPACE.
 - Nothing here posts to TikTok.
 
@@ -43,10 +41,17 @@ Branch `claude/port-carousel`, base `56f0d1b`. Full suite at the final commit: 1
 
 - The OpenRouter painter POSTs to `/api/v1/images` and reads `data[].b64_json` and `usage.cost`. Its response shape and the real price have never been checked with a live call. Tests stub the network.
 - Real vision quality of the inspector on klein output.
-- The judge run on real posts (there are none on dev yet, and Task 9 is not shipped).
-- The Hub card in a browser at desktop width.
+- The judge run on real posts or real radar saves, and real `routeModel` calls through OpenRouter.
+- The judge page and the Hub card in a browser at desktop width.
 - The new Hub card has no "Make today's set now" button. An admin can reach the build only by POST to `/today/build`.
 - The pan motion is not wired into any route or UI.
+
+## Gaps added with tasks 9, 13 and 15
+
+- `/studio/judge` is not in the Studio tabs (`STUDIO_TABS`); it is reached by its address.
+- No ledger event for a judge run (not in the plan's list; the old TODO was removed).
+- The checker's pick is recorded only when a draft passed; a round with none has no checker event.
+- The estimate on the judge button uses the default source's count, not the source picked in the select.
 
 ## Grep check (image model id in one place)
 
