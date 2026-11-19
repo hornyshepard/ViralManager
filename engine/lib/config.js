@@ -17,6 +17,9 @@ export function tiktokScopes(e) {
 
 export const DATA_DIR = path.resolve(process.env.ENGINE_DATA_DIR || path.join(ROOT, 'data'));
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+// The shared uploads folder from before brand folders (lib/brand-files.js). Only the migration and brand 1's read
+// fallback during the one-week window use it.
+export const LEGACY_UPLOAD_DIR = UPLOAD_DIR;
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 function persistentSecret() {
