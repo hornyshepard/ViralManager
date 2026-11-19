@@ -10,6 +10,7 @@ import * as calibration from './calibration.js';
 import * as report from './report.js';
 import * as memory from './memory.js';
 import * as replay from './replay.js';
+import * as learners from './learners.js';
 
 export const HOUR_LOCAL = 3;
 const HOUR = 3600 * 1000;
@@ -43,7 +44,9 @@ export async function run(now = new Date(), { force = false, deps = {} } = {}) {
     ['score', () => { calibration.score(ms); }],
     ['learn', () => {
       const m = memory.build({ asOf: ms });
-      store.saveSnapshot(day, { memory: m.text, items: { ...(store.snapshot(day)?.items || {}), memory: { ...m.items, version: m.version } } });
+      const taste = learners.taste({ now: ms }), results = learners.results({ now: ms });
+      store.saveSnapshot(day, { memory: m.text, taste, results, items: { ...(store.snapshot(day)?.items || {}), memory: { ...m.items, version: m.version } } });
+      ctx.extra.push(...report.disagreementLines(learners.disagreements(taste, results)));
     }],
     ['ladder', () => {}],
     ['replay', async () => {

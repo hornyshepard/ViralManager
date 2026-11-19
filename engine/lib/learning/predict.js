@@ -5,7 +5,8 @@
 import crypto from 'node:crypto';
 import * as ledger from '../ledger.js';
 import * as spend from '../spend.js';
-import { learningOn, champion } from './store.js';
+import { learningOn, champion, snapshot } from './store.js';
+import { disagreements } from './learners.js';
 import * as memory from './memory.js';
 import { rankAsk, RANK_MODEL } from '../prompts/learning.js';
 import { one, all } from '../db.js';
@@ -72,8 +73,12 @@ export async function forSet({ set, options }, { userId = null } = {}) {
       what: String(o.what ?? '').slice(0, 160), exploration: Boolean(o.exploration), blocked: r.blocked, ...(o.reproposed ? { reproposed: true } : {}), piece: o.piece || null };
   });
   const top = ranked.find(r => !r.blocked).key;
+  // Where the night's learners disagree (learners.disagreements), the options whose labels it touches.
+  const snap = snapshot();
+  const split = snap ? disagreements(snap.taste, snap.results) : [];
+  const disagree = ranked.flatMap(r => split.filter(x => r.features?.[x.dim] === x.value).map(x => ({ key: r.key, dim: x.dim, value: x.value })));
   return ledger.record({ userId, vetto: true }, { kind: 'predict', action: 'rank', subject, dedupeKey,
-    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top, memory_version: mem.version, rubric_version: '', prompt_version: out.promptVersion, disagree: [] },
+    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top, memory_version: mem.version, rubric_version: '', prompt_version: out.promptVersion, disagree },
     provenance: { model: RANK_MODEL, generation_ids: out.generationIds, memory: { kb_offered: false, precedent_ids: mem.items.precedents.map(p => p.id) } } });
 }
 

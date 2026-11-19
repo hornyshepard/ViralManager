@@ -3,6 +3,7 @@
 import { B } from '../brand-context.js';
 import * as cp from '../checkpoints.js';
 import { scorable } from './outcomes.js';
+import { DIMENSIONS } from '../anatomy.js';
 
 export const TITLE = 'What I learned today';
 const pct = x => `${Math.round(x * 100)}%`;
@@ -25,6 +26,12 @@ export function replayLine(r) {
   if (r?.status === 'no_baseline') return 'Replay starts next week.';
   return null;
 }
+
+// Where the team's picks and the results disagree (learners.disagreements), at most 3 sentences.
+export const disagreementLines = list => list.slice(0, 3).map(x => {
+  const what = `${String(x.value).replace(/[_-]/g, ' ')} (${(DIMENSIONS[x.dim]?.label || x.dim).toLowerCase()})`;
+  return x.taste > 0 ? `Your picks favour ${what}, but results say it underperforms.` : `Your picks pass over ${what}, but results say it outperforms.`;
+});
 
 // calibration: the 7d calibration() (30 days); fortnight: the pick calibration() over 14 days (its topMatch).
 export function build({ day, calibration, fortnight, outcomes, extra = [] }) {
