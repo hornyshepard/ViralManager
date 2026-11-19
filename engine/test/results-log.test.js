@@ -209,3 +209,27 @@ test('Now: the posts due at about 24 h are the next step, and the evening row do
   assert.notEqual(next.flowNext(await next.contentFlow()).href, '/to-post/tonight');
   assert.match(await get('/to-post/tonight'), /<p class="small muted n-none">No post is due now/, 'every post has its 24 h numbers, or is not a day old');
 });
+
+test('a post\'s day is set again: a TikTok link keeps its own time, a moved link brings its time, Instagram takes the day picked', async () => {
+  const r = await log.addPost({ url: tiktokLink('hongryroyalty', 2) });
+  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', r.productionId);
+  const old = idAgo(21 * 24);
+  await posted.addLink(m.id, `https://www.tiktok.com/@hongryroyalty/video/${old}`);
+  const at = ms => Date.parse(`${one('SELECT posted_at FROM manual_posts WHERE id = ?', m.id).posted_at.replace(' ', 'T')}Z`) - ms;
+  assert.ok(Math.abs(at(Date.now() - 2 * HOUR)) < 5000, 'a moved link keeps the old time until it is set again');
+  log.retime(m.id);
+  assert.ok(Math.abs(at(Date.now() - 21 * 24 * HOUR)) < 5000, 'the new link\'s time');
+  const linkDay = today(new Date(Date.now() - 21 * 24 * HOUR));
+  assert.throws(() => log.setDay(m.id, today()), new RegExp(`link says it went up on ${linkDay}`));
+  assert.equal(log.setDay(m.id, linkDay).id, m.id, 'the link\'s own day is fine');
+
+  const ig = await log.addPost({ url: 'https://www.instagram.com/reel/DAYIG/', account: String(insta), day: today() });
+  const im = one('SELECT * FROM manual_posts WHERE production_id = ?', ig.productionId);
+  const day = new Date(Date.now() - 5 * 86400000).toLocaleDateString('sv-SE');
+  const res = await post(`/to-post/posts/${im.id}/day`, { day });
+  assert.match(msg(res), new RegExp(`#${ig.productionId} is posted`));
+  assert.equal(today(new Date(`${one('SELECT posted_at FROM manual_posts WHERE id = ?', im.id).posted_at.replace(' ', 'T')}Z`)), day);
+  assert.match(msg(await post(`/to-post/posts/${im.id}/day`, { day: '' })), /Pick the day it was posted/);
+  assert.match(msg(await post('/to-post/posts/999999/day', { day })), /That post was removed/);
+  assert.match(await get('/to-post/posted'), new RegExp(`action="/to-post/posts/${im.id}/day"`), 'the form sits on the post\'s row');
+});

@@ -79,6 +79,28 @@ function postedAt(platform, postId, day, now) {
   return utc(d === today(now) ? now : noon);
 }
 
+// The day a post kept by hand went up, set again (Dumitru, 9 Nov 2026): a post moved to another link kept the old one's
+// time. A TikTok link carries its own time, so for it the day may be left out, and a day other than the link's is
+// refused; an Instagram post takes the day picked. Returns the post with its new time.
+export function setDay(postId, day, { now = new Date() } = {}) {
+  const m = one('SELECT * FROM manual_posts WHERE id = ?', Number(postId));
+  if (!m) throw new Error('That post was removed.');
+  const d = String(day ?? '').trim();
+  const fromId = m.platform === 'tiktok' ? postedAtOf(m.post_id, { now }) : null;
+  if (fromId && d && today(fromId) !== d) throw new Error(`Its TikTok link says it went up on ${today(fromId)}.`);
+  if (!fromId && !d) throw new Error('Pick the day it was posted, as on the calendar.');
+  const at = postedAt(m.platform, m.post_id, d, now);
+  run('UPDATE manual_posts SET posted_at = ? WHERE id = ?', at, m.id);
+  return { ...m, posted_at: at };
+}
+
+// After a post kept by hand moves to another TikTok link, its time is the new link's. Nothing for Instagram, or a post
+// no longer kept by hand (linked through the API instead).
+export function retime(postId) {
+  const m = one('SELECT platform FROM manual_posts WHERE id = ?', Number(postId));
+  return m?.platform === 'tiktok' ? setDay(postId, '') : null;
+}
+
 // The piece a post already is in Vetto (a post kept by hand, or a TikTok video linked to its piece): its id, or null.
 export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, postId, B())
   || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', postId, B()) : null))?.production_id ?? null;

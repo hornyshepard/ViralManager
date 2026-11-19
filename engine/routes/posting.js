@@ -617,11 +617,14 @@ function postedRow(x, acct, accountsById) {
     <div class="q-acts">${main}<button type="button" class="q-more" popovertarget="pmore-${key}" aria-label="More for #${x.production_id}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg></button></div>
     <div class="q-kit" id="pkit-${key}">
       ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/link" class="stack"><label>${x.url ? 'Change the link' : 'The post\'s link'} <input name="url" id="plink-${key}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@…/video/… or instagram.com/reel/…"></label>
-        <div class="form-actions"><button>${x.url ? 'Change the link' : 'Add the link'}</button></div></form>` : ''}
+        <div class="form-actions"><button>${x.url ? 'Change the link' : 'Add the link'}</button></div></form>
+        <form method="post" action="/to-post/posts/${x.manual_id}/day" class="stack"><label>Posted on <input type="date" name="day" id="pday-${key}" value="${x.posted_at ? todayIs(new Date(`${x.posted_at.replace(' ', 'T')}Z`)) : ''}" max="${todayIs()}"></label>
+        <div class="form-actions"><button>Change the day</button></div></form>` : ''}
       ${typed ? html`<p class="small muted">Its numbers are typed on <a href="/to-post/tonight?open=${key}#post-${key}">Numbers</a>, with the others.</p>` : html`<p class="small muted">Its numbers come from TikTok every 6 hours.</p>`}
     </div>
     <div popover id="pmore-${key}" class="q-menu" aria-label="More for #${x.production_id}">
       ${x.manual_id ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="plink-${key}"><span class="av" aria-hidden="true">↗</span><span><b>${x.url ? 'Change the link' : 'Add the link'}</b><small>So its numbers can be found</small></span></a>` : ''}
+      ${x.manual_id ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="pday-${key}"><span class="av" aria-hidden="true">◷</span><span><b>Change the day</b><small>When it went up</small></span></a>` : ''}
       ${typed ? html`<a class="q-menu-item" href="/to-post/tonight?open=${key}#post-${key}"><span class="av" aria-hidden="true">#</span><span><b>Type its numbers</b><small>On Numbers, with the others</small></span></a>` : ''}
       <a class="q-menu-item" href="/productions/${x.production_id}"><span class="av" aria-hidden="true">→</span><span><b>Open the piece</b><small>Its page, its versions</small></span></a>
       <a class="q-menu-item" href="/campaigns/new?piece=${x.production_id}"><span class="av" aria-hidden="true">✦</span><span><b>Make a campaign from this</b><small>If it worked: you say so</small></span></a>
@@ -664,7 +667,16 @@ posting.post('/to-post/:id/numbers', requireUser, (req, res) => {
 posting.post('/to-post/posts/:postId/link', requireUser, async (req, res) => {
   try {
     const r = await posted.addLink(req.params.postId, req.body?.url);
+    log.retime(req.params.postId);
     back(res, '/to-post/posted', `#${r.productionId} has its link${r.account ? ` on ${r.account.name}` : ''}.${r.note ? ` ${r.note}` : ''}${r.measured ? ' The first numbers were pulled.' : ''}`);
+  } catch (e) { back(res, '/to-post/posted', e.message, true); }
+});
+
+// The day a post went up, set again (lib/results-log.js setDay).
+posting.post('/to-post/posts/:postId/day', requireUser, (req, res) => {
+  try {
+    const m = log.setDay(req.params.postId, req.body?.day);
+    back(res, '/to-post/posted', `#${m.production_id} is posted ${localTime(m.posted_at)}.`);
   } catch (e) { back(res, '/to-post/posted', e.message, true); }
 });
 
