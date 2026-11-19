@@ -44,8 +44,10 @@ import { linksRouter } from './routes/links.js';
 import { connectionsRouter } from './routes/connections.js';
 import { tiktokRouter } from './routes/tiktok.js';
 import { todayRouter } from './routes/today.js';
+import { judgeRouter } from './routes/judge.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
+import * as judgeRun from './lib/judge-run.js';
 import { notFound, appErrors } from './lib/html.js';
 import { brandMiddleware } from './lib/brand-request.js';
 import * as kb from './lib/knowledge.js';
@@ -95,7 +97,7 @@ export function createApp() {
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter, judgeRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
@@ -128,6 +130,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     jobs.recoverInterrupted();
     brands.recover();
     if (skilltests.recover()) console.log('[skills test] a test interrupted by the restart was marked as failed');
+    if (judgeRun.recover()) console.log('[judge test] a test interrupted by the restart was marked as failed');
     try {
       const k = kb.status(), n = kb.index();
       console.log(`[knowledge] ${n} notes indexed from ${k.repo}${k.lastSync ? `, last sync ${k.lastSync}` : ', not synced yet'}`);

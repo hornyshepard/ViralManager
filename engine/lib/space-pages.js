@@ -11,7 +11,7 @@ export const PAGES = {
   lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
-    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks'], // /posting: the old address of /to-post
+    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
     '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
@@ -51,7 +51,7 @@ export const TYPES = {
   // Studio
   '/studio': 'A', '/units': 'C', '/ideas': 'C', '/ideas/:id': 'E', '/units/:id': 'E', '/batches': 'D', '/batches/:id': 'E',
   '/batches/calendar': 'D', '/batches/status': 'D', '/productions': 'C', '/productions/:id': 'G', '/footage': 'C',
-  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C', '/studio/hooks': 'B',
+  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C', '/studio/hooks': 'B', '/studio/judge': 'B',
   // Signal
   '/signal': 'A', '/to-post/posted': 'C', '/to-post/tonight': 'F', '/downloads': 'F', '/learnings': 'H', '/sprints': 'C',
   '/sprints/new': 'F', '/sprints/:id': 'G', '/sprints/:id/lab': 'G', '/variants/:id': 'E', '/gates': 'G', '/gates/panel': 'G',
