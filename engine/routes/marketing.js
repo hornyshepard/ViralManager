@@ -184,7 +184,7 @@ function matrix(m, market) {
   return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Who</th>${r.formats.map(f => html`<th>${f.name}<div class="small muted">${f.how}</div></th>`)}</tr></thead><tbody>
     ${r.segments.map((s, si) => html`<tr><td><b>${s.name}</b><div class="small muted">${s.who}</div><div class="small">${s.motivation}</div><div class="small muted">${s.source}</div></td>
       ${r.formats.map((_, fi) => { const c = at(si, fi), key = hooks.cellKey(si, fi);
-        return c ? html`<td><div class="small"><b>${key}</b>${c.voucher ? html` <span class="pill warn">Voucher test · ${money(c.voucher, market)}</span>` : ''}</div>
+        return c ? html`<td><div class="small"><b>${key}</b>${c.voucher ? html` <span class="pill warn">Voucher test · ${money(c.voucher, market, { grouping: false })}</span>` : ''}</div>
           <div class="small muted">You see</div><div>${c.see}</div><div class="small muted">You hear</div><div><b>“${c.hear}”</b></div><div class="small muted">You read</div><div>${c.read}</div>
           <div class="small muted">Ad text · ${[...c.ad_text].length} of 80</div><div>${c.ad_text}</div>
           ${keepVeto('/studio/hooks/choose', { matrix_id: m.id, cell: key }, m.choices[key])}</td>` : html`<td class="muted">–</td>`; })}</tr>`)}

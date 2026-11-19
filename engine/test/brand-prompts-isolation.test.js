@@ -193,9 +193,14 @@ test('Test Brand sweep: kitText, lookOf, statics, picture look, SVML, shot, proo
     layouts: Object.keys(statics.LAYOUTS), pictures: { main: { file: 'x.jpg', w: 10, h: 10 }, second: { file: 'y.jpg', w: 10, h: 10 }, screen: { file: 'z.jpg', w: 10, h: 10 } } }) });
   out.statics = ['headline', 'voucher'].map(l => statics.pageHtml(design, l, '4:5')).join('\n');
   const look = pics.BRAND_LOOK(ctx);
+  assert.doesNotMatch(out.statics, /face\.svg|background-image|app-icon/, 'face and wordmark ticked, no logo: no logo or face image drawn');
   out.picture = [look.native, look.light, look.branded].join('\n');
   const sc = sweepScript(shots, ctx);
   out.svml = src.generatedSource(sc, { mascot: false, assets: '../../assets', ctx }).svml;
+  const withMascot = src.generatedSource(sc, { mascot: true, assets: '../../assets', ctx }).svml;
+  // The header comment says "mascot on" (the caller's flag); no asset, layer or text may name a mascot.
+  assert.ok(!/undefined|mascot|sheet/i.test(withMascot.replace(/<!--.*?-->/g, '')), 'mascot: true for a brand with no mascot adds no mascot asset and no undefined');
+  assert.deepEqual(findForbidden(withMascot), [], 'svml with mascot: true');
   out.shot = sc.shots.map(sh => shots.compose(sc, sh, { ctx })).join('\n');
   assert.ok(!/undefined|mascot/i.test(out.shot), 'no mascot or undefined in a shot prompt');
   out.proofread = tc.proofreadPrompt([{ where: 'Hook', text: 'one rake' }], ctx);
@@ -235,6 +240,13 @@ test('Test Brand sweep: /brand/book, /brand/book.json, /r16/data.json, a drop pa
     const drop = await get('/d/sweep-drop', false);
     assert.equal(drop.status, 200);
     assert.match(drop.text, /Test Brand/);
+    // Positive control: brand 1's own book page trips the checker, so a clean Test Brand page above means something.
+    const uid1 = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Bo', 'editor', 'tok-bo-sweep', CURRENT_TIMESTAMP)`).lastInsertRowid);
+    run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', 'm-bo-sweep')`, uid1);
+    const login1 = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid1}&password=test-password-only` });
+    const book1 = await realFetch(`${base}/b/feedme/brand/book`, { headers: { cookie: login1.headers.get('set-cookie').split(';')[0] } });
+    assert.equal(book1.status, 200);
+    assert.ok(findForbidden(await book1.text()).length > 0, 'brand 1 /brand/book holds brand 1 words');
     const legal = [await get('/legal/privacy', false), await get('/legal/terms', false)];
     for (const l of legal) { assert.equal(l.status, 200); assert.match(l.text, /Vetto/); }
     for (const [name, t] of Object.entries({ book: book.text, bookJson: bj.text, r16: r16.text, drop: drop.text, privacy: legal[0].text, terms: legal[1].text })) assert.deepEqual(brandWords(t), [], name);
