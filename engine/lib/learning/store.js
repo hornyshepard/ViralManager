@@ -1,0 +1,58 @@
+// The learning jobs' own storage: the per-brand gate (brand_settings learning_mode, off by default), the daily snapshot
+// of what was learned, proposals that wait for a yes, and the ranking prompt's competing versions. Every read is the
+// current brand's (B()), and settings never fall back to the global table, so brand 1 stays off unless set for it.
+import { one, all, run, json, tx } from '../db.js';
+import { B } from '../brand-context.js';
+
+const PARTS = ['memory', 'items', 'rubric', 'taste', 'results', 'report', 'replay'];
+const TEXT_PARTS = new Set(['memory']);
+
+export const setting = (key) => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', B(), key)?.value ?? null;
+export const setSetting = (key, value) => run('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value',
+  B(), key, value == null ? null : String(value));
+
+export const learningOn = () => setting('learning_mode') === 'on';
+export const setLearning = (on) => setSetting('learning_mode', on ? 'on' : 'off');
+
+const parseSnap = (r) => r ? { ...r, ...Object.fromEntries(PARTS.map(k => [k, TEXT_PARTS.has(k) ? r[k] : json(r[k], {})])) } : null;
+
+export const snapshot = (day) => parseSnap(day
+  ? one('SELECT * FROM learning_snapshots WHERE brand_id = ? AND day = ?', B(), day)
+  : one('SELECT * FROM learning_snapshots WHERE brand_id = ? ORDER BY day DESC LIMIT 1', B()));
+export const snapshotOnOrBefore = (day) => parseSnap(one('SELECT * FROM learning_snapshots WHERE brand_id = ? AND day <= ? ORDER BY day DESC LIMIT 1', B(), day));
+
+// Upsert: only the given parts change, the rest of the day's row stays.
+export function saveSnapshot(day, parts = {}) {
+  const keys = PARTS.filter(k => parts[k] !== undefined);
+  const vals = keys.map(k => TEXT_PARTS.has(k) ? String(parts[k] ?? '') : JSON.stringify(parts[k] ?? {}));
+  tx(() => {
+    run('INSERT INTO learning_snapshots (brand_id, day) VALUES (?, ?) ON CONFLICT(brand_id, day) DO NOTHING', B(), day);
+    keys.forEach((k, i) => run(`UPDATE learning_snapshots SET ${k} = ? WHERE brand_id = ? AND day = ?`, vals[i], B(), day));
+  });
+}
+
+const parseProp = (r) => r ? { ...r, evidence: json(r.evidence, {}) } : null;
+
+// null when a proposal with this dedupe key already exists for the brand.
+export function addProposal({ kind, title = '', body = '', evidence = {}, ref = '', dedupeKey = null }) {
+  const r = run(`INSERT INTO learning_proposals (brand_id, kind, title, body, evidence, ref, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(brand_id, dedupe_key) DO NOTHING`, B(), kind, title, body, JSON.stringify(evidence ?? {}), String(ref ?? ''), dedupeKey);
+  return r.changes ? Number(r.lastInsertRowid) : null;
+}
+export const proposal = (id) => parseProp(one('SELECT * FROM learning_proposals WHERE brand_id = ? AND id = ?', B(), Number(id)));
+export const proposals = ({ status = null, kind = null } = {}) =>
+  all(`SELECT * FROM learning_proposals WHERE brand_id = ?${status ? ' AND status = ?' : ''}${kind ? ' AND kind = ?' : ''} ORDER BY id`,
+    B(), ...[status, kind].filter(Boolean)).map(parseProp);
+export function decideProposal(id, status, userId = null) {
+  run(`UPDATE learning_proposals SET status = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE brand_id = ? AND id = ? AND status = 'pending'`,
+    status, userId, B(), Number(id));
+  return proposal(id);
+}
+
+export const prompts = (task = 'rank') => all('SELECT * FROM learning_prompts WHERE brand_id = ? AND task = ? ORDER BY id', B(), task);
+export const addPrompt = ({ task = 'rank', label = '', text = '', status = 'challenger' }) =>
+  Number(run('INSERT INTO learning_prompts (brand_id, task, label, text, status) VALUES (?, ?, ?, ?, ?)', B(), task, label, text, status).lastInsertRowid);
+export const setPromptStatus = (id, status) => run('UPDATE learning_prompts SET status = ? WHERE brand_id = ? AND id = ?', status, B(), Number(id));
+
+// What approving a proposal does, by kind. The route calls APPLY[kind](proposal, userId) after the yes is stored.
+export const APPLY = {};

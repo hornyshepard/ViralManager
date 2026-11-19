@@ -88,6 +88,10 @@ export const BRAND_TABLES = [
   'taste_reasons',
   // lib/ledger.js
   'learning_events',
+  // lib/learning/store.js (the learning jobs)
+  'learning_snapshots',
+  'learning_proposals',
+  'learning_prompts',
   // lib/store-page.js, lib/boost-tests.js, lib/hooks.js (the marketing skills, 4 Nov 2026)
   'store_reads',
   'store_audits',
