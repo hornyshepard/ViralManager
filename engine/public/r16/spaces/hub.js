@@ -177,19 +177,39 @@
           <button type="submit">Pick this</button></form></li>`;
     return note + (t.options.length ? `<ul class="hub-today">${t.options.map(tile).join('')}</ul>` : ''); };
 
+  // What Vetto learned (lib/learning/hub.js): only a brand with learning on has D.learning, and only then the Learn tab,
+  // its section and its two blocks. A yes or a no goes to POST /learning/proposals/:id; the card drops it here.
+  const L = D.learning || null;
+  const LEARN = L ? ['learned', 'yes'] : [];
+  const gone = new Set();
+  const waitingYes = () => (L ? L.proposals.filter((p) => !gone.has(p.id)) : []);
+  const pctOf = (x) => `${Math.round(x * 100)}%`;
+  const learnedCard = () => { const c = L.calibration || {}, tm = c.topMatch || {};
+    const lines = [...(L.report ? L.report.lines : ['No night has run yet. The first report comes after one.']),
+      c.n ? `Scored ${plural(c.n, 'pick')} at 7 days; the lower the Brier score (${c.brier}), the better the guesses.` : 'No pick is scored at 7 days yet.',
+      ...(L.replay ? [L.replay.line] : []), ...(L.ladder ? [L.ladder.line] : [])];
+    return T.insight({ title: (L.report && L.report.title) || 'What I learned today', small: L.report ? `Night of ${fmt(L.report.day)}` : 'From your picks', glyph: 'measure',
+      text: lines.join(' '), split: [['Scored', c.n || 0], ['Top was your pick', tm.n ? pctOf(tm.rate) : '—'], ['Wait for a yes', waitingYes().length]] }); };
+  const decideYes = (ctx, p, decision) => {
+    fetch(`/learning/proposals/${encodeURIComponent(p.id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision }) })
+      .then((r) => { if (!r.ok && r.status !== 409) throw new Error(String(r.status)); gone.add(p.id); ctx.toast(decision === 'approve' ? `Approved “${p.title}”.` : `Rejected “${p.title}”.`); ctx.rerender(); })
+      .catch(() => ctx.toast('Not saved. Try again.')); };
+
   const waitingTotal = () => waiting().reduce((a, r) => a + r[1], 0);
 
   R16.space('hub', {
     line: 'Taste is a veto.',
     fact: () => { const n = steps().find((s) => !s[1]); return n ? `The one thing today: ${n[0].charAt(0).toLowerCase() + n[0].slice(1)}.` : 'Every step of the loop has moved.'; },
     // the real app's hub sections (engine: the hub page): Today, Veto, Make, Measure
-    tabs: [['Today', [...TODAY, 'hero', 'kpis', 'next', 'moved', 'doors']], ['Veto', ['needs', 'where', 'deck', 'taste']], ['Make', ['flow', 'units', 'prods']], ['Measure', ['goal', 'week', 'measured', 'tiktok']]],
+    tabs: [['Today', [...TODAY, 'hero', 'kpis', 'next', 'moved', 'doors']], ['Veto', ['needs', 'where', 'deck', 'taste']], ['Make', ['flow', 'units', 'prods']], ['Measure', ['goal', 'week', 'measured', 'tiktok']],
+      ...(L ? [['Learn', LEARN]] : [])],
     sections: [
       { id: 'today', title: 'Today', line: 'What moved since your last visit, and the one thing to do.', blocks: [...TODAY, 'hero', 'kpis', 'next', 'moved'] },
       { id: 'doors', title: 'Spaces', line: 'Six doors, one real number each.', blocks: ['doors'] },
       { id: 'veto', title: 'Veto', line: 'What needs you, across the spaces. A no stays a no.', blocks: ['needs', 'where', 'deck', 'taste'] },
       { id: 'make', title: 'Make', line: 'From a save to a posted piece, and where the pieces are.', blocks: ['flow', 'units', 'prods'] },
       { id: 'measure', title: 'Measure', line: 'The goal and the week. Zero is said as zero.', blocks: ['goal', 'week', 'measured', 'tiktok'] },
+      ...(L ? [{ id: 'learn', title: 'Learn', line: 'What Vetto learned from your picks, and what waits for your yes.', blocks: LEARN }] : []),
     ],
     figures: () => [['Downloads typed', downloads, `of ${num(goal)} by ${fmt(M.goalDay)}`], ['Posts out', posted, `${num(measured)} measured`],
       ['Wait for you', waitingTotal(), 'across the spaces'], ['Last here', fmt(D.lastSeen), `snapshot of ${fmt(D.asOf)}`]],
@@ -294,6 +314,18 @@
           const val = (n) => (typeof n === 'number' ? n : '—');
           return T.insight({ title: 'TikTok this week', small: t.demo ? 'Demo data' : 'From TikTok', glyph: 'measure', text: views + top,
             split: [['This week', val(v.value)], ['Last week', val(v.previous)], ['Top post', t.top ? val(t.top.views) : '—']] }) + foot; } },
+
+      // ---------- Learn (only with learning on) ----------
+      ...(L ? {
+        learned: { title: 'What I learned today', head: false, w: 6, h: 5, render: learnedCard },
+        yes: { title: 'Waits for your yes', sub: () => { const n = waitingYes().length; return n ? `1 of ${num(n)}` : 'Nothing waiting'; }, w: 6, h: 5,
+          render: () => { const p = waitingYes()[0];
+            if (!p) return T.empty({ bold: 'Nothing waits for your yes.', line: 'Vetto asks here before it changes how it ranks your picks.' });
+            return T.deck({ small: p.title, text: p.body, actions: `${T.pill('Reject', { ic: 'veto', attrs: 'data-learn-reject' })}${T.pill('Approve', { solid: true, ic: 'keep', attrs: 'data-learn-approve' })}` }); },
+          mount: (el, ctx) => { const p = waitingYes()[0]; if (!p) return;
+            el.querySelector('[data-learn-approve]').onclick = () => decideYes(ctx, p, 'approve');
+            el.querySelector('[data-learn-reject]').onclick = () => decideYes(ctx, p, 'reject'); } },
+      } : {}),
     },
   });
 })();
