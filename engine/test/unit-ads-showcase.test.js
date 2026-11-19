@@ -381,14 +381,14 @@ test('a pinned example is marked in the prompt; the swap check says how branded 
   let page = (await real(() => get(`/units/${itemId}`))).text;
   assert.match(page, /plus a swap check that says how branded each hook is\. Nothing is rewritten unless you click (&quot;|")Make it more FeedMe(&quot;|") on an ad\./);
   assert.match(card(page, 1), /<dt>How branded<\/dt><dd><span class="pill ">only FeedMe<\/span> "one swipe"/);
-  assert.doesNotMatch(card(page, 1), /more-feedme/);
+  assert.doesNotMatch(card(page, 1), /more-brand/);
   assert.match(card(page, 2), /<dt>How branded<\/dt><dd><span class="pill ">any brand<\/span> "long day\?"/);
-  assert.ok(card(page, 2).includes(`action="/units/${itemId}/ads/${sid}/1/more-feedme"`));
+  assert.ok(card(page, 2).includes(`action="/units/${itemId}/ads/${sid}/1/more-brand"`));
 
   // "Make it more FeedMe" on ad 2: one Claude call, with the judge's words; "Undo" brings the original back.
   answers.rewrite = [{ n: 1, text: 'long day? one swipe picks dinner', anchor: 'the swipe', anchor_words: 'one swipe', changed: 'built on the swipe' }];
   const k = prompts.length;
-  const r = await real(() => post(`/units/${itemId}/ads/${sid}/1/more-feedme`));
+  const r = await real(() => post(`/units/${itemId}/ads/${sid}/1/more-brand`));
   assert.match(msg(r), /A more FeedMe hook is in/);
   assert.match(r.headers.get('location'), new RegExp(`^/units/${itemId}\\?set=${sid}&ok=.*#ad-2$`));
   const [rewrite, ...after] = prompts.slice(k);
@@ -407,21 +407,21 @@ test('a pinned example is marked in the prompt; the swap check says how branded 
   assert.ok(one(`SELECT id FROM generations WHERE task = 'rewrite' AND ref_id = ?`, itemId));
   page = (await get(`/units/${itemId}?set=${sid}`)).text;
   assert.match(card(page, 2), /made more FeedMe on request, before: "long day\? treat yourself" · built on the swipe/);
-  assert.ok(card(page, 2).includes(`action="/units/${itemId}/ads/${sid}/1/more-feedme/undo"`));
-  assert.match(msg(await real(() => post(`/units/${itemId}/ads/${sid}/1/more-feedme`))), /already made more FeedMe: undo it first/);
+  assert.ok(card(page, 2).includes(`action="/units/${itemId}/ads/${sid}/1/more-brand/undo"`));
+  assert.match(msg(await real(() => post(`/units/${itemId}/ads/${sid}/1/more-brand`))), /already made more FeedMe: undo it first/);
   // A long rewrite is cut to the ad's 100 characters.
   answers.rewrite = [{ n: 1, text: `you deserve one swipe ${'and dinner '.repeat(20)}`, changed: 'longer' }];
-  await real(() => post(`/units/${itemId}/ads/${sid}/2/more-feedme`));
+  await real(() => post(`/units/${itemId}/ads/${sid}/2/more-brand`));
   assert.equal(Array.from(JSON.parse(ads.get(sid).data).ads[2].hook).length, 100);
   answers.rewrite = null;
 
-  const u = await post(`/units/${itemId}/ads/${sid}/1/more-feedme/undo`);
+  const u = await post(`/units/${itemId}/ads/${sid}/1/more-brand/undo`);
   assert.match(msg(u), /The original hook is back/);
   set = ads.get(sid);
   ad2 = JSON.parse(set.data).ads[1];
   assert.deepEqual([ad2.hook, ad2.anchor, ad2.anchor_words, ad2.swap_rewrite], ['long day? treat yourself', '', '', null]);
   assert.deepEqual(JSON.parse(set.swap)[1], verdicts[1], 'its verdict is back');
-  assert.match(msg(await post(`/units/${itemId}/ads/${sid}/1/more-feedme/undo`)), /nothing to undo/);
+  assert.match(msg(await post(`/units/${itemId}/ads/${sid}/1/more-brand/undo`)), /nothing to undo/);
 });
 
 test('a missing library says so, and the ads are written without it', async () => {

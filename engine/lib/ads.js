@@ -4,8 +4,8 @@
 // Fields from the Adapt and Iterate steps (funnel, use, anchor, route on an adaptation; parent_id, variant_axis,
 // variant_note on a production) are read when they exist, so units made before those steps still show.
 // "Suggest ads" is one Claude call (task `ads`) and one swap check of the hooks (task `swap`), run in the background. The
-// check says how branded each hook is; nothing is rewritten unless a person clicks "Make it more FeedMe" on an ad
-// (moreFeedMe below: one call, task `rewrite`), and "Undo" brings the original back.
+// check says how branded each hook is; nothing is rewritten unless a person clicks "Make it more <brand>" on an ad
+// (moreBrand below: one call, task `rewrite`), and "Undo" brings the original back.
 // Claude reads the rulebook first (Offer and Audience win), the claims note, the Learnings, the ADC notes, the winning ads
 // that fit the unit (lib/winning.js) and the unit itself. Nothing is published: the ads are suggestions to copy.
 import { modes } from './config.js';
@@ -254,7 +254,7 @@ async function swapHooks(ads, radarId) {
   } catch (e) { log('swap test', radarId, e.message); return ads.map(() => null); }
 }
 
-// "Make it more FeedMe" on one ad of a set: its hook is written again in one Claude call, kept within the ad's limit
+// "Make it more <brand>" on one ad of a set: its hook is written again in one Claude call, kept within the ad's limit
 // (100 characters), and its swap verdict is cleared, since it was the original's. The original stays for "Undo".
 const hookChecks = (issues, hook) => [...issues.filter(x => !/^hook/.test(x)), ...lint(hook, { onScreen: true }).map(x => `hook: ${x}`)];
 function adAt(setId, i) {
@@ -265,10 +265,10 @@ function adAt(setId, i) {
   return { row, data, ad, swap: json(row.swap, []) };
 }
 const saveSet = (row, data, swap) => run('UPDATE ad_suggestions SET data = ?, swap = ? WHERE id = ? AND brand_id = ?', JSON.stringify(data), JSON.stringify(swap), row.id, B());
-export async function moreFeedMe(setId, i) {
+export async function moreBrand(setId, i) {
   const { row, ad, swap } = adAt(setId, i);
-  if (swaptest.parseRecord(ad.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
-  const r = await swaptest.moreFeedMe({ kind: 'concept', text: ad.hook, format: `${ad.funnel} ad`, anchor: ad.anchor, anchor_words: ad.anchor_words }, swap[Number(i)] || null,
+  if (swaptest.parseRecord(ad.swap_rewrite)?.kept === 'rewrite') throw new Error(`It was already made more ${brandCtx().core.name}: undo it first.`);
+  const r = await swaptest.moreBrand({ kind: 'concept', text: ad.hook, format: `${ad.funnel} ad`, anchor: ad.anchor, anchor_words: ad.anchor_words }, swap[Number(i)] || null,
     list => trace.context({ task: 'rewrite', ref_id: row.radar_item_id }, () => claude.rewriteGeneric(list, brandText())));
   const text = Array.from(r.text).slice(0, claude.AD_LIMITS.hook).join('');
   const now = adAt(setId, i);
@@ -277,7 +277,7 @@ export async function moreFeedMe(setId, i) {
   now.swap[Number(i)] = null;
   saveSet(now.row, now.data, now.swap);
 }
-export function undoFeedMe(setId, i) {
+export function undoBrand(setId, i) {
   const { row, data, ad, swap } = adAt(setId, i);
   const r = swaptest.parseRecord(ad.swap_rewrite);
   if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');

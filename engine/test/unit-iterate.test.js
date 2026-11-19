@@ -223,7 +223,7 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
   assert.match(card, /How branded: <span class="pill ">any food app<\/span>/);
   assert.match(card, /How branded: <span class="pill ">any brand<\/span>/);
   assert.doesNotMatch(card, /rewritten after the swap test/);
-  assert.ok(card.includes(`action="/productions/${tones[2].id}/more-feedme"`) && !card.includes(`action="/productions/${tones[0].id}/more-feedme"`),
+  assert.ok(card.includes(`action="/productions/${tones[2].id}/more-brand"`) && !card.includes(`action="/productions/${tones[0].id}/more-brand"`),
     '"Make it more FeedMe" where another brand could post it');
   assert.match(card, /then the swap test says how branded their hooks are\. Variants keep this video's branding level \(Light\) and its end clip choice\./);
   assert.match(card, /Checks: <span class="pill (ok|warn|bad)">/);
@@ -385,13 +385,13 @@ test('a variant hook any brand could post is judged, not rewritten; "Make it mor
   assert.deepEqual([a, b, c].map(v => v.swap_rewrite), [null, null, null]);
   let page = (await get(`/productions/${a.id}`)).text;
   assert.match(page, /How branded: <span class="pill ">any brand<\/span> "a calm night"/);
-  assert.match(page, new RegExp(`action="/productions/${a.id}/more-feedme" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
+  assert.match(page, new RegExp(`action="/productions/${a.id}/more-brand" class="row small more-brand"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
 
   // On request: one Claude call with the judge's words, then a free render of the new words.
   const buildsBefore = builds.length;
   let r;
   const asked = await stubbed(() => [{ n: 1, text: 'one swipe and the night is calm', anchor: 'the swipe', anchor_words: 'one swipe', changed: 'built on the swipe' }], async () => {
-    r = await post(`/productions/${a.id}/more-feedme`, {});
+    r = await post(`/productions/${a.id}/more-brand`, {});
   });
   assert.match(msg(r), /A more FeedMe hook is in\. It renders again, free\. Undo brings the original back\./);
   assert.equal(asked.length, 1, 'one call, no swap test after it');
@@ -411,10 +411,10 @@ test('a variant hook any brand could post is judged, not rewritten; "Make it mor
   assert.ok(svml.includes('one swipe') && !svml.includes('a calm night'), 'the new words are in the Source');
   page = (await get(`/productions/${a.id}`)).text;
   assert.match(page, /How branded: not checked<br><span class="meta">made more FeedMe on request, before: "a calm night in" · built on the swipe<\/span>/);
-  assert.ok(page.includes(`action="/productions/${a.id}/more-feedme/undo"`));
-  assert.match(msg(await post(`/productions/${a.id}/more-feedme`, {})), /already made more FeedMe: undo it first/);
+  assert.ok(page.includes(`action="/productions/${a.id}/more-brand/undo"`));
+  assert.match(msg(await post(`/productions/${a.id}/more-brand`, {})), /already made more FeedMe: undo it first/);
 
-  const u = await post(`/productions/${a.id}/more-feedme/undo`, {});
+  const u = await post(`/productions/${a.id}/more-brand/undo`, {});
   assert.match(msg(u), /The original hook is back\. It renders again, free\./);
   await until(() => settled(production.get(a.id)));
   v = production.get(a.id);
@@ -430,7 +430,7 @@ test('a variant hook any brand could post is judged, not rewritten; "Make it mor
   });
   assert.equal(offerCalls.length, 2, 'the batch and the swap test only');
   assert.equal(production.get(ids[0]).swap_rewrite, null);
-  assert.match(msg(await post(`/productions/${ids[0]}/more-feedme`, {})), /Only a variant that is not being made/, 'no "Make it more FeedMe" on an offer variant');
+  assert.match(msg(await post(`/productions/${ids[0]}/more-brand`, {})), /Only a variant that is not being made/, 'no "Make it more FeedMe" on an offer variant');
 });
 
 test('a variant of a photo is a video and a static; a song file goes with the variants and is mixed in', async () => {

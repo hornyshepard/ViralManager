@@ -116,7 +116,7 @@ test('the swap test only measures: lines are judged once and nothing is rewritte
 test('"Make it more FeedMe" rewrites one line in one Claude call, and Undo brings the original back', async () => {
   const l = one('SELECT * FROM campaign_lines WHERE text = ?', 'Life is better with friends');
   const from = prompts.length;
-  const r = await post(`/lines/${l.id}/more-feedme`);
+  const r = await post(`/lines/${l.id}/more-brand`);
   assert.equal(r.status, 302);
   assert.deepEqual(tasks(from), ['rewrite'], 'one call, only for this line');
   assert.match(prompts.at(-1), /1\. \[line, campaign, at most \d+ words\] "Life is better with friends" \| a phone network could post it, because of: "Life is better with friends"/);
@@ -126,8 +126,8 @@ test('"Make it more FeedMe" rewrites one line in one Claude call, and Undo bring
   assert.deepEqual([now.text, now.anchor, now.swap_test, record.by, record.from], ['One swipe each. Dinner, decided.', 'the swipe', null, 'request', 'Life is better with friends']);
   const page = await get(`/sprints/${l.sprint_id}`);
   assert.match(page, /made more FeedMe on request, before: "Life is better with friends"/);
-  assert.match(page, new RegExp(`action="/lines/${l.id}/more-feedme/undo"`));
-  await post(`/lines/${l.id}/more-feedme/undo`);
+  assert.match(page, new RegExp(`action="/lines/${l.id}/more-brand/undo"`));
+  await post(`/lines/${l.id}/more-brand/undo`);
   const back = one('SELECT * FROM campaign_lines WHERE id = ?', l.id);
   assert.deepEqual([back.text, JSON.parse(back.swap_test).verdict, back.swap_rewrite], ['Life is better with friends', 'anyone', null]);
   assert.deepEqual(tasks(from), ['rewrite'], 'Undo costs nothing');

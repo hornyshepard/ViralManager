@@ -390,7 +390,7 @@ function deepCard(i, x, n, latest, uploads) {
   return html`<article class="card adaptation-card deep" id="adaptation-${n + 1}">
     <h3>${n + 1}. ${x.title}</h3>
     <div class="tags">${adapt.tags(x)}</div>
-    ${adapt.detailView(x, { more: `/radar/${i.id}/adaptations/${n}/more-feedme` })}
+    ${adapt.detailView(x, { more: `/radar/${i.id}/adaptations/${n}/more-brand` })}
     <div class="deep-actions">${original ? html`${original}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details><details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
     : slides ? html`${slides}<details><summary class="small">Or adapt a single photo or video</summary>${own}</details>` : shoot
     ? html`<h4>Shot it? Adapt your footage or photo</h4>${own}<details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
@@ -871,20 +871,20 @@ radar.post('/radar/:id/chat/:mid/save', requireUser, (req, res) => {
 });
 
 // "Make it more <brand>" on one adaptation's hook: one Claude call, on request. It takes a few seconds, so the page waits.
-radar.post('/radar/:id/adaptations/:n/more-feedme', requireUser, adaptLimit, async (req, res) => {
+radar.post('/radar/:id/adaptations/:n/more-brand', requireUser, adaptLimit, async (req, res) => {
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
-    await adapt.moreFeedMe(id, n, req.user.id);
+    await adapt.moreBrand(id, n, req.user.id);
     backTo(res, id, `adaptation-${n + 1}`, `A more ${brandCtx().core.name} hook is in. Undo brings the original back.`);
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
 // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
-radar.post('/radar/:id/adaptations/:n/more-feedme/undo', requireUser, (req, res) => {
+radar.post('/radar/:id/adaptations/:n/more-brand/undo', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
-    const r = adapt.undoFeedMe(id, n, req.user.id);
+    const r = adapt.undoBrand(id, n, req.user.id);
     const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: r.to });
     res.redirect(askWhy(`/radar/${id}?ok=${encodeURIComponent('The original hook is back.')}#adaptation-${n + 1}`, why));
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }

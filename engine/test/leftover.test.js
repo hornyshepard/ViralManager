@@ -13,7 +13,7 @@ const ROOT = path.resolve(ENGINE, '..');
 const ROOTS = ['engine/lib', 'engine/routes', 'engine/public', 'engine/scripts', 'cloudflare'];
 const SKIP_FILES = new Set(['engine/scripts/brand1-kit.js', 'engine/scripts/brand1-import.js', 'engine/scripts/brand1-accounts.json']);
 const WHOLE = new Set(['NL', 'EUR']);
-const SLICES = new Set(['PR2b', 'PR3', 'PR5', 'demo', 'import-data', 'permanent']);
+const SLICES = new Set(['PR2b', 'PR3', 'PR5', 'demo', 'import-data', 'permanent', 'next-release']);
 
 function* walk(rel) {
   const abs = path.join(ROOT, rel);

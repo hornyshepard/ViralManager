@@ -6,6 +6,7 @@ import { ROOT, config, modes, redirectUri, DATA_DIR } from './lib/config.js';
 import { db } from './lib/db.js';
 import { migrateBrands } from './lib/brand-migrate.js';
 import { sessionMiddleware } from './lib/auth.js';
+import { oldRoutes } from './lib/old-routes.js';
 import { sealStoredTokens } from './lib/tiktok.js';
 import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
@@ -95,6 +96,7 @@ export function createApp() {
   app.get('/health', (req, res) => res.json(health.status()));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
+  app.use(oldRoutes); // 307 from the renamed "more brand" addresses, for one release (lib/old-routes.js)
   app.use(sessionMiddleware);
   // the brand of the request: /b/<slug>/… checked against the person, old addresses sent there (lib/brand-request.js)
   app.use(brandMiddleware(notFound));

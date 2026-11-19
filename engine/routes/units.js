@@ -170,7 +170,7 @@ function adCard(a, n, verdict, examples, u, setId, ctx) {
       <dt>AI label</dt><dd>${a.disclosure.ai_label ? html`<span class="pill warn">yes</span> AI-generated footage` : 'no'}</dd>
       ${a.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(a)}</dd>` : ''}
       <dt>${LEAD}</dt><dd>${verdict ? badge(verdict) : 'not checked'}${a.swap_rewrite ? html`<br>${rewriteNote(a.swap_rewrite)}` : ''}
-        ${verdict || a.swap_rewrite ? moreButton(`/units/${u.id}/ads/${setId}/${n - 1}/more-feedme`, a.swap_rewrite, verdict) : ''}</dd>
+        ${verdict || a.swap_rewrite ? moreButton(`/units/${u.id}/ads/${setId}/${n - 1}/more-brand`, a.swap_rewrite, verdict) : ''}</dd>
       <dt>Test</dt><dd>${a.test.variable} against ${a.test.against}, equal budgets · ${a.test.metric}<br><span class="muted">Kill: ${a.test.kill_rule}</span></dd>
     </dl>
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
@@ -525,16 +525,16 @@ function showcasePage(req, u, set) {
   </div>`, { bare: true });
 }
 
-// "Make it more <brand>" on one ad's hook (lib/ads.js moreFeedMe): one Claude call, on request, and "Undo". The page waits.
-units.post('/units/:id/ads/:set/:i/more-feedme', requireUser, async (req, res) => {
+// "Make it more <brand>" on one ad's hook (lib/ads.js moreBrand): one Claude call, on request, and "Undo". The page waits.
+units.post('/units/:id/ads/:set/:i/more-brand', requireUser, async (req, res) => {
   const to = `/units/${Number(req.params.id)}?set=${Number(req.params.set)}#ad-${Number(req.params.i) + 1}`;
-  try { await ads.moreFeedMe(Number(req.params.set), Number(req.params.i)); back(res, to, `A more ${brandCtx().core.name} hook is in. Undo brings the original back.`); } catch (e) { back(res, to, e.message, true); }
+  try { await ads.moreBrand(Number(req.params.set), Number(req.params.i)); back(res, to, `A more ${brandCtx().core.name} hook is in. Undo brings the original back.`); } catch (e) { back(res, to, e.message, true); }
 });
-units.post('/units/:id/ads/:set/:i/more-feedme/undo', requireUser, (req, res) => {
+units.post('/units/:id/ads/:set/:i/more-brand/undo', requireUser, (req, res) => {
   const to = `/units/${Number(req.params.id)}?set=${Number(req.params.set)}#ad-${Number(req.params.i) + 1}`;
   try {
     // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
-    const r = ads.undoFeedMe(Number(req.params.set), Number(req.params.i));
+    const r = ads.undoBrand(Number(req.params.set), Number(req.params.i));
     back(res, askWhy(to, taste.record({ kind: 'feedme_rewrite', refId: Number(req.params.set), userId: req.user.id, what: r.to })), 'The original hook is back.');
   } catch (e) { back(res, to, e.message, true); }
 });

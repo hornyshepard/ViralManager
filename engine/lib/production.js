@@ -1233,7 +1233,7 @@ export function setVoice(id, voiceId) {
 // Variants of a finished piece along one axis (system/CONTENT-BRAIN.md, phase 4: one material build, many variants;
 // creative/5-refine/refine-iterate.md: change one thing, keep what won). One Claude call writes a batch
 // (claude.writeVariants, task iterate), then the swap test says how branded their hooks are. Nothing is rewritten by
-// itself: "Make it more FeedMe" on a variant (moreFeedMe below) is one call more, when a person clicks it.
+// itself: "Make it more <brand>" on a variant (moreBrand below) is one call more, when a person clicks it.
 // A variant keeps its parent's branding level and its end clip choice.
 // - caption, offer, pain, tov: new words over the parent's own footage (an upload's file, or a generated video's
 //   "Footage without text"), rendered on this laptop at no charge, then checked and given the parent's song.
@@ -1376,12 +1376,12 @@ export async function givenVariant(parentId, words, { axis = 'ad', note = null, 
 // The hook is the first beat's words, else the end card, else the title.
 const withHook = (v, text) => (v.beats.length ? { ...v, beats: v.beats.map((b, m) => (m ? b : { ...b, text })) } : v.cta ? { ...v, cta: text } : { ...v, title: text });
 
-// "Make it more FeedMe" on one variant, when a person clicks it: its hook is written again in one Claude call, within a
+// "Make it more <brand>" on one variant, when a person clicks it: its hook is written again in one Claude call, within a
 // beat's length (at most 7 words, or the hook's own count). A variant already rendered is rendered again with it, here and
 // free; a style variant's shot list keeps its timing and gets the new words. The original stays for "Undo". An offer
 // variant's hook is its parent's, word for word, so it has no button.
 const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
-export const canMoreFeedMe = p => Boolean(p?.parent_id) && p.variant_axis !== 'offer' && Boolean(p.overlay) && !inProgress(p)
+export const canMoreBrand = p => Boolean(p?.parent_id) && p.variant_axis !== 'offer' && Boolean(p.overlay) && !inProgress(p)
   && (p.kind === 'variant' ? ['done', 'error'].includes(p.status) : ['draft', 'error'].includes(p.status) && !canPickUp(p));
 function setHook(p, text, anchor, swap) {
   const words = withHook(json(p.overlay), text);
@@ -1396,13 +1396,13 @@ function setHook(p, text, anchor, swap) {
 }
 // The ledger's name for the variants of one video: they are retried and made again as a set.
 const variantSet = p => ({ type: 'variant_set', id: p.parent_id ?? p.id });
-export async function moreFeedMe(id, userId = null) {
+export async function moreBrand(id, userId = null) {
   const p = get(id);
-  if (!canMoreFeedMe(p)) throw new Error('Only a variant that is not being made gets a more FeedMe hook.');
-  if (swaptest.parseRecord(p.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
+  if (!canMoreBrand(p)) throw new Error(`Only a variant that is not being made gets a more ${brandCtx().core.name} hook.`);
+  if (swaptest.parseRecord(p.swap_rewrite)?.kept === 'rewrite') throw new Error(`It was already made more ${brandCtx().core.name}: undo it first.`);
   const words = json(p.overlay);
   const from = hookOf(words);
-  const r = await swaptest.moreFeedMe({ kind: 'concept', text: from, format: 'video variant', anchor: words.anchor, anchor_words: words.anchor_words },
+  const r = await swaptest.moreBrand({ kind: 'concept', text: from, format: 'video variant', anchor: words.anchor, anchor_words: words.anchor_words },
     json(p.swap_test, null), list => trace.context({ task: 'rewrite', ref_id: p.id }, () => claude.rewriteGeneric(list, brandText())));
   const text = String(r.text).split(/\s+/).filter(Boolean).slice(0, Math.max(7, wordCount(from))).join(' ');
   const record = { ...r.record, to: text };
@@ -1411,11 +1411,11 @@ export async function moreFeedMe(id, userId = null) {
   ledger.record({ userId }, { kind: 'change', action: 'regenerate', subject: variantSet(p), payload: { what: 'more on-brand hook', previous_ids: [p.id] } });
   return { render };
 }
-export function undoFeedMe(id, userId = null) {
+export function undoBrand(id, userId = null) {
   const p = get(id);
   const r = swaptest.parseRecord(p?.swap_rewrite);
   if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
-  if (!canMoreFeedMe(p)) throw new Error('Wait until it is made.');
+  if (!canMoreBrand(p)) throw new Error('Wait until it is made.');
   const words = json(p.overlay);
   // record: the rewrite taken back, a no to it (lib/taste.js).
   const render = setHook(p, r.from, { anchor: r.anchor ?? words.anchor, anchor_words: r.anchor_words ?? words.anchor_words },
