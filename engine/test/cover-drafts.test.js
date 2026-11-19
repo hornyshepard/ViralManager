@@ -11,7 +11,7 @@ const drafts = await import('../lib/cover-drafts.js');
 const carousel = await import('../lib/carousel.js');
 const production = await import('../lib/production.js');
 const spend = await import('../lib/spend.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { run, one, all } = await import('../lib/db.js');
 const { withBrand } = await import('../lib/brand-context.js');
 
@@ -115,7 +115,7 @@ test('a pick puts the draft on slide 1 as AI', async () => {
   drafts.pick(id, d.id, { userId: 1 });
   const s = carousel.slidesOf(production.get(id))[0];
   assert.deepEqual([s.file !== d.file, s.ai], [true, true]);
-  assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, s.file)), PNG);
+  assert.deepEqual(fs.readFileSync(path.join(UPLOADS, s.file)), PNG);
   assert.equal(production.get(id).cover_draft_id, d.id);
 });
 
@@ -144,5 +144,5 @@ test('a later pick keeps the earlier draft file', async () => {
   drafts.pick(id, a.id, {});
   await round();
   drafts.pick(id, drafts.roundsOf(id).current[1].id, {});
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, a.file)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, a.file)));
 });

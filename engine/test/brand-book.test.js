@@ -17,7 +17,7 @@ const book = await import('../lib/brandbook.js');
 const statics = await import('../lib/statics.js');
 const src = await import('../lib/hypit-source.js');
 const claude = await import('../lib/claude.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 const { brandCtx } = await import('../lib/brand-kit-store.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
@@ -90,7 +90,7 @@ test('the statics: the brand book\'s pink; "Feed Me", with the original face onl
   assert.deepEqual(Object.keys(statics.COLOURS), ['cream', 'pink', 'ink']);
   assert.ok(fs.readFileSync(book.faceOf(brandCtx()).file, 'utf8').includes('fill="#FF5087"'), 'the face, with its tongue pink');
 
-  fs.writeFileSync(path.join(UPLOAD_DIR, 'x.jpg'), 'x');
+  fs.writeFileSync(path.join(UPLOADS, 'x.jpg'), 'x');
   const plain = statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', cta: 'Sign up' }, pictures: { main: { file: 'x.jpg', w: 10, h: 10 } } }) });
   assert.deepEqual([plain.face, plain.mascot, plain.wordmark], [false, false, true], 'the face and BLOB are off until ticked; the name is ticked, as before');
   const unsigned = statics.pageHtml(plain, 'headline', '9:16');

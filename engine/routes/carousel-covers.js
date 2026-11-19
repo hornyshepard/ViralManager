@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { brandFileForRead } from '../lib/brand-files.js';
 import { one, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash } from '../lib/html.js';
@@ -151,7 +151,7 @@ carouselCovers.post('/productions/:id/finals', ...paid, (req, res) => {
 carouselCovers.get('/productions/:id/covers/:draft/picture', requireUser, (req, res) => {
   const p = carouselOf(req.params.id);
   const d = p && one('SELECT file FROM cover_drafts WHERE id = ? AND production_id = ? AND brand_id = ?', Number(req.params.draft), p.id, B());
-  const file = d?.file && path.join(UPLOAD_DIR, path.basename(d.file));
+  const file = d?.file && brandFileForRead('uploads', path.basename(d.file), p.brand_id);
   if (!file || !fs.existsSync(file)) return res.status(404).end();
   res.sendFile(file);
 });

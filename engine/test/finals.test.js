@@ -16,7 +16,8 @@ globalThis.fetch = async () => {
   return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(a) }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }),
     { status: 200, headers: { 'content-type': 'application/json' } });
 };
-const { modes, UPLOAD_DIR } = await import('../lib/config.js');
+const { modes } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const images = await import('../lib/images.js');
 const finals = await import('../lib/finals.js');
 const carousel = await import('../lib/carousel.js');
@@ -31,7 +32,7 @@ const WRONG = { ...CLEAN, matches_description: false };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAD0lEQVR4nGP8z8Dwn4EIAABBrQEAzgFkdQAAAABJRU5ErkJggg==', 'base64');
 let seeds = [];
 const stub = async ({ seed }) => { seeds.push(seed); return { bytes: PNG, mediaType: 'image/png', usd: 0.01 }; };
-const put = name => { fs.writeFileSync(path.join(UPLOAD_DIR, name), PNG); return name; };
+const put = name => { fs.writeFileSync(path.join(UPLOADS, name), PNG); return name; };
 
 // A carousel of `count` slides with the cover picked: slide 0 holds the cover's own copy, the rest are empty.
 function setup(count = 3) {
@@ -73,7 +74,7 @@ test('three failures keep the last image and flag', async () => {
   const r = await finals.paintFinals(id);
   assert.deepEqual(r.flagged, [2]);
   assert.equal(seeds.length, 4);
-  assert.ok(slide(id, 2).file && fs.existsSync(path.join(UPLOAD_DIR, slide(id, 2).file)));
+  assert.ok(slide(id, 2).file && fs.existsSync(path.join(UPLOADS, slide(id, 2).file)));
   assert.equal(slide(id, 2).check.attempts, 3);
   assert.equal(finals.flagOf(production.get(id)), 'Check before posting: slide 3 (text in the picture)');
 });
@@ -119,7 +120,7 @@ test('a flag goes when the person puts a new picture on the slide', async () => 
   await finals.paintFinals(id);
   assert.match(finals.flagOf(production.get(id)), /^Check before posting: slide 2/);
   const name = put(`mine-${id}.png`);
-  await carousel.replacePicture(id, 1, { path: path.join(UPLOAD_DIR, name), filename: name });
+  await carousel.replacePicture(id, 1, { path: path.join(UPLOADS, name), filename: name });
   assert.equal(finals.flagOf(production.get(id)), null);
 });
 
@@ -173,7 +174,7 @@ test('the estimate is the worst case for the empty slides', () => {
 test('a photo added to an empty slide during finals is kept untouched', async () => {
   const id = setup(3);
   const photo = put(`mid-${id}.jpg`);
-  const before = fs.readFileSync(path.join(UPLOAD_DIR, photo));
+  const before = fs.readFileSync(path.join(UPLOADS, photo));
   images.setPainter(async args => {
     if (!seeds.length) { // the first paint: the person uploads a photo to slide 3
       const slides = carousel.slidesOf(production.get(id));
@@ -186,7 +187,7 @@ test('a photo added to an empty slide during finals is kept untouched', async ()
   assert.equal(r.painted, 1, 'slide 2 only');
   assert.equal(slide(id, 2).file, photo);
   assert.equal(slide(id, 2).ai, false);
-  assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, photo)), before);
+  assert.deepEqual(fs.readFileSync(path.join(UPLOADS, photo)), before);
   assert.equal(slide(id, 2).check, undefined);
 });
 

@@ -96,3 +96,63 @@ test('productions file routes refuse a traversal name', async () => {
   assert.equal(await getAs('feedme', `/productions/${ids.b1}/file/..%2F..%2F${T}%2Fuploads%2Fx.mp4`), 404);
   assert.equal(await getAs('feedme', `/productions/${ids.b1}/pictures/..%2F..%2F${T}%2Fuploads%2Fx.mp4`), 404);
 });
+
+// ---------------------------------------------------------------- Task 3: statics, carousels, pictures and character thumbs
+// A fake Chrome (ENGINE_CHROME) that "draws" by copying one big PNG to its --screenshot path, so no browser runs.
+const png = path.join(dir, 'shot.png');
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=1080x2200', '-frames:v', '1', png]);
+const fakeChrome = path.join(dir, 'fake-chrome.sh');
+fs.writeFileSync(fakeChrome, `#!/bin/sh\nfor a in "$@"; do case "$a" in --screenshot=*) cp '${png}' "\${a#--screenshot=}";; esac; done\n`, { mode: 0o755 });
+const statics = await import('../lib/statics.js');
+const carousel = await import('../lib/carousel.js');
+const view = await import('../routes/characters-view.js');
+const { brandDir } = await import('../lib/brand-files.js');
+
+test('a static and a carousel slide are written under the brand', async () => {
+  process.env.ENGINE_CHROME = fakeChrome;
+  try {
+    await withTestBrand(async () => {
+      const s = await statics.create({ title: 'TB static', headline: 'hello there' });
+      await statics.startDraw(s, { anyway: true });
+      fs.copyFileSync(png, path.join(uploadDir(T), 'tb-slide.png'));
+      const c = carousel.create({ count: 1, title: 'TB carousel' });
+      run('UPDATE productions SET slides = ? WHERE id = ?', JSON.stringify([{ ...carousel.slidesOf(production.get(c))[0], file: 'tb-slide.png', w: 1080, h: 2200 }]), c);
+      await carousel.startRender(c);
+      for (const id of [s, c]) {
+        const p = production.get(id);
+        assert.equal(p.status, 'done', p.error || '');
+        const outs = JSON.parse(p.outputs);
+        assert.ok(outs.length > 0);
+        for (const o of outs) {
+          assert.ok(fs.existsSync(path.join(uploadDir(T), o.file)), `${o.file} is in Test Brand's folder`);
+          assert.ok(!fs.existsSync(path.join(uploadDir(1), o.file)), `${o.file} is not in brand 1's folder`);
+        }
+      }
+    });
+  } finally { delete process.env.ENGINE_CHROME; }
+});
+
+test('statics, carousels and characters file routes give 404 across brands', async () => {
+  for (const f of ['b1-static.jpg', 'b1-slide.jpg', 'b1-swap.mp4']) fs.writeFileSync(path.join(uploadDir(1), f), 'feedme');
+  const st = Number(run(`INSERT INTO productions (brand_id, kind, title, status, design) VALUES (1, 'static', 'B1 static', 'draft', ?)`,
+    JSON.stringify({ pictures: { main: { file: 'b1-static.jpg', w: 10, h: 10 } } })).lastInsertRowid);
+  const car = Number(run(`INSERT INTO productions (brand_id, kind, title, status, slides) VALUES (1, 'carousel', 'B1 carousel', 'draft', ?)`,
+    JSON.stringify([{ file: 'b1-slide.jpg', w: 10, h: 10 }])).lastInsertRowid);
+  const sw = Number(run(`INSERT INTO character_swaps (brand_id, character_id, source_kind, status, result) VALUES (1, 'frank-mey', 'upload', 'done', 'b1-swap.mp4')`).lastInsertRowid);
+  for (const u of [`/productions/${st}/static/picture/main`, `/productions/${car}/carousel/picture/0`, `/characters/swaps/${sw}/file/result`]) {
+    assert.equal(await getAs('feedme', u), 200, `brand 1 reaches ${u}`);
+    assert.equal(await getAs('testbrand', u), 404, u);
+  }
+  // A Test Brand swap whose stored name points at brand 1's file finds nothing: the name is read in Test Brand's folder.
+  const tsw = Number(run(`INSERT INTO character_swaps (brand_id, character_id, source_kind, status, result) VALUES (?, 'x', 'upload', 'done', ?)`, T, `../../1/uploads/b1-swap.mp4`).lastInsertRowid);
+  assert.equal(await getAs('testbrand', `/characters/swaps/${tsw}/file/result`), 404);
+});
+
+test('a character thumb is per brand', async () => {
+  const src = path.join(dir, 'face.png');
+  fs.copyFileSync(png, src);
+  let sent = null;
+  const res = { set() { return this; }, sendFile(f) { sent = f; } };
+  await withTestBrand(() => view.sendPicture({ query: { w: '96' } }, res, src));
+  assert.ok(sent && sent.startsWith(brandDir('thumbs', T) + path.sep), sent);
+});

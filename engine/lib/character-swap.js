@@ -45,7 +45,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { UPLOAD_DIR, DATA_DIR, config } from './config.js';
+import { DATA_DIR, config } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { db, one, all, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as characters from './characters.js';
@@ -75,7 +76,7 @@ const r1 = x => Math.round(x * 10) / 10;
 const r2 = x => Math.round(x * 100) / 100;
 const sum = xs => r2(xs.reduce((a, x) => a + (Number(x) || 0), 0));
 const hex = () => crypto.randomBytes(6).toString('hex');
-const up = f => (f ? path.join(UPLOAD_DIR, path.basename(f)) : null);
+const up = f => (f ? brandFileForRead('uploads', path.basename(f)) : null);
 
 export const get = id => one('SELECT * FROM character_swaps WHERE id = ? AND brand_id = ?', Number(id), B());
 export const forCharacter = id => all('SELECT * FROM character_swaps WHERE character_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 50', String(id), B());
@@ -724,7 +725,7 @@ export function sourceInfo(kind, ref) {
 // The source's file, copied into the uploads under the swap's own name. A Radar save's video is its clean copy or a fresh
 // download (free, local); a piece gives its own footage before its words.
 async function fetchSource(s) {
-  const to = ext => path.join(UPLOAD_DIR, `swap-${s.id}-source-${hex()}${ext}`);
+  const to = ext => brandFile('uploads', `swap-${s.id}-source-${hex()}${ext}`);
   const copy = from => { const t = to(path.extname(from) || '.mp4'); try { fs.linkSync(from, t); } catch { fs.copyFileSync(from, t); } return t; };
   if (s.source_kind === 'radar') {
     const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(s.source_ref), B());
@@ -806,7 +807,7 @@ export async function prepare(id, { prompt } = {}) {
       kept = r1(Math.min(meta.duration, MAX_SECONDS));
       if (!s.input || !fs.existsSync(up(s.input))) {
         stage(id, `getting the video ready: 720p, ${kept} s`);
-        input = path.join(UPLOAD_DIR, `swap-${id}-in-${hex()}.mp4`);
+        input = brandFile('uploads', `swap-${id}-in-${hex()}.mp4`);
         const scale = meta.width <= meta.height ? `scale=${Math.min(720, meta.width - (meta.width % 2))}:-2` : `scale=-2:${Math.min(720, meta.height - (meta.height % 2))}`;
         await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', source, '-t', String(kept), '-vf', scale, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
           ...(meta.audio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-movflags', '+faststart', input], { timeout: 300_000 });
@@ -903,7 +904,7 @@ async function runAnchor(id) {
       if (list[k]) continue;
       stage(id, parts.length > 1 ? `making the anchor picture for part ${k + 1} of ${parts.length}` : 'making the anchor picture');
       const at = await anchorTime(up(s.input), p.start, p.end - p.start);
-      const frame = path.join(UPLOAD_DIR, `swap-${id}-frame-${hex()}.jpg`);
+      const frame = brandFile('uploads', `swap-${id}-frame-${hex()}.jpg`);
       await frameAt(source, at, frame);
       const m = await production.probe(frame);
       const prompt = framePrompt(c, plan, { refs: refs.length, later: k > 0 });
@@ -926,7 +927,7 @@ async function runVideo(id) {
     const plan = json(s.plan);
     if (s.route === 'photo') return await runPhoto(id, s, c, plan);
     const input = up(s.input);
-    const raw = path.join(UPLOAD_DIR, `swap-${id}-raw-${hex()}.mp4`);
+    const raw = brandFile('uploads', `swap-${id}-raw-${hex()}.mp4`);
     const prompts = {};
     const parts = piecesOf(s).pieces;
     const anchors = anchorList(s, parts);
@@ -1122,7 +1123,7 @@ function done(id, { result, compare, startStrip = null, qa: checked, prompts, ba
     ...(s.media === 'photo' ? {} : { background: 'generated' }),
     is_ai: true, human_review: 'pending', ai_label: true,
   };
-  fs.writeFileSync(path.join(UPLOAD_DIR, `swap-${id}-manifest.json`), JSON.stringify(manifest, null, 2));
+  fs.writeFileSync(brandFile('uploads', `swap-${id}-manifest.json`), JSON.stringify(manifest, null, 2));
   run(`UPDATE character_swaps SET status = 'done', stage = NULL, error = NULL, result = ?, compare = ?, start_strip = ?, qa = ?, manifest = ?, finished_at = CURRENT_TIMESTAMP${background ? ', background = ?' : ''} WHERE id = ? AND brand_id = ?`,
     result, compare, startStrip, JSON.stringify(checked), JSON.stringify(manifest), ...(background ? [JSON.stringify(background)] : []), id, B());
 }
@@ -1310,7 +1311,7 @@ async function runBackground(id) {
       models: [...new Set(calls.filter(x => x.outcome === 'done').map(x => x.model))], calls, estimate_usd: r2((Number(now.estimate_usd) || 0) + (Number(backgroundOf(now).estimate_usd) || 0)), paid_usd: now.paid_usd,
       output_sha256: crypto.createHash('sha256').update(bytes).digest('hex'), qa_status: status, is_ai: true, human_review: 'pending', ai_label: true,
     };
-    fs.writeFileSync(path.join(UPLOAD_DIR, `swap-${id}-real-manifest.json`), JSON.stringify(manifest, null, 2));
+    fs.writeFileSync(brandFile('uploads', `swap-${id}-real-manifest.json`), JSON.stringify(manifest, null, 2));
     setBackground(id, { status: 'done', stage: null, error: null, result, compare, sides, qa: qaOut, manifest, finished_at: new Date().toISOString() });
   } catch (e) { failBackground(id, e); }
 }
@@ -1328,7 +1329,7 @@ export async function makePiece(id, userId = null, { version = 'model' } = {}) {
   if (made && production.get(made)) throw new Error(`A piece was made from it already: #${made}.`);
   const from = up(real ? bg.result : s.result);
   if (!fs.existsSync(from)) throw new Error('Its file is missing.');
-  const to = path.join(UPLOAD_DIR, `src-${crypto.randomBytes(12).toString('hex')}${path.extname(from)}`);
+  const to = brandFile('uploads', `src-${crypto.randomBytes(12).toString('hex')}${path.extname(from)}`);
   fs.copyFileSync(from, to);
   try {
     const pid = await production.createUpload({ path: to, mimetype: s.media === 'photo' ? 'image/jpeg' : 'video/mp4' }, { userId });

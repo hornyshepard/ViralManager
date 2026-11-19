@@ -4,7 +4,7 @@
 // A real photo (file, not ai) is never touched. One run at a time per carousel, on the machine's queue as lib/cover-drafts.js.
 import fs from 'node:fs';
 import path from 'node:path';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { one } from './db.js';
 import { B, withBrand } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
@@ -68,7 +68,7 @@ export async function paintFinals(productionId) {
   const [w, h] = sizeFor(frame);
   const people = ctx.hard_rules?.ai_people === 'allowed';
   const look = async (file, s, background) => {
-    const data = fs.readFileSync(path.join(UPLOAD_DIR, file)).toString('base64');
+    const data = fs.readFileSync(brandFileForRead('uploads', path.basename(file))).toString('base64');
     const seen = await inspectImage({ image: { data, media_type: MEDIA[path.extname(file)] || 'image/png' }, slideText: s.text, background, ctx });
     return checkImage(seen.facts, { ctx });
   };
@@ -104,7 +104,7 @@ export async function paintFinals(productionId) {
       try {
         const made = await paint({ prompt: imagePrompt(background, { people }), seed: (draft.seed + n + attempt * 7919) % 2147483647, frame, productionId: p.id, purpose: 'final' });
         // A picture painted again replaces the last one; the first is not kept on disk.
-        if (file) fs.rmSync(path.join(UPLOAD_DIR, file), { force: true });
+        if (file) fs.rmSync(brandFile('uploads', path.basename(file)), { force: true });
         file = made.file; usd = made.usd;
         c = await look(file, s0, background);
         error = null;
@@ -117,7 +117,7 @@ export async function paintFinals(productionId) {
     }
     // The slide may be gone, or hold a picture the person added meanwhile: that one is never replaced, and ours is dropped.
     const now = current(key);
-    if (!now || now.file) { if (file) fs.rmSync(path.join(UPLOAD_DIR, file), { force: true }); continue; }
+    if (!now || now.file) { if (file) fs.rmSync(brandFile('uploads', path.basename(file)), { force: true }); continue; }
     if (file) { carousel.setGenerated(p.id, key, { file, w, h }); painted++; }
     // No usable answer on the last attempt (a throw): the slide is flagged with the error.
     if (!check || error) check = { passed: false, matches: false, results: check?.results || [] };
