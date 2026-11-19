@@ -1,13 +1,14 @@
 // Stage, round 16 (2 Nov 2026): how do we make it bigger. A campaign starts ONLY from a posted piece the team marks by
 // hand as "it worked" (engine/lib/campaigns.js: Vetto detects no winner, people decide), runs the 8 steps of the room
 // with two gates that wait for a yes from Dumitru or Alina, then fills four channels; the merch channel becomes a drop
-// (engine/lib/drops.js: a reservation page unlocked by a code from the FeedMe app, no money taken).
+// (engine/lib/drops.js: a reservation page unlocked by a code from the brand's app, no money taken).
 // Data: VETTO_DATA (today: 3 posted, 0 measured, 0 marked, 0 campaigns, 0 drops, 0 reservations, 1 ad suggestion) plus
 // what the team does on this page, kept in ctx.state (localStorage vetto-r16-state-stage). Nothing is invented: zero is
 // said as zero. ?data=full holds only a count of campaigns (D.campaigns = 3), no names, steps, marks or drops: the page
 // says how many there are and that the snapshot does not describe them; it never makes up their details.
 (() => {
   const { D, T, CH, esc, num, count, svg } = R16;
+  const BN = (D.brand && D.brand.name) || '';
   const TB = D.tables || {};
 
   // ---------- the engine's own structure (engine/lib/campaigns.js, drops.js, prompts/campaign.js) ----------
@@ -25,7 +26,7 @@
     ['ads', 'Paid ads', 'TikTok and Meta', 'boost', 'Video ads from the winning piece, with new words, in 9:16, 4:5 and 1:1.'],
     ['organic', 'Organic series', 'More posts on our accounts', 'post', 'A series that keeps the winner’s format, on our TikTok and Instagram.'],
     ['statics', 'Banners and statics', 'Static ads and banners', 'make', 'Statics Vetto draws from a still of the winner and the campaign line.'],
-    ['merch', 'Merch', 'A drop, unlocked in the FeedMe app', 'save', 'A reservation page whose product carries the campaign line.'],
+    ['merch', 'Merch', `A drop, unlocked in the ${BN} app`, 'save', 'A reservation page whose product carries the campaign line.'],
   ].map(([key, label, sub, gl, what]) => ({ key, label, sub, gl, what }));
   const PARTS = ['idea', 'tension', 'line', 'format', 'character'];
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -134,7 +135,7 @@
     suggest: ['How do we start a campaign?', 'What waits for a yes?', 'Is there a drop?'],
     ask: [[/start|campaign|worked|winner/i, 'Start from a post that worked', 'Mark a posted piece “it worked”, then start a campaign from it.', { label: 'Show the posts', block: 'worked' }],
       [/yes|gate|wait|approve/i, 'Waiting for a yes', 'Gate 1 is the brief, Gate 2 the campaign idea. Dumitru or Alina approves.', { label: 'Show it', block: 'gates' }],
-      [/drop|merch|reserv|print/i, 'Drops', 'A reservation page for merch, unlocked by a code from the FeedMe app.', { label: 'Open Drops', tab: 'Drops' }],
+      [/drop|merch|reserv|print/i, 'Drops', `A reservation page for merch, unlocked by a code from the ${BN} app.`, { label: 'Open Drops', tab: 'Drops' }],
       [/channel|ads|paid|static|organic/i, 'Channels', 'Paid ads, organic series, banners and statics, merch.', { label: 'Show them', block: 'channels' }]],
 
     blocks: {
@@ -240,11 +241,11 @@
       dropflow: { title: 'A drop, step by step', shell: 'flush', w: 4, h: 5,
         render: (ctx) => { const f = facts(ctx), has = f.drops > 0;
           return T.checklist({ title: 'A drop, step by step', line: has ? `${num(f.drops)} ${f.drops === 1 ? 'drop' : 'drops'} made. Now the reservations.` : 'No drop yet. It comes from a campaign’s merch slot.',
-            items: [['The campaign line on the product', has], ['Product and sizes', has], ['A code from the FeedMe app', has], ['Reservations come in', f.res > 0], ['Print, or not: the team decides', false]] }); } },
+            items: [['The campaign line on the product', has], ['Product and sizes', has], [`A code from the ${BN} app`, has], ['Reservations come in', f.res > 0], ['Print, or not: the team decides', false]] }); } },
       dropnote: { title: 'Vetto noticed', head: false, w: 3, h: 5,
         render: (ctx) => { const f = facts(ctx);
           return T.insight({ title: 'Vetto noticed', glyph: 'campaign', small: 'How a drop counts',
-            text: 'A drop is unlocked by a code shown in the FeedMe app, so every reservation needs the app: it counts toward downloads.',
+            text: `A drop is unlocked by a code shown in the ${BN} app, so every reservation needs the app: it counts toward downloads.`,
             split: [['Drops', f.drops], ['Reservations', f.res]] }); } },
     },
   });

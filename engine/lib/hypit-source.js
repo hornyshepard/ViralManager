@@ -5,7 +5,7 @@
 // Instagram's styles, the GRWM presets), with one of TikTok's backgrounds. Emoji are drawn in Noto Color Emoji. Two shapes,
 // both with the end card last:
 // - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini
-//   clip that starts on it, all through Cloudflare. With the mascot on, every frame takes BLOB's reference sheet;
+//   clip that starts on it, all through Cloudflare. With the mascot on, every frame that shows the brand's mascot takes its reference sheet;
 //   frames after the first also take the first frame, so the cast and the room stay the same across shots.
 //   Seedance also makes each clip's own sound: the place and the food only, never speech or music, because a person
 //   picks the song (a TikTok sound when posting, or a song file mixed in locally by lib/production.js).
@@ -24,9 +24,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as characters from './characters.js';
-import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
+import { billed, compose, captureOf, lightOf, people, foods, mascotOf, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf, spokenText } from './voice.js';
-import { COLOURS } from './brandbook.js';
+import { colour } from './brandbook.js';
+import { brandCtx } from './brand-kit-store.js';
 import { FACES, LOOKS, DEFAULT_LOOK, isLook, lookOf, lookFor, look as lookNamed, svmlName, widthOf, layerFont, emojiRuns, hasEmoji } from './text-looks.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -59,7 +60,6 @@ const lines = (s, room, font, emoji = null) => wrap(s, room, font).map(l => rich
 const secs = v => `${Math.round(Number(v) * 10) / 10}s`;
 
 export const CAPTURE = 'A vertical frame from real phone footage, real rather than glossy, with slightly uneven exposure, faint grain and deep focus, the background sharp. No stray people in the background.';
-export const MASCOT_LOOK = 'The character is BLOB, exactly as drawn on its reference sheet, a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive, and the place around it stays realistic and true to life, not illustrated or painted.';
 const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no markings.';
 const NO_TEXT = 'No text, no logos, no readable labels, no phone screens.';
 // The rules of every AI shot. The app on a phone is only ever the brand end clip, real footage (lib/end-clip.js).
@@ -83,10 +83,15 @@ const lower = s => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(
 const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
 const and = xs => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
 export const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot && (shot?.uses || []).includes(x.name));
+// The mascot of the lock when the shot shows it (lib/shots.js cleanLock), and the names that are not the mascot.
+const mascotIn = (lock, shot) => (lock?.cast || []).find(x => x.mascot && (shot?.uses || []).includes(x.name)) || null;
+const notMascot = lock => u => !(lock?.cast || []).some(x => x.mascot && x.name === u);
+// The id the mascot's reference sheet has in a Source: its file name without the extension.
+const sheetId = m => m.sheet.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-');
 
 // ---------------------------------------------------------------- our characters (lib/characters.js)
 // A cast member with `character` is one of our characters: its approved pictures go with the first frame of every shot that
-// shows it, as BLOB's sheet does, and its look is read from its sheet (who, outfit, style), or kept from the lock when the
+// shows it, as the mascot's sheet does, and its look is read from its sheet (who, outfit, style), or kept from the lock when the
 // sheet is gone. Its pictures are copied to production/hypit/assets/characters/<id>/ (installCharacters) and declared once
 // in the Source as character-<id>-<role>.
 export const MAX_REFERENCES = 3;   // Nano Banana Pro on Cloudflare (production/hypit/packages/provider-cloudflare/src/support.js)
@@ -134,25 +139,26 @@ export function installCharacters(script, assetsDir, { mascot = false } = {}) {
 // The look of a character in a frame: from its sheet, or the lock's own words when the sheet is gone.
 const characterLine = x => characters.describe(sheetOf(x), { name: x.name }) || `${x.name} is ${lower(bare(x.look))}.`;
 
-// The images attached to a shot's first frame, in order: BLOB's sheet when BLOB is in the shot, then from shot 2 on the
+// The images attached to a shot's first frame, in order: the mascot's sheet when the mascot is in the shot, then from shot 2 on the
 // first frame of shot 1 (the place, the light), then the first frame of the shot just before when the two share a
 // person or a dish, so a frame is chained on its neighbour and not only on the first. Nano Banana Pro takes up to 3.
 // A frame that shows a person is attached only to a shot that shows a person: the image model copies people from its
 // references, and a face in a first frame sent to Seedance without the person flag is refused as private information
 // (production #25, 6 Oct 2026: shot 4, "an empty pale background", took frame 1 as "world", with "the same people").
 // Each reference says whether its frame shows a person (`person`), so the flag can follow it (personFlag).
-// One of our characters in the shot: its approved pictures come after BLOB's sheet, in the room the 3 leave once the first
+// One of our characters in the shot: its approved pictures come after the mascot's sheet, in the room the 3 leave once the first
 // frame of shot 1 is kept (the place); the frame of the shot before goes only when there is room left.
-export function references(script, shot, { mascot, index }) {
+export function references(script, shot, { mascot, index, ctx }) {
   const lock = script.locked;
   const prev = index > 0 ? script.shots[index - 1] : null;
   const first = script.shots[0];
   const person = hasPerson(lock, shot);
   const fits = from => person || !hasPerson(lock, from);
   const out = [];
-  if (mascot && shot.uses.includes(MASCOT)) out.push({ image: 'blob-sheet', role: 'sheet', person: false });
+  const m = mascot && mascotIn(lock, shot) ? mascotOf(ctx) : null;
+  if (m) out.push({ image: sheetId(m), role: 'sheet', person: false });
   if (castCharacters(lock, shot).length) {
-    const chained = index > 1 && prev.uses.some(u => u !== MASCOT && shot.uses.includes(u));
+    const chained = index > 1 && prev.uses.some(u => notMascot(lock)(u) && shot.uses.includes(u));
     const place = index > 0 && fits(first);
     out.push(...characterRefs(lock, shot, MAX_REFERENCES - out.length - (place ? 1 : 0)));
     if (place) out.push({ image: 'frame-1.image', role: index === 1 ? 'previous' : chained || !person ? 'place' : 'world', person: hasPerson(lock, first) });
@@ -161,7 +167,7 @@ export function references(script, shot, { mascot, index }) {
   }
   if (index === 1 && fits(first)) out.push({ image: 'frame-1.image', role: 'previous', person: hasPerson(lock, first) });
   if (index > 1) {
-    const chained = prev.uses.some(u => u !== MASCOT && shot.uses.includes(u));
+    const chained = prev.uses.some(u => notMascot(lock)(u) && shot.uses.includes(u));
     if (fits(first)) out.push({ image: 'frame-1.image', role: chained || !person ? 'place' : 'world', person: hasPerson(lock, first) });
     if (chained && fits(prev)) out.push({ image: `frame-${index}.image`, role: 'previous', person: hasPerson(lock, prev) });
   }
@@ -171,13 +177,13 @@ export function references(script, shot, { mascot, index }) {
 // Seedance's person flag for a shot's first frame: on when the shot shows a locked person, or when any frame it was drawn
 // from shows one. A frame that may show a person never goes without it (the Provider then takes ByteDance's virtual
 // avatar route, which accepts a generated face).
-export const personFlag = (script, shot, { mascot, index }) => hasPerson(script.locked, shot)
-  || references(script, shot, { mascot, index }).some(r => r.person);
+export const personFlag = (script, shot, { mascot, index, ctx }) => hasPerson(script.locked, shot)
+  || references(script, shot, { mascot, index, ctx }).some(r => r.person);
 
 // What each attached image is for, by its number in the order it is attached. A shot without a person is not told to
-// keep "the same people".
+// keep "the same people". The mascot's sheet is described by the brand's kit (identity.mascot.sheet_role).
 const ROLES = {
-  sheet: n => `Attached image ${n} is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.`,
+  sheet: (n, index, person, m) => m.sheet_role.replace(/\{n\}/g, n),
   world: n => `Attached image ${n} is the first frame of shot 1 of this video. Keep its place, light and palette, and the same people and clothes.`,
   place: n => `Attached image ${n} is the first frame of shot 1 of this video. Keep its place, light and palette.`,
   previous: (n, index, person) => `Attached image ${n} is the first frame of shot ${index}, the shot just before this one. Keep the same ${[person && 'people, clothes', 'food', 'props', index === 1 && 'place, light', index === 1 && 'palette'].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' and $1')}.`,
@@ -198,7 +204,7 @@ export const ORDINARY = 'Everyone looks ordinary, with real skin texture, pores 
 
 // The still a shot opens on: only its first instant, with the looks from the lock, the place, its everyday objects
 // and its one light. The motion that follows is the clip's prompt (shotPrompt), which leaves the looks to this frame.
-export function framePrompt(script, shot, { mascot, index }) {
+export function framePrompt(script, shot, { mascot, index, ctx }) {
   const lock = script.locked;
   const prev = index > 0 ? script.shots[index - 1] : null;
   const props = lock?.scene?.props || [];
@@ -209,9 +215,10 @@ export function framePrompt(script, shot, { mascot, index }) {
   const cast = people(lock, shot);
   const plain = cast.filter(x => !(x.character && x.style));
   const ordinary = !plain.length ? '' : plain.length < cast.length ? ORDINARY.replace(/^Everyone /, 'Everyone else ') : ORDINARY;
+  const m = mascot && mascotIn(lock, shot) ? mascotOf(ctx) : null;
   return [CAPTURE, HELD[captureOf(lock?.capture)],
-    ...references(script, shot, { mascot, index }).map((r, k) => (r.role === 'character' ? characterRole(k + 1, r) : ROLES[r.role](k + 1, index, r.person && hasPerson(lock, shot)))),
-    mascot && shot.uses.includes(MASCOT) ? MASCOT_LOOK : '',
+    ...references(script, shot, { mascot, index, ctx }).map((r, k) => (r.role === 'character' ? characterRole(k + 1, r) : ROLES[r.role](k + 1, index, r.person && hasPerson(lock, shot), m))),
+    m ? m.draw : '',
     shot.opening ? `The frame shows only the first instant of the shot. ${sentence(shot.opening)}`
       : `The frame shows only the first instant of this action, as it starts. ${sentence(shot.prompt)}`,
     end && `At the end of the shot before, ${named.has(end.split(/[\s,]/)[0]) ? end : lower(end)}.`,
@@ -225,7 +232,7 @@ export function framePrompt(script, shot, { mascot, index }) {
     COMPOSITION, foods(lock, shot).length ? FOOD : '', BLANK, NO_TEXT, 'Not studio, not commercial.'].filter(Boolean).join('\n');
 }
 // The motion after the first frame: the shot list's one prompt (lib/shots.js compose), with this model's fixed rules.
-export const shotPrompt = (script, shot) => compose(script, shot, { rules: VIDEO_RULES });
+export const shotPrompt = (script, shot, ctx) => compose(script, shot, { rules: VIDEO_RULES, ctx });
 
 // The words on screen: the beats, then the end card in the last 1.6 s. A beat that repeats the end card, or that
 // would run under it, is cut short or left out, so the two never overlap.
@@ -257,7 +264,7 @@ const named = (look, name) => (look === 'brand' ? name : `${svmlName(look)}-${na
 const cardLook = look => (String(look).split('@')[0] === 'brand' ? 'card' : 'card-tiktok-classic');
 const LAYER_LOOKS = {
   full: 'stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
-  'card-tiktok-classic': CARD(lookNamed(DEFAULT_LOOK).card), card: CARD(lookNamed('brand').card),
+  'card-tiktok-classic': CARD(lookNamed(DEFAULT_LOOK).card), get card() { return CARD(lookNamed('brand').card); },   // the brand's ground, read when drawn
   plain: 'stack-order: 20; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   fill: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   // A file in the place of something it replaces, whole (never cut), over that place painted out or covered by a patch.
@@ -280,7 +287,7 @@ const textRecipes = (width, captions, looks) => [...new Set([DEFAULT_LOOK, 'bran
 export const recipes = ({ width, captions = false, extra = [], looks = [] }) => `<?svml using="@hypit/svs@1"?>
 
 <sheet version="1">
-  film.vertical { background: ${COLOURS.ink}; }
+  film.vertical { background: ${colour('structure')}; }
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
 ${[...textRecipes(width, captions, looks), ...Object.entries(LAYER_LOOKS).map(([k, v]) => `media.layer-${k} { ${v} }`), ...extra].map(r => `  ${r}\n`).join('')}</sheet>
 `;
@@ -564,7 +571,7 @@ const FPS = 30;
 const frame = t => Math.max(0, Math.round(Number(t) * FPS));
 
 // The voice lines alone, for the build before the video (lib/voice.js make): one Voice Design request per line, which
-// the Runtime Profile sends to the FeedMe Cloudflare Provider and so to inworld/tts-2. The description names the preset
+// the Runtime Profile sends to the Cloudflare Provider and so to inworld/tts-2. The description names the preset
 // voice; the Provider refuses any description that does not. Each line is exported as line-<n>.reference.
 export function voiceSource(lines, voiceId) {
   const svml = `<?svml using="@hypit/markup@1"?>
@@ -625,7 +632,7 @@ export const totalLength = (script, endClip = null) => Math.round((Number(script
 // `layers` are the team's material on top (layerParts), in the final render and in the footage without text.
 // `branding` is the piece's level (lib/claude.js BRANDING): it picks the text look (lib/text-looks.js lookFor), TikTok
 // Classic unless the piece is "Branded"; `look` names one directly.
-export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null, layers = [], branding = null, look = lookFor(branding) }) {
+export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null, layers = [], branding = null, look = lookFor(branding), ctx }) {
   const shots = script.shots;
   const duration = Number(script.duration);
   const total = totalLength(script, endClip);
@@ -637,17 +644,18 @@ export function generatedSource(script, { mascot, assets, resolution = '720p', v
 ${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${gain}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}${endClip?.audio ? `
     <audio:Item id="end-clip-${id}" source={end-clip-media.media} start="${secs(duration)}" end="${secs(total)}" playback="once" gain="${CLIP_GAIN}" fade-in="20ms" fade-out="40ms"/>` : ''}
   </audio:Track>`;
-  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}${castCharacters(script.locked).length ? `, with our character${castCharacters(script.locked).length > 1 ? 's' : ''} ${esc(castCharacters(script.locked).map(x => x.name).join(' and '))}` : ''}${spoken ? `, a voice of ${voice.lines.length} line${voice.lines.length === 1 ? '' : 's'} with captions` : ''}${endClip ? `, then the brand end clip (${endClip.duration} s, real footage): ${total} s` : ''}. Written by the engine. -->`];
-  if (mascot) parts.push(`  <asset:Image id="blob-sheet" src="${assets}/blob-sheet.png"/>`);
+  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || `${(ctx || brandCtx()).core.name} production`)}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}${castCharacters(script.locked).length ? `, with our character${castCharacters(script.locked).length > 1 ? 's' : ''} ${esc(castCharacters(script.locked).map(x => x.name).join(' and '))}` : ''}${spoken ? `, a voice of ${voice.lines.length} line${voice.lines.length === 1 ? '' : 's'} with captions` : ''}${endClip ? `, then the brand end clip (${endClip.duration} s, real footage): ${total} s` : ''}. Written by the engine. -->`];
+  const m = mascot ? mascotOf(ctx) : null;
+  if (m) parts.push(`  <asset:Image id="${sheetId(m)}" src="${assets}/${esc(m.sheet)}"/>`);
   for (const a of characterAssets(script, { mascot })) parts.push(`  <asset:Image id="${a.id}" src="${assets}/${esc(a.src)}"/>`);
   shots.forEach((s, i) => {
     const n = i + 1;
-    const refs = references(script, s, { mascot, index: i }).map(r => `    <nano:Reference image={${r.image}}/>`);
-    parts.push(`  <text:Value id="frame-${n}-prompt">${esc(framePrompt(script, s, { mascot, index: i }))}</text:Value>
+    const refs = references(script, s, { mascot, index: i, ctx }).map(r => `    <nano:Reference image={${r.image}}/>`);
+    parts.push(`  <text:Value id="frame-${n}-prompt">${esc(framePrompt(script, s, { mascot, index: i, ctx }))}</text:Value>
   <nano:ProImage id="frame-${n}" prompt={frame-${n}-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg"${refs.length ? `>\n${refs.join('\n')}\n  </nano:ProImage>` : '/>'}
-  <text:Value id="shot-${n}-prompt">${esc(shotPrompt(script, s))}</text:Value>
+  <text:Value id="shot-${n}-prompt">${esc(shotPrompt(script, s, ctx))}</text:Value>
   <seedance:FrameVideo id="shot-${n}" model="mini" prompt={shot-${n}-prompt} duration="${billed(s)}" resolution="${resolution}" aspect-ratio="9:16"
-    generate-audio="true" first-frame={frame-${n}.image} first-frame-person-reference="${personFlag(script, s, { mascot, index: i })}"/>`);
+    generate-audio="true" first-frame={frame-${n}.image} first-frame-person-reference="${personFlag(script, s, { mascot, index: i, ctx })}"/>`);
   });
   parts.push(`  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(total)}"/>
@@ -676,7 +684,7 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
 // An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.
 // A photo gets a slow push-in; a video keeps its own sound. `layers` are the team's material on top (layerParts).
 // `branding` and `look` pick the text look, as for a generated video.
-export function suppliedSource(media, overlay, { assets, layers = [], branding = null, look = lookFor(branding) }) {
+export function suppliedSource(media, overlay, { assets, layers = [], branding = null, look = lookFor(branding), ctx }) {
   const duration = Number(overlay.duration);
   const text = textLayers(overlay.beats, overlay.cta, duration);
   const words = Boolean(text.beats.length || text.end);
@@ -693,7 +701,7 @@ export function suppliedSource(media, overlay, { assets, layers = [], branding =
     </media-track:Item>`
     : `    <media-track:Item id="upload-item" media={upload-media.media} frame={full} start="0s" end="${secs(duration)}" appearance={look.media.cover}${media.audio ? ' source-audio="content"' : ''}/>`;
   const layered = layerParts(layers, { assets, look });
-  const svml = [HEAD + (layered?.sound ? '  <import as="audio" from="@hypit/audio-track@1"/>\n' : ''), `  <!-- ${esc(overlay.title || 'FeedMe adaptation')}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
+  const svml = [HEAD + (layered?.sound ? '  <import as="audio" from="@hypit/audio-track@1"/>\n' : ''), `  <!-- ${esc(overlay.title || `${(ctx || brandCtx()).core.name} adaptation`)}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
     `  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>`, source,
     `  <space:Canvas id="vertical" width="${CANVAS.width}" height="${CANVAS.height}"/>

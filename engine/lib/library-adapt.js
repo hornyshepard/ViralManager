@@ -9,6 +9,7 @@
 // it, and the unit page links back.
 import { one, all, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { modes } from './config.js';
 import { detect } from './platforms.js';
 import * as winning from './winning.js';
@@ -26,9 +27,9 @@ export function sourceOf(x) {
   return { platform: 'web', url: x?.media_url || x?.thumbnail_url || `/library?q=${encodeURIComponent(x?.brand || x?.id || '')}#ex-${x?.id}`, video_id: null, media: false };
 }
 
-export const noteOf = x => {
+export const noteOf = (x, ctx = brandCtx()) => {
   const proof = winning.proofText(x);
-  return `Adapted from the ads library: ${x.brand || 'an unknown brand'}. A winning ad${proof ? ` (${proof})` : ''}: adapt it as a FeedMe ad, part by part: style, layout, copy, strategy.`.slice(0, 500);
+  return `Adapted from the ads library: ${x.brand || 'an unknown brand'}. A winning ad${proof ? ` (${proof})` : ''}: adapt it as a ${ctx.core.name} ad, part by part: style, layout, copy, strategy.`.slice(0, 500);
 };
 const captionOf = x => [...new Set([x.title, x.hook].filter(Boolean))].join(' / ').slice(0, 300) || null;
 

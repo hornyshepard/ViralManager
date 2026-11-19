@@ -84,7 +84,7 @@ test('the rulebook comes first and wins; the playbook gives methods; branding is
   assert.doesNotMatch(c.system, /students in Amsterdam/, 'the audience comes from the ICP section');
   assert.match(c.system, /ICP section/);
   for (const { prompt } of [c, l]) {
-    assert.ok(prompt.startsWith(`${claude.RULEBOOK}\n`), 'the rulebook comes first');
+    assert.ok(prompt.startsWith(`${claude.RULEBOOK()}\n`), 'the rulebook comes first');
     assert.match(prompt, /precedents, not rules\. .*\[strong precedent\]: the team agreed it for now, so follow it unless the piece calls for something else\. \[experiment\]: being tried, so vary it freely\. \[open\]: not settled yet\. Breaking a precedent is an experiment, not a mistake\./);
     assert.match(prompt, /Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them\./);
     assert.doesNotMatch(prompt.split('\n')[0], /\bwins\b|\bmust\b|\bnever\b/, 'no rule words in the brand brain\'s header');

@@ -10,6 +10,7 @@ import { html, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as endClip from '../lib/end-clip.js';
 import { probe } from '../lib/production.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const endClipRoutes = Router();
 const uploadClip = multer({
@@ -23,7 +24,7 @@ export function endClipCard() {
   const c = endClip.current();
   const by = c?.by ? one('SELECT name FROM users WHERE id = ?', c.by)?.name : null;
   return html`<section class="card" id="end-clip"><h2>Brand end clip</h2>
-    <p class="small muted">2 to 4 seconds of the real FeedMe app on a phone: a thumb swipes on a dish. Film it upright. A generated video plays it after its shots, under the end card, at no charge, when its box "Add the brand end clip" is ticked: by default for a branded piece. It is real footage, so the app can be seen; the AI shots never show a phone screen.</p>
+    <p class="small muted">2 to 4 seconds of the real ${brandCtx().core.name} app on a phone: a thumb swipes on a dish. Film it upright. A generated video plays it after its shots, under the end card, at no charge, when its box "Add the brand end clip" is ticked: by default for a branded piece. It is real footage, so the app can be seen; the AI shots never show a phone screen.</p>
     ${c ? html`<video class="kit" src="/brand/end-clip" width="${c.width}" height="${c.height}" controls playsinline preload="metadata"></video>
       <p class="small">${c.duration} s · ${c.width}×${c.height} · ${c.audio ? 'with its own sound' : 'no sound'}${by ? ` · uploaded by ${by}` : ''}${c.at ? ` · ${localTime(c.at)}` : ''}</p>`
     : html`<p class="muted">Not set yet.</p>`}

@@ -15,6 +15,7 @@ import * as claude from './claude.js';
 import * as trace from './trace.js';
 import { teamChoices } from './decisions.js';
 import * as taste from './taste.js';
+import * as ledger from './ledger.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_proposals (
   id INTEGER PRIMARY KEY, rule_id INTEGER, section TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
@@ -75,7 +76,7 @@ function open(id) {
 // "Use": the proposal goes into its entry (an empty text or example keeps the entry's own), as "to confirm" (an
 // experiment), and the brand brain gets a new version, as Save does. A proposal for a new section adds it at the end.
 export function use(id, userId = null) {
-  return tx(() => {
+  const out = tx(() => {
     const p = open(id);
     if ([p.text, p.yes_example, p.no_example].some(v => v.includes('[demo]'))) throw new Error('Demo text never goes into the brand brain.');
     // A summary goes on the page only: the entry, its strength and the versions stay as they are.
@@ -100,16 +101,20 @@ export function use(id, userId = null) {
     run(`UPDATE brand_proposals SET status = 'used', decided_how = 'use', rule_id = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, ruleId, userId, p.id, B());
     return { ruleId, version: snapshotBrand(userId) };
   });
+  ledger.record({ userId }, { kind: 'decide', action: 'keep', subject: { type: 'proposal', id: Number(id) }, dedupeKey: `brand_proposals:${Number(id)}:use`,
+    payload: { what: proposalWhat(get(id)), verdict_label: 'used', taste_kind: 'brand_proposal' } });
+  return out;
 }
 
 // A dismissal is a no (lib/taste.js): it is recorded there too, so its optional why can follow. Returns that row's id.
+// The ledger's veto comes from that taste row (taste.record), so it is recorded once.
 export function dismiss(id, userId = null, reason = '') {
   const p = open(id);
   run(`UPDATE brand_proposals SET status = 'dismissed', decided_how = 'dismiss', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, userId, p.id, B());
   return taste.record({ kind: 'brand_proposal', refId: p.id, reason, userId, what: proposalWhat(p) });
 }
 // A proposal in a few words: its section and the start of what it says.
-const proposalWhat = p => `${p.section}: ${String(p.text || p.yes_example || p.no_example || '').replace(/\s+/g, ' ').trim()}`;
+export const proposalWhat = p => `${p.section}: ${String(p.text || p.yes_example || p.no_example || '').replace(/\s+/g, ' ').trim()}`;
 
 // An entry's summary for the page, set by a person (Use, or their own words in the entry's form); empty removes it.
 export function setSummary(ruleId, text) {

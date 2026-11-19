@@ -11,6 +11,8 @@ const pb = await import('../lib/playbook.js');
 const { lint, words, scriptIssues, experienceClaims, BANNED, DEAD_OPENERS, BAIT } = await import('../lib/copylint.js');
 const { requiredSample } = await import('../lib/evaluate.js');
 const shotlist = await import('../lib/shots.js');
+const { getBrandContext } = await import('../lib/brand-kit-store.js');
+const { FEEDME_BRAND_ID } = await import('../lib/brand.js');
 
 const notes = pb.notes();
 const byId = Object.fromEntries(notes.map(n => [n.id, n]));
@@ -50,7 +52,7 @@ test('the vocabularies in code match the notes', () => {
   has('create-language-qa', BANNED.filter(w => !['game changer', 'mouthwatering'].includes(w)));
   has('create-language-qa', [...DEAD_OPENERS, ...BAIT]);
   has('create-hook-killers', pb.HOOK_KILLERS);
-  has('create-shot-list', [shotlist.MASCOT, `${shotlist.SHOT_MIN}–${shotlist.SHOT_MAX} s`, `**Cast**, at most ${shotlist.MAX_CAST}`, `**Food**, at most ${shotlist.MAX_FOOD}`, `at least ${shotlist.BILLED_MIN} s per shot`]);
+  has('create-shot-list', [shotlist.mascotOf(getBrandContext(FEEDME_BRAND_ID)).name, `${shotlist.SHOT_MIN}–${shotlist.SHOT_MAX} s`, `**Cast**, at most ${shotlist.MAX_CAST}`, `**Food**, at most ${shotlist.MAX_FOOD}`, `at least ${shotlist.BILLED_MIN} s per shot`]);
   has('create-shot-realism', [...shotlist.CAMERA_MOVES, ...shotlist.SPEEDS, ...shotlist.FILLER.slice(0, 6), `${shotlist.PROMPT_WORDS} words`, `under ${shotlist.SHORT_SHOT} s`]);
   assert.equal(pb.pick(' Identity ', pb.HOOK_TYPES), 'identity');
   assert.equal(pb.pick('vibes', pb.HOOK_TYPES), null);

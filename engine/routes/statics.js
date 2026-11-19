@@ -10,6 +10,11 @@ import { UPLOAD_DIR } from '../lib/config.js';
 import { json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { VOUCHERS } from '../lib/prompts/shared.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { money } from '../lib/market.js';
+import { faceOf, nameOf } from '../lib/brandbook.js';
+import { mascotOf } from '../lib/shots.js';
 import * as production from '../lib/production.js';
 import * as statics from '../lib/statics.js';
 import * as reframe from '../lib/reframe.js';
@@ -38,7 +43,7 @@ const uploadPictures = multer({
   limits: { fileSize: 50 * 1024 * 1024, files: 4 },
   fileFilter: (req, f, cb) => { const ok = Boolean(pictureExt(f)); if (!ok) req.refused = (req.refused || 0) + 1; cb(null, ok); },
 });
-const voucherOptions = v => html`<option value="">No voucher</option>${statics.VOUCHERS.map(x => html`<option value="${x}" ${v === x ? raw('selected') : ''}>€${x} sign-up voucher</option>`)}`;
+const voucherOptions = (v, ctx) => html`<option value="">No voucher</option>${VOUCHERS(ctx).map(x => html`<option value="${x}" ${v === x ? raw('selected') : ''}>${money(x, ctx.market)} sign-up voucher</option>`)}`;
 
 // ---------------------------------------------------------------- on other pages
 // On each ad card of a unit's ad suggestions.
@@ -95,6 +100,10 @@ const adCopy = (p, d) => (d.ad ? html`<section class="card"><h2>The ad's copy</h
 
 function designForm(req, p, d) {
   const w = d.words;
+  const ctx = brandCtx();
+  const mascot = mascotOf(ctx);
+  const face = faceOf(ctx);
+  const name = nameOf(ctx).everyday;
   const locked = p.status === 'running';
   const { blocking, cautions, warnings, notes } = statics.checks(d);
   const anyway = cautions.length > 0;
@@ -109,13 +118,13 @@ function designForm(req, p, d) {
       <label class="span2">Headline: the big words <textarea name="headline" rows="2" maxlength="120">${w.headline}</textarea></label>
       <label>Line under it (optional) <input name="sub" value="${w.sub}" maxlength="120"></label>
       <label>Button <input name="cta" value="${w.cta}" maxlength="24" placeholder="e.g. Download"></label>
-      <label>Voucher <select name="voucher">${voucherOptions(w.voucher)}</select></label>
+      ${ctx.capabilities.vouchers ? html`<label>Voucher <select name="voucher">${voucherOptions(w.voucher, ctx)}</select></label>` : ''}
       <label>Big number or statement (One big number) <input name="big" value="${w.big}" maxlength="16" placeholder="e.g. 1 swipe"></label>
       ${[0, 1, 2].map(i => html`<label>Reason ${i + 1} (Three reasons) <input name="point_${i}" value="${w.points[i]}" maxlength="70"></label>`)}
       <label>Label on the first photo (Before and after) <input name="before" value="${w.before}" maxlength="24"></label>
       <label>Label on the second photo <input name="after" value="${w.after}" maxlength="24"></label>
     </div>
-    <p class="small muted">${w.voucher ? `With a voucher, every image says: "${statics.voucherLine(w.voucher)}" ` : ''}The checks warn when the words name another amount or "up to". You decide.</p>
+    <p class="small muted">${w.voucher && ctx.capabilities.vouchers ? `With a voucher, every image says: "${statics.voucherLine(w.voucher, ctx)}" ` : ''}The checks warn when the words name another amount or "up to". You decide.</p>
 
     <h2>Comment reply</h2>
     <div class="grid-form">
@@ -129,18 +138,18 @@ function designForm(req, p, d) {
     <p class="small muted">Check that a picture is ours or free to use. An AI person shown as a customer can mislead viewers: the team decides. A still comes from the video's footage without words when there is one.</p>
 
     <h2>Layouts and sizes</h2>
-    <div class="grid-form">${Object.entries(statics.LAYOUTS).map(([k, l]) => html`<label class="check"><input type="checkbox" name="layout" value="${k}" ${d.layouts.includes(k) ? raw('checked') : ''}>
+    <div class="grid-form">${Object.entries(statics.LAYOUTS).filter(([k]) => k !== 'voucher' || ctx.capabilities.vouchers).map(([k, l]) => html`<label class="check"><input type="checkbox" name="layout" value="${k}" ${d.layouts.includes(k) ? raw('checked') : ''}>
       <span><b>${l.name}</b>: ${l.hint}.</span></label>`)}</div>
     <div class="grid-form">${Object.entries(statics.SIZES).map(([k, s]) => html`<label class="check"><input type="checkbox" name="size" value="${k}" ${d.sizes.includes(k) ? raw('checked') : ''}>
       <span><b>${s.label}</b>: ${s.use}.</span></label>`)}</div>
     <div class="grid-form">
       <label>Colour of the Minimal layout <select name="colour">${Object.entries(statics.COLOURS).map(([k, l]) => html`<option value="${k}" ${d.colour === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
-      <label class="check"><input type="checkbox" name="mascot" value="1" ${d.mascot ? raw('checked') : ''} ${statics.blobReady() ? '' : raw('disabled')}>
-        <span>Add BLOB${statics.blobReady() ? '' : html` <span class="small muted">(its reference sheet is not on this machine)</span>`}</span></label>
+      ${mascot ? html`<label class="check"><input type="checkbox" name="mascot" value="1" ${d.mascot ? raw('checked') : ''} ${statics.mascotReady(ctx) ? '' : raw('disabled')}>
+        <span>Add ${mascot.name}${statics.mascotReady(ctx) ? '' : html` <span class="small muted">(its reference sheet is not on this machine)</span>`}</span></label>` : ''}
       <label class="check"><input type="checkbox" name="wordmark" value="1" ${d.wordmark ? raw('checked') : ''}>
-        <span>Show the name "Feed Me"</span></label>
-      <label class="check"><input type="checkbox" name="face" value="1" ${d.face ? raw('checked') : ''}>
-        <span>Sign with the face <span class="small muted">(the brand book's wink, beside "Feed Me")</span></span></label>
+        <span>Show the name "${name}"</span></label>
+      ${face ? html`<label class="check"><input type="checkbox" name="face" value="1" ${d.face ? raw('checked') : ''}>
+        <span>Sign with the face <span class="small muted">(the brand book's wink, beside "${name}")</span></span></label>` : ''}
       ${ai ? html`<label class="check span2"><input type="checkbox" name="no_ai_customer" value="1" ${d.no_ai_customer ? raw('checked') : ''}> The AI-made picture shows no AI person as a customer.</label>` : ''}
     </div>
     <p class="small muted">In 9:16 the words stay out of the top 14% and the bottom 35%, and clear of the buttons on the right. 4:5 and 1:1 keep a margin.</p>
@@ -199,7 +208,7 @@ adFormats.post('/statics', requireUser, uploadPictures.single('picture'), async 
 
 // The words and choices of the form, and its new pictures. `notes` gets what happened.
 async function saveForm(id, req, notes) {
-  statics.save(id, req.body);
+  statics.save(id, req.body, req.user.id);
   for (const f of req.files || []) {
     const slot = /^picture_(\w+)$/.exec(f.fieldname)?.[1];
     if (!slot || !Object.hasOwn(statics.SLOTS, slot)) { fs.rmSync(f.path, { force: true }); continue; }

@@ -5,6 +5,7 @@
 // Nothing is invented: a zero is said as zero. "Make it" never spends: it asks, and the cost is shown before a yes.
 (() => {
   const { D, T, CH, esc, num, count } = R16;
+  const BN = (D.brand && D.brand.name) || '';
   const U = D.units || {}, P = (D.productions && D.productions.status) || {}, RECENT = (D.productions && D.productions.recent) || [];
   const STAGES = [['Idea', U.idea || 0], ['Scripted', U.scripted || 0], ['Made', U.made || 0], ['Posted', U.posted || 0]];
   const UNITS = STAGES.reduce((a, s) => a + s[1], 0), PALL = (D.productions && D.productions.all) || 0;
@@ -93,7 +94,7 @@
       hero: { title: 'Where Studio stands', shell: 'flush', cls: 'r5-hero', w: 5, h: 6,
         render: (ctx) => { const n = nextDraft(ctx), past = UNITS ? (UNITS - (U.idea || 0)) / UNITS : 0;
           return T.hero({ big: U.scripted ? `${num(U.scripted)} scripts are ready to make` : 'No script is ready to make', status: n ? `${clip(n.title, 46)} is next` : 'No draft waits',
-            p: past, toLabel: 'making for', tag: 'FeedMe', line: `${num(P.draft || 0)} drafts, ${num(P.error || 0)} stopped, ${num(U.posted || 0)} posted` }); } },
+            p: past, toLabel: 'making for', tag: BN, line: `${num(P.draft || 0)} drafts, ${num(P.error || 0)} stopped, ${num(U.posted || 0)} posted` }); } },
       kpis: { title: 'The board so far', shell: 'bare', w: 7, h: 6,
         render: () => { const sh = (v) => (UNITS ? v / UNITS : 0);
           return T.kpis([['Scripts ready', U.scripted || 0, sh(U.scripted || 0), '', 'Written and waiting to be made. Each one shows its cost before it is made.'],

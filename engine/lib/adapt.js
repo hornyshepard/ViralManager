@@ -28,6 +28,9 @@ import { html } from './html.js';
 import * as material from './material.js';
 import * as brandbook from './brandbook.js';
 import * as parts from './parts.js';
+import * as ledger from './ledger.js';
+import { mascotOf } from './shots.js';
+import { brandCtx } from './brand-kit-store.js';
 import * as textcheck from './textcheck.js';
 
 for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error', 'parts_status', 'parts_error']) addColumn('radar_items', c, 'TEXT');
@@ -162,10 +165,11 @@ function adaptationAt(id, n) {
   if (!x) throw new Error('This adaptation does not exist.');
   return { a, x };
 }
-export async function moreFeedMe(id, n) {
+const adaptationSubject = (id, n) => ({ type: 'adaptation', id: `${id}:${Number(n)}` });
+export async function moreFeedMe(id, n, userId = null) {
   const { x } = adaptationAt(id, n);
   if (!x.hook) throw new Error('This plan has no words on screen to rewrite.');
-  if (swaptest.parseRecord(x.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
+  if (swaptest.parseRecord(x.swap_rewrite)?.kept === 'rewrite') throw new Error(`It was already made more ${brandCtx().core.name}: undo it first.`);
   const r = await swaptest.moreFeedMe({ kind: 'concept', text: x.hook, format: x.format, anchor: x.anchor, anchor_words: x.anchor_words }, x.swap_test,
     list => trace.context({ task: 'rewrite', ref_id: id }, () => claude.rewriteGeneric(list, brandText())));
   // Read again: the analysis may have changed while Claude wrote.
@@ -173,14 +177,19 @@ export async function moreFeedMe(id, n) {
   a.adaptations[Number(n)] = { ...withHook(now, now.hook, r.text), anchor: r.anchor || now.anchor, anchor_words: r.anchor_words || now.anchor_words,
     swap_test: null, swap_rewrite: r.record };
   writeAnalysis(id, a);
+  ledger.record({ userId }, { kind: 'change', action: 'regenerate', subject: adaptationSubject(id, n), payload: { what: 'more on-brand hook', adaptation: Number(n), previous: x.hook } });
 }
-export function undoFeedMe(id, n) {
+export function undoFeedMe(id, n, userId = null) {
   const { a, x } = adaptationAt(id, n);
   const r = swaptest.parseRecord(x.swap_rewrite);
   if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
   a.adaptations[Number(n)] = { ...withHook(x, x.hook, r.from), anchor: r.anchor ?? x.anchor, anchor_words: r.anchor_words ?? x.anchor_words,
     swap_test: r.before || null, swap_rewrite: null };
   writeAnalysis(id, a);
+  const s = adaptationSubject(id, n);
+  let parent = null;   // the newest more-on-brand event of this adaptation: a failed lookup leaves the undo unlinked
+  try { parent = db.prepare(`SELECT id FROM learning_events WHERE brand_id = ? AND subject_type = ? AND subject_id = ? AND kind = 'change' AND action = 'regenerate' AND json_extract(payload, '$.what') = 'more on-brand hook' ORDER BY id DESC LIMIT 1`).get(B(), s.type, s.id)?.id ?? null; } catch { /* unlinked */ }
+  ledger.record({ userId }, { kind: 'decide', action: 'undo', subject: s, parent, payload: { undid: 'regenerate' } });
   return r; // the rewrite taken back: a no to it (lib/taste.js)
 }
 
@@ -202,7 +211,7 @@ export function say(id, userId, text, files = [], { directions = null, remix = n
   const i = one('SELECT analysis FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) throw new Error('This save does not exist.');
   if (json(i.analysis, null)?.format_name === undefined) throw new Error('Analyze the save first.');
-  return tx(() => {
+  const mid = tx(() => {
     const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND brand_id = ? AND COALESCE(chat_status, '') != 'pending'`, id, B()).changes;
     if (!changed) throw new Error('Claude is still answering the last message.');
     const mid = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, user_id, text, parts, remix) VALUES (?, ?, 'user', ?, ?, ?, ?)`, B(), id, userId, t,
@@ -210,14 +219,20 @@ export function say(id, userId, text, files = [], { directions = null, remix = n
     if (files.length) material.attach(id, mid, userId, files);
     return mid;
   });
+  // After the tx. Directions written part by part are Vetto's; a message ids are reused (radar.js deletes them with their save), so the key counts.
+  ledger.record({ userId, vetto: Boolean(directions) }, { kind: 'say', action: 'message', subject: { type: 'radar_item', id },
+    dedupeKey: `adapt_messages:${mid}:say:${ledger.countSafe({ kind: 'say', action: 'message', subjectType: 'radar_item' })}`,
+    payload: { channel: 'adapt', text: t, role: 'user', message_id: mid, ...(directions ? { directions: true } : {}), ...(files.length ? { files: files.length } : {}) } });
+  return mid;
 }
 
 // After a failed answer: the last message is answered again.
-export function retry(id) {
-  const last = one('SELECT role FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', id, B());
+export function retry(id, userId = null) {
+  const last = one('SELECT id, role FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', id, B());
   if (last?.role !== 'user') throw new Error('There is no message waiting for an answer.');
   const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND brand_id = ? AND chat_status = 'error'`, id, B()).changes;
   if (!changed) throw new Error('Claude is already answering.');
+  ledger.record({ userId }, { kind: 'change', action: 'regenerate', subject: { type: 'radar_item', id }, payload: { what: 'chat answer', message_id: last.id } });
 }
 
 export async function answer(id) {
@@ -269,6 +284,10 @@ export function savePlan(id, messageId, userId) {
   const [n] = append(id, [{ ...plan, deep: true, source: 'chat', set, mode: m.mode, chat_message_id: m.id, needs: json(m.needs, []), saved_by: userId }]);
   if (n === undefined) throw new Error('Analyze the save first.');
   run('UPDATE adapt_messages SET saved_as = ? WHERE id = ? AND brand_id = ?', n, m.id, B());
+  // Messages are deleted with their save (radar.js), so ids are reused: the key carries the keeps already recorded.
+  ledger.record({ userId }, { kind: 'decide', action: 'keep', subject: { type: 'adapt_plan', id: m.id },
+    dedupeKey: `adapt_messages:${m.id}:keep:${ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: 'adapt_plan' })}`,
+    payload: { what: plan.hook || plan.title || plan.idea || 'chat plan', verdict_label: 'saved as adaptation', adaptation: n, mode: m.mode, radar_item_id: id } });
   return { n, set };
 }
 
@@ -311,7 +330,7 @@ const pace = p => [p?.duration_s !== null && p?.duration_s !== undefined && `${p
 
 export const tags = x => html`${x.funnel ? html`<span class="pill">${x.funnel}</span>` : ''}${x.use ? html`<span class="pill">${USE_LABEL[x.use]}</span>` : ''}
   ${x.format || x.route ? html`<span class="pill ${x.route === 'generate' ? '' : 'ok'}">${[x.format, ROUTE_LABEL[x.route]].filter(Boolean).join(' · ')}</span>` : ''}
-  ${x.still_at !== undefined && x.still_at !== null ? html`<span class="pill ok">a picture, with the original's sound</span>` : ''}${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}${x.source === 'chat' ? html`<span class="pill muted">from the chat</span>` : ''}
+  ${x.still_at !== undefined && x.still_at !== null ? html`<span class="pill ok">a picture, with the original's sound</span>` : ''}${x.mascot ? mascotOf() ? html`<span class="pill">${mascotOf().name} fits</span>` : '' : ''}${x.source === 'chat' ? html`<span class="pill muted">from the chat</span>` : ''}
   ${x.mode === 'demo' ? html`<span class="pill muted">demo</span>` : ''}`;
 
 export const beatsTable = timed => (timed?.length ? html`<div class="table-wrap"><table class="tbl beats">

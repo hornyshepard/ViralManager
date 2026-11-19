@@ -7,6 +7,7 @@
 // The examples teach a mechanism only: never their words, footage, people, music or brand.
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import * as winning from './winning.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS library_pins (
@@ -23,14 +24,14 @@ export const FORMAT_NAMES = { VIDEO: 'Video', IMAGE: 'Image', CAROUSEL: 'Carouse
 export const channelName = c => CHANNEL_NAMES[c] || c || 'Unknown channel';
 export const formatName = f => FORMAT_NAMES[f] || (f ? f.charAt(0) + f.slice(1).toLowerCase() : 'Unknown format');
 
-// How each Spyglass category works, in one line, with FeedMe's rule where one applies. A category not listed shows none.
+// How each Spyglass category works, in one line, with the brand's rule where one applies. A category not listed shows none.
 export const PATTERN_NOTES = {
   'Day in the life': 'A moment from the viewer\'s own day: they see themselves before they see the brand.',
   Announcement: 'Something new or changed, said plainly: the news is the reason to stop.',
-  Testimonial: 'Someone like the viewer says it worked for them. For FeedMe: real people by default. An AI customer or a made-up review can mislead viewers: check before you use it, the team decides.',
+  get Testimonial() { return `Someone like the viewer says it worked for them. For ${brandCtx().core.name}: real people by default. An AI customer or a made-up review can mislead viewers: check before you use it, the team decides.`; },
   Skit: 'A short scene with a turn: the product ends the joke.',
   Storytime: 'A story told in the first person: people stay to hear how it ends.',
-  'Discount or Offer': 'The deal up front, for people who already know the product. For FeedMe: only the sign-up voucher in the Offer section.',
+  get 'Discount or Offer'() { return `The deal up front, for people who already know the product. For ${brandCtx().core.name}: only the sign-up voucher in the Offer section.`; },
   Explainer: 'How it works, step by step: it answers "how?" before anyone asks.',
   'Text Overlay': 'One line of text over simple footage: read in a second, with the sound off.',
   Reply: 'An answer to a comment or a question: it feels like a conversation, not an ad.',

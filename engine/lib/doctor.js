@@ -13,6 +13,10 @@ import { listConnections } from './connections.js';
 import { bin, toolStatus, MODEL, PACK_DIR } from './videopack.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
+import { mascotOf } from './shots.js';
+import { currentBrand } from './brand-context.js';
+import { getBrandContext } from './brand-kit-store.js';
+import { KitError } from './brand-kit.js';
 import * as secrets from './secrets.js';
 import { tokensInClear } from './tiktok.js';
 import { sharedPasswordOn } from './auth.js';
@@ -160,6 +164,25 @@ function data() {
   return items;
 }
 
+// The mascot reference sheets: the active brand's (none for a brand without a mascot), or, from the command line where
+// no brand is active, one line per brand that has a mascot, named by number; a brand whose kit does not load is a failure line.
+function sheets() {
+  const line = (label, found) => item(found ? 'ok' : 'info', label, found ? 'found' : 'missing (only for videos with the mascot)', 'Copy production/hypit/assets from the Mac.');
+  if (currentBrand()) {
+    const m = mascotOf();
+    return m ? [line(`${m.name} reference sheet`, production.readiness().sheet)] : [];
+  }
+  return all('SELECT id FROM brands ORDER BY id').flatMap(b => {
+    let ctx;
+    try { ctx = getBrandContext(b.id); } catch (e) {
+      if (e instanceof KitError) return [item('bad', `Brand ${b.id}: kit`, e.message, 'Fix the kit rows of this brand (brand_settings kit:*).')];
+      return [];
+    }
+    const m = mascotOf(ctx);
+    return m ? [line(`Brand ${b.id}: ${m.name} reference sheet`, fs.existsSync(production.sheetPath(ctx)))] : [];
+  });
+}
+
 function hypit() {
   const r = production.readiness();
   const provider = fs.existsSync(path.join(production.HYPIT_DIR, 'node_modules', '@feedme', 'provider-cloudflare'));
@@ -168,7 +191,7 @@ function hypit() {
     item(r.profile ? 'ok' : 'warn', 'Runtime profile', r.profile ? 'production/hypit/hypit.runtime.json' : 'missing', 'Copy hypit.runtime.example.json to hypit.runtime.json and set the account id.'),
     item(provider ? 'ok' : 'warn', 'Cloudflare Provider', provider ? 'installed in production/hypit' : 'not installed', 'npm install in production/hypit'),
     item(r.font ? 'ok' : 'warn', 'Brand fonts', r.font ? 'Lilita One and Onest, in engine/public/fonts' : 'missing', 'They are in the repository: pull it again.'),
-    item(r.sheet ? 'ok' : 'info', 'BLOB reference sheet', r.sheet ? 'found' : 'missing (only for videos with the mascot)', 'Copy production/hypit/assets from the Mac.'),
+    ...sheets(),
     item(r.cloudflare ? 'ok' : 'warn', 'Cloudflare keys', r.cloudflare ? 'CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set' : 'missing'),
     item(r.generate ? 'ok' : 'warn', 'Paid videos', r.generate ? 'ready' : `not ready: ${r.missing.join(', ')}`),
   ];
@@ -276,7 +299,7 @@ export async function report() {
 
 const MARK = { ok: 'ok  ', warn: 'warn', bad: 'MISS', info: '·   ' };
 export function text(r) {
-  const out = [`FeedMe Engine doctor · ${r.at}`];
+  const out = [`Vetto doctor · ${r.at}`];
   for (const s of r.sections) {
     out.push('', s.title);
     for (const i of s.items) out.push(`  ${MARK[i.state]}  ${i.name}: ${i.detail}${i.fix && i.state !== 'ok' ? `\n          → ${i.fix}` : ''}`);

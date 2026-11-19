@@ -72,9 +72,9 @@
 
   // ---------- the steps ----------
   const ROLE = DATA.role && DATA.roles ? DATA.roles[DATA.role] : null;
-  const PARTS = [['headline', 'Headline', 'What is the brand, in one line?', 'One line people would repeat. Vetto starts the brand brain from it.', 'For example: group food ordering, Amsterdam', 'input'],
-    ['niche', 'Niche', 'Which corner of the market is it in?', 'What it sells, to whom, and what it is not.', 'For example: food delivery for students who order as a group', 'textarea'],
-    ['audience', 'Audience', 'Who is it for?', 'Who they are, where they scroll, what they laugh at, what makes them cringe.', 'For example: students in Amsterdam, 18 to 25, on TikTok late at night', 'textarea']];
+  const PARTS = [['headline', 'Headline', 'What is the brand, in one line?', 'One line people would repeat. Vetto starts the brand brain from it.', 'For example: a short line about what you sell and where', 'input'],
+    ['niche', 'Niche', 'Which corner of the market is it in?', 'What it sells, to whom, and what it is not.', 'For example: what it sells, to whom, and what it is not', 'textarea'],
+    ['audience', 'Audience', 'Who is it for?', 'Who they are, where they scroll, what they laugh at, what makes them cringe.', 'For example: who they are, their age, where they scroll and when', 'textarea']];
   const FILE_OK = /\.(pdf|pptx?|key|docx?|png|jpe?g|webp|gif|svg|heic|mp4|mov)$/i;
   const partOf = (k) => D[k] || { mode: 'write', text: '', files: [] };
 
