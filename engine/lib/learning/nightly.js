@@ -8,6 +8,7 @@ import * as store from './store.js';
 import * as outcomes from './outcomes.js';
 import * as calibration from './calibration.js';
 import * as report from './report.js';
+import * as memory from './memory.js';
 
 export const HOUR_LOCAL = 3;
 const HOUR = 3600 * 1000;
@@ -39,7 +40,10 @@ export async function run(now = new Date(), { force = false, deps = {} } = {}) {
     }],
     ['outcomes', () => { outcomes.checkpoints(ms); outcomes.followers(ms); outcomes.abandoned(ms); }],
     ['score', () => { calibration.score(ms); }],
-    ['learn', () => {}],
+    ['learn', () => {
+      const m = memory.build({ asOf: ms });
+      store.saveSnapshot(day, { memory: m.text, items: { ...(store.snapshot(day)?.items || {}), memory: { ...m.items, version: m.version } } });
+    }],
     ['ladder', () => {}],
     ['replay', () => (isMonday(day) ? undefined : 'skipped')],
     ['report', () => {

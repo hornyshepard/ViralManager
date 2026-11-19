@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import * as ledger from '../ledger.js';
 import * as spend from '../spend.js';
 import { learningOn } from './store.js';
+import * as memory from './memory.js';
 import { rankAsk, RANK_MODEL } from '../prompts/learning.js';
 import { one, all } from '../db.js';
 import { B } from '../brand-context.js';
@@ -52,21 +53,26 @@ export async function forSet({ set, options }, { userId = null } = {}) {
   if (ledger.count({ kind: 'decide', action: 'pick', subjectType: subject.type, subjectId: subject.id })) return null;
   const had = ledger.events({ kind: 'predict', action: 'rank', subjectType: subject.type, subjectId: subject.id, limit: 1 })[0];
   if (had) return had.id;
+  // A no stays a no (memory.vetoGuard): a vetoed option back for the second time is blocked; all blocked, no prediction.
+  const guarded = memory.vetoGuard(options.map(o => ({ ...o, fingerprint: fingerprint(o.what) })));
+  if (guarded.every(o => o.blocked)) return null;
   try { spend.guard('text', ESTIMATE_USD); } catch (e) { if (e instanceof spend.SpendCapError) return null; throw e; }
+  const mem = memory.build();
   let out;
-  try { out = await rankOptions(options); } catch { return null; }
+  try { out = await rankOptions(guarded, { memoryText: mem.text }); } catch { return null; }
   if (out.demo) return null;   // a demo answer is not a prediction
   // Picked while the model was thinking: the prediction would see the answer.
   if (ledger.count({ kind: 'decide', action: 'pick', subjectType: subject.type, subjectId: subject.id })) return null;
-  const input = new Map(options.map(o => [String(o.key), o]));
+  const input = new Map(guarded.map(o => [String(o.key), o]));
   const ranked = out.ranked.map(r => {
     const o = input.get(String(r.key));
-    return { key: r.key, rank: r.rank, score: r.score, p: r.p, reason: r.reason, features: r.features, fingerprint: fingerprint(o.what),
-      exploration: Boolean(o.exploration), blocked: r.blocked, piece: o.piece || null };
+    return { key: r.key, rank: r.rank, score: r.score, p: r.p, reason: r.reason, features: r.features, fingerprint: o.fingerprint,
+      what: String(o.what ?? '').slice(0, 160), exploration: Boolean(o.exploration), blocked: r.blocked, ...(o.reproposed ? { reproposed: true } : {}), piece: o.piece || null };
   });
+  const top = ranked.find(r => !r.blocked).key;
   return ledger.record({ userId, vetto: true }, { kind: 'predict', action: 'rank', subject, dedupeKey,
-    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top: ranked[0].key, memory_version: '', rubric_version: '', prompt_version: 'default', disagree: [] },
-    provenance: { model: RANK_MODEL, generation_ids: out.generationIds, memory: { kb_offered: false, precedent_ids: [] } } });
+    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top, memory_version: mem.version, rubric_version: '', prompt_version: 'default', disagree: [] },
+    provenance: { model: RANK_MODEL, generation_ids: out.generationIds, memory: { kb_offered: false, precedent_ids: mem.items.precedents.map(p => p.id) } } });
 }
 
 // The set's prediction, or null.

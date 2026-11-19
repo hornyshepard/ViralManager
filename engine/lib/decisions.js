@@ -16,6 +16,7 @@ import { one, all, json } from './db.js';
 import { B } from './brand-context.js';
 import { postFormatStats, FORMAT_KIND } from './learnings.js';
 import * as taste from './taste.js';
+import { memoryLines } from './learning/memory.js';
 
 const KIND = { generate: 'AI footage', carousel: 'a carousel', static: 'a static', variant: 'variants' };
 const cut = (s, n = 70) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
@@ -152,6 +153,9 @@ export function teamChoices({ limit = 4 } = {}) {
     if (room < 40) break;
     out += `${out ? '\n' : ''}${l.length > room ? `${l.slice(0, room - 1).trimEnd()}…` : l}`;
   }
+  // What Vetto learned (lib/learning/memory.js, its own MEMORY_MAX), only with learning on and only when there is some.
+  const mem = memoryLines();
+  if (mem.length) out += `${out ? '\n' : ''}${mem.join('\n')}`;
   return out;
 }
 
