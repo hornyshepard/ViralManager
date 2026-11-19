@@ -12,6 +12,8 @@ import { requireUser } from '../lib/auth.js';
 import { membershipOf } from '../lib/onboarding.js';
 import { one } from '../lib/db.js';
 import * as store from '../lib/tiktok-store.js';
+import { amount } from '../lib/market.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import { load, localDay, WINDOWS, DEFAULT_WINDOW, HIT, MISS, MIN_EARLIER } from '../lib/tiktok-dashboard.js';
 
 export const tiktokRouter = Router();
@@ -36,11 +38,7 @@ const NA = 'Not available';
 const count = v => (v === null || v === undefined ? NA : Math.round(v).toLocaleString('en'));
 const pct = (v, d = 1) => (v === null || v === undefined ? NA : `${(v * 100).toFixed(d)}%`);
 const per1000 = v => (v === null || v === undefined ? NA : v.toFixed(1));
-const money = (v, cur) => {
-  if (v === null || v === undefined) return NA;
-  const s = v.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return cur === 'EUR' ? `€${s}` : cur === 'USD' ? `$${s}` : `${s}${cur && cur !== 'mixed' ? ` ${cur}` : ''}`;
-};
+const money = (v, cur) => (v === null || v === undefined ? NA : amount(v, cur === 'mixed' ? null : cur, brandCtx().market));
 const change = (t, label) => {
   if (!label) return 'No earlier period to compare';
   if (t.change === null) return `No comparison with ${label}`;

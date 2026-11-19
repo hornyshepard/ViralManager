@@ -68,6 +68,9 @@ test('campaigns page in USD for Test Brand shows $ and not the euro sign', async
 });
 
 test('one Test Brand request per route file holds no brand 1 word', async () => {
+  // The store page shows only for a brand whose kit has an App Store app (lib/store-page.js storeOf).
+  const { saveKitGroup } = await import('../lib/brand-kit-store.js');
+  saveKitGroup(T, 'store', { app_id: '1234567890', country: 'de', lang: 'de-DE' });
   for (const u of ['/radar/brands', '/radar/brands/tiktok/walker', '/gates', '/gates/panel', `/radar/brands/compare/${ids.cmp}`, '/library', '/stage/store', '/studio/hooks', `/skill-tests/${ids.skill}`, '/help', '/design'])
     await clean(u);
   const panel = await get('/p/tb-panel-token', { session: false });

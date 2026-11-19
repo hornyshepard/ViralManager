@@ -494,6 +494,8 @@ function canSpend(usd, what, p = null) {
   if (spent + usd > MONTHLY_CAP_USD + 1e-9) {
     throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent, running or held for clips, and ${what} needs about $${usd.toFixed(2)}.`);
   }
+  // The brand's own cap (lib/spend.js): what the piece holds already is counted there, so only the rest is new.
+  spend.guard('media', Math.max(0, usd - (p?.status === 'pictures' ? Number(p.estimate_usd) || 0 : 0)));
 }
 function readyToPay(p) {
   const ready = readiness();

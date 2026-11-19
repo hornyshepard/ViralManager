@@ -14,6 +14,8 @@ export const FEEDME_BRAND_ID = 1;
 export const BRAND_TABLES = [
   // lib/db.js
   'tiktok_accounts',
+  'publications',
+  'result_checkpoints',
   'brand_rules',
   'brand_versions',
   'radar_items',
@@ -67,6 +69,12 @@ export const BRAND_TABLES = [
   'paid_ad_days',
   'paid_choices',
   'picture_jobs',
+  'image_calls',    // lib/images.js (one row per image try)
+  'cover_drafts',   // lib/cover-drafts.js, UNIQUE (brand_id, production_id, round, idx)
+  'daily_sets',     // lib/daily-set.js, UNIQUE (brand_id, day)
+  'daily_options',  // lib/daily-set.js, UNIQUE (brand_id, set_id, k)
+  'judge_runs',     // lib/judge-run.js
+  'judge_scores',   // lib/judge-run.js, PRIMARY KEY (run_id, model, video_id)
   'precedents',     // UNIQUE (brand_id, kind, value)
   'precedent_evidence',
   'piece_results',
@@ -94,6 +102,10 @@ export const BRAND_TABLES = [
   'tiktok_video_snapshots',
   'tiktok_account_days', // PRIMARY KEY (brand_id, account_ref, day)
   'brand_targets',     // PRIMARY KEY (brand_id, metric, month)
+  // lib/trends.js (the trend radar)
+  'trend_videos',      // PRIMARY KEY (brand_id, id)
+  'trend_snapshots',
+  'trend_scans',
 ];
 
 export const PERSON_BRAND_TABLES = [
@@ -119,6 +131,9 @@ export const ACCOUNT_TABLES = [
   'brand_settings',
   'user_settings',
 ];
+
+// Account tables that carry brand_id; the brand-scope lint scans them too (they stay in ACCOUNT_TABLES: migration counts and the isolation sweep use SCOPED_TABLES).
+export const BRAND_KEYED_TABLES = ['brand_settings'];
 
 // Sign-in tables, made by lib/auth.js (stage S2): a person's codes and sessions, not a brand's.
 export const LOGIN_TABLES = [
@@ -165,4 +180,4 @@ export const PERSON_SETTING_KEYS = [
 // brand keeps its own in brand_settings (lib/scheduler.js), and FeedMe's old ones are read until its first write there.
 // last_dashboard_pull is one timer for the machine: each brand's pull records its own sync.
 export const MACHINE_SETTING_KEYS = ['last_metrics_pull', 'last_metrics_error', 'last_dashboard_pull', 'last_tensions_week', 'last_kb_sync',
-  'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup'];
+  'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup', 'brand_cap_default_200'];

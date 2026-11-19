@@ -22,7 +22,7 @@ const PREFIX = /^\/b\/([^/?#]+)(\/[^?#]*)?(\?.*)?$/;
 // Paths that are never a brand's page, so they never get /b/<slug>: signing in, the person's own account, the
 // onboarding (its brand step works on the session's brand), the files, and the public addresses below. One list, read
 // by the server and sent to the page (public/fx/brand-path.js), so the two never disagree.
-export const NOT_BRAND_PATHS = ['b', 'static', 'login', 'logout', 'legal', 'welcome', 'health', 'swap-tmp', 'd', 'p', 'go',
+export const NOT_BRAND_PATHS = ['b', 'static', 'login', 'logout', 'join', 'legal', 'welcome', 'health', 'swap-tmp', 'd', 'p', 'go',
   'auth', 'onboarding', 'account', 'api/radar', 'api/clean', 'api/footage'];
 export const NOT_BRAND_SOURCE = `^/(${NOT_BRAND_PATHS.map(p => p.replace(/[/]/g, '\\/')).join('|')})(?:[/?#]|$)`;
 const NOT_BRAND = new RegExp(NOT_BRAND_SOURCE);
@@ -100,7 +100,7 @@ export const PUBLIC_ROUTES = [
   { path: /^\/auth\/tiktok\/callback$/, what: 'TikTok OAuth return (brand in the signed state cookie)', brand: req => oauthBrand(req) },
   // No brand data at all.
   { path: /^\/swap-tmp\//, what: 'A file a model fetches during a paid call (random name, no row read)', brand: null },
-  { path: /^\/(login|logout|legal|welcome|health)(\/|$)/, what: 'Sign-in, sign-out, legal pages, landing page, health', brand: null },
+  { path: /^\/(login|logout|join|legal|welcome|health)(\/|$)/, what: 'Sign-in, sign-out, joining by invitation, legal pages, landing page, health', brand: null },
   { path: /^\/tiktok[\w-]+\.txt$/, what: 'TikTok domain verification files', brand: null },
 ];
 export const publicRoute = p => PUBLIC_ROUTES.find(r => r.path.test(p)) || null;

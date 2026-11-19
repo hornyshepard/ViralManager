@@ -20,6 +20,9 @@
   const postDays = [...new Set(D.postedOn || [])].sort();
   // paid ads show only when the snapshot says they are on (it does not today)
   const PAID = !!(D.paid && D.paid.on);
+  // Downloads and Links only for a brand whose kit counts them (capabilities, lib/r16-data.js); an older snapshot without
+  // capabilities keeps both
+  const CAP = (D.brand && D.brand.capabilities) || {}, DL = CAP.downloads !== false, LINKS = CAP.tracked_links !== false;
   // tonight as the engine holds it, what came back this week, the tracked links
   const TN = D.tonight || { day: today, downloads: null, accounts: {}, posted: {} };
   TN.accounts ||= {}; TN.posted ||= {};
@@ -231,15 +234,15 @@
     fact: () => (measured ? `${num(measured)} of ${num(posted)} posted pieces are measured.` : `0 of ${num(posted)} posted pieces are measured, so the ${num(goal)} goal cannot be read.`),
     // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (Dumitru dropped sprints, 2 Nov)
     // Posted = what went out; Numbers = tonight's numbers in one go plus what is measured; Downloads = one number a day
-    tabs: [['Posted', ['week', 'targets']], ['Numbers', ['back', 'hero', 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']], ['Downloads', ['gauge', 'pace', 'byday']], ['Links', ['taps', 'linkrows']],
-      ...(PAID ? [['Paid ads', ['paid']]] : [])],
+    tabs: [['Posted', ['week', 'targets']], ['Numbers', ['back', 'hero', 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']], ...(DL ? [['Downloads', ['gauge', 'pace', 'byday']]] : []),
+      ...(LINKS ? [['Links', ['taps', 'linkrows']]] : []), ...(PAID ? [['Paid ads', ['paid']]] : [])],
     sections: [
       { id: 'today', title: 'Today', line: 'Did it work? Only what comes back can say.', blocks: ['back', 'hero', 'kpis'] },
       { id: 'tonight', title: 'Tonight', line: 'Type the numbers before you sleep. Tomorrow Vetto reads them.', blocks: ['tonight', 'routine'] },
       { id: 'posted', title: 'Posted', line: 'What went out, against what each account aims for.', blocks: ['week', 'targets'] },
       { id: 'numbers', title: 'Numbers', line: 'Where the measuring stops, and what the engine holds.', blocks: ['funnel', 'engine', 'nights'] },
-      { id: 'downloads', title: 'Downloads', line: `${num(goal)} by ${fmt(goalDay)}, read as it is.`, blocks: ['gauge', 'pace', 'byday'] },
-      { id: 'links', title: 'Links', line: 'Every tap on a bio or an ad, and the downloads it brought.', blocks: ['taps', 'linkrows'] },
+      ...(DL ? [{ id: 'downloads', title: 'Downloads', line: `${num(goal)} by ${fmt(goalDay)}, read as it is.`, blocks: ['gauge', 'pace', 'byday'] }] : []),
+      ...(LINKS ? [{ id: 'links', title: 'Links', line: 'Every tap on a bio or an ad, and the downloads it brought.', blocks: ['taps', 'linkrows'] }] : []),
       ...(PAID ? [{ id: 'paid', title: 'Paid ads', line: 'Money only on winners.', blocks: ['paid'] }] : []),
     ],
     figures: () => [['Posts measured', measured, `of ${num(posted)} posted`], ['Downloads', downloads == null ? '—' : downloads, `${downloads == null ? 'not typed yet · ' : ''}goal ${num(goal)} by ${fmt(goalDay)}`],
@@ -253,7 +256,7 @@
       [/back|missing|loop|measure/i, 'What came back', MS.first ? `Start with ${MS.first.label.toLowerCase()}.` : 'Everything came back this week.', { label: 'Show it', block: 'back' }],
       [/link|tap|click|bio/i, 'Tracked links', LK.count ? `${num(LK.clicks7)} taps this week on ${num(LK.count)} links.` : 'No tracked link yet.', { label: 'Open Links', tab: 'Links' }],
       [/1,?500|goal|download|track/i, 'The goal', downloads == null ? 'Downloads are not typed yet, so the goal cannot be read.' : `${num(downloads)} of ${num(goal)}.`, { label: 'Open Downloads', tab: 'Downloads' }],
-      [/post|account|target/i, 'Posted', `${num(posted)} posts against ${num(target)} a day.`, { label: 'Show it', block: 'week' }]],
+      [/post|account|target/i, 'Posted', `${num(posted)} posts against ${num(target)} a day.`, { label: 'Show it', block: 'week' }]].filter(([, , , go]) => (go.tab !== 'Links' || LINKS) && (go.tab !== 'Downloads' || DL)),
     blocks,
   });
 })();

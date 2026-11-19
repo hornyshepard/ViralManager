@@ -376,7 +376,7 @@ function planFor(req, u) {
   const asked = q.set ? ads.get(q.set) : null;
   const row = asked && asked.radar_item_id === u.id && asked.status === 'done' ? asked : ads.latest(u.id);
   const set = row ? { ...row, data: json(row.data, { ads: [] }) } : null;
-  const opts = { advertiserId: tiktokAds.ACCOUNT.advertisers[q.advertiser] ? q.advertiser : undefined, daily: q.daily, days: q.days };
+  const opts = { advertiserId: tiktokAds.accountOf().advertisers[q.advertiser] ? q.advertiser : undefined, daily: q.daily, days: q.days };
   return { set, opts, plan: set ? tiktokAds.build(u, set, opts) : null };
 }
 
@@ -385,7 +385,7 @@ function launchView(l) {
   const money = n => `${l.currency} ${n}`;
   return html`<li class="ad-launch">
     <p><span class="pill ${l.status === 'live' ? 'ok' : l.status === 'failed' ? 'bad' : 'warn'}">${adLaunch.STATUS[l.status] || l.status}</span>
-      ${tiktokAds.ACCOUNT.advertisers[l.advertiser_id] || l.advertiser_id}${l.campaign_id && l.status !== 'failed' ? html` · campaign <code>${l.campaign_id}</code>` : ''}
+      ${tiktokAds.accountOf().advertisers[l.advertiser_id] || l.advertiser_id}${l.campaign_id && l.status !== 'failed' ? html` · campaign <code>${l.campaign_id}</code>` : ''}
       · ${money(l.daily)} a day per ad group, ${plural(l.adgroup_ids.length || l.plan?.budget?.ad_groups || 0, 'ad group')}, ${plural(l.days, 'day')}, at most <b>${money(l.ceiling)}</b>
       · sent ${localTime(l.created_at)}${l.turned_on_at ? html` · turned on ${localTime(l.turned_on_at)}` : ''}${l.paused_at ? html` · paused ${localTime(l.paused_at)}` : ''}</p>
     ${l.error ? html`<p class="small bad-text">${l.error}</p>` : ''}
@@ -416,8 +416,8 @@ units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
       <h2>The plan</h2>
       <form method="get" action="/units/${u.id}/ad-plan" class="row">
         <input type="hidden" name="set" value="${set.id}">
-        <label class="inline">Ad account <select name="advertiser"><option value="">Choose</option>${Object.entries(tiktokAds.ACCOUNT.advertisers).map(([id, name]) => html`<option value="${id}" ${id === advertiser ? raw('selected') : ''}>${name}</option>`)}</select></label>
-        <label class="inline">${b.currency} a day per ad group <input name="daily" type="number" min="${tiktokAds.MIN_DAILY}" step="1" value="${b.daily_per_ad_group}"></label>
+        <label class="inline">Ad account <select name="advertiser"><option value="">Choose</option>${Object.entries(tiktokAds.accountOf().advertisers).map(([id, name]) => html`<option value="${id}" ${id === advertiser ? raw('selected') : ''}>${name}</option>`)}</select></label>
+        <label class="inline">${b.currency} a day per ad group <input name="daily" type="number" min="${tiktokAds.minDaily()}" step="1" value="${b.daily_per_ad_group}"></label>
         <label class="inline">Days <input name="days" type="number" min="1" max="30" step="1" value="${b.days}"></label>
         <button>Update the plan</button></form>
       <dl class="dl small">

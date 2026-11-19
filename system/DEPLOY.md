@@ -186,6 +186,7 @@ Save `ENGINE_SECRET_KEY` in your password manager too. Without it the TikTok tok
 | `ENGINE_SHARED_PASSWORD` | empty, then `off` | `off` ends the shared password (first-day checklist) |
 | `ANTHROPIC_API_KEY` | from the Mac | Claude. Without it, demo mode |
 | `CLAUDE_MODEL`, `CLAUDE_SYNTH_MODEL` | from the Mac | The Claude models |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | only in dev | Text calls through OpenRouter on one model (`anthropic/claude-haiku-5.5`) instead of the Anthropic API |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | from the Mac | TikTok Login Kit. Without them, demo mode |
 | `TIKTOK_SCOPES` | from the Mac | The scopes asked for |
 | `CLOUDFLARE_ACCOUNT_ID` | from the Mac | The Cloudflare account videos are billed to |

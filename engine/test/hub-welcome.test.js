@@ -94,7 +94,8 @@ test('second visit: "Since" the last one, and the real counts', async () => {
 
 test('the opening logo plays on the welcome; the page draws nothing that moves at rest', () => {
   const js = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'portal.js'), 'utf8');
-  assert.match(js, /vettoHere\(\) : location\.pathname\) === '\/hub'/);
+  // the page's address without the brand prefix (vettoHere, PR 208), or the plain path where that is missing
+  assert.match(js, /\(window\.vettoHere \? window\.vettoHere\(\) : location\.pathname\) === '\/hub'/);
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   const hw = css.slice(css.indexOf('the welcome (/hub'));
   assert.doesNotMatch(hw, /animation/, 'a still field');

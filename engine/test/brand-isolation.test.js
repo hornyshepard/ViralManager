@@ -160,7 +160,10 @@ test('6. jobs: work running for Test Brand does not reach FeedMe\'s rows', async
 });
 
 test('7. public routes: each finds its brand from the object it serves; an unknown one gets no brand', async () => {
-  // A tracked link of Test Brand: its tap is Test Brand's.
+  // A tracked link of Test Brand: its tap is Test Brand's. Links answer only for a brand whose kit turns them on.
+  const { saveKitGroup } = await import('../lib/brand-kit-store.js');
+  const { TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
+  saveKitGroup(T, 'capabilities', TESTBRAND_KIT.capabilities);
   run(`INSERT INTO tracked_links (brand_id, code, kind, target) VALUES (?, 'tbpublic', 'other', 'https://example.com/tb')`, T);
   const link = one(`SELECT id FROM tracked_links WHERE code = 'tbpublic'`).id;
   assert.equal((await fetch(`${base}/go/tbpublic`, { redirect: 'manual' })).status, 302);

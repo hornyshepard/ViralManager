@@ -56,6 +56,12 @@
       ['Mark a post that worked', (TB.content_worked || 0) > 0 || D.campaigns > 0, 'stage', 'A campaign starts from a post the team marks “it worked”. None is marked.'],
     ]; };
 
+  // ---------- the native share (lib/r16-data.js nativeShare): pieces not in the brand look, against the kit's target ----------
+  const nativeLine = () => { const n = D.nativeShare; if (!n) return '';
+    const pc = (x) => `${Math.round(x * 100)}%`;
+    return `<p class="hub-foot">${n.actual === null ? `No pieces yet in the last 30 days. The target is ${pc(n.target)} native.`
+      : `${pc(n.actual)} native of ${plural(n.pieces, 'piece')} in the last 30 days, against a target of ${pc(n.target)}.`}</p>`; };
+
   // ---------- the week of the snapshot (Monday to Sunday) ----------
   const week = () => { const today = day(D.asOf), mon = new Date(today); mon.setDate(today.getDate() - ((today.getDay() + 6) % 7));
     return Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -127,6 +133,17 @@
     .hub-deck .b-dcard small { color: var(--ink); }
     .hub-flow .b-now { background: rgba(28,26,27,.06); color: var(--ink); font-weight: 700; }
     .hub-deck .b-pill.solid.r16-chromed { border: 0; }
+    .hub-today-note { margin: 0 0 16px; font: 400 16px/1.5 var(--sans); color: var(--ink); } .hub-today-note a { color: var(--ink); border-bottom: 1px solid rgba(28,26,27,.25); text-decoration: none; margin-left: 8px; }
+    .hub-today { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+    .hub-today-tile { display: flex; flex-direction: column; gap: 8px; } .hub-today-tile > b { font: 600 16px/1.3 var(--sans); color: var(--ink); }
+    .hub-today-tile img, .hub-today-nocover { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; background: rgba(28,26,27,.06); }
+    .hub-today-nocover { display: flex; align-items: center; justify-content: center; color: var(--mute); font: 400 13px var(--sans); }
+    .hub-today-tags { display: flex; flex-wrap: wrap; gap: 8px; } .hub-today-tags em { font: 500 13px/1 var(--sans); font-style: normal; padding: 8px; border-radius: 8px; background: rgba(28,26,27,.06); color: var(--ink); }
+    .hub-today-tags .hub-today-new { box-shadow: inset 0 0 0 1px var(--ink); } .hub-today-tags .hub-today-flag { background: none; box-shadow: inset 0 0 0 1px var(--ink); }
+    .hub-today-tile form { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+    .hub-today-chips { display: flex; flex-wrap: wrap; gap: 8px; } .hub-today-chips label { font: 400 13px var(--sans); color: var(--mute); cursor: pointer; }
+    .hub-today-tile input[type=text] { font: 400 16px var(--sans); padding: 8px; border: 1px solid rgba(28,26,27,.25); border-radius: 8px; background: none; color: var(--ink); }
+    .hub-today-tile button { font: 600 16px var(--sans); padding: 8px 16px; border: 1px solid var(--ink); border-radius: 8px; background: none; color: var(--ink); cursor: pointer; }
     .hub-foot { margin: 12px 0 0; color: var(--mute); font: 400 13px var(--sans); } .hub-foot a { color: var(--ink); border-bottom: 1px solid rgba(28,26,27,.25); text-decoration: none; }
   `);
 
@@ -144,15 +161,31 @@
       [{ label: 'Undo', run: () => { const t = core(); delete t.v[p.id]; delete t.at[p.id]; delete t.why[p.id]; saveCore(t); ctx.rerender(); } }]);
   }
 
+  // Today's options (lib/daily-set.js hubCard): only a brand that makes daily options has the card (D.today, else null).
+  const TODAY = D.today ? ['today'] : [];
+  const todayCard = () => { const t = D.today, picked = t.options.find((o) => o.k === t.picked);
+    const note = t.note ? `<p class="hub-today-note">${esc(t.note)}</p>` : '';
+    if (picked) return `<p class="hub-today-note"><b>Picked: ${esc(picked.title)}</b> <a href="${esc(picked.href)}">Open the editor</a></p>`;
+    const chips = (t.chips || []).map((w) => `<label><input type="radio" name="why_chip" value="${esc(w)}"> ${esc(w)}</label>`).join('');
+    const tile = (o) => `<li class="hub-today-tile">
+        ${o.cover ? `<img src="${esc(o.cover)}" alt="${esc(o.title)}" loading="lazy">` : `<div class="hub-today-nocover">${esc(o.nocover || 'No cover drafts')}</div>`}
+        <b>${esc(o.title || 'Untitled carousel')}</b>
+        <span class="hub-today-tags">${o.exploration ? '<em class="hub-today-new">New angle</em>' : ''}${o.label && !o.exploration ? `<em>${esc(o.label)}</em>` : ''}${o.flag ? `<em class="hub-today-flag">${esc(o.flag)}</em>` : ''}</span>
+        <form method="post" action="/today/pick"><input type="hidden" name="set" value="${esc(t.set)}"><input type="hidden" name="k" value="${esc(o.k)}">
+          ${chips ? `<div class="hub-today-chips">${chips}</div>` : ''}
+          <input type="text" name="why" maxlength="200" placeholder="Why this one? (optional)" aria-label="Why this one? (optional)">
+          <button type="submit">Pick this</button></form></li>`;
+    return note + (t.options.length ? `<ul class="hub-today">${t.options.map(tile).join('')}</ul>` : ''); };
+
   const waitingTotal = () => waiting().reduce((a, r) => a + r[1], 0);
 
   R16.space('hub', {
     line: 'Taste is a veto.',
     fact: () => { const n = steps().find((s) => !s[1]); return n ? `The one thing today: ${n[0].charAt(0).toLowerCase() + n[0].slice(1)}.` : 'Every step of the loop has moved.'; },
     // the real app's hub sections (engine: the hub page): Today, Veto, Make, Measure
-    tabs: [['Today', ['hero', 'kpis', 'next', 'moved', 'doors']], ['Veto', ['needs', 'where', 'deck', 'taste']], ['Make', ['flow', 'units', 'prods']], ['Measure', ['goal', 'week', 'measured', 'tiktok']]],
+    tabs: [['Today', [...TODAY, 'hero', 'kpis', 'next', 'moved', 'doors']], ['Veto', ['needs', 'where', 'deck', 'taste']], ['Make', ['flow', 'units', 'prods']], ['Measure', ['goal', 'week', 'measured', 'tiktok']]],
     sections: [
-      { id: 'today', title: 'Today', line: 'What moved since your last visit, and the one thing to do.', blocks: ['hero', 'kpis', 'next', 'moved'] },
+      { id: 'today', title: 'Today', line: 'What moved since your last visit, and the one thing to do.', blocks: [...TODAY, 'hero', 'kpis', 'next', 'moved'] },
       { id: 'doors', title: 'Spaces', line: 'Six doors, one real number each.', blocks: ['doors'] },
       { id: 'veto', title: 'Veto', line: 'What needs you, across the spaces. A no stays a no.', blocks: ['needs', 'where', 'deck', 'taste'] },
       { id: 'make', title: 'Make', line: 'From a save to a posted piece, and where the pieces are.', blocks: ['flow', 'units', 'prods'] },
@@ -171,6 +204,7 @@
 
     blocks: {
       // ---------- Today ----------
+      ...(D.today ? { today: { title: `Today's ${D.today.count} ${D.today.count === 1 ? 'option' : 'options'}`, sub: D.today.picked === null ? 'Pick one' : 'Picked', w: 12, h: 6, render: todayCard } } : {}),
       hero: { title: 'Since your last visit', shell: 'flush', cls: 'r5-hero hub-hero', w: 5, h: 6,
         render: () => { const p = D.postedOn.filter((d) => d >= D.lastSeen).length;
           return T.hero({ big: p ? `${plural(p, 'post')} went out since ${fmt(D.lastSeen)}` : `Nothing went out since ${fmt(D.lastSeen)}`,
@@ -247,7 +281,7 @@
           return `<div class="hub-week">${w.map((d, i) => `<div class="${d.n ? 'on' : ''} ${d.today ? 'today' : ''}" style="--k:${i}"><i>${d.n || ''}</i><span>${d.letter}</span></div>`).join('')}</div>
             <p class="hub-week-note">${n ? `${plural(n, 'post')} ${all}.` : 'No post this week.'} <span>The targets ask for ${num(target)} a day across ${plural(D.accounts.length, 'account')}.</span></p>`; } },
       measured: { title: 'Posts measured', sub: 'Of the posts out', w: 4, h: 5,
-        render: () => CH.ticks(posted ? measured / posted : 0, { big: `${num(measured)} of ${num(posted)}`, label: 'measured' }) },
+        render: () => CH.ticks(posted ? measured / posted : 0, { big: `${num(measured)} of ${num(posted)}`, label: 'measured' }) + nativeLine() },
       // TikTok this week (lib/tiktok-dashboard.js hubCard): views against the week before and the top post. Unknown is a
       // dash, never 0; the whole dashboard is on /tiktok.
       tiktok: { title: 'TikTok this week', sub: () => (D.tiktok && D.tiktok.demo ? 'Demo data' : 'Views, last 7 days'), w: 12, h: 4,

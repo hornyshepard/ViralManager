@@ -648,6 +648,13 @@ test('the guards: no Cloudflare key, the cap, a character with nothing approved,
     JSON.stringify([{ step: 'video', model: 'x', usd: production.MONTHLY_CAP_USD - spent - 0.1, outcome: 'done' }]));
   assert.throws(() => swap.make(s.id, 1), /This month's cap is \$30/);
   run(`DELETE FROM character_swaps WHERE source_kind = 'upload' AND file IS NULL`);
+  // The brand's own cap (lib/spend.js) stops it too, under the machine's cap.
+  const spend = await import('../lib/spend.js');
+  spend.setLimits(1, { cap: 0.01 });
+  try {
+    assert.throws(() => swap.make(s.id, 1), e => e instanceof spend.SpendCapError && /Stage → Spend/.test(e.message));
+    assert.equal(swap.get(s.id).status, 'ready', 'nothing started');
+  } finally { spend.setLimits(1, { cap: null }); }
   assert.throws(() => swap.create({ characterId: 'nobody', source: { kind: 'upload' }, file: uploaded(SRC) }), /Nobody Yet has no approved picture yet/);
   assert.equal(swap.readiness({ route: 'seedance', input: s.input }).ok, true);
   // Kling needs the Replicate key and not Cloudflare's.
