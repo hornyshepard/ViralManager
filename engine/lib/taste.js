@@ -41,7 +41,7 @@ export const KINDS = {
   ad: 'a set of ad suggestions',
   variant: 'a variant',
   character_frame: "a character's first frame",
-  feedme_rewrite: 'a "more FeedMe" rewrite of a hook',
+  brand_rewrite: 'a "more brand" rewrite of a hook',
   older_saves: 'older saves, archived together',
   campaign_brief: 'a campaign brief',
   campaign_route: 'a campaign route',

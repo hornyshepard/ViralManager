@@ -342,6 +342,21 @@ export function renameOwnSource(db, { dryRun = false } = {}) {
   return { rows, changed: ids.reduce((n, id) => n + Number(rename.run(id, old).changes), 0) };
 }
 
+// Taste kinds renamed in PR5 (lib/taste.js KINDS), old -> new. Every start moves the reasons still stored under an old
+// kind, in one transaction; once none is left it changes nothing. scripts/taste-kinds-rollback.js turns them back.
+// The ledger keeps the old name on events written before (learning_events refuses updates).
+export const OLD_KINDS = { feedme_rewrite: 'brand_rewrite' };
+export function renameTasteKinds(db, pairs = OLD_KINDS) {
+  if (!tableExists(db, 'taste_reasons')) return 0;
+  const move = db.prepare('UPDATE taste_reasons SET kind = ? WHERE kind = ? /* every brand */');
+  db.exec('BEGIN');
+  try {
+    const n = Object.entries(pairs).reduce((sum, [from, to]) => sum + Number(move.run(to, from).changes), 0);
+    db.exec('COMMIT');
+    return n;
+  } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+}
+
 // backupDir: where the copy goes (data/backups). log: a function for the lines, console.log by default.
 // rebuilds: the key rebuilds to make (REBUILDS; a test hands its own). quiet: no closing count when nothing changed
 // (lib/db.js, which runs it in every script that opens the database). kitFieldsVersion: KIT_FIELDS_VERSION (a test raises it).
@@ -390,6 +405,8 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
     const renamed = renameOwnSource(db);
     if (renamed.changed) log(`downloads: ${renamed.changed} row${renamed.changed === 1 ? '' : 's'} with the brand's own data now read source 'own'`);
   }
+  const kinds = renameTasteKinds(db);
+  if (kinds) log(`taste: ${kinds} reason${kinds === 1 ? '' : 's'} moved to the renamed kind`);
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);
   const c = check(db);

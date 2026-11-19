@@ -885,7 +885,7 @@ radar.post('/radar/:id/adaptations/:n/more-brand/undo', requireUser, (req, res) 
   const n = Number(req.params.n);
   try {
     const r = adapt.undoBrand(id, n, req.user.id);
-    const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: r.to });
+    const why = taste.record({ kind: 'brand_rewrite', refId: id, userId: req.user.id, what: r.to });
     res.redirect(askWhy(`/radar/${id}?ok=${encodeURIComponent('The original hook is back.')}#adaptation-${n + 1}`, why));
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });

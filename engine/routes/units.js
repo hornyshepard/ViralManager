@@ -535,7 +535,7 @@ units.post('/units/:id/ads/:set/:i/more-brand/undo', requireUser, (req, res) => 
   try {
     // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
     const r = ads.undoBrand(Number(req.params.set), Number(req.params.i));
-    back(res, askWhy(to, taste.record({ kind: 'feedme_rewrite', refId: Number(req.params.set), userId: req.user.id, what: r.to })), 'The original hook is back.');
+    back(res, askWhy(to, taste.record({ kind: 'brand_rewrite', refId: Number(req.params.set), userId: req.user.id, what: r.to })), 'The original hook is back.');
   } catch (e) { back(res, to, e.message, true); }
 });
 

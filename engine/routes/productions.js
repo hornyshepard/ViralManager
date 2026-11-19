@@ -796,7 +796,7 @@ productions.post('/productions/:id/more-brand/undo', requireUser, (req, res) => 
     const { render, record } = production.undoBrand(id, req.user.id);
     if (render) spawn(render);
     // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
-    const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: record.to });
+    const why = taste.record({ kind: 'brand_rewrite', refId: id, userId: req.user.id, what: record.to });
     back(res, askWhy(`/productions/${id}`, why), `The original hook is back.${render ? ' It renders again, free.' : ''}`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
