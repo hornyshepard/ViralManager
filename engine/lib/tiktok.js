@@ -266,7 +266,7 @@ export async function publishStatus(publishId, which) {
   if (token === 'demo') {
     const v = one('SELECT * FROM demo_videos WHERE publish_id = ? AND brand_id = ?', publishId, B());
     if (!v) return { status: 'FAILED', fail_reason: 'unknown' };
-    return v.posted ? { status: 'PUBLISH_COMPLETE' } : { status: 'SEND_TO_USER_INBOX' };
+    return v.posted ? { status: 'PUBLISH_COMPLETE', publicaly_available_post_id: [v.id] } : { status: 'SEND_TO_USER_INBOX' }; // TikTok's spelling
   }
   const d = await call('/v2/post/publish/status/fetch/', { token, body: { publish_id: publishId } });
   return d.data;
@@ -278,6 +278,40 @@ export function simulatePost(publishId) {
   if (v) run('UPDATE demo_videos SET posted = 1, created_ms = ? WHERE id = ? AND brand_id = ?', Date.now(), v.id, B());
   return v ? v.id : null;
 }
+
+// ---------------------------------------------------------------- Content Posting API: photo posts (inbox only)
+// Needs video.publish. TikTok answers an error code (e.g. spam_risk_too_many_posts) when the creator cannot post now.
+export async function creatorInfo(which) {
+  const token = await accessToken(which);
+  if (token === 'demo') return { creator_nickname: 'Demo account', privacy_level_options: ['SELF_ONLY', 'PUBLIC_TO_EVERYONE'], comment_disabled: false };
+  const d = await call('/v2/post/publish/creator_info/query/', { token, body: {} });
+  const c = d.data || {};
+  return { ...c, privacy_level_options: Array.isArray(c.privacy_level_options) ? c.privacy_level_options : [] };
+}
+
+// The request body for /v2/post/publish/content/init/, apart from the call so a test can check what leaves.
+export const photoInitBody = ({ title, description, imageUrls, isAigc }) => ({
+  media_type: 'PHOTO', post_mode: 'MEDIA_UPLOAD', is_aigc: isAigc,
+  post_info: { title, description },
+  source_info: { source: 'PULL_FROM_URL', photo_images: imageUrls, photo_cover_index: 0 },
+});
+
+// Never retried: a second init could post twice.
+export async function initPhotoPost(which, p) {
+  const token = await accessToken(which);
+  if (token === 'demo') {
+    const publishId = `demo_pub_${crypto.randomBytes(6).toString('hex')}`;
+    run('INSERT INTO demo_videos (brand_id, id, title, publish_id, posted, created_ms) VALUES (?, ?, ?, ?, 0, ?)',
+      B(), `71${Date.now()}${crypto.randomInt(100000, 999999)}`, p.title || 'Draft', publishId, Date.now());
+    return publishId;
+  }
+  const d = await call('/v2/post/publish/content/init/', { token, body: photoInitBody(p) });
+  if (!d.data?.publish_id) throw new TikTokError('TikTok returned no publish_id');
+  return d.data.publish_id;
+}
+
+// Whether the account was granted a scope (the stored scope is split on commas or spaces).
+export const hasScope = (which, s) => String(resolve(which).scope || '').split(/[,\s]+/).includes(s);
 
 // ---------------------------------------------------------------- oEmbed (public, no key)
 export async function oembed(url) {
