@@ -12,6 +12,7 @@ import * as memory from './memory.js';
 import * as replay from './replay.js';
 import * as learners from './learners.js';
 import * as rubric from './rubric.js';
+import * as lessons from './lessons.js';
 
 export const HOUR_LOCAL = 3;
 const HOUR = 3600 * 1000;
@@ -48,6 +49,8 @@ export async function run(now = new Date(), { force = false, deps = {} } = {}) {
       const taste = learners.taste({ now: ms }), results = learners.results({ now: ms });
       store.saveSnapshot(day, { memory: m.text, taste, results, rubric: rubric.weights({ results }), items: { ...(store.snapshot(day)?.items || {}), memory: { ...m.items, version: m.version } } });
       ctx.extra.push(...report.disagreementLines(learners.disagreements(taste, results)));
+      lessons.proposePrecedents({ taste, results });
+      ctx.extra.push(...lessons.lessons({ taste, results }).slice(0, 3).map(l => l.sentence));
     }],
     ['ladder', () => {}],
     ['replay', async () => {
@@ -56,7 +59,7 @@ export async function run(now = new Date(), { force = false, deps = {} } = {}) {
       if (r.line) ctx.extra.push(r.line);
     }],
     ['report', () => {
-      const card = report.build({ day, outcomes: report.outcomes48(ms), extra: ctx.extra,
+      const card = report.build({ day, outcomes: report.outcomes48(ms), extra: [...ctx.extra, report.waitingLine(store.proposals({ kind: 'precedent', status: 'pending' }).length)],
         calibration: calibration.calibration({ days: 30, checkpoint: '7d', now: ms }),
         fortnight: calibration.calibration({ days: 14, checkpoint: '7d', now: ms }) });
       store.saveSnapshot(day, { report: card });

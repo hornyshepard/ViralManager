@@ -33,6 +33,9 @@ export const disagreementLines = list => list.slice(0, 3).map(x => {
   return x.taste > 0 ? `Your picks favour ${what}, but results say it underperforms.` : `Your picks pass over ${what}, but results say it outperforms.`;
 });
 
+// The precedent proposals that wait for a yes, as one sentence, or null.
+export const waitingLine = n => (n ? `${n} ${n === 1 ? 'precedent is' : 'precedents are'} waiting for your yes.` : null);
+
 // calibration: the 7d calibration() (30 days); fortnight: the pick calibration() over 14 days (its topMatch).
 export function build({ day, calibration, fortnight, outcomes, extra = [] }) {
   const lines = [];

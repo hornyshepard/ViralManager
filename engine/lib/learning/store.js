@@ -4,6 +4,7 @@
 import { one, all, run, json, tx } from '../db.js';
 import { B } from '../brand-context.js';
 import * as ledger from '../ledger.js';
+import * as precedents from '../precedents.js';
 
 const PARTS = ['memory', 'items', 'rubric', 'taste', 'results', 'report', 'replay'];
 const TEXT_PARTS = new Set(['memory']);
@@ -68,6 +69,15 @@ APPLY.prompt_swap = (p) => {
     run(`UPDATE learning_prompts SET status = 'retired' WHERE brand_id = ? AND task = ? AND status = 'champion'`, B(), next.task);
     run(`UPDATE learning_prompts SET status = 'champion' WHERE brand_id = ? AND id = ?`, B(), next.id);
   });
+};
+// A lesson's yes (lessons.js; ref "<dimension>:<label>"): the precedent, with the lesson as its note, strong, or didn't
+// work when the proposal says so.
+APPLY.precedent = (p, userId = p.decided_by ?? null) => {
+  const [kind, ...rest] = String(p.ref || '').split(':');
+  const value = rest.join(':');
+  if (!kind || !value) return;
+  const { precedents: [id] } = precedents.record({ kind, value, source: 'result', note: p.body || '', description: p.body || '', userId });
+  precedents.setStrength(id, p.evidence?.strength === 'didnt_work' ? 'didnt_work' : 'strong', userId);
 };
 
 // Every ledger event matching the filter (lib/ledger.js events(), paged past its 1000-row limit), oldest first.
