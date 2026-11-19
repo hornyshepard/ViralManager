@@ -8,8 +8,10 @@ import { put } from './brand-kit-write.js';
 
 export { importKit, removeKit } from './brand-kit-write.js';
 
-// The empty value of a spec: '' for text, 0 for a number, false for a bool, [] for a list, an object of empties for an object.
+// The empty value of a spec: its default when it has one, else '' for text, 0 for a number, false for a bool, [] for a list,
+// an object of empties for an object.
 function empty(spec) {
+  if (spec.default !== undefined) return structuredClone(spec.default);
   switch (spec.type) {
     case 'number': return 0;
     case 'bool': return false;
