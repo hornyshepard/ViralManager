@@ -10,6 +10,7 @@ import * as skilltests from '../lib/skilltests.js';
 import { itemCard } from './skilltests.js';
 import * as swaptest from '../lib/swaptest.js';
 import * as conceptProduction from '../lib/concept-production.js';
+import * as ledger from '../lib/ledger.js';
 
 export const gates = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -94,6 +95,11 @@ gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
     }
   });
   if (req.body.as_example && !c.hook.includes('[demo]')) snapshotBrand(req.user.id);
+  // gate_votes ids are reused after an undo (no AUTOINCREMENT): the key carries how many Gate 1 undos came before.
+  const voteId = one('SELECT id FROM gate_votes WHERE concept_id = ? AND gate = 1 AND user_id = ? AND brand_id = ?', c.id, req.user.id, B())?.id;
+  ledger.record({ userId: req.user.id }, { kind: 'decide', action: vote ? 'keep' : 'veto', subject: { type: 'gate1', id: c.id },
+    dedupeKey: `gate_votes:${voteId}:${ledger.countSafe({ kind: 'decide', action: 'undo', subjectType: 'gate1' })}`,
+    payload: { what: c.hook, verdict_label: vote ? 'this is us' : 'not us', taste_kind: 'gate1', score, ...(reason && { reason }) } });
   const swap = json(c.swap_test, null);
   const claudeSaid = `${c.prescore ? ` Claude had given it ${c.prescore}/5.` : ''}${swap ? ` Swap test: ${swaptest.text(swap)}.` : ''}`;
   back(res, '/gates', (vote ? 'Passed. It waits for the next panel round (Gate 2).' : 'Rejected, with a reason.') + claudeSaid);
@@ -112,6 +118,10 @@ gates.post('/gates/1/undo', requireUser, requireAdmin, (req, res) => {
     run('DELETE FROM gate_votes WHERE id = ? AND brand_id = ?', u.id, B());
     run(`UPDATE concepts SET status = 'proposed' WHERE id = ? AND brand_id = ?`, u.concept_id, B());
   });
+  // Points at the newest keep/veto of this concept, found by lookup (its key carries a generation).
+  const voted = one(`SELECT id, dedupe_key FROM learning_events WHERE brand_id = ? AND subject_type = 'gate1' AND subject_id = ? AND kind = 'decide' AND action IN ('keep', 'veto') AND actor_id = ? ORDER BY id DESC LIMIT 1`, B(), String(u.concept_id), req.user.id);
+  ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'undo', subject: { type: 'gate1', id: u.concept_id }, parent: voted?.id ?? null,
+    dedupeKey: `${voted?.dedupe_key ?? `gate_votes:${u.id}:${ledger.countSafe({ kind: 'decide', action: 'undo', subjectType: 'gate1' })}`}:undo`, payload: { undid: u.vote ? 'keep' : 'veto' } });
   back(res, '/gates', 'Undone. The concept is back in the queue.');
 });
 

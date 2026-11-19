@@ -24,7 +24,7 @@ const WHAT = { beat: 'beat', layer: 'text over the footage', slide: 'slide' };
 
 // Saves the choice and says what happens next. `render` is the free drawing or render it started (a promise that does
 // not reject), or nothing when the look waits for the next draw or build.
-export function setLook(id, { look = '', target = 'piece' } = {}) {
+export function setLook(id, { look = '', target = 'piece' } = {}, userId = null) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
   const t = targetOf(target);
@@ -49,7 +49,7 @@ export function setLook(id, { look = '', target = 'piece' } = {}) {
     looks.layer = { ...looks.layer };
     if (value) looks.layer[t.n] = value; else delete looks.layer[t.n];
     run('UPDATE productions SET looks = ? WHERE id = ? AND brand_id = ?', JSON.stringify(looks), p.id, B());
-  } else carousel.setSlideLook(p.id, t.n - 1, value);
+  } else carousel.setSlideLook(p.id, t.n - 1, value, userId);
 
   const name = value ? lookNamed(value).label : t.kind === 'piece' ? `the default look (${lookNamed(pieceLook({ ...p, look: null })).label})` : 'the piece\'s look';
   const saved = `${t.kind === 'piece' ? 'The piece' : `${WHAT[t.kind][0].toUpperCase()}${WHAT[t.kind].slice(1)} ${t.n}`} is now in ${name}.`;

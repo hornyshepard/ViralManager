@@ -29,6 +29,7 @@ import * as view from '../lib/brandview.js';
 import * as audience from '../lib/audience.js';
 import * as tests from '../lib/methodtests.js';
 import * as taste from '../lib/taste.js';
+import * as ledger from '../lib/ledger.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -406,13 +407,16 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
   const long = Object.entries(b).find(([k, v]) => /^summary_\d+$/.test(k) && view.words(v) > proposals.SUMMARY_MAX);
   if (long) return back(res, `A summary has ${proposals.SUMMARY_MAX} words or fewer.`, { bad: true, g: groupOfRule(long[0].slice(8)), at: `#rule-${long[0].slice(8)}` });
   let added = null;
+  const moved = [];   // strength changes, recorded after the tx
   tx(() => {
-    for (const r of all('SELECT id FROM brand_rules WHERE brand_id = ?', B())) {
+    for (const r of all('SELECT id, status, section, rule FROM brand_rules WHERE brand_id = ?', B())) {
       if (b[`section_${r.id}`] === undefined) continue;
       run('UPDATE brand_rules SET section = ?, rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ? AND brand_id = ?',
         String(b[`section_${r.id}`]).slice(0, 120), String(b[`rule_${r.id}`] || '').slice(0, 2000),
         String(b[`yes_${r.id}`] || '').slice(0, 2000), String(b[`no_${r.id}`] || '').slice(0, 2000),
         STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id, B());
+      const to = STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill';
+      if (to !== r.status) moved.push({ id: r.id, from: r.status, to, what: `${String(b[`section_${r.id}`]).slice(0, 120)}: ${String(b[`rule_${r.id}`] || '').slice(0, 2000)}`.slice(0, 300) });
       if (b[`summary_${r.id}`] !== undefined) proposals.setSummary(r.id, b[`summary_${r.id}`]);
       saved.push(r.id);
     }
@@ -431,6 +435,8 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
     // Saved after "Edit": the suggestion is used, through this person's own edit.
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
   });
+  for (const m of moved) ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: m.id },
+    payload: { what: m.what, from: strengthOf(m.from), to: strengthOf(m.to), taste_kind: 'brand_rule' } });
   const one1 = saved.length === 1 ? saved[0] : added;
   if (b.from_proposal && (saved.length || added)) return afterDecided(res, `Saved as version ${snapshotBrand(req.user.id)}`, one1, b.from_proposal, before);
   const g = one1 ? groupOfRule(one1) : groupParam(b.g);
@@ -447,6 +453,8 @@ brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, ne
   if (!STATUSES.includes(req.body.status)) return back(res, 'Choose a strength.', { bad: true, g, at: `#rule-${r.id}` });
   if (req.body.status === r.status) return back(res, 'Saved.', { g, at: `#rule-${r.id}` });
   run('UPDATE brand_rules SET status = ? WHERE id = ? AND brand_id = ?', req.body.status, r.id, B());
+  ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: r.id },
+    payload: { what: `${r.section}: ${r.rule}`.slice(0, 300), from: strengthOf(r.status), to: strengthOf(req.body.status), taste_kind: 'brand_rule' } });
   back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 
