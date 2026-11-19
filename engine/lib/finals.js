@@ -70,8 +70,11 @@ export async function paintFinals(productionId) {
   let painted = 0;
   const flagged = [];
   const slides = carousel.slidesOf(p);
+  // The keys are taken before the first await: a slide moved or changed meanwhile is found again by its key, never by its place.
+  const keys = slides.map((_, n) => carousel.slideKey(p.id, n));
+  const current = key => carousel.slidesOf(production.get(p.id)).find(x => x.key === key);
   for (const [n, s0] of slides.entries()) {
-    const key = carousel.slideKey(p.id, n);
+    const key = keys[n];
     if (s0.file) {
       // The cover: it passed the draft check, so one look and no repaint.
       if (n !== 0 || !s0.ai) continue;
@@ -79,6 +82,7 @@ export async function paintFinals(productionId) {
       try { const c = await look(s0.file, s0, draft.prompt); check = { passed: c.passed, matches: c.matches, results: c.results, attempts: 1 }; } catch (e) {
         check = { passed: false, matches: false, results: [], attempts: 1, error: String(e.message).slice(0, 300) };
       }
+      if (current(key)?.file !== s0.file) continue; // the person changed the cover meanwhile
       carousel.setCheck(p.id, key, check);
       if (!check.passed) flagged.push(n);
       continue;
@@ -107,6 +111,9 @@ export async function paintFinals(productionId) {
         onRepaint({ productionId: p.id, slide: n, attempt: attempts, failed: c ? failedOf(c) : ['error'], usd });
       }
     }
+    // The slide may be gone, or hold a picture the person added meanwhile: that one is never replaced, and ours is dropped.
+    const now = current(key);
+    if (!now || now.file) { if (file) fs.rmSync(path.join(UPLOAD_DIR, file), { force: true }); continue; }
     if (file) { carousel.setGenerated(p.id, key, { file, w, h }); painted++; }
     // No usable answer on the last attempt (a throw): the slide is flagged with the error.
     if (!check || error) check = { passed: false, matches: false, results: check?.results || [] };

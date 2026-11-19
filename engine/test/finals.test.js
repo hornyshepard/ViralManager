@@ -126,11 +126,10 @@ test('money in the words flags without a repaint', async () => {
     run('UPDATE productions SET cover_draft_id = ? WHERE id = ? AND brand_id = ?', draft, id, B());
     await finals.paintFinals(id);
     const p = production.get(id);
+    assert.equal(seeds.length, 1, 'only the empty slide was painted once: no repaint for the money text');
     assert.equal(finals.flagOf(p, brandCtx()), null, '7 is a kit voucher amount');
-    const calls = seeds.length;
     const noVouchers = { ...brandCtx(), capabilities: { ...brandCtx().capabilities, vouchers: false } };
     assert.equal(finals.flagOf(p, noVouchers), 'Check before posting: slide 1 (an offer amount the kit does not list)');
-    assert.equal(seeds.length, calls, 'a flag paints nothing');
   });
 });
 
@@ -159,4 +158,39 @@ test('no picked cover refuses, and so does a second run', async () => {
 test('the estimate is the worst case for the empty slides', () => {
   const id = setup(4);
   assert.equal(finals.estimate(production.get(id)), Math.round(3 * 3 * (images.IMAGE_USD + 0.004) * 1e4) / 1e4);
+});
+
+test('a photo added to an empty slide during finals is kept untouched', async () => {
+  const id = setup(3);
+  const photo = put(`mid-${id}.jpg`);
+  const before = fs.readFileSync(path.join(UPLOAD_DIR, photo));
+  images.setPainter(async args => {
+    if (!seeds.length) { // the first paint: the person uploads a photo to slide 3
+      const slides = carousel.slidesOf(production.get(id));
+      slides[2].file = photo; slides[2].ai = false;
+      run('UPDATE productions SET slides = ? WHERE id = ? AND brand_id = 1', JSON.stringify(slides), id);
+    }
+    return stub(args);
+  });
+  const r = await finals.paintFinals(id);
+  assert.equal(r.painted, 1, 'slide 2 only');
+  assert.equal(slide(id, 2).file, photo);
+  assert.equal(slide(id, 2).ai, false);
+  assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, photo)), before);
+  assert.equal(slide(id, 2).check, undefined);
+});
+
+test('a slide moved during finals gets its own picture, not its neighbour', async () => {
+  const id = setup(3);
+  const photo = put(`mv-${id}.jpg`);
+  const slides = carousel.slidesOf(production.get(id));
+  slides[2].file = photo; slides[2].ai = false; slides[1].text = 'empty one';
+  run('UPDATE productions SET slides = ? WHERE id = ? AND brand_id = 1', JSON.stringify(slides), id);
+  images.setPainter(async args => { if (!seeds.length) carousel.move(id, 1, 1); return stub(args); });
+  await finals.paintFinals(id);
+  const after = carousel.slidesOf(production.get(id));
+  assert.equal(after[1].file, photo, 'the photo moved up and was not overwritten');
+  assert.equal(after[1].ai, false);
+  assert.equal(after[2].text, 'empty one');
+  assert.equal(after[2].ai, true);
 });
