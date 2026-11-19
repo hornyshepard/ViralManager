@@ -58,7 +58,7 @@ const scores = v => JSON.stringify({ scores: { stopping_power: v, fits_hook: v, 
 // A is perfect (higher views, higher score); B is a fixed scramble.
 const SCRAMBLE = [7, 2, 9, 1, 8, 3, 10, 4, 6, 5, 2, 7];
 const judge = body => (body.model === 'model-a' ? scores(rankOf(body) * 0.8) : scores(SCRAMBLE[rankOf(body) - 1]));
-const wipe = () => { run('DELETE FROM judge_scores WHERE brand_id = 1'); run('DELETE FROM judge_runs WHERE brand_id = 1'); run('DELETE FROM tiktok_video_snapshots WHERE brand_id = 1'); run('DELETE FROM tiktok_videos WHERE brand_id = 1'); };
+const wipe = () => { for (const t of ['trend_snapshots', 'trend_videos', 'radar_items']) run(`DELETE FROM ${t} WHERE brand_id = 1`); run('DELETE FROM judge_scores WHERE brand_id = 1'); run('DELETE FROM judge_runs WHERE brand_id = 1'); run('DELETE FROM tiktok_video_snapshots WHERE brand_id = 1'); run('DELETE FROM tiktok_videos WHERE brand_id = 1'); };
 beforeEach(() => { wipe(); sent.length = 0; answer = judge; });
 
 test('posts without views and boosted posts are left out', () => {
@@ -75,7 +75,9 @@ test('posts without views and boosted posts are left out', () => {
 
 test('fewer than 10 posts refuses with the count', () => {
   seed(4);
-  assert.throws(() => J.start({ models: ['model-a', 'model-b'], userId: 1 }), /Only 4 posts have views; the test needs 10\./);
+  assert.throws(() => J.start({ models: ['model-a', 'model-b'], userId: 1, source: 'own' }), /Only 4 posts have views; the test needs 10\./);
+  assert.equal(J.defaultSource(), 'radar', 'fewer than 10 own posts: radar by default');
+  assert.throws(() => J.start({ models: ['model-a', 'model-b'], userId: 1 }), /Only 0 radar saves have plays; the test needs 10\./);
   assert.throws(() => J.start({ models: ['model-a'], userId: 1 }), /The test needs at least 2 models\./);
   assert.equal(sent.length, 0);
 });
@@ -163,4 +165,41 @@ test('GET /studio/judge shows the result table and a winner chip', async () => {
   assert.match(t, /model-a/);
   assert.match(t, /winner/i);
   assert.match(t, /about \$[\d.]+: one call per post per model/);
+});
+
+// Radar saves whose outperformance (plays ÷ max(followers, 1000)) rises with k while their plays fall: a judge that follows
+// outperformance gets rho 1 there, and plays alone would get -1.
+function seedRadar(n) {
+  for (let k = 1; k <= n; k++) {
+    const id = String(7100000000000000000n + BigInt(k));
+    run(`INSERT INTO radar_items (brand_id, url, video_id, title, signal) VALUES (1, ?, ?, 'a save', 'save')`, `https://www.tiktok.com/@x/video/${id}`, id);
+    run(`INSERT INTO trend_videos (brand_id, id, author, followers, "desc", created_at, first_seen) VALUES (1, ?, 'x', 0, ?, 1, 1)`, id, `Post ${k} caption`);
+    run(`INSERT INTO trend_snapshots (brand_id, video_id, plays, likes, comments, shares, followers, taken_at) VALUES (1, ?, ?, 5, 1, 1, ?, 1)`,
+      id, 50000 + (n + 1 - k) * 1000, Math.round(1e6 / k ** 2));
+  }
+}
+
+test('radar source ranks by outperformance', async () => {
+  seedRadar(12);
+  // Left out: an archived save, a study, and a save with no trend numbers.
+  run(`INSERT INTO radar_items (brand_id, url, video_id, signal, status) VALUES (1, 'https://www.tiktok.com/@x/video/1', '1', 'save', 'archived')`);
+  run(`INSERT INTO trend_videos (brand_id, id, created_at) VALUES (1, '1', 1)`);
+  run(`INSERT INTO trend_snapshots (brand_id, video_id, plays, taken_at) VALUES (1, '1', 99999, 1)`);
+  run(`INSERT INTO radar_items (brand_id, url, video_id, signal) VALUES (1, 'https://www.tiktok.com/@x/video/2', '2', 'study')`);
+  run(`INSERT INTO radar_items (brand_id, url, video_id, signal) VALUES (1, 'https://www.tiktok.com/@x/video/3', '3', 'save')`);
+  assert.equal(J.postsFor({ source: 'radar' }).length, 12);
+  assert.equal(J.defaultSource(), 'radar');
+  const id = J.start({ models: ['model-a', 'model-b'], userId: 1 });
+  assert.equal(one('SELECT source FROM judge_runs WHERE id = ? AND brand_id = 1', id).source, 'radar');
+  await J.run(id);
+  const r = JSON.parse(one('SELECT result FROM judge_runs WHERE id = ? AND brand_id = 1', id).result);
+  assert.equal(r.source, 'radar');
+  assert.equal(r.target, 'ρ outperformance');
+  const a = r.models.find(m => m.model === 'model-a');
+  assert.ok(Math.abs(a.rho_target - 1) < 1e-9);
+  assert.equal(a.rho_views, undefined);
+  assert.equal(r.winner, 'model-a');
+  for (const b of sent) assert.ok(!/5\d000/.test(JSON.stringify(b.messages)), 'no plays in the prompt');
+  const t = await (await fetch(`${base}/studio/judge`, { headers: { cookie: admin } })).text();
+  assert.match(t, /ρ outperformance/);
 });
