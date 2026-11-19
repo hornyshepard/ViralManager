@@ -433,7 +433,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
         String(b.new_no || '').slice(0, 2000), b.from_proposal ? 'to confirm' : 'to fill').lastInsertRowid);
     }
     // Saved after "Edit": the suggestion is used, through this person's own edit.
-    if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
+    if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id, added);
   });
   for (const m of moved) ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: m.id },
     payload: { what: m.what, from: strengthOf(m.from), to: strengthOf(m.to), taste_kind: 'brand_rule' } });

@@ -6,9 +6,14 @@
 //
 // The API, kept small on purpose (the campaign room calls record() on its gates: the brief's approval, the choice
 // between campaign routes):
-//   record({ kind, refId, verdict, reason, userId, what })  → the row's id. verdict: 'no' (default) | 'edit' | 'yes'.
+//   record({ kind, refId, verdict, reason, userId, what, shown, checker, before, after })  → the row's id. verdict: 'no'
+//       (default) | 'edit' | 'yes'.
 //       kind: a short slug for what was judged (KINDS below, or a new one: 'campaign_brief', 'campaign_route'…).
 //       what: the thing in a few words, as the team sees it (a hook, a title). reason: optional, one line.
+//       shown: optional, what was on screen with it, in the order shown (keys or ids); checker: optional, the
+//       automatic checker's pick among them when one exists; before/after: optional, the text a person edited and what
+//       they made of it. Kept on the row (shown_order as JSON, checker_pick, before_text, after_text) and in its ledger
+//       event (R16; the cover drafts' picks already carry the same in the ledger, lib/cover-drafts.js).
 //   explain(id, reason, { userId })  → true when the why was saved (the "Why? (optional)" field after a no).
 //   withdraw(kind, refId)  → a no taken back (Restore, Bring back): its row goes, so it never reads as taste.
 //   reasonOf(kind, refId)  → the why of the newest no on one thing, or ''.
@@ -18,7 +23,7 @@
 //       first).
 // Gate 1 keeps its own reason (gate_votes.reason, routes/gates.js), already in teamChoices' Gate 1 line and the Brand
 // brain: it is not copied here. Demo text ([demo]) never reaches a prompt.
-import { db, one, all, run } from './db.js';
+import { db, one, all, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as ledger from './ledger.js';
 
@@ -28,6 +33,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS taste_reasons (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, reason_at TEXT
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS taste_reasons_ref ON taste_reasons (kind, ref_id)');
+addColumn('taste_reasons', 'shown_order', 'TEXT');
+addColumn('taste_reasons', 'checker_pick', 'TEXT');
+addColumn('taste_reasons', 'before_text', 'TEXT');
+addColumn('taste_reasons', 'after_text', 'TEXT');
 
 export const VERDICTS = ['no', 'edit', 'yes'];
 export const REASON_MAX = 200; // one line
@@ -67,19 +76,23 @@ const liveOf = r => { try { return db.prepare(`SELECT id, dedupe_key FROM learni
 const keyOf = r => { const e = liveOf(r); return { parent: e?.id ?? null, key: e?.dedupe_key || `taste_reasons:${r.id}:${gen()}` }; };
 export const subjectOf = r => ({ type: SUBJECT[r.kind] || r.kind, id: r.ref_id ?? `taste_reasons:${r.id}` });
 
-export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '' } = {}) {
+const textOr = v => (v === null || v === undefined ? null : String(v).slice(0, 4000));
+export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '', shown = null, checker = null, before = null, after = null } = {}) {
   const k = slug(kind);
   if (!k) throw new Error('A taste reason needs its kind.');
   if (!VERDICTS.includes(verdict)) throw new Error(`A verdict is ${VERDICTS.join(', ')}.`);
   const why = line(reason, REASON_MAX);
-  const id = Number(run(`INSERT INTO taste_reasons (brand_id, kind, ref_id, verdict, what, reason, user_id, reason_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  const order = Array.isArray(shown) && shown.length ? shown : null, pick = textOr(checker), was = textOr(before), now = textOr(after);
+  const id = Number(run(`INSERT INTO taste_reasons (brand_id, kind, ref_id, verdict, what, reason, user_id, reason_at, shown_order, checker_pick, before_text, after_text)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     B(), k, refId === null || refId === undefined || refId === '' ? null : Number(refId), verdict, line(what, WHAT_MAX), why, userId,
-    why ? new Date().toISOString() : null).lastInsertRowid);
+    why ? new Date().toISOString() : null, order && JSON.stringify(order), pick, was, now).lastInsertRowid);
   const w = line(what, WHAT_MAX), subject = subjectOf({ kind: k, ref_id: refId === null || refId === undefined || refId === '' ? null : Number(refId), id });
   const key = `taste_reasons:${id}:${gen()}`;
   ledger.record({ userId }, verdict === 'edit'
-    ? { kind: 'change', action: 'edit', subject, dedupeKey: key, payload: { what: w, changes: [{ field: 'text', before: null, after: w }], taste_kind: k, ...(why && { reason: why }) } }
-    : { kind: 'decide', action: verdict === 'yes' ? 'keep' : 'veto', subject, dedupeKey: key, payload: { what: w, taste_kind: k, ...(why && { reason: why }) } });
+    ? { kind: 'change', action: 'edit', subject, dedupeKey: key, payload: { what: w, changes: [{ field: 'text', before: was, after: now ?? w }], taste_kind: k, ...(why && { reason: why }) } }
+    : { kind: 'decide', action: verdict === 'yes' ? 'keep' : 'veto', subject, dedupeKey: key, payload: { what: w, taste_kind: k, ...(why && { reason: why }),
+      ...(order && { shown: order }), ...(pick !== null && { checker: pick }), ...(was !== null && { before: was }), ...(now !== null && { after: now }) } });
   return id;
 }
 

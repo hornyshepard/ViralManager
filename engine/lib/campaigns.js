@@ -445,6 +445,8 @@ export function approve(campaignId, step, { userId = null, route = null } = {}) 
 // The taste log's id for a route or a slot: the campaign and its place (taste.withdraw takes a kind and one number).
 const refOf = (campaignId, i) => Number(campaignId) * 100 + Number(i);
 const gateKind = { brief: 'campaign_brief', idea: 'campaign_route' };
+// The routes as Gate 2 shows them, in order: what a no to one of them was weighed against.
+const routesShown = data => (data.routes || []).map(r => r.title);
 // Reopen an approved step: a veto at a gate, or a change of mind. The steps after it go back to proposed too (they keep
 // their words). Reopening a gate is a no: it goes to the taste log. Returns the taste row's id, or null.
 export function reopen(campaignId, step, { userId = null, reason = '' } = {}) {
@@ -463,7 +465,7 @@ export function reopen(campaignId, step, { userId = null, reason = '' } = {}) {
     if (step === 'brief') why = taste.record({ kind: gateKind.brief, refId: campaignId, verdict: 'no', reason, userId, what: s.data.message || s.data.title || 'the brief' });
     if (step === 'idea') {
       const k = s.data.chosen, r = s.data.routes?.[k];
-      if (r) why = taste.record({ kind: gateKind.idea, refId: refOf(campaignId, k), verdict: 'no', reason, userId, what: r.line ? `${r.title}: "${r.line}"` : r.title });
+      if (r) why = taste.record({ kind: gateKind.idea, refId: refOf(campaignId, k), verdict: 'no', reason, userId, what: r.line ? `${r.title}: "${r.line}"` : r.title, shown: routesShown(s.data) });
     }
   });
   touch(campaignId);
@@ -491,7 +493,7 @@ export function killRoute(campaignId, k, { userId = null, reason = '' } = {}) {
   data.routes[Number(k)].killed = { by: userId, at: new Date().toISOString() };
   run('UPDATE campaign_steps SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(data), s.id, B());
   touch(campaignId);
-  return taste.record({ kind: gateKind.idea, refId: refOf(campaignId, k), verdict: 'no', reason, userId, what: r.line ? `${r.title}: "${r.line}"` : r.title });
+  return taste.record({ kind: gateKind.idea, refId: refOf(campaignId, k), verdict: 'no', reason, userId, what: r.line ? `${r.title}: "${r.line}"` : r.title, shown: routesShown(s.data) });
 }
 export function reviveRoute(campaignId, k) {
   const s = stepRow(campaignId, 'idea');
