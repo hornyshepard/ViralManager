@@ -12,7 +12,7 @@ import { upload } from './sprints.js';
 import * as jobs from '../lib/jobs.js';
 import path from 'node:path';
 import fs from 'node:fs';
-import { PACK_DIR, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
+import { packDir, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
 import * as parts from '../lib/parts.js';
 import * as clean from '../lib/clean.js';
 import { cleanBox } from './clean.js';
@@ -28,7 +28,7 @@ import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 import * as production from '../lib/production.js';
 import * as shelf from '../lib/radar-archive.js';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 import multer from 'multer';
 import { footageRouter } from './footage.js';
 import { accountFields, pickedAccount } from './account-plans.js';
@@ -629,10 +629,11 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
   if (!req.file?.mimetype?.startsWith('video/')) return back('Choose a video file: a screen recording of the post (MP4 or MOV).');
   if (i.analysis_status === 'pending') return back('An analysis is already running. Try again when it is done.');
   if (!toolStatus().local) return back('ffmpeg is not installed on the laptop, so recordings cannot be measured.');
-  if (i.recording) fs.rmSync(i.recording, { force: true });
+  // An old row holds an absolute path; a new one the file's name in the brand's uploads.
+  if (i.recording) fs.rmSync(path.isAbsolute(i.recording) ? i.recording : brandFileForRead('uploads', path.basename(i.recording)), { force: true });
   const stats = Object.fromEntries(['views', 'likes', 'comments', 'shares'].map(k => [k, parseCount(req.body[k])]));
   run(`UPDATE radar_items SET recording = ?, manual_stats = ?, analysis_status = 'pending', analysis_stage = 'queued', analysis_error = NULL WHERE id = ? AND brand_id = ?`,
-    req.file.path, JSON.stringify(stats), id, B());
+    path.basename(req.file.path), JSON.stringify(stats), id, B());
   jobs.spawn(jobs.analyzeRadar(id));
   res.redirect(`/radar/${id}?ok=${encodeURIComponent('Recording received. Measuring it now.')}`);
 });
@@ -650,7 +651,7 @@ radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
   const file = path.basename(req.params.file);
   if (!/^\d+$/.test(req.params.id) || !(/^(sheet|s_\d{2})\.jpg$/.test(file) || PICTURE_FILE.test(file))) return res.status(404).end();
   // `root` keeps send's dotfile check on the file name only (a checkout under a dot-folder, like .claude/, would otherwise 404).
-  res.sendFile(file, { root: path.join(PACK_DIR, req.params.id) }, err => { if (err) res.status(404).end(); });
+  res.sendFile(file, { root: packDir(req.params.id) }, err => { if (err) res.status(404).end(); });
 });
 
 radar.get('/radar/:id', requireUser, (req, res, next) => {
@@ -747,11 +748,11 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   if (!i) return res.redirect('/radar');
   if (req.user.role !== 'admin' && i.saved_by !== req.user.id) return res.status(403).send('Only Dumitru or the person who saved it can delete it.');
   const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? AND brand_id = ? ORDER BY id', id, B());
-  const dir = path.join(PACK_DIR, String(id));
+  const dir = packDir(id);
   tx(() => {
     if (dups.length) {
       const heir = dups[0];
-      if (fs.existsSync(dir)) fs.renameSync(dir, path.join(PACK_DIR, String(heir.id)));
+      if (fs.existsSync(dir)) fs.renameSync(dir, packDir(heir.id));
       for (const d of dups) {
         const p = json(d.pack, null);
         if (p) p.from_item = d.id === heir.id ? undefined : heir.id;
@@ -793,7 +794,7 @@ radar.post('/radar/:id/parts', requireUser, adaptLimit, (req, res) => {
 
 // The files of a chat message (lib/material.js): kept under a random name, checked before the message is stored.
 const chatFiles = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, material.fileName(file)) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, material.fileName(file)) }),
   limits: { fileSize: material.FILE_MAX_MB * 1024 * 1024, files: material.FILES_MAX },
   fileFilter: (req, file, cb) => { if (!material.kindOf(file)) (req.refused ||= []).push(file.originalname); cb(null, Boolean(material.kindOf(file))); },
 });
@@ -818,7 +819,8 @@ radar.post('/radar/:id/chat', requireUser, adaptLimit, (req, res, next) => chatF
 radar.get('/radar/:id/material/:file', requireUser, (req, res) => {
   const f = /^\d+$/.test(req.params.id) ? material.fileOf(Number(req.params.id), req.params.file) : null;
   if (!f) return res.status(404).end();
-  res.type(f.mime || path.extname(f.file)).sendFile(path.basename(f.file), { root: UPLOAD_DIR }, err => { if (err && !res.headersSent) res.status(404).end(); });
+  const file = brandFileForRead('uploads', path.basename(f.file));
+  res.type(f.mime || path.extname(f.file)).sendFile(path.basename(file), { root: path.dirname(file) }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {

@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { multerDest } from '../lib/brand-files.js';
 import { html, raw, page, pageHead, flash, chip, info, icon } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
@@ -31,7 +31,7 @@ const sizeText = n => (!n ? '' : n < 1048576 ? `${Math.max(1, Math.round(n / 102
 
 // ---------------------------------------------------------------- uploads: a reference or the final content
 const upload = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, f, cb) => cb(null, board.fileName(f.mimetype)) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, f, cb) => cb(null, board.fileName(f.mimetype)) }),
   limits: { fileSize: board.FILE_MAX_MB * 1024 * 1024, files: 6, fields: 400 },
   fileFilter: (req, f, cb) => {
     if (!f.originalname) return cb(null, false); // a file field left empty

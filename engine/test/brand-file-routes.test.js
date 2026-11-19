@@ -156,3 +156,93 @@ test('a character thumb is per brand', async () => {
   await withTestBrand(() => view.sendPicture({ query: { w: '96' } }, res, src));
   assert.ok(sent && sent.startsWith(brandDir('thumbs', T) + path.sep), sent);
 });
+
+// ---------------------------------------------------------------- Task 4: radar, footage, board, sprints, characters and look
+const { db } = await import('../lib/db.js');
+const jobs = await import('../lib/jobs.js');
+const { packDir } = await import('../lib/videopack.js');
+const characters = await import('../lib/characters.js');
+const radarRow = (brand, extra = {}) => Number(run(`INSERT INTO radar_items (brand_id, url, title, analysis_status${Object.keys(extra).map(k => `, ${k}`).join('')}) VALUES (?, ?, 'a save', 'done'${Object.keys(extra).map(() => ', ?').join('')})`,
+  brand, `https://www.tiktok.com/@x/video/${Date.now()}${Math.floor(Math.random() * 1e6)}`, ...Object.values(extra)).lastInsertRowid);
+const waitAnalysed = id => until(() => db.prepare('SELECT analysis_status FROM radar_items WHERE id = ?').get(id).analysis_status !== 'pending', 60000);
+
+test('a radar recording upload stores a basename under the brand', async t => {
+  process.env.ENGINE_VIDEO_PACK = 'on';   // setup.js turns it off; ffmpeg alone measures a recording
+  t.after(() => { process.env.ENGINE_VIDEO_PACK = 'off'; });
+  const id = radarRow(T);
+  // A temp trigger sees the value the route stores before the job deletes the recording.
+  db.exec(`CREATE TEMP TABLE IF NOT EXISTS rec_seen (v TEXT); DELETE FROM rec_seen;
+    CREATE TEMP TRIGGER IF NOT EXISTS rec_seen_t AFTER UPDATE OF recording ON radar_items WHEN NEW.recording IS NOT NULL
+    BEGIN INSERT INTO rec_seen VALUES (NEW.recording); END;`);
+  const fd = new FormData();
+  fd.append('video', new Blob([fs.readFileSync(clip)], { type: 'video/mp4' }), 'rec.mp4');
+  const r = await fetch(`${base}/b/testbrand/radar/${id}/upload`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.testbrand }, body: fd });
+  assert.equal(r.status, 302);
+  const [seen] = db.prepare('SELECT v FROM rec_seen').all();
+  assert.ok(seen && !seen.v.includes('/'), `stored: ${seen?.v}`);
+  await waitAnalysed(id);
+  const row = db.prepare('SELECT recording, pack FROM radar_items WHERE id = ?').get(id);
+  assert.equal(JSON.parse(row.pack)?.source, 'screen recording', 'the job found the recording in the brand folder');
+  assert.equal(row.recording, null);
+  assert.ok(fs.existsSync(path.join(packDir(id, T), 'pack.json')), "the pack is in Test Brand's radar folder");
+  db.exec('DROP TRIGGER IF EXISTS temp.rec_seen_t');
+});
+
+test('a radar row with an old absolute recording path still analyses', async t => {
+  process.env.ENGINE_VIDEO_PACK = 'on';   // setup.js turns it off; ffmpeg alone measures a recording
+  t.after(() => { process.env.ENGINE_VIDEO_PACK = 'off'; });
+  const old = path.join(dir, 'old-recording.mp4');
+  fs.copyFileSync(clip, old);
+  const id = radarRow(T, { recording: old, analysis_status: 'pending' });
+  await withBrand(T, () => jobs.analyzeRadar(id));
+  const row = db.prepare('SELECT recording, pack FROM radar_items WHERE id = ?').get(id);
+  assert.equal(JSON.parse(row.pack)?.source, 'screen recording');
+  assert.equal(row.recording, null);
+  assert.ok(!fs.existsSync(old), 'the recording is deleted after measuring');
+});
+
+test('a radar pack is per brand', async () => {
+  assert.ok(packDir(5, T).startsWith(path.join(BRANDS_DIR, String(T), 'radar') + path.sep));
+  assert.notEqual(packDir(5, T), packDir(5, 1));
+  // Deleting a save hands its frames to its duplicate, inside the same brand's radar folder.
+  const a = radarRow(T);
+  const b = radarRow(T, { duplicate_of: a });
+  fs.mkdirSync(packDir(a, T), { recursive: true });
+  fs.writeFileSync(path.join(packDir(a, T), 'sheet.jpg'), 'x');
+  const r = await fetch(`${base}/b/testbrand/radar/${a}/delete`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.testbrand } });
+  assert.equal(r.status, 302);
+  assert.ok(fs.existsSync(path.join(packDir(b, T), 'sheet.jpg')));
+  assert.ok(!fs.existsSync(packDir(a, T)));
+});
+
+test('footage, radar, board and sprints file routes give 404 across brands', async () => {
+  for (const f of ['b1-foot.mp4', 'b1-foot-poster.jpg', 'b1-chat.jpg', 'board-b1ref.jpg', 'b1-drop.jpg']) fs.writeFileSync(path.join(uploadDir(1), f), 'feedme');
+  const foot = Number(run(`INSERT INTO footage (brand_id, batch, file, poster, name, mime, kind) VALUES (1, 'b1', 'b1-foot.mp4', 'b1-foot-poster.jpg', 'clip', 'video/mp4', 'video')`).lastInsertRowid);
+  const item = radarRow(1);
+  fs.mkdirSync(packDir(item, 1), { recursive: true });
+  fs.writeFileSync(path.join(packDir(item, 1), 'sheet.jpg'), 'feedme');
+  run(`INSERT INTO adapt_files (brand_id, radar_item_id, n, kind, file, mime) VALUES (1, ?, 1, 'photo', 'b1-chat.jpg', 'image/jpeg')`, item);
+  const batch = Number(run(`INSERT INTO board_batches (brand_id, account_id) VALUES (1, 1)`).lastInsertRowid);
+  run(`INSERT INTO board_units (brand_id, batch_id, n, ref_file) VALUES (1, ?, 1, ?)`, batch, JSON.stringify({ file: 'board-b1ref.jpg', name: 'ref.jpg' }));
+  // A drop's picture is served by /files/:name; its concept does not matter here.
+  db.exec('PRAGMA foreign_keys = OFF');
+  try { run(`INSERT INTO drops (brand_id, concept_id, slug, product, headline, image) VALUES (1, 999999, ?, 'tee', 'h', 'b1-drop.jpg')`, `b1-files-${Date.now()}`); } finally { db.exec('PRAGMA foreign_keys = ON'); }
+  for (const u of [`/footage/${foot}/file`, `/footage/${foot}/poster`, `/radar/${item}/media/sheet.jpg`, `/radar/${item}/material/b1-chat.jpg`,
+    '/batches/files/board-b1ref.jpg', '/files/b1-drop.jpg']) {
+    assert.equal(await getAs('feedme', u), 200, `brand 1 reaches ${u}`);
+    assert.equal(await getAs('testbrand', u), 404, u);
+  }
+});
+
+test('characters dir and look uploads use the brand folder', async () => {
+  const keep = process.env.ENGINE_CHARACTERS_DIR;
+  delete process.env.ENGINE_CHARACTERS_DIR;
+  try { await withTestBrand(() => assert.equal(characters.dir(), brandDir('characters', T))); } finally { process.env.ENGINE_CHARACTERS_DIR = keep; }
+  const fd = new FormData();
+  fd.append('file', new Blob([fs.readFileSync(png)], { type: 'image/png' }), 'logo.png');
+  const r = await fetch(`${base}/b/testbrand/brand/files/logo-face`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.testbrand }, body: fd });
+  assert.equal(r.status, 303);
+  assert.ok(fs.existsSync(path.join(brandDir('look', T), 'face.png')));
+  assert.equal(await getAs('testbrand', '/brand/files/face.png'), 200);
+  assert.equal(await getAs('feedme', '/brand/files/face.png'), 404, "brand 1 does not see Test Brand's logo");
+});

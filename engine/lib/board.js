@@ -23,7 +23,7 @@ import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { money } from './market.js';
 import { FEEDME_BRAND_ID } from './brand.js';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import * as social from './social-accounts.js';
 import * as characters from './characters.js';
 import * as plans from './account-plans.js';
@@ -521,7 +521,7 @@ export function setFile(batchId, slot, f) {
   run(`UPDATE board_units SET ${col} = ? WHERE batch_id = ? AND n = ? AND brand_id = ?`, val ? JSON.stringify(val) : null, b.id, s.n, B());
   // the old file goes, unless a copy of the batch still shows it
   if (old?.file && !one('SELECT 1 FROM board_units WHERE brand_id = ? AND (ref_file LIKE ? OR final_file LIKE ?)', B(), `%"${old.file}"%`, `%"${old.file}"%`)) {
-    fs.rmSync(path.join(UPLOAD_DIR, old.file), { force: true });
+    fs.rmSync(brandFile('uploads', path.basename(old.file)), { force: true });
   }
   return val;
 }
@@ -530,7 +530,7 @@ export function filePath(name) {
   const n = path.basename(String(name || ''));
   if (!/^board-[\w-]+\.\w+$/.test(n)) return null;
   if (!one('SELECT 1 FROM board_units WHERE brand_id = ? AND (ref_file LIKE ? OR final_file LIKE ?)', B(), `%"${n}"%`, `%"${n}"%`)) return null;
-  const p = path.join(UPLOAD_DIR, n);
+  const p = brandFileForRead('uploads', n);
   return fs.existsSync(p) ? p : null;
 }
 

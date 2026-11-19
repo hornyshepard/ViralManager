@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
 import { bin } from './videopack.js';
@@ -86,7 +86,7 @@ export async function inspect(files = []) {
   return out;
 }
 
-const removeFiles = r => { for (const f of [r.file, r.poster]) if (f) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true }); };
+const removeFiles = r => { for (const f of [r.file, r.poster]) if (f) fs.rmSync(brandFile('uploads', path.basename(f)), { force: true }); };
 
 // The send a clip from the Shortcut joins: the sender's last one if it came within SEND_GAP_MIN minutes and still
 // waits whole, else a new one. The web form sends its clips together, as one new send.
@@ -134,9 +134,9 @@ export async function makePiece(id, { userId = null, branding = null } = {}) {
   const f = get(id);
   if (!f) throw new Error('That clip is gone.');
   if (f.status !== 'new') throw new Error(f.production_id ? `A piece was made from it already: #${f.production_id}.` : 'It was set aside. Bring it back first.');
-  const from = path.join(UPLOAD_DIR, path.basename(f.file));
+  const from = brandFileForRead('uploads', path.basename(f.file));
   if (!fs.existsSync(from)) throw new Error('The clip\'s file is missing.');
-  const to = path.join(UPLOAD_DIR, `src-${crypto.randomBytes(12).toString('hex')}${path.extname(f.file)}`);
+  const to = brandFile('uploads', `src-${crypto.randomBytes(12).toString('hex')}${path.extname(f.file)}`);
   try { fs.linkSync(from, to); } catch { fs.copyFileSync(from, to); }
   try {
     const pid = await production.createUpload({ path: to, mimetype: f.mime }, { userId, branding });

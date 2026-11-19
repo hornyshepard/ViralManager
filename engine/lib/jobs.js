@@ -1,11 +1,13 @@
 // Background work. Each job records its status in the row it belongs to, so pages can show progress.
 import fs from 'node:fs';
+import path from 'node:path';
 import { one, all, run, tx, brandText, brandVersion, brandSections, json } from './db.js';
 import { B, withBrand } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import { oembed } from './tiktok.js';
 import * as videopack from './videopack.js';
+import { brandFileForRead } from './brand-files.js';
 import { currentRules } from './evaluate.js';
 import * as kb from './knowledge.js';
 import * as playbook from './playbook.js';
@@ -34,7 +36,10 @@ export async function analyzeRadar(id) {
   const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!item) return;
   const stage = s => run('UPDATE radar_items SET analysis_stage = ? WHERE id = ? AND brand_id = ?', s, id, B());
-  const recording = item.recording && fs.existsSync(item.recording) ? item.recording : null;
+  // The recording is a file name in the brand's uploads; a row from before the brand folders holds an absolute path.
+  const recFile = !item.recording ? null : path.isAbsolute(item.recording) && fs.existsSync(item.recording) ? item.recording
+    : brandFileForRead('uploads', path.basename(item.recording), item.brand_id);
+  const recording = recFile && fs.existsSync(recFile) ? recFile : null;
   const instagram = item.platform === 'instagram';
   // 'web': a winning ad from the Ads library (lib/library-adapt.js), downloaded only when its link is a video file.
   const web = item.platform === 'web';

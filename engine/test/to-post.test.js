@@ -18,7 +18,7 @@ const tiktok = await import('../lib/tiktok.js');
 const production = await import('../lib/production.js');
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 let server, base, cookie;
 before(async () => {
@@ -37,7 +37,7 @@ const msg = r => { const q = where(r).searchParams; return q.get('err') || q.get
 
 const video = () => {
   const file = `prod-test-${Math.random().toString(16).slice(2)}.mp4`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOAD_DIR, file)]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOADS, file)]);
   return [{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }];
 };
 const images = kind => [{ kind: 'image', file: `${kind}-1.jpg`, label: 'One', mime: 'image/jpeg', ratio: '9:16', slide: kind === 'carousel' ? 1 : undefined },

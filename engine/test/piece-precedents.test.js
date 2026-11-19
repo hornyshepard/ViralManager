@@ -21,7 +21,7 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=
 const production = await import('../lib/production.js');
 await import('../lib/carousel.js'); // its columns (slides, frame)
 const { run, all } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 production.setRunner({
   available: () => true,
   build: async ({ onBuild }) => { onBuild('bld_p'); return 'bld_p'; },
@@ -33,7 +33,7 @@ const evidence = id => Object.fromEntries(all(`SELECT p.kind, p.value, e.source 
   WHERE e.production_id = ? ORDER BY p.kind`, id).map(r => [r.kind, `${r.value} (${r.source})`]));
 
 test('a finished video records its look, font, branding, recipe and format with its voice; a new render replaces them', async () => {
-  fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'orig.mp4'));
+  fs.copyFileSync(clip, path.join(UPLOADS, 'orig.mp4'));
   const overlay = { title: 'O', duration: 2, beats: [{ start: 0.2, end: 1.8, text: 'pov: the group chat says anything' }], cta: '', caption: '' };
   const id = Number(run(`INSERT INTO productions (brand_id, kind, status, upload, upload_kind, upload_source, upload_meta, overlay, duration, branding, outputs)
     VALUES (1, 'upload', 'done', 'orig.mp4', 'video', 'original', ?, ?, 2, 'human', '[]')`, JSON.stringify({ width: 360, height: 640, duration: 2, audio: false }), JSON.stringify(overlay)).lastInsertRowid);

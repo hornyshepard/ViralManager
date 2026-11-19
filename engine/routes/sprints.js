@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
@@ -37,7 +37,7 @@ const MIME_EXT = { 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm':
   'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 export const upload = multer({
   storage: multer.diskStorage({
-    destination: UPLOAD_DIR,
+    destination: multerDest('uploads'),
     filename: (req, file, cb) => cb(null, crypto.randomBytes(12).toString('hex') + (MIME_EXT[file.mimetype] || '')),
   }),
   limits: { fileSize: 500 * 1024 * 1024 },
@@ -656,7 +656,7 @@ sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
     if (v.publish_id) return back(res, `/variants/${v.id}`, 'This variant is already in the TikTok drafts.', true);
     const account = accounts.chosen(Number(req.body?.account) || null, req.user.id);
     const c = one('SELECT hook FROM concepts WHERE id = ? AND brand_id = ?', v.concept_id, B());
-    const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, a.filename), a.mime, c.hook, account);
+    const pid = await tiktok.uploadDraft(brandFileForRead('uploads', path.basename(a.filename)), a.mime, c.hook, account);
     accounts.recordSend('variants', v.id, { publishId: pid, accountId: account.id, userId: req.user.id });
     if (ai) ailabel.record('variants', v.id, req.user.id, tick);
     const warning = ailabel.warning(ai, tick);
@@ -855,5 +855,6 @@ sprints.get('/learnings', requireUser, (req, res) => {
 sprints.get('/files/:name', requireUser, (req, res) => {
   const name = path.basename(req.params.name);
   if (!one('SELECT id FROM assets WHERE filename = ? AND brand_id = ?', name, B()) && !one('SELECT id FROM drops WHERE image = ? AND brand_id = ?', name, B())) return res.status(404).end();
-  res.sendFile(name, { root: UPLOAD_DIR });
+  const file = brandFileForRead('uploads', name);
+  res.sendFile(path.basename(file), { root: path.dirname(file) });
 });

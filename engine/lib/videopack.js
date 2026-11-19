@@ -9,8 +9,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { DATA_DIR } from './config.js';
+import { brandDir } from './brand-files.js';
+import { B } from './brand-context.js';
 
-export const PACK_DIR = path.join(DATA_DIR, 'radar');
+// One save's pack folder (frames, sheets, pack.json, the ad's picture), in its brand's radar folder (lib/brand-files.js).
+export const packDir = (itemId, brandId = B()) => path.join(brandDir('radar', brandId), String(Number(itemId)));
 export const MODEL = process.env.WHISPER_MODEL || path.join(DATA_DIR, 'models', 'ggml-small.bin');
 // Looked in after PATH, which is short under launchd or systemd: Homebrew on a Mac, the usual places on Linux.
 // A folder that does not exist on this machine is simply skipped.
@@ -323,7 +326,7 @@ async function photoPack(dir, url, onStage, { manual, platform, status }) {
 export async function buildPack(itemId, url, onStage = () => {}, { localFile = null, stats: manual = null, platform = 'tiktok' } = {}) {
   const status = toolStatus();
   if (!(localFile ? status.local : status.enabled)) return null;
-  const dir = path.join(PACK_DIR, String(itemId));
+  const dir = packDir(itemId);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   if (!localFile && platform === 'tiktok') {
@@ -366,7 +369,7 @@ export async function buildPack(itemId, url, onStage = () => {}, { localFile = n
 // A photo post sends every sheet (slide 1, then up to five 2x2 sheets: 20 slides); a video sends the grid and 40 seconds.
 export function packImages(itemId, pack, max = pack?.kind === 'photo' ? 1 + Math.ceil((SLIDES_MAX - 1) / 4) : 3) {
   if (!pack?.sheets) return [];
-  const dir = path.join(PACK_DIR, String(pack.from_item || itemId));
+  const dir = packDir(pack.from_item || itemId);
   return [pack.sheets.hook, ...pack.sheets.timeline].slice(0, max)
     .map(f => path.join(dir, f)).filter(f => fs.existsSync(f))
     .map(f => ({ name: path.basename(f), data: fs.readFileSync(f).toString('base64') }));
@@ -378,7 +381,7 @@ const PICTURE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': '
 export const PICTURE_MAX = 5 * 1024 * 1024;
 export const PICTURE_FILE = /^picture\.(jpg|png|webp|gif)$/;
 export const pictureFile = itemId => {
-  const dir = path.join(PACK_DIR, String(itemId));
+  const dir = packDir(itemId);
   return fs.existsSync(dir) ? fs.readdirSync(dir).find(f => PICTURE_FILE.test(f)) || null : null;
 };
 // The picture's type from its first bytes: some image servers say only "binary/octet-stream".
@@ -397,7 +400,7 @@ export async function savePicture(itemId, urls = []) {
       const said = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
       const type = sniffPicture(buf) || (PICTURE_TYPES[said] ? said : null);
       if (!type) continue;
-      const dir = path.join(PACK_DIR, String(itemId));
+      const dir = packDir(itemId);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, `picture.${PICTURE_TYPES[type]}`), buf);
       return true;
@@ -409,7 +412,7 @@ export function pictureImages(itemId) {
   const f = pictureFile(itemId);
   if (!f) return [];
   const ext = f.split('.').pop();
-  return [{ name: f, data: fs.readFileSync(path.join(PACK_DIR, String(itemId), f)).toString('base64'),
+  return [{ name: f, data: fs.readFileSync(path.join(packDir(itemId), f)).toString('base64'),
     media_type: Object.keys(PICTURE_TYPES).find(t => PICTURE_TYPES[t] === ext) }];
 }
 
