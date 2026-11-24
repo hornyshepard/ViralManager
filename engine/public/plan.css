@@ -2,9 +2,19 @@
    colour only on the edge, the icon and the wire (--k-* of the step's data-space), states as a dot and a word, no violet
    fill. Only theme.css tokens. The motions are the 11 kept in the Plan Motion Lab; none loops at rest. */
 
-.fl-body.plan { padding: 0; min-height: 0; flex: 1; display: flex; }
+/* the Plan fills the screen (24 Nov 2026): the canvas runs edge to edge under the glass bar; the plan's own row
+   (name, views, Start) floats on it as glass too. --pl-top is where the bar ends (public/plan.js measures it). */
+body:has(#fl[data-view="plan"]) { overflow: hidden; }
+body:has(#fl[data-view="plan"]) main { max-width: none; margin: 0; padding: 0; }
+body:has(#fl[data-view="plan"]) .fl-shell.fl-in-app { position: fixed; inset: 0; height: auto; z-index: 0; }
+#fl[data-view="plan"] { position: relative; height: 100%; }
+#fl[data-view="plan"] .fl-path { display: none; }
+#fl[data-view="plan"] .fl-head { position: absolute; z-index: 1; top: calc(var(--pl-top, 160px) + var(--g1)); left: clamp(16px, 3.4vw, 40px); right: clamp(16px, 3.4vw, 40px);
+  padding: var(--g1) var(--g1) var(--g1) var(--g3); border: 0; border-radius: var(--r); background: var(--glass-thin); box-shadow: var(--card-ring), var(--shadow-2);
+  backdrop-filter: blur(28px) saturate(1.8); -webkit-backdrop-filter: blur(28px) saturate(1.8); }
+.fl-body.plan { position: absolute; inset: 0; padding: 0; min-height: 0; display: flex; }
 .fl-shell .pl [data-space="hub"] { --k-0: var(--space-core-0); --k-1: var(--space-core-1); --k-2: var(--space-core-2); --k-3: var(--space-core-3); --k-4: var(--space-core-4); }
-.pl { position: relative; flex: 1; min-height: 520px; overflow: hidden; isolation: isolate; container-type: size;
+.pl { position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate; container-type: size;
   background-color: var(--surface-2); background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1.4px); background-size: 20px 20px; }
 .pl-vp { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; z-index: 0; }
 .pl-vp.panning, .pl.moving, .pl.moving .pl-n { cursor: grabbing; }
@@ -114,9 +124,10 @@
 .pl-picker .pl-picker-x { justify-content: center; color: var(--muted); }
 
 /* ---------------------------------------------------------------- what floats over the canvas */
-.pl-head { position: absolute; left: var(--g2); right: 200px; top: var(--g2); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2);
-  padding: var(--g1) var(--g1) var(--g1) var(--g2); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring), var(--shadow-1); font: var(--t-14); width: fit-content; max-width: calc(100% - 232px); }
+.pl-head { position: absolute; left: clamp(16px, 3.4vw, 40px); right: 200px; top: var(--pl-head-top, var(--g2)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2);
+  padding: var(--g1) var(--g1) var(--g1) var(--g2); border-radius: var(--r); background: var(--glass); box-shadow: var(--card-ring), var(--shadow-1); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); font: var(--t-14); width: fit-content; max-width: calc(100% - 232px); }
 .pl-ask { font-weight: 500; min-width: 0; }
+.pl-ask[hidden] { display: none; }
 .pl-caret { display: inline-block; width: 2px; height: 16px; vertical-align: -3px; background: var(--muted); animation: pl-blink 1s steps(1) 4; }
 @keyframes pl-blink { 50% { opacity: 0; } }
 .pl-pill { display: inline-flex; align-items: center; gap: var(--g1); min-height: 32px; padding: 0 var(--g1); border: 0; border-radius: var(--r-sm); background: var(--surface-2); color: var(--muted); font: var(--t-12); cursor: pointer; white-space: nowrap; }
@@ -130,7 +141,7 @@
 .pl-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: var(--r-pill); transition: width .7s var(--ease-out); }
 .pl-track .pend { background: repeating-linear-gradient(-45deg, var(--warn) 0 3px, var(--warn-bg) 3px 6px); }
 .pl-track .spent { background: var(--warn); }
-.pl-map { position: absolute; right: var(--g2); top: var(--g2); z-index: 2; padding: var(--g1); border: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring), var(--shadow-1); cursor: pointer; }
+.pl-map { position: absolute; right: clamp(16px, 3.4vw, 40px); top: var(--pl-head-top, var(--g2)); z-index: 2; padding: var(--g1); border: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring), var(--shadow-1); cursor: pointer; }
 .pl-map svg { display: block; }
 .pl-map rect { fill: var(--line-strong); }
 .pl-map rect.done { fill: var(--k-2); opacity: .6; } .pl-map rect.waiting, .pl-map rect.cost { fill: var(--warn); }
@@ -140,7 +151,7 @@
 .pl-tb button { min-height: 32px; min-width: 32px; padding: 0 var(--g1); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: var(--t-14); cursor: pointer; }
 .pl-zv { min-width: 96px; text-align: center; font-variant-numeric: tabular-nums; }
 .pl-sep { width: 1px; height: 16px; background: var(--line); margin: 0 var(--g-half); }
-.pl-follow { display: inline-flex; white-space: nowrap; align-items: center; gap: var(--g1); padding: 0 var(--g1); color: var(--muted); cursor: pointer; }
+.pl-tb .pl-follow { display: inline-flex; flex-direction: row; margin: 0; white-space: nowrap; align-items: center; gap: var(--g1); padding: 0 var(--g1); color: var(--muted); cursor: pointer; }
 .pl-toast { position: absolute; left: 50%; bottom: 152px; z-index: 2; transform: translate(-50%, 8px); opacity: 0; padding: var(--g1) var(--g2); border-radius: var(--r); background: var(--surface);
   box-shadow: var(--shadow-pop); font: var(--t-14); pointer-events: none; transition: opacity .3s, transform .4s var(--ease-out); max-width: calc(100% - 32px); }
 .pl-toast.on { opacity: 1; transform: translate(-50%, 0); }

@@ -58,6 +58,7 @@
 
   /* glass (header, dropdown, phone bars) */
   --glass: oklch(100% 0 0 / .86);
+  --glass-thin: oklch(100% 0 0 / .52);     /* the bar over a full-screen canvas: the work shows through, blurred */
   --glass-bar: oklch(96.4% 0.004 91.4 / .8);
 
   /* states: brand hue at L 48-50% for the word, L 95.5% for the fill; always a dot and a word, never colour alone */
