@@ -15,7 +15,8 @@ export const flowsRouter = Router();
 
 const version = f => { try { return fs.statSync(new URL(`../public/${f}`, import.meta.url)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
 // Lenis (MIT, public/vendor/lenis) smooths the row of a space; it loads before flows.js, which finds it on window.
-const assets = (script = false) => raw(`<link rel="stylesheet" href="/static/flows.css?v=${version('flows.css')}">${script ? `<script src="/static/vendor/lenis/lenis.min.js?v=1.3.27" defer></script><script src="/static/flows.js?v=${version('flows.js')}" defer></script>` : ''}`);
+// plan.js (the Plan view, 24 Nov 2026) loads before flows.js, which finds it on window.
+const assets = (script = false) => raw(`<link rel="stylesheet" href="/static/flows.css?v=${version('flows.css')}">${script ? `<link rel="stylesheet" href="/static/plan.css?v=${version('plan.css')}"><script src="/static/vendor/lenis/lenis.min.js?v=1.3.27" defer></script><script src="/static/plan.js?v=${version('plan.js')}" defer></script><script src="/static/flows.js?v=${version('flows.js')}" defer></script>` : ''}`);
 const numeric = (req, res, next) => (/^\d+$/.test(req.params.id) ? next() : next('route'));
 const STATUS = { draft: ['Draft', ''], running: ['Running', 'tint'], waiting: ['Waits for you', 'warn'], done: ['Done', 'ok'] };
 
@@ -120,7 +121,7 @@ flowsRouter.get('/flows/:id', requireUser, numeric, (req, res, next) => {
   if (!f) return next();
   const data = JSON.stringify(clientData(f)).replace(/</g, '\\u003c');
   res.send(lightPage(req, f.name, html`
-    <div id="fl" data-view="${['overview', 'flow'].includes(req.query.view) ? req.query.view : ''}">
+    <div id="fl" data-view="${['plan', 'overview', 'flow'].includes(req.query.view) ? req.query.view : ''}">
       <noscript><p>This page needs JavaScript. Turn it on in the browser and reload.</p>
         <ol>${f.nodes.map(n => html`<li>${flows.kindOf(n.kind).label} · ${n.state}</li>`)}</ol></noscript>
     </div>

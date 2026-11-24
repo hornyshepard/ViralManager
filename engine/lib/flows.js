@@ -154,6 +154,8 @@ export function clean(nodes, edges) {
   if (nodes.length > NODES_MAX) throw new Error(`A flow holds at most ${NODES_MAX} steps.`);
   const ns = nodes.filter(n => n && kindOf(n.kind) && /^[\w-]{1,24}$/.test(String(n.id)))
     .map(n => ({ id: String(n.id), kind: n.kind, x: Math.round(Number(n.x) || 0), y: Math.round(Number(n.y) || 0),
+      // its place on the Plan canvas (public/plan.js), apart from x, y of the Overview; absent until the canvas sets it
+      ...(Number.isFinite(Number(n.cx)) && n.cx !== null && n.cx !== '' ? { cx: Math.max(0, Math.round(Number(n.cx))), cy: Math.max(0, Math.round(Number(n.cy) || 0)) } : {}),
       state: ['idle', 'done', 'waiting', 'cost', 'skipped'].includes(n.state) ? n.state : 'idle', out: n.out ?? null,
       note: String(n.note || '').slice(0, 400) }));
   const ids = new Set(ns.map(n => n.id));

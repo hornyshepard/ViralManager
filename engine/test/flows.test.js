@@ -45,6 +45,10 @@ test('a saved graph is checked: unknown steps, loops, joins into a start and rep
   assert.deepEqual(g.nodes.map(n => n.id), ['a', 'b', 'c']);
   assert.deepEqual(g.edges.map(e => `${e.from}>${e.to}`), ['a>b', 'b>c']);
   assert.throws(() => flows.clean(Array.from({ length: flows.NODES_MAX + 1 }, (_, i) => ({ id: `n${i}`, kind: 'wait_day' })), []), /at most/);
+  // the Plan canvas keeps its own place (cx, cy) next to the Overview's x, y; a step never placed has none
+  const placed = flows.clean([{ id: 'n1', kind: 'start_chat', x: 0, y: 0, cx: 40.4, cy: -20 }, { id: 'n2', kind: 'wait_day' }], []);
+  assert.deepEqual([placed.nodes[0].cx, placed.nodes[0].cy], [40, 0]);
+  assert.equal('cx' in placed.nodes[1], false);
 });
 
 test('a flow runs to the first pick, emails, goes on after the pick, stops for money, and a no skips the rest', () => {

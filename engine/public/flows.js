@@ -1,4 +1,6 @@
-// Vetto light, one space (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype, after Mercury OS). Two views of one flow:
+// Vetto light, one space (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype, after Mercury OS). Three views of one flow:
+// - Plan (a laptop, the default since 24 Nov 2026): the steps as cards on a canvas, with the motions of the Plan Motion
+//   Lab (public/plan.js); a card opens its step in the Flow view, and an answer there brings you back to the Plan.
 // - Flow (every screen): the steps as modules in a row, the one in focus clear, the rest in fog; a "+" between two adds
 //   a step; the Locus at the bottom takes plain commands (pick 2, yes, add boost, start).
 // - Overview (a laptop; a pinch out on the row): the whole plan from above, its steps as cards in Vetto's three stages
@@ -35,7 +37,7 @@
   let D = JSON.parse(document.getElementById('fl-data').textContent);
   const ROW = 120, COL = 280;
   const narrow = matchMedia('(max-width: 767px)');
-  const S = { view: narrow.matches ? 'flow' : host.dataset.view || 'flow', focus: null, adding: null, addLane: null, arrive: null, sel: null };
+  const S = { view: narrow.matches ? 'flow' : host.dataset.view || (window.VettoPlan ? 'plan' : 'flow'), back: null, focus: null, adding: null, addLane: null, arrive: null, sel: null };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const K = k => D.catalog[k] || { label: k, sub: '', group: 'control' };
   const GROUP = Object.fromEntries(D.groups);
@@ -64,6 +66,8 @@
     host.classList.add('working');
     return call(path, body).then(j => {
       D = j;
+      // an answer given in the Flow view, after a card of the Plan opened it, goes back to the Plan, where it plays
+      if (S.back === 'plan' && S.view === 'flow' && path === '/answer') { S.view = 'plan'; S.back = null; }
       // the steps that moved arrive one after another; the focus goes to the one that now waits
       S.arrive = ordered().filter(n => before[n.id] !== n.state).map(n => n.id);
       S.focus = focusDefault();
@@ -78,7 +82,7 @@
       <div class="fl-tools">
         <span id="fl-status" class="fl-meta" role="status"></span>
         <div class="fl-seg" role="group" aria-label="View">
-          <button type="button" data-view="flow">Flow</button><button type="button" data-view="overview">Overview</button></div>
+          <button type="button" data-view="plan">Plan</button><button type="button" data-view="flow">Flow</button><button type="button" data-view="overview">Overview</button></div>
         <label class="fl-rule" title="The rules of this space: Vetto writes to you only when a step waits for you"><input type="checkbox" id="fl-email" ${D.flow.rules?.email === false ? '' : 'checked'}> Email me</label>
         <button type="button" class="quiet" id="fl-reset">Reset</button>
         <button type="button" class="primary" id="fl-start">Start</button>
@@ -545,6 +549,13 @@
     });
   }
 
+  // what the Plan view (public/plan.js) may read and do
+  const planCtx = {
+    data: () => D, ordered, save, act, status, newId,
+    open: id => { S.back = 'plan'; switchView('flow', id); },
+    spaceName: sp => SPACE_NAME[sp] || sp,
+  };
+
   // ---------------------------------------------------------------- draw
   function render() {
     host.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)));
@@ -559,7 +570,9 @@
     where.textContent = wait ? `Waits for you at ${ordered().indexOf(wait) + 1} · ${K(wait.kind).label}` : running ? 'Running' : 'Done';
     host.querySelector('#fl-reset').hidden = D.flow.status === 'draft';
     host.dataset.view = S.view;
-    if (S.view === 'flow') renderFlow(); else { lenis?.destroy(); lenis = null; renderOverview(); }
+    if (S.view === 'flow') renderFlow();
+    else if (S.view === 'plan' && window.VettoPlan) { lenis?.destroy(); lenis = null; window.VettoPlan.render(body, planCtx); }
+    else { lenis?.destroy(); lenis = null; renderOverview(); }
     drawPath();
     locusHints();
   }
