@@ -25,7 +25,8 @@
 /* ---------------------------------------------------------------- 2. one visual language */
 body.app, body.app[data-space] { background: var(--paper) !important; }
 body.app .field { display: none !important; }
-.clar-top.r16-top { background: var(--glass); }
+/* the bar is glass (24 Nov 2026): what is under it shows through, blurred, and the words stay in ink */
+.clar-top.r16-top { background: var(--glass-thin); backdrop-filter: blur(28px) saturate(1.8); -webkit-backdrop-filter: blur(28px) saturate(1.8); }
 main h1, .r16-title { background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--ink) !important; }
 .r16-fig.glass, .r16-b, .r16-b.b-card { background: var(--white) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: var(--card-ring) !important; }
 .r16-chromed { background: var(--white) !important; color: var(--ink) !important; box-shadow: var(--ring-inset-strong) !important; }

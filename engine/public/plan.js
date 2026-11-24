@@ -196,13 +196,17 @@ window.VettoPlan = (() => {
   // ---------------------------------------------------------------- the camera: drag the empty canvas, zoom at the cursor
   function Camera(vp) {
     let x = 0, y = 0, k = 1;
+    // the plan fits between what floats over the canvas: the bar and the plan's rows on top, the toolbar below
+    const room = () => { const r = vp.getBoundingClientRect(), head = $('.pl-head', M.root)?.getBoundingClientRect(), tb = $('.pl-tb', M.root)?.getBoundingClientRect();
+      const top = head && head.height ? Math.max(0, head.bottom - r.top) + 24 : 24, bottom = tb && tb.height ? Math.max(0, r.bottom - tb.top) + 24 : 96;
+      return { top, h: Math.max(160, r.height - top - bottom) }; };
     const apply = anim => { M.board.style.transition = anim && !reduce() ? `transform .6s ${SOFT}` : 'none'; M.board.style.transform = `translate(${x}px,${y}px) scale(${k})`; onCam(k); };
     const clamp = v => Math.max(.16, Math.min(2, v));
     const api = {
-      fit(anim) { const w = vp.clientWidth, hh = vp.clientHeight; if (!w) return; k = clamp(Math.min(1, (w - 48) / M.W, (hh - 160) / M.H)); x = (w - M.W * k) / 2; y = (hh - M.H * k) / 2 + 16; apply(anim); },
+      fit(anim) { const w = vp.clientWidth; if (!w) return; const r = room(); k = clamp(Math.min(1, (w - 48) / M.W, r.h / M.H)); x = (w - M.W * k) / 2; y = r.top + (r.h - M.H * k) / 2; apply(anim); },
       zoomAt(f, cx, cy, anim) { const nk = clamp(k * f); x = cx - ((cx - x) * nk) / k; y = cy - ((cy - y) * nk) / k; k = nk; apply(anim); },
       zoomBy(f) { api.zoomAt(f, vp.clientWidth / 2, vp.clientHeight / 2, true); },
-      centerOn(px, py, nk, anim = true) { k = clamp(nk ?? k); x = vp.clientWidth / 2 - px * k; y = vp.clientHeight / 2 - py * k; apply(anim); },
+      centerOn(px, py, nk, anim = true) { k = clamp(nk ?? k); const r = room(); x = vp.clientWidth / 2 - px * k; y = r.top + r.h / 2 - py * k; apply(anim); },
       get: () => ({ x, y, k, w: vp.clientWidth, h: vp.clientHeight }),
     };
     let drag = null;
@@ -505,8 +509,8 @@ window.VettoPlan = (() => {
     const steps = Object.keys(cols).map(Number).sort((a, b) => a - b).map(x => cols[x]);
     Object.values(M.nodes).forEach(n => n.classList.add('unborn')); Object.values(M.wires).forEach(w => { w.p.style.visibility = 'hidden'; w.lab.style.visibility = 'hidden'; });
     Object.values(M.plus).forEach(p => (p.style.visibility = 'hidden'));
-    const tx = $('.pl-ask', M.root), ask = D().flow.ask || D().flow.name;
-    tx.innerHTML = '<span></span><i class="pl-caret"></i>';
+    const tx = $('.pl-ask', M.root), ask = D().flow.ask || D().flow.name, wasHidden = tx.hidden;
+    tx.hidden = false; tx.innerHTML = '<span></span><i class="pl-caret"></i>';
     for (let i = 0; i <= ask.length; i += 2) { $('span', tx).textContent = ask.slice(0, i); await sleep(24); if (tk !== M.token) return; }
     $('span', tx).textContent = ask;
     for (const col of steps) {
@@ -518,6 +522,7 @@ window.VettoPlan = (() => {
       drawMap(); await sleep(steps.length > 8 ? 140 : 220); if (tk !== M.token) return;
     }
     $('.pl-caret', tx)?.remove();
+    if (wasHidden) setTimeout(() => { tx.hidden = true; M.cam && relayout(); }, 900);
     Object.values(M.plus).forEach((p, j) => { p.style.visibility = ''; if (!reduce()) p.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: j * 50, easing: SPRING, fill: 'backwards' }); });
     pop($('.pl-pill', M.root), 1.05);
   }
@@ -544,7 +549,7 @@ window.VettoPlan = (() => {
     if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button')) { e.preventDefault(); onClick({ target: nd, stopPropagation() {} }); }
   }
   function mount(body, ctx) {
-    if (M) { window.removeEventListener('pointermove', M.onMove); window.removeEventListener('pointerup', M.onUp); window.removeEventListener('pointercancel', M.onUp); M.ro?.disconnect(); }
+    if (M) { window.removeEventListener('pointermove', M.onMove); window.removeEventListener('pointerup', M.onUp); window.removeEventListener('pointercancel', M.onUp); M.ro?.disconnect(); M.ro2?.disconnect(); }
     // the same plan again (back from the Flow view): keep what it played, what is folded, and the moments to replay
     const prevShown = M && M.id === ctx.data().flow.id ? M.last : null, prevStatus = prevShown ? M.lastStatus : null;
     const kept = prevShown ? { folded: M.folded, unfolded: M.unfolded, snaps: M.snaps } : null;
@@ -569,6 +574,8 @@ window.VettoPlan = (() => {
     for (const n of f.nodes) { M.shown[n.id] = n.state; const el = makeNode(n); el.style.left = `${n.cx}px`; el.style.top = `${n.cy}px`; }
     M.cam = Camera(M.vp);
     $('.pl-ask', body).textContent = f.ask || f.name;
+    // the plan's name already sits on the row above: the ask shows here only when it says something else
+    $('.pl-ask', body).hidden = !f.ask || f.ask.trim() === String(f.name).trim();
     bounds(); bands(); relayout(); pill(); meter();
     M.board.addEventListener('click', onClick); M.board.addEventListener('keydown', onKey);
     M.board.addEventListener('pointerover', e => { if (!M.drag) showBand(e.target.closest('.pl-n:not(.ghost)') ? spaceOf(e.target.closest('.pl-n').dataset.id) : null); });
@@ -580,6 +587,17 @@ window.VettoPlan = (() => {
     $('.pl-pill', body).onclick = () => { const id = $('.pl-pill', body).dataset.at; if (id) follow(id, 1.1); };
     $('.pl-map', body).onclick = e => { const r = $('.pl-map svg', body).getBoundingClientRect(); M.cam.centerOn(((e.clientX - r.left) / r.width) * M.W, ((e.clientY - r.top) / r.height) * M.H); };
     $('.pl-scrub input', body).addEventListener('input', e => scrubTo(+e.target.value));
+    // where the glass bar and the plan's row end: the canvas starts at the top of the screen, its rows float under them
+    const flHost = body.closest('#fl'), bar = document.getElementById('header');
+    const measure = () => {
+      if (!flHost || !bar) return;
+      const top = Math.max(0, bar.getBoundingClientRect().bottom);
+      flHost.style.setProperty('--pl-top', `${top}px`);
+      const head = flHost.querySelector('.fl-head');
+      M.root.style.setProperty('--pl-head-top', `${head ? head.getBoundingClientRect().bottom - flHost.getBoundingClientRect().top + 8 : top + 8}px`);
+    };
+    measure(); M.measure = measure;
+    if (bar) { M.ro2 = new ResizeObserver(() => { measure(); M.cam.fit(false); }); M.ro2.observe(bar); }
     M.ro = new ResizeObserver(() => { if (M.vp.clientWidth !== M.vw) { M.vw = M.vp.clientWidth; home(); } }); M.ro.observe(M.vp);
     // a long plan opens on its beginning, readable; Fit shows all of it
     const home = () => { M.cam.fit(false); if (M.cam.get().k >= .55) return; const first = M.nodes[ordered()[0]?.id]; if (!first) return; const v = M.cam.get();
