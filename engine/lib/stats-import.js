@@ -31,13 +31,11 @@ import * as accountNumbers from './account-numbers.js';
 export const OUTSIDE = 'outside';
 // Where the account files sit, in the repository and in the image (Dockerfile copies creative/).
 export const ACCOUNTS_DIR = path.resolve(process.env.ENGINE_ACCOUNTS_DIR || path.join(ROOT, '..', 'creative', 'accounts'));
-// The account of a handle with no account yet, by its name: the 4 accounts named on 27 Oct 2026 learn their handle;
-// any other name is a new account, provisional until the team picks (2 Nov 2026).
-export const NAMES = {
-  feedmeplzthanks2: 'FMPT2', plsfeedmefirst: 'Fred Mey (PS2)', 'frank.mey2': 'Frank May (Real)', hongryroyalty: 'Hongry Royalty',
-  weareextremelyhongry: 'We Are Extremely Hongry', 'instagram/feedmeplzthanks_': 'FeedMe IG', 'instagram/_fred.may': 'Fred Mey (PS2) IG',
-  'instagram/frank_mey_': 'Frank May (Real) IG', 'instagram/hongry.royalty': 'Hongry Royalty IG',
-};
+// The folder belongs to one brand (multi-brand plan): its accounts.json says which, and names the account of a handle
+// with no account yet: { "brand": "<slug>", "names": { "<handle>" or "instagram/<handle>": "<account name>" } }. A name
+// that is an account's already makes that account learn the handle; any other is a new account, provisional until the
+// team picks (2 Nov 2026). The names are the brand's data, so they live with its files, not in the code.
+export const MANIFEST = 'accounts.json';
 const NUMBER_COLUMNS = ['views', 'likes', 'comments', 'shares', 'saves'];
 const HANDLE = /^[a-z0-9._]{1,30}$/;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -118,6 +116,23 @@ export function accountFiles(dir = ACCOUNTS_DIR) {
   walk(dir, 0);
   const day = f => /(\d{4}-\d{2}-\d{2})/.exec(path.basename(f.file))[1];
   return out.sort((a, b) => day(a).localeCompare(day(b)) || a.file.localeCompare(b.file));
+}
+
+// The folder's accounts.json as { brand, names }, or null when there is none. One that cannot be read is an error, said.
+export function accountsManifest(dir = ACCOUNTS_DIR) {
+  let text;
+  try { text = fs.readFileSync(path.join(dir, MANIFEST), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  let m;
+  try { m = JSON.parse(text); } catch (e) { throw new Error(`The accounts folder's ${MANIFEST} is not valid JSON: ${e.message}`); }
+  return { brand: String(m?.brand || ''), names: m?.names && typeof m.names === 'object' ? m.names : {} };
+}
+
+// The account files and names of one brand, by its slug: the folder's when its accounts.json names that brand, none for
+// any other brand (another brand never sees them, nor can it import them).
+export function brandFiles(slug, dir = ACCOUNTS_DIR) {
+  const m = accountsManifest(dir);
+  if (!m || !slug || m.brand !== slug) return { files: [], names: {} };
+  return { files: accountFiles(dir), names: m.names };
 }
 
 // ---------------------------------------------------------------- the plan
