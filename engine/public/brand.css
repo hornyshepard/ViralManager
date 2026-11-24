@@ -247,3 +247,15 @@
   .bb-i > summary:hover { background: var(--bb-tint); color: var(--bb-tint-ink); box-shadow: var(--ring-tint); }
   .bb-sugg h3 a:hover { text-decoration: underline; }
 }
+
+/* What Vetto learned (routes/brand.js learnedCard, piece 2c): a row per reason, where it came from under it, Forget on
+   the right; the forgotten ones folded away, struck through, with Bring back. */
+.lr-list { list-style: none; margin: var(--g2) 0 0; padding: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.lr-row { display: flex; align-items: center; gap: var(--g2); padding: var(--g1) var(--g2); border-top: 1px solid var(--line); }
+.lr-row:first-child { border-top: 0; }
+.lr-what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--g-half) var(--g1); }
+.lr-what small { flex-basis: 100%; color: var(--muted); font: var(--t-12); overflow-wrap: anywhere; }
+.lr-what s { color: var(--muted); }
+.bb-learning .lr-row form { margin: 0; flex: none; }
+.lr-gone { margin-top: var(--g2); }
+.lr-gone summary { cursor: pointer; color: var(--muted); font: var(--t-14); }

@@ -219,7 +219,8 @@ function showsGroup(o, admin) {
       ${pieceStrength(x.top, admin)}</li>`)}</ol>`
     : html`<p class="muted">Nothing yet. It fills in as pieces are finished and posted.</p>`}
     ${learningCard(admin)}
-    ${vetoCard(admin)}`;
+    ${vetoCard(admin)}
+    ${learnedCard()}`;
 }
 
 // ---------------------------------------------------------------- the method's tests
@@ -311,6 +312,39 @@ function vetoCard(admin) {
     </div>` : html`<p class="muted small">Nothing vetoed yet. Every no you give, with a why, lands here.</p>`}
   </section>`;
 }
+
+// ---------------------------------------------------------------- what Vetto learned (piece 2c, 24 Nov 2026)
+// What Vetto reads before it writes, from your nos: each reason, where it came from (how many nos, from when to when,
+// the newest few things), and whether it became a precedent. Forget: Vetto stops reading it (the prompts, the chips,
+// the stacks); the nos stay, and Bring back undoes it. Anyone on the team who says no can forget a reason.
+const dayRange = (a, b) => { const d = x => new Date(String(x).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(x)) ? '' : 'Z'));
+  const f = x => d(x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return f(a) === f(b) ? f(a) : `${f(a)} – ${f(b)}`; };
+function learnedCard() {
+  const list = taste.learned(), gone = taste.forgotten();
+  const rules = new Set(all('SELECT section FROM brand_proposals WHERE brand_id = ? AND source = ? AND status = ?', B(), VETO_SOURCE, 'used').map(p => p.section.toLowerCase()));
+  const asRule = s => rules.has(vetoSection(s).toLowerCase());
+  const from = s => `From ${s.n} ${s.n === 1 ? 'no' : 'nos'} · ${dayRange(s.first, s.last)} · like ${s.items.join(' · ')}`;
+  return html`<section class="bb-learning lr" id="learned">
+    <h3>What Vetto learned</h3>
+    <p class="small muted">The reasons Vetto reads before it writes, from your nos. Forget one and Vetto stops reading it; the nos stay.</p>
+    ${list.length ? html`<ul class="lr-list">${list.map(s => html`<li class="lr-row">
+        <span class="lr-what"><b>${s.reason}</b>${asRule(s) ? html` <span class="pill">A precedent too</span>` : ''}<small>${from(s)}</small></span>
+        <form method="post" action="/brand/learned/forget"><input type="hidden" name="reason" value="${s.key}"><button class="small">Forget</button></form></li>`)}</ul>`
+    : html`<p class="muted small">Nothing yet. Say what's off when you say no, and it shows here.</p>`}
+    ${gone.length ? html`<details class="lr-gone"><summary>Forgotten (${gone.length})</summary><ul class="lr-list">${gone.map(s => html`<li class="lr-row">
+        <span class="lr-what"><s>${s.reason}</s><small>${from(s)}</small></span>
+        <form method="post" action="/brand/learned/remember"><input type="hidden" name="reason" value="${s.key}"><button class="small">Bring back</button></form></li>`)}</ul></details>` : ''}
+  </section>`;
+}
+brand.post('/brand/learned/forget', requireUser, (req, res) => {
+  const n = taste.forget(req.body?.reason, { userId: req.user.id });
+  back(res, n ? `Forgotten. Vetto stops reading it; the ${n === 1 ? 'no stays' : `${n} nos stay`}.` : 'Nothing to forget with that reason.', { bad: !n, g: 'shows', at: '#learned' });
+});
+brand.post('/brand/learned/remember', requireUser, (req, res) => {
+  const n = taste.remember(req.body?.reason);
+  back(res, n ? 'Back. Vetto reads it again.' : 'Nothing forgotten with that reason.', { bad: !n, g: 'shows', at: '#learned' });
+});
 
 // The suggestions in the order of the page: by group, then by entry; a new precedent by the group its name goes to.
 function reviewOrder(list, rules = all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => ({ ...r, place: view.place(r.section, r.rule) }))) {

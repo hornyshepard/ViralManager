@@ -86,7 +86,7 @@ export const BRAND_TABLES = [
   'skill_test_votes',
   'social_accounts', // the unique (platform, handle) stays global: one handle, one brand
   'spent_builds',
-  'taste_reasons',
+  'taste_reasons', 'taste_forgotten',
   // lib/ledger.js
   'learning_events',
   // lib/learning/store.js (the learning jobs)
