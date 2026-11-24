@@ -69,7 +69,7 @@ test('a new person is sent to the account onboarding first, from any page, and o
   assert.equal(data.role, 'editor');
   assert.equal(data.brand.name, 'FeedMe');
   assert.deepEqual(data.roles.editor.can.length, 3);
-  assert.equal(data.work_options.length, 5);
+  assert.equal(data.work_options, undefined, '"what will you do" is no longer asked: the brand\'s needs screen replaced it');
   assert.equal((await get('/onboarding/brand', sam)).headers.get('location'), '/onboarding/account', 'the brand part waits for the account part');
 });
 
@@ -77,18 +77,16 @@ test('the account onboarding checks what it saves, then the Hub offers the tour 
   const id = person('Pat', 1, 'viewer'), pat = await login(id);
   const bad = async (body, re) => { const r = await post('/onboarding/account', pat, body); assert.equal(r.status, 400); assert.match((await r.json()).error, re); };
   await bad({ name: '  ', work: ['lens'] }, /name/);
-  await bad({ name: 'Pat', work: [] }, /at least one/);
-  await bad({ name: 'Pat', work: ['nowhere'] }, /at least one/);
   await bad({ name: 'Pat', work: ['lens'], photo: 'data:text/html;base64,PHA+' }, /PNG, JPEG or WebP/);
   await bad({ name: 'Pat', work: ['lens'], photo: `data:image/png;base64,${'A'.repeat(onb.IMAGE_MAX)}` }, /too big/);
   assert.equal(one('SELECT onboarded_at FROM users WHERE id = ?', id).onboarded_at, null, 'nothing saved by a refused answer');
-  const r = await post('/onboarding/account', pat, { name: '  Pat   Lee ', work: ['lens', 'signal', 'lens'], photo: PNG });
+  const r = await post('/onboarding/account', pat, { name: '  Pat   Lee ', photo: PNG });
   assert.equal(r.status, 200);
   assert.equal((await r.json()).next, '/', 'a viewer goes to the Hub: no brand onboarding');
   const u = one('SELECT name, photo, work, onboarded_at FROM users WHERE id = ?', id);
   assert.equal(u.name, 'Pat Lee');
   assert.equal(u.photo, PNG);
-  assert.deepEqual(JSON.parse(u.work), ['lens', 'signal']);
+  assert.equal(u.work, null, 'nothing asked, nothing kept');
   assert.ok(u.onboarded_at);
   assert.equal((await get('/', pat)).status, 200);
   assert.equal((await post('/onboarding/account', pat, { name: 'Again', work: ['core'] })).status, 409, 'once only');
@@ -174,6 +172,8 @@ test('the owner of a new brand: account, then brand, with the ten questions; onl
   assert.equal(lines[0].text, 'Flowers by the hour (a product).');
   assert.equal(lines[2].text, 'Not sure yet. Vetto helps you find it. In your words: “They are fresh”.');
   assert.match(lines[5].text, /^No logo or colours yet\. .*does not design one\.$/, 'Vetto never offers to make an identity');
+  // what Vetto would start with (piece 1d): suggested from the answers, none changed here
+  assert.deepEqual(JSON.parse(setting('needs')), [{ key: 'brand', state: 'start', by: 'vetto' }, { key: 'content', state: 'start', by: 'vetto' }, { key: 'growth', state: 'start', by: 'vetto' }]);
   assert.equal(onb.due({ id }), null);
   assert.equal((await get('/', olga)).status, 200, 'then the Hub');
   assert.equal((await (await get('/onboarding/tour.json', olga, {})).json()).offer, true, 'with the tour offered');
@@ -209,6 +209,31 @@ test('what we understood: the answers said back as six plain lines; "Not right" 
   assert.deepEqual(lines.find(l => l.key === 'why'), { key: 'why', label: 'Why you', text: 'People come for the roast days.', by: 'you' });
   assert.equal(lines.find(l => l.key === 'look').by, 'vetto', 'an empty correction keeps Vetto\'s line');
   assert.equal(lines.length, 6);
+});
+
+test('what Vetto would start with: Brand, Content, Growth suggested from the answers, changed with a tap, at least one to start', async () => {
+  const other = Number(run(`INSERT INTO brands (slug, name) VALUES ('roast', 'Roast')`).lastInsertRowid);
+  const id = person('Ruud', other, 'owner'), ruud = await login(id);
+  await post('/onboarding/account', ruud, { name: 'Ruud' });
+  const answers = { why: { pick: ['quality', 'local'] }, stage: { pick: ['growing'] }, goals: { pick: ['customers', 'regular'] }, have: { pick: ['website', 'logo'], text: 'roast.example' },
+    channels: { pick: ['instagram', 'linkedin'] }, time: { pick: ['hour'] } };
+  const { needs, states } = await (await post('/onboarding/understood', ruud, { answers })).json();
+  assert.deepEqual(states.map(([k]) => k), ['start', 'later', 'no']);
+  assert.deepEqual(needs.map(n => [n.key, n.state]), [['brand', 'no'], ['content', 'start'], ['growth', 'start']], 'not everyone needs all three');
+  assert.equal(needs[0].why, 'You already have a logo, colours and a reason people pick you. Vetto uses them as they are.');
+  assert.equal(needs[1].why, 'You want to post regularly. Vetto plans and drafts pieces for Instagram and LinkedIn, for about an hour a week.');
+  assert.ok(needs.every(n => n.line), 'each says what it is');
+  const unsure = (await (await post('/onboarding/understood', ruud, { answers: { why: { pick: ['unsure'] } } })).json()).needs;
+  assert.equal(unsure.find(n => n.key === 'brand').state, 'start', 'not sure why people pick you: brand first');
+  const empty = (await (await post('/onboarding/understood', ruud, {})).json()).needs;
+  assert.deepEqual(empty.map(n => n.state), ['later', 'start', 'later'], 'with no answers Vetto still starts somewhere: content');
+
+  const none = await post('/onboarding/brand', ruud, { name: 'Roast', answers, needs: { brand: 'no', content: 'later', growth: 'no' } });
+  assert.equal(none.status, 400);
+  assert.match((await none.json()).error, /at least one to start with/);
+  const ok = await post('/onboarding/brand', ruud, { name: 'Roast', answers, needs: { brand: 'start', content: 'start', growth: 'later', nope: 'start' } });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(JSON.parse(onb.brandSetting(other, 'needs')), [{ key: 'brand', state: 'start', by: 'you' }, { key: 'content', state: 'start', by: 'vetto' }, { key: 'growth', state: 'later', by: 'you' }]);
 });
 
 test('every question can be skipped: a brand with only its name is set up', async () => {

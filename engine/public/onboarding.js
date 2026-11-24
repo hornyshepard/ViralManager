@@ -1,8 +1,10 @@
 /* Onboarding, the steps (routes/onboarding.js, lib/onboarding.js). Ported from the approved prototype
    creative/brand-book/round16/start.js (3 Nov 2026), with its words and its order:
-     account: your name · a photo (optional) · your role at the brand (read-only) · what will you do (one or more)
+     account: your name · a photo (optional) · your role at the brand (read-only) ("what will you do" left on 24 Nov
+              2026: the brand's needs screen asks it better, piece 1d)
      brand:   its name · the logo (optional) · ten questions, one per screen (lib/onboarding.js QUESTIONS, the plan of
-              24 Nov 2026, piece 1a) · what we understood: six plain lines, each with "Not right" (piece 1c)
+              24 Nov 2026, piece 1a) · what we understood: six plain lines, each with "Not right" (piece 1c) · what
+              Vetto would start with: Brand, Content, Growth, each Start here, Later or Not needed (piece 1d)
    One question per screen (17 Nov 2026, his ask: the card was too full, more steps are fine).
    One primary action per screen; every step can be taken back (Back, the browser's Back, Undo on a veto). The answers
    wait in this tab (sessionStorage) until the last step sends them; nothing is saved before. A preview (?preview=1)
@@ -22,8 +24,8 @@
   // per person: a second account signed in in the same tab never starts from the first one's draft
   const KEY = `vetto-onb-${DATA.kind}${DATA.preview ? '-preview' : ''}-${DATA.email || ''}`;
   const fresh = () => (DATA.kind === 'account'
-    ? { name: DATA.name || '', photo: DATA.photo || '', work: DATA.work || [] }
-    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {} });
+    ? { name: DATA.name || '', photo: DATA.photo || '' }
+    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {}, needs: {} });
   let D = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') || fresh(); } catch (e) { return fresh(); } })();
   const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* a private window: this page only */ } };
   const forget = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing kept */ } };
@@ -90,21 +92,15 @@
       const b = DATA.brand, role = ROLE ? ROLE.label : null;
       if (!b || !ROLE) return `${back('Back', 'data-go="photo"')}${rail('role')}<h1>Your role</h1>
         <p class="onb-line">You are not in a brand yet. Someone on a brand's team adds you, with a role; then you see it here.</p>
-        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>`;
+        <small class="onb-hint" id="onb-err" aria-live="polite"></small>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : 'Continue')}</div></form>`;
       const ownerOfNew = DATA.role === 'owner' && b.empty;
       return `${back('Back', 'data-go="photo"')}${rail('role')}<h1>Your role at ${esc(b.name)}</h1>
         <p class="onb-line">${ownerOfNew ? `You are the <b>owner</b> of ${esc(b.name)}. You set it up next, and can invite your team.` : `You are <b>${esc(role)}</b>. An owner can change it later.`}</p>
         <div class="onb-inv"><span class="onb-mono">${esc(initial(b.name))}</span><span><b>${esc(b.name)}</b><small>${esc(b.line || (b.empty ? 'Not set up yet' : ROLE.line))}</small></span><span class="onb-role">${esc(role)}</span></div>
         <div class="onb-field"><span class="onb-label">As ${DATA.role === 'owner' ? 'the owner' : `an ${esc(role.toLowerCase())}`}, you</span><ul class="onb-can">${ROLE.can.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>
-        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>`;
-    },
-    work() {
-      const on = D.work || [];
-      return `${back('Back', 'data-go="role"')}${rail('work')}<h1>What will you do?</h1>
-        <p class="onb-line">One or more. Every space stays open to you.</p>
-        <form class="onb-form" id="onb-f" novalidate><div class="onb-work" role="group" aria-label="Your main work">${(DATA.work_options || []).map(([k, l, q]) => `<button type="button" class="onb-wk" data-wk="${k}" aria-pressed="${on.includes(k)}"><img src="${art(k)}" alt=""><span><b>${esc(l)}</b><small>${esc(q)}</small></span><i>${svg('keep')}</i></button>`).join('')}</div>
-          <small class="onb-hint" id="onb-err" aria-live="polite"></small>
-          <div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : 'Continue', 'disabled')}</div></form>`;
+        <small class="onb-hint" id="onb-err" aria-live="polite"></small>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : 'Continue')}</div></form>`;
     },
     brand() {
       return `${rail('brand')}<h1>What's the brand called?</h1>
@@ -128,8 +124,17 @@
         <p class="onb-line">From your answers. If a line is off, tap <b>Not right</b> and write it your way.</p>
         <ul class="onb-sum onb-und" id="onb-und" aria-live="polite"><li class="empty"><span>Reading your answers…</span></li></ul>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
-        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : 'Start from this')}</div></form>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>
         <p class="onb-foot">Vetto starts from these lines. You can change every one later, in Core.</p>`;
+    },
+    // What Vetto would start with (piece 1d): Brand, Content, Growth, each with its state and why; a tap moves it on
+    needs() {
+      return `${back('Back', 'data-go="understood"')}${rail('needs')}<h1>Here’s what we’d start with</h1>
+        <p class="onb-line">You don’t need all three. Tap one to change it.</p>
+        <div class="onb-needs" id="onb-needs" role="list" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
+        <small class="onb-hint" id="onb-err" aria-live="polite"></small>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : 'Start from this')}</div></form>
+        <p class="onb-foot">You can turn any of them on or off later.</p>`;
     },
   };
   // One question: why it is asked, its options (one, a few, or any; a lone option like "Not sure yet" stands alone), its
@@ -166,13 +171,8 @@
       const np = $('[data-nophoto]', card); if (np) np.onclick = () => { D.photo = ''; keep(); draw('photo'); };
       f.onsubmit = (e) => { e.preventDefault(); go('role'); };
     },
-    role() { $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); go('work'); }; },
-    work() {
-      const f = $('#onb-f', card), btn = $('.onb-primary', f), picked = () => $$('.onb-wk[aria-pressed="true"]', card).map((b) => b.dataset.wk);
-      const check = () => { btn.disabled = !picked().length; }; check();
-      $$('.onb-wk', card).forEach((b) => (b.onclick = () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); D.work = picked(); keep(); check(); }));
-      f.onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return; send({ name: D.name, photo: D.photo || '', work: picked() }, btn); };
-    },
+    // the last account step: it sends (what you will do is no longer asked, piece 1d)
+    role() { const f = $('#onb-f', card); f.onsubmit = (e) => { e.preventDefault(); send({ name: D.name, photo: D.photo || '' }, $('.onb-primary', f)); }; },
     brand() {
       const f = $('#onb-f', card), btn = $('.onb-primary', f), name = $('input[name=name]', f);
       const check = () => { btn.disabled = !name.value.trim(); D.name = name.value; keep(); };
@@ -214,8 +214,33 @@
       fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
         .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.rows || []; paint(); }))
         .catch((e) => { list.innerHTML = '<li class="empty"><span>The lines could not be read. Vetto still starts from your answers.</span></li>'; err.textContent = e.message; err.className = 'onb-hint is-error'; });
-      $('#onb-f', card).onsubmit = (e) => { e.preventDefault();
-        send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {} }, $('.onb-primary', card)); };
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); go('needs'); };
+    },
+    needs() {
+      const box = $('#onb-needs', card), btn = $('.onb-primary', card), err = $('#onb-err', card);
+      let rows = [], states = [];
+      const stateOf = (n) => (D.needs || {})[n.key] || n.state;
+      const label = (s) => (states.find(([k]) => k === s) || [s, s])[1];
+      const paint = () => {
+        box.innerHTML = rows.map((n) => { const s = stateOf(n), mine = s !== n.state;
+          return `<button type="button" class="onb-need is-${esc(s)}" role="listitem" data-need="${esc(n.key)}" aria-label="${esc(n.label)}: ${esc(label(s))}. Tap to change.">
+            <span class="onb-need-h"><b>${esc(n.label)}</b><i class="onb-state is-${esc(s)}">${esc(label(s))}</i></span>
+            <small>${esc(mine ? (s === 'start' ? 'You picked it to start with.' : s === 'later' ? 'You put it for later.' : 'You said it is not needed now.') : n.why)}</small>
+            <span class="onb-need-what">${esc(n.line)}</span></button>`; }).join('');
+        const none = !rows.some((n) => stateOf(n) === 'start');
+        btn.disabled = none; err.textContent = none ? 'Pick at least one to start with.' : ''; err.className = `onb-hint${none ? ' is-error' : ''}`;
+        $$('[data-need]', box).forEach((b) => (b.onclick = () => { const n = rows.find((x) => x.key === b.dataset.need), order = states.map(([k]) => k);
+          const nextState = order[(order.indexOf(stateOf(n)) + 1) % order.length], v = { ...(D.needs || {}) };
+          if (nextState === n.state) delete v[n.key]; else v[n.key] = nextState;
+          D.needs = v; keep(); paint(); $(`[data-need="${n.key}"]`, box).focus(); }));
+      };
+      btn.disabled = true;
+      fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
+        .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.needs || []; states = j.states || []; paint(); }))
+        .catch((e) => { box.innerHTML = ''; err.textContent = e.message; err.className = 'onb-hint is-error'; });
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return;
+        const picked = Object.fromEntries(rows.map((n) => [n.key, stateOf(n)]));
+        send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {}, needs: picked }, btn); };
     },
   };
   function wireQuestion(step) {
@@ -264,8 +289,8 @@
   }
 
   // ---------- routing: ?step=…, with the browser's Back ----------
-  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role', 'work'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood'];
-  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', work: 'Your work', brand: 'Your brand', logo: 'The logo', understood: 'What we understood',
+  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood', 'needs'];
+  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', brand: 'Your brand', logo: 'The logo', understood: 'What we understood', needs: 'Where we start',
     ...Object.fromEntries(QS.map((q) => [QSTEP(q), q.short])) };
   // ---------- the dots beside "vetto" (17 Nov 2026, his ask): done and now full, the rest faint. Going to the next step a
   // drop runs from one dot to the next and fills it; going back, it runs back ----------
@@ -297,7 +322,7 @@
 
   function draw(step) {
     stepDots(ORDER.indexOf(step));
-    card.classList.toggle('wide', ['understood', 'work'].includes(step));
+    card.classList.toggle('wide', ['understood', 'needs'].includes(step));
     const q = qOf(step);
     card.innerHTML = q ? question(step) : STEPS[step]();
     if (!STILL) { card.classList.remove('onb-in'); void card.offsetWidth; card.classList.add('onb-in'); }

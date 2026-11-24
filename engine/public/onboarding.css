@@ -63,7 +63,7 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-quiet span { border-bottom: 1px solid var(--line-strong); }
 .onb-quiet svg { width: 16px; height: 16px; }
 @media (hover: hover) and (pointer: fine) { .onb-quiet:hover span { border-color: var(--ink); } .onb-back:hover { color: var(--ink); } }
-.onb-quiet:focus-visible, .onb-wk:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.onb-quiet:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* the rail: "Your account · 2 of 3", ink for done and now, a hairline for the rest */
 .onb-rail { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
@@ -130,27 +130,24 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-can li { display: flex; gap: var(--g1); align-items: baseline; }
 .onb-can li::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); transform: translateY(-2px); }
 
-/* ---------- what you will do: one card per space's work; chosen = indigo ring and tick ---------- */
-.onb-work { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g1); }
-.onb-wk { min-width: 0; white-space: normal; display: flex; align-items: center; gap: var(--g2); min-height: 72px; padding: var(--g2); border: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); text-align: left; color: var(--ink); cursor: pointer; transition: box-shadow var(--dur-1) var(--ease); }
-@media (hover: hover) and (pointer: fine) { .onb-wk:hover { box-shadow: var(--ring-inset-strong); } }
-.onb-wk img { width: 32px; height: 32px; flex: none; }
-.onb-wk span { display: flex; flex-direction: column; gap: var(--g-half); flex: 1; min-width: 0; }
-.onb-wk b { font: var(--t-14); font-weight: 500; }
-.onb-wk small { color: var(--muted); font: var(--t-12); }
-.onb-wk i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: var(--ring-inset); color: transparent; }
-.onb-wk i svg { width: 16px; height: 16px; }
-.onb-wk[aria-pressed="true"] { box-shadow: var(--ring-selected); }
-.onb-wk[aria-pressed="true"] i { background: var(--selected); box-shadow: none; color: var(--surface); }
+/* ---------- what Vetto would start with (piece 1d): a card each for Brand, Content, Growth; its state as a chip
+   (Start here in the indigo ring, Later quiet, Not needed dashed and faint); a tap moves it on ---------- */
+.onb-needs { display: flex; flex-direction: column; gap: var(--g1); }
+.onb-need { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; white-space: normal; gap: var(--g-half); width: 100%; min-height: 44px; padding: var(--g2); border: 1px solid var(--line-field); border-radius: var(--r);
+  background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; transition: box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
+.onb-need.is-start { border-color: transparent; box-shadow: var(--ring-selected); }
+.onb-need.is-no { border-style: dashed; }
+.onb-need.is-no :is(b, small, .onb-need-what) { color: var(--muted); }
+.onb-need:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .onb-need:hover { border-color: var(--line-field-hover); } }
+.onb-need-h { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
+.onb-need b { font: var(--t-16); font-weight: 500; }
+.onb-need small { font: var(--t-14); color: var(--ink); }
+.onb-need-what { font: var(--t-12); color: var(--muted); }
+.onb-state { flex: none; padding: var(--g-half) var(--g2); border-radius: var(--r-pill); font: var(--t-12); font-style: normal; font-weight: 500; background: var(--sunken); color: var(--muted); }
+.onb-state.is-start { background: var(--tint); color: var(--tint-ink); }
+.onb-state.is-no { background: none; box-shadow: var(--ring-inset); }
 
-/* ---------- the answers to check: a row per answer, Edit on the right; a skipped one says so, with Add ---------- */
-.onb-sum { list-style: none; margin: 0; padding: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
-.onb-sum li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; padding: var(--g1) var(--g2); border-top: 1px solid var(--line); font: var(--t-14); }
-.onb-sum li:first-child { border-top: 0; }
-.onb-sum li b { font: var(--t-12); font-weight: 500; }
-.onb-sum li > span { color: var(--ink); overflow-wrap: anywhere; }
-.onb-sum li.empty > span { color: var(--muted); }
-.onb-sum li em { display: flex; gap: var(--g2); font-style: normal; }
 /* what we understood (piece 1c): "Your words" under a line the person wrote; a line being rewritten gets the field */
 .onb-sum li > span small { display: block; margin-top: var(--g-half); color: var(--muted); font: var(--t-12); }
 .onb-sum li.editing { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
@@ -169,12 +166,12 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 #onb-glass .onb-card .onb-dots i.done { background: var(--si-ink-2); }
 #onb-glass .onb-card .onb-dots i.now { background: var(--si-ink); }
 #onb-glass .onb-card .onb-can li::before { background: var(--si-ink-2); }
-#onb-glass .onb-card :is(.onb-input, .onb-textarea, .onb-locked, .onb-photo, .onb-logo, .onb-inv, .onb-wk, .onb-sum, .onb-opt) {
+#onb-glass .onb-card :is(.onb-input, .onb-textarea, .onb-locked, .onb-photo, .onb-logo, .onb-inv, .onb-sum, .onb-opt, .onb-need) {
   border-color: var(--si-edge); background: var(--si-frost); backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%); color: var(--ink); }
-#onb-glass .onb-card :is(.onb-inv, .onb-wk, .onb-sum) { box-shadow: none; border: 1px solid var(--si-edge); }
-#onb-glass .onb-card .onb-wk[aria-pressed="true"] { box-shadow: var(--ring-selected); }
+#onb-glass .onb-card :is(.onb-inv, .onb-sum) { box-shadow: none; border: 1px solid var(--si-edge); }
 #onb-glass .onb-card .onb-opt.is-soft { color: var(--muted); }
 #onb-glass .onb-card .onb-add { color: var(--si-ink-2); border-color: var(--si-edge); }
+#onb-glass .onb-card .onb-need.is-start { border-color: transparent; box-shadow: var(--ring-selected); }
 #onb-glass .onb-card .onb-opt:is([aria-pressed="true"], [aria-checked="true"]) { border-color: transparent; box-shadow: var(--ring-selected); }
 @media (hover: hover) and (pointer: fine) { #onb-glass .onb-card .onb-back:hover { color: var(--si-ink); } }
 
@@ -189,10 +186,6 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 /* a photo or a logo: one big circle or square, the words under it */
 .onb-pick { display: flex; flex-direction: column; align-items: flex-start; gap: var(--g2); }
 .onb-photo.lg, .onb-logo.lg { width: 128px; height: 128px; margin-top: 0; font: var(--t-64); }
-/* what you will do: one calm column of rows */
-#onb-glass .onb-card .onb-work { grid-template-columns: minmax(0, 1fr); gap: var(--g1); }
-#onb-glass .onb-card .onb-wk { min-height: 56px; padding: var(--g1) var(--g2); }
-#onb-glass .onb-card .onb-wk img { width: 24px; height: 24px; }
 
 /* ---------- the step dots beside "vetto" (public/onboarding.js stepDots): done and now full, the rest faint; a drop of
    the same ink runs from one dot to the next ---------- */

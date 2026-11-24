@@ -1,16 +1,18 @@
 // Onboarding (.claude/board/PLAN-CONTURI-BRANDURI.md, stage S7; approved design creative/brand-book/round16/start.js,
 // decisions of 3 Nov 2026 in DECIZII.md). Three parts, in this order:
 //   1. the ACCOUNT onboarding, once per person: who you are (name, optional photo), your role at the brand (read-only,
-//      from memberships), what you will do in Vetto (one or more of five, at least one). Kept on the person:
-//      users.onboarded_at, users.photo, users.work. A person is not a brand, and user_settings rows need a brand
+//      from memberships). Kept on the person: users.onboarded_at, users.photo. ("What will you do", one of five spaces,
+//      was asked here until 24 Nov 2026; the brand's needs screen replaced it, piece 1d. users.work keeps what was
+//      given, and the step still takes it if a page sends it.) A person is not a brand, and user_settings rows need a brand
 //      (brand_id NOT NULL), so a person who has no brand yet (an invited newcomer, stage S6) still has a place for it;
 //      the gate also reads it on every page, and a column is one read with the user row the session already loads.
 //   2. the BRAND onboarding, only for an owner whose current brand has brands.onboarded_at NULL: its name, the logo
 //      (optional), then ten questions, one per screen (QUESTIONS, below; the onboarding plan approved 24 Nov 2026,
 //      vetto-nodes/plan-onboarding.html, piece 1a), then "What we understood": the answers said back as six plain
-//      lines, each with "Not right" to write it your way (piece 1c). Saved to brands (name, onboarded_at) and
-//      brand_settings (logo, answers, understood, and link: the website named in question 7). FeedMe (brand 1) was
-//      made before onboarding existed: it is marked onboarded here.
+//      lines, each with "Not right" to write it your way (piece 1c), then what Vetto would start with: Brand, Content
+//      and Growth, each Start here, Later or Not needed, suggested from the answers and changed with a tap (piece 1d).
+//      Saved to brands (name, onboarded_at) and brand_settings (logo, answers, understood, needs, and link: the website
+//      named in question 7). FeedMe (brand 1) was made before onboarding existed: it is marked onboarded here.
 //   3. the tour on the Hub (public/fx/tour.js), offered once per person and brand after the onboarding, replayable from
 //      the account menu. Kept in user_settings (user, brand, 'tour'): { offered, finished }.
 // Existing people were onboarded before this existed: the column is filled for them once, when it is added.
@@ -119,7 +121,7 @@ export function accountState(user, session = {}) {
   return {
     name: u.name || '', email: u.email || '', photo: u.photo || '', work: parse(u.work, []).filter(k => WORK_KEYS.has(k)),
     brand: m ? { id: m.brand_id, name: m.name, line: parse(brandSetting(m.brand_id, 'answers'), {})?.sell?.text || '', empty: !m.onboarded_at } : null,
-    role: m ? m.role : null, roles: ROLE_INFO, work_options: WORK,
+    role: m ? m.role : null, roles: ROLE_INFO,
   };
 }
 
@@ -233,6 +235,57 @@ export function understood(a = {}) {
   return UNDERSTOOD.map(u => ({ ...u, text: lines[u.key] || '' }));
 }
 
+// ---------------------------------------------------------------- what Vetto would start with (piece 1d)
+// Not everyone needs a brand, content and growth (his comment, 18 Nov 2026: no invisible obligation). The answers
+// suggest each one's state, with the reason in plain words; the person changes any of them with a tap. At least one
+// is "start": a brand that needs nothing now still starts somewhere, and content is where Vetto starts by default.
+export const NEEDS = [
+  { key: 'brand', label: 'Brand', line: 'Who you are, in words: positioning, voice, what you stand for. Never a logo.' },
+  { key: 'content', label: 'Content', line: 'A plan and pieces to post, made for your channels and your time.' },
+  { key: 'growth', label: 'Growth', line: 'Turning attention into customers: posts that bring people, links we can count.' },
+];
+export const NEED_STATES = [['start', 'Start here'], ['later', 'Later'], ['no', 'Not needed now']];
+const NEED_KEYS = new Set(NEEDS.map(n => n.key)), STATE_KEYS = new Set(NEED_STATES.map(([k]) => k));
+export function needs(a = {}) {
+  const picked = k => (a[k]?.pick || []), goals = picked('goals'), why = picked('why'), stage = picked('stage')[0], have = picked('have');
+  const ch = picked('channels').filter(k => k !== 'unsure' && k !== 'elsewhere').map(k => labelOf('channels', k));
+  const time = { '15m': 'about 15 minutes', hour: 'about an hour', hours: 'a few hours' }[picked('time')[0]];
+  const out = {};
+  // brand: asked for, or the reason people pick you is not clear yet; not needed when the brand already has its look
+  // and a reason; otherwise later
+  if (goals.includes('brand') || why.includes('unsure') || stage === 'idea') {
+    out.brand = { state: 'start', why: goals.includes('brand') ? 'You want a clear brand. Vetto helps you put it into words; it does not design a logo.'
+      : why.includes('unsure') ? 'You are not sure yet why people pick you. Vetto helps you find it and say it.'
+        : 'You are at the idea stage: knowing who you are comes first.' };
+  } else if (have.includes('logo') && why.length) {
+    out.brand = { state: 'no', why: 'You already have a logo, colours and a reason people pick you. Vetto uses them as they are.' };
+  } else out.brand = { state: 'later', why: 'Not the first thing for you. Vetto learns who you are from what you make.' };
+  // content: posting regularly or being known, or channels to post on
+  if (goals.includes('regular') || goals.includes('aware') || ch.length) {
+    out.content = { state: 'start', why: `${goals.includes('regular') ? 'You want to post regularly.' : goals.includes('aware') ? 'You want more people to know you.' : 'You have channels to post on.'}`
+      + ` Vetto plans and drafts pieces${ch.length ? ` for ${andList(ch)}` : ''}${time ? `, for ${time} a week` : ''}.` };
+  } else out.content = { state: 'later', why: 'Not asked for yet. Turn it on when you want to post.' };
+  // growth: customers or a launch, or a business that has started
+  if (goals.includes('customers') || goals.includes('launch')) {
+    out.growth = { state: 'start', why: goals.includes('launch') ? 'You want to launch something. Vetto plans how people hear about it and counts who comes.'
+      : 'You want more customers. Posts that bring people to you, and links we can count.' };
+  } else if (stage === 'first' || stage === 'growing') {
+    out.growth = { state: 'later', why: 'You already have customers. Growth comes once the posting runs.' };
+  } else out.growth = { state: 'later', why: 'Not now. Turn it on when you want more customers.' };
+  if (!Object.values(out).some(n => n.state === 'start')) out.content = { state: 'start', why: 'Vetto starts with a few pieces to post, so there is something to learn from.' };
+  return NEEDS.map(n => ({ ...n, ...out[n.key] }));
+}
+// The states the person kept: { brand, content, growth } from the page, checked; at least one "start".
+export function needChoice(v, a = {}) {
+  const base = needs(a), src = v && typeof v === 'object' ? v : {};
+  const out = base.map(n => {
+    const s = STATE_KEYS.has(String(src[n.key])) ? String(src[n.key]) : n.state;
+    return { key: n.key, state: s, by: s === n.state ? 'vetto' : 'you' };
+  });
+  if (!out.some(n => n.state === 'start')) throw new Error('Pick at least one to start with.');
+  return out;
+}
+
 // A person's own words for a line ("Not right"): { key: text }, only the six lines, short.
 export function fixes(v) {
   const out = {};
@@ -249,11 +302,11 @@ export function fixes(v) {
 export function saveAccount(user, body = {}, session = {}) {
   const name = clean(body.name, 60);
   if (!name) throw new Error('Your name is needed: it is how the team sees you.');
+  // what you will do: no longer asked (piece 1d); kept when a page still sends it
   const work = [...new Set((Array.isArray(body.work) ? body.work : []).map(String))].filter(k => WORK_KEYS.has(k));
-  if (!work.length) throw new Error('Pick at least one thing you will do in Vetto.');
   const photo = image(body.photo, 'The photo');
-  run('UPDATE users SET name = ?, photo = ?, work = ?, onboarded_at = COALESCE(onboarded_at, CURRENT_TIMESTAMP) WHERE id = ?',
-    name, photo || null, JSON.stringify(work), user.id);
+  run('UPDATE users SET name = ?, photo = ?, work = COALESCE(?, work), onboarded_at = COALESCE(onboarded_at, CURRENT_TIMESTAMP) WHERE id = ?',
+    name, photo || null, work.length ? JSON.stringify(work) : null, user.id);
   const next = due(user, session);
   if (next === 'brand') return '/onboarding/brand';
   offerTour(user.id, membershipOf(user, session)?.brand_id);
@@ -267,11 +320,11 @@ export function saveBrand(user, body = {}, session = {}) {
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
   const name = clean(body.name, 60);
   if (!name) throw new Error('The brand needs a name.');
-  const a = answers(body.answers), mine = fixes(body.fixes);
+  const a = answers(body.answers), mine = fixes(body.fixes), picked = needChoice(body.needs, a);
   // the six lines as they start: Vetto's words, or the person's own where they said "Not right"
   const lines = understood(a).map(({ key, label, text }) => (mine[key] ? { key, label, text: mine[key], by: 'you' } : { key, label, text, by: 'vetto' }));
   const values = { logo: image(body.logo, 'The logo'), answers: Object.keys(a).length ? a : null, link: a.have?.text || '',
-    understood: lines.some(l => l.text) ? lines : null };
+    understood: lines.some(l => l.text) ? lines : null, needs: picked };
   const put = db.prepare('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value');
   const drop = db.prepare('DELETE FROM brand_settings WHERE brand_id = ? AND key = ?');
   db.exec('BEGIN');
