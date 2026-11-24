@@ -4,6 +4,7 @@
 //   GET  /onboarding/account   who you are · your role · what you will do      (?preview=1: an owner looks, nothing saved)
 //   GET  /onboarding/brand     logo and name · headline · niche · audience · what Vetto will start from
 //   POST /onboarding/account, /onboarding/brand   JSON, answers { next } or { error }
+//   POST /onboarding/understood   the answers said back as six plain lines (piece 1c), { rows } or { error }; saves nothing
 //   GET  /onboarding/tour.json, PUT /onboarding/tour   the tour offered once per person and brand (public/fx/tour.js)
 // Any page with ?onboarding=account|brand opens the preview, for an owner, off the production address.
 import { Router } from 'express';
@@ -74,6 +75,11 @@ onboardingRouter.post('/onboarding/brand', requireUser, (req, res) => {
   if (!m || m.role !== 'owner') return res.status(403).json({ error: 'Only the brand\'s owner sets it up.' });
   if (m.onboarded_at) return res.status(409).json({ error: `${m.name} is already set up.` });
   answer(res, () => onb.saveBrand(req.user, req.body || {}, req.session));
+});
+
+// What we understood (piece 1c): the draft answers in, the six lines out. Nothing is saved; free (no Claude call).
+onboardingRouter.post('/onboarding/understood', requireUser, (req, res) => {
+  try { res.json({ rows: onb.understood(onb.answers(req.body?.answers)) }); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // the tour: offered once after an onboarding; the step a person is on stays in their browser (public/fx/tour.js)

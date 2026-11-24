@@ -7,9 +7,10 @@
 //      the gate also reads it on every page, and a column is one read with the user row the session already loads.
 //   2. the BRAND onboarding, only for an owner whose current brand has brands.onboarded_at NULL: its name, the logo
 //      (optional), then ten questions, one per screen (QUESTIONS, below; the onboarding plan approved 24 Nov 2026,
-//      vetto-nodes/plan-onboarding.html, piece 1a), then the answers to check, with Edit per row. Saved to brands
-//      (name, onboarded_at) and brand_settings (logo, answers, and link: the website named in question 7). FeedMe
-//      (brand 1) was made before onboarding existed: it is marked onboarded here.
+//      vetto-nodes/plan-onboarding.html, piece 1a), then "What we understood": the answers said back as six plain
+//      lines, each with "Not right" to write it your way (piece 1c). Saved to brands (name, onboarded_at) and
+//      brand_settings (logo, answers, understood, and link: the website named in question 7). FeedMe (brand 1) was
+//      made before onboarding existed: it is marked onboarded here.
 //   3. the tour on the Hub (public/fx/tour.js), offered once per person and brand after the onboarding, replayable from
 //      the account menu. Kept in user_settings (user, brand, 'tour'): { offered, finished }.
 // Existing people were onboarded before this existed: the column is filled for them once, when it is added.
@@ -130,7 +131,8 @@ export function brandState(user, session = {}) {
   // a website saved before the questions existed starts question 7
   const site = brandSetting(m.brand_id, 'link');
   if (site && !answers.have) answers.have = { pick: ['website'], text: site };
-  return { id: m.brand_id, name: m.name, logo: brandSetting(m.brand_id, 'logo') || '', answers, questions: QUESTIONS };
+  const fixed = Object.fromEntries((parse(brandSetting(m.brand_id, 'understood'), []) || []).filter(l => l.by === 'you').map(l => [l.key, l.text]));
+  return { id: m.brand_id, name: m.name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, questions: QUESTIONS };
 }
 
 // ---------------------------------------------------------------- checking what comes in
@@ -175,6 +177,73 @@ function link(v) {
   return s;
 }
 
+// ---------------------------------------------------------------- what we understood (piece 1c)
+// The answers said back as six plain lines, the way Vetto will start from them. Written from the answers alone, by
+// these words: no Claude call, nothing paid, the same answers give the same lines. A line Vetto cannot write yet is
+// empty. The look line never offers to make one (his rule, 18 Nov 2026: Vetto does not design a brand's identity).
+// step: the question the line comes from, so "Change the answer" goes there.
+export const UNDERSTOOD = [
+  { key: 'sell', label: 'What you sell', step: 'sell' },
+  { key: 'for', label: 'Who it is for', step: 'for' },
+  { key: 'why', label: 'Why you', step: 'why' },
+  { key: 'now', label: 'Where you are', step: 'stage' },
+  { key: 'where', label: 'Where and how', step: 'channels' },
+  { key: 'look', label: 'Your look', step: 'have' },
+];
+const UND_KEYS = new Set(UNDERSTOOD.map(u => u.key));
+const qOf = key => QUESTIONS.find(q => q.key === key);
+const labelOf = (key, v) => (qOf(key).options.find(([k]) => k === v) || [])[1] || '';
+const andList = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const sentence = s => { const t = String(s || '').trim().replace(/\s*\n+\s*/g, '; '); return t ? `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}` : ''; };
+const PHRASE = {
+  why: { cheaper: 'a lower price', quality: 'better quality', faster: 'speed', local: 'being local and knowing them', only: 'being the only one that does it' },
+  stage: { idea: 'You are at the idea stage', first: 'You have your first customers', growing: 'You are growing', known: 'You are well known' },
+  goals: { aware: 'more people to know you', customers: 'more customers', regular: 'to post regularly', brand: 'a clear brand', launch: 'to launch something' },
+  payer: { business: 'Businesses pay you', people: 'People pay you', both: 'Businesses and people pay you' },
+  make: { film: 'you film yourself', photos: 'you take photos', write: 'you write' },
+  time: { '15m': 'About 15 minutes a week', hour: 'About an hour a week', hours: 'A few hours a week' },
+};
+export function understood(a = {}) {
+  const at = k => a[k] || { pick: [], text: '' }, picked = k => at(k).pick || [], words = k => (at(k).text || '').trim();
+  const lines = {};
+  // what you sell: their sentence, with the kind of thing it is
+  { const kind = picked('sell')[0], label = kind && kind !== 'other' ? labelOf('sell', kind) : '';
+    lines.sell = words('sell') ? sentence(`${words('sell')}${label ? ` (${label.toLowerCase()})` : ''}`) : sentence(label); }
+  // who it is for, and who pays
+  { const pay = picked('payer')[0], payWords = pay === 'other' ? (words('payer') ? `${words('payer')} pays you` : '') : PHRASE.payer[pay] || '';
+    lines.for = [sentence(words('for')), sentence(payWords)].filter(Boolean).join(' '); }
+  // why people pick you
+  { const p = picked('why');
+    const first = p.includes('unsure') ? 'Not sure yet. Vetto helps you find it.' : p.length ? sentence(`People pick you for ${andList(p.map(k => PHRASE.why[k]))}`) : '';
+    lines.why = [first, words('why') ? `In your words: “${words('why')}”.` : ''].filter(Boolean).join(' '); }
+  // where you are, and what you want in 90 days
+  { const st = picked('stage')[0], now = st === 'other' ? sentence(words('stage')) : sentence(PHRASE.stage[st]);
+    const g = picked('goals').map(k => (k === 'other' ? words('goals') : PHRASE.goals[k])).filter(Boolean);
+    lines.now = [now, g.length ? sentence(`In 90 days you want ${andList(g)}`) : ''].filter(Boolean).join(' '); }
+  // where you post, what you make, how much time
+  { const ch = picked('channels'), names = ch.filter(k => k !== 'unsure' && k !== 'elsewhere').map(k => labelOf('channels', k));
+    if (ch.includes('elsewhere') && words('channels')) names.push(words('channels'));
+    const where = ch.includes('unsure') ? 'Not sure where yet: Vetto helps you pick.' : names.length ? sentence(andList(names)) : '';
+    const mk = picked('make'), make = mk.includes('none') ? 'Vetto drafts everything.'
+      : mk.length ? sentence(andList(mk.map(k => (k === 'other' ? words('make') : PHRASE.make[k])).filter(Boolean))) : '';
+    lines.where = [where, make, sentence(PHRASE.time[picked('time')[0]])].filter(Boolean).join(' '); }
+  // the look: what they have, as it is; never one Vetto makes
+  lines.look = picked('have').includes('logo') ? 'Your logo and colours, as they are. Vetto uses them and does not redesign them.'
+    : a.have ? 'No logo or colours yet. Vetto works in each platform\'s own style and does not design one.' : '';
+  return UNDERSTOOD.map(u => ({ ...u, text: lines[u.key] || '' }));
+}
+
+// A person's own words for a line ("Not right"): { key: text }, only the six lines, short.
+export function fixes(v) {
+  const out = {};
+  for (const [k, t] of Object.entries(v && typeof v === 'object' ? v : {})) {
+    if (!UND_KEYS.has(k)) continue;
+    const text = cleanLong(t, 400);
+    if (text) out[k] = text;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- saving
 // The account onboarding. Returns where to go next.
 export function saveAccount(user, body = {}, session = {}) {
@@ -198,8 +267,11 @@ export function saveBrand(user, body = {}, session = {}) {
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
   const name = clean(body.name, 60);
   if (!name) throw new Error('The brand needs a name.');
-  const a = answers(body.answers);
-  const values = { logo: image(body.logo, 'The logo'), answers: Object.keys(a).length ? a : null, link: a.have?.text || '' };
+  const a = answers(body.answers), mine = fixes(body.fixes);
+  // the six lines as they start: Vetto's words, or the person's own where they said "Not right"
+  const lines = understood(a).map(({ key, label, text }) => (mine[key] ? { key, label, text: mine[key], by: 'you' } : { key, label, text, by: 'vetto' }));
+  const values = { logo: image(body.logo, 'The logo'), answers: Object.keys(a).length ? a : null, link: a.have?.text || '',
+    understood: lines.some(l => l.text) ? lines : null };
   const put = db.prepare('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value');
   const drop = db.prepare('DELETE FROM brand_settings WHERE brand_id = ? AND key = ?');
   db.exec('BEGIN');

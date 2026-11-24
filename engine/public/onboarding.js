@@ -2,7 +2,7 @@
    creative/brand-book/round16/start.js (3 Nov 2026), with its words and its order:
      account: your name · a photo (optional) · your role at the brand (read-only) · what will you do (one or more)
      brand:   its name · the logo (optional) · ten questions, one per screen (lib/onboarding.js QUESTIONS, the plan of
-              24 Nov 2026, piece 1a) · the answers to check
+              24 Nov 2026, piece 1a) · what we understood: six plain lines, each with "Not right" (piece 1c)
    One question per screen (17 Nov 2026, his ask: the card was too full, more steps are fine).
    One primary action per screen; every step can be taken back (Back, the browser's Back, Undo on a veto). The answers
    wait in this tab (sessionStorage) until the last step sends them; nothing is saved before. A preview (?preview=1)
@@ -23,7 +23,7 @@
   const KEY = `vetto-onb-${DATA.kind}${DATA.preview ? '-preview' : ''}-${DATA.email || ''}`;
   const fresh = () => (DATA.kind === 'account'
     ? { name: DATA.name || '', photo: DATA.photo || '', work: DATA.work || [] }
-    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {} });
+    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {} });
   let D = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') || fresh(); } catch (e) { return fresh(); } })();
   const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* a private window: this page only */ } };
   const forget = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing kept */ } };
@@ -70,8 +70,6 @@
   const ans = (key) => ((D.answers || {})[key]) || { pick: [], text: '' };
   const textShown = (q, a) => !!q.text && (!q.text.when || (a.pick || []).includes(q.text.when));
   const answered = (q) => { const a = ans(q.key); return (a.pick || []).length > 0 || !!(textShown(q, a) && (a.text || '').trim()); };
-  const said = (q) => { const a = ans(q.key), labels = (a.pick || []).map((v) => (q.options.find(([k]) => k === v) || [])[1]).filter(Boolean);
-    const words = textShown(q, a) ? (a.text || '').trim() : ''; return [labels.join(', '), words].filter(Boolean).join(' · '); };
 
   const STEPS = {
     you() {
@@ -122,16 +120,16 @@
           <small class="onb-hint" id="onb-err" aria-live="polite"></small>
           <div class="onb-acts">${primary(D.logo ? 'Continue' : 'Skip for now')}</div></form>`;
     },
-    summary() {
+    // What we understood (piece 1c): the answers said back as six plain lines (the server writes them, lib/onboarding.js
+    // understood); a line that is off gets "Not right", and the person writes it their way, or goes back to the answer.
+    understood() {
       const last = QS.length ? QSTEP(QS[QS.length - 1]) : 'logo';
-      const rows = [['logo', 'Logo', D.logo ? `<img class="onb-sum-logo" src="${esc(D.logo.data)}" alt="">${esc(D.logo.name)}` : ''], ['brand', 'Name', esc(D.name)],
-        ...QS.map((q) => [QSTEP(q), q.short, esc(said(q))])];
-      return `${back('Back', `data-go="${last}"`)}${rail('summary')}<h1>Your answers</h1>
-        <p class="onb-line">Check them, edit what is off. Skipped ones are fine: Vetto works with what you gave.</p>
-        <ul class="onb-sum">${rows.map(([k, l, val]) => `<li class="${val ? '' : 'empty'}"><b>${esc(l)}</b><span>${val || 'Skipped.'}</span><em>${quiet(val ? 'Edit' : 'Add', `data-go="${k}"`)}</em></li>`).join('')}</ul>
+      return `${back('Back', `data-go="${last}"`)}${rail('understood')}<h1>What we understood</h1>
+        <p class="onb-line">From your answers. If a line is off, tap <b>Not right</b> and write it your way.</p>
+        <ul class="onb-sum onb-und" id="onb-und" aria-live="polite"><li class="empty"><span>Reading your answers…</span></li></ul>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
         <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : 'Start from this')}</div></form>
-        <p class="onb-foot">You can change every answer later, in Core.</p>`;
+        <p class="onb-foot">Vetto starts from these lines. You can change every one later, in Core.</p>`;
     },
   };
   // One question: why it is asked, its options (one, a few, or any; a lone option like "Not sure yet" stands alone), its
@@ -186,15 +184,42 @@
       const f = $('#onb-f', card), err = $('#onb-err', card);
       $('input[name=logo]', f).onchange = async (e) => { const img = await readImage(e.target.files[0], { png: true }); if (img && img.error) { err.textContent = img.error; err.className = 'onb-hint is-error'; return; } if (img) { D.logo = img; keep(); } draw('logo'); };
       const nl = $('[data-nologo]', card); if (nl) nl.onclick = () => { D.logo = null; keep(); draw('logo'); };
-      f.onsubmit = (e) => { e.preventDefault(); go(QS.length ? QSTEP(QS[0]) : 'summary'); };
+      f.onsubmit = (e) => { e.preventDefault(); go(QS.length ? QSTEP(QS[0]) : 'understood'); };
     },
-    summary() {
+    understood() {
+      const list = $('#onb-und', card), err = $('#onb-err', card);
+      let rows = [], editing = null;
+      const fixOf = (k) => ((D.fixes || {})[k] || '').trim();
+      const paint = () => {
+        list.innerHTML = rows.map((r) => {
+          const fix = fixOf(r.key), text = fix || r.text, q = qOf(`q-${r.step}`);
+          if (editing === r.key) return `<li class="editing"><b>${esc(r.label)}</b><span>${textarea({ name: 'fix', value: text, rows: 3, max: 400, label: `${r.label}, in your words` })}
+            <span class="onb-und-acts">${quiet('Save', 'data-save')}${quiet('Cancel', 'data-cancel')}${q ? quiet('Change the answer instead', `data-go="q-${r.step}"`) : ''}</span></span></li>`;
+          return `<li class="${text ? '' : 'empty'}"><b>${esc(r.label)}</b><span>${text ? esc(text) : 'Nothing yet.'}${fix ? '<small>Your words</small>' : ''}</span>
+            <em>${fix ? quiet('Undo', `data-undo="${r.key}"`) : quiet(text ? 'Not right' : 'Add', `data-fix="${r.key}"`)}</em></li>`;
+        }).join('');
+        $$('[data-go]', list).forEach((b) => (b.onclick = () => go(b.dataset.go)));
+        $$('[data-fix]', list).forEach((b) => (b.onclick = () => { editing = b.dataset.fix; paint(); const t = $('textarea', list); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }));
+        $$('[data-undo]', list).forEach((b) => (b.onclick = () => { const f = { ...(D.fixes || {}) }; delete f[b.dataset.undo]; D.fixes = f; keep(); paint(); }));
+        const t = $('textarea', list);
+        if (t) {
+          const row = rows.find((r) => r.key === editing);
+          $('[data-save]', list).onclick = () => { const v = t.value.trim(), f = { ...(D.fixes || {}) };
+            if (v && v !== row.text) f[editing] = v; else delete f[editing];
+            D.fixes = f; keep(); editing = null; paint(); };
+          $('[data-cancel]', list).onclick = () => { editing = null; paint(); };
+          t.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); editing = null; paint(); } };
+        }
+      };
+      fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
+        .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.rows || []; paint(); }))
+        .catch((e) => { list.innerHTML = '<li class="empty"><span>The lines could not be read. Vetto still starts from your answers.</span></li>'; err.textContent = e.message; err.className = 'onb-hint is-error'; });
       $('#onb-f', card).onsubmit = (e) => { e.preventDefault();
-        send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {} }, $('.onb-primary', card)); };
+        send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {} }, $('.onb-primary', card)); };
     },
   };
   function wireQuestion(step) {
-    const i = QS.findIndex((q) => QSTEP(q) === step), q = QS[i], next = i < QS.length - 1 ? QSTEP(QS[i + 1]) : 'summary';
+    const i = QS.findIndex((q) => QSTEP(q) === step), q = QS[i], next = i < QS.length - 1 ? QSTEP(QS[i + 1]) : 'understood';
     const f = $('#onb-f', card), btn = $('.onb-primary', f), err = $('#onb-err', card), box = $('[data-q-text]', f), t = box && $('[name=text]', box);
     const ex = q.exclusive || [];
     const save = (p) => { D.answers = { ...(D.answers || {}), [q.key]: { ...ans(q.key), ...p } }; keep(); btn.textContent = answered(q) ? 'Continue' : 'Skip for now'; };
@@ -239,8 +264,8 @@
   }
 
   // ---------- routing: ?step=…, with the browser's Back ----------
-  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role', 'work'] : ['brand', 'logo', ...QS.map(QSTEP), 'summary'];
-  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', work: 'Your work', brand: 'Your brand', logo: 'The logo', summary: 'Your answers',
+  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role', 'work'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood'];
+  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', work: 'Your work', brand: 'Your brand', logo: 'The logo', understood: 'What we understood',
     ...Object.fromEntries(QS.map((q) => [QSTEP(q), q.short])) };
   // ---------- the dots beside "vetto" (17 Nov 2026, his ask): done and now full, the rest faint. Going to the next step a
   // drop runs from one dot to the next and fills it; going back, it runs back ----------
@@ -272,7 +297,7 @@
 
   function draw(step) {
     stepDots(ORDER.indexOf(step));
-    card.classList.toggle('wide', ['summary', 'work'].includes(step));
+    card.classList.toggle('wide', ['understood', 'work'].includes(step));
     const q = qOf(step);
     card.innerHTML = q ? question(step) : STEPS[step]();
     if (!STILL) { card.classList.remove('onb-in'); void card.offsetWidth; card.classList.add('onb-in'); }
