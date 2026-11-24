@@ -53,7 +53,7 @@ test('the round 16 bar: the corner drawing opens the hub and the six spaces; the
   for (const cookie of [admin, editor]) {
     const t = await get('/radar/patterns', cookie);
     // the switcher: a <details>, so it opens without JavaScript; each space a link that plays switch B (data-space)
-    assert.match(header(t), /<details class="r16-switch"><summary class="r16-mono"[^>]*><img src="\/static\/brand\/spaces\/lens\.svg"/);
+    assert.match(header(t), /<details class="r16-switch"><summary class="r16-mono"[^>]*><img src="\/static\/brand\/spaces\/ink\/lens\.png"/);
     assert.deepEqual(hrefs(switcher(t)), SPACE_HREFS);
     assert.deepEqual([...switcher(t).matchAll(/data-space="(\w+)"/g)].map(m => m[1]), ['hub', 'core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
     assert.match(switcher(t), /class="lens here" aria-current="true"/);

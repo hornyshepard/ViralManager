@@ -1681,15 +1681,21 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 /* ---------------------------------------------------------------- the space switch and the opening logo
    (public/fx/portal.js; PLAN-ALIVE.md parts 1, 5, 14). Only drawn while they play; nothing here at rest. */
 .portal { position: fixed; inset: 0; z-index: var(--z-portal); pointer-events: none; }
-.portal .p-defs { position: absolute; }
-.p-fill { position: absolute; inset: 0; clip-path: url(#p-clip); opacity: 0; overflow: hidden; perspective: 900px; }   /* its ground is the space's deep colour, set by portal.js */
-.p-mat { position: absolute; inset: 0; }
-.p-mat .fluid-glass-gradient { width: 100%; height: 100%; }
-.p-tile { position: absolute; left: 50%; top: 50%; width: 128px; height: 128px; margin: -88px 0 0 -64px; border-radius: var(--r); display: grid; place-items: center; transform-style: preserve-3d;
-  background: color-mix(in oklab, var(--white) 40%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-pop); }
-.p-tile img { width: 96px; height: 96px; }
-.p-name { position: absolute; left: 0; right: 0; top: calc(50% + 64px); text-align: center; color: var(--white); font: var(--t-28); }
-.p-name em { font-family: var(--font-body); font-style: normal; font-weight: 400; margin-left: 4px; }
+.portal .pt-hill { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* on the dark: the space's watercolour (no paper behind it) and "vetto" + its name */
+.pt-card { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--g2); visibility: hidden; color: var(--white); text-align: center; }
+.pt-art { position: relative; width: 240px; height: 240px; }
+.pt-art canvas, .pt-art img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pt-plain { filter: invert(.94) hue-rotate(180deg); }   /* the hub's drawing (no watercolour yet), turned light for the dark */
+.pt-name { margin: 0; font: var(--t-64); white-space: nowrap; }
+.pt-name em { margin-left: var(--g1); font-family: var(--font-body); font-style: normal; }
+.pt-ch { display: inline-block; font-style: normal; }
+/* arriving from a switch: the head (lib/html.js) covers the new page in the hill's dark until portal.js lifts it;
+   if that script never runs, the cover fades on its own */
+/* ds-ok: the switch's dark between two pages, the same as the hill's core that covers the old page (no interface on it) */
+html.portal-in::after { content: ""; position: fixed; inset: 0; z-index: var(--z-portal); pointer-events: none;
+  background: color-mix(in srgb, var(--portal-ground, var(--night)) 50%, var(--night)); animation: portal-out var(--dur-4) var(--ease-out) 2.5s forwards; }
+@keyframes portal-out { to { opacity: 0; } }
 .hello { position: fixed; inset: 0; z-index: var(--z-portal); background: var(--paper); cursor: pointer; transition: opacity var(--dur-4) var(--ease-out); }
 .hello.out { opacity: 0; pointer-events: none; }
 .hello .rd-host, .hello .rd-inner { width: 100%; height: 100%; }
