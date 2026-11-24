@@ -292,7 +292,9 @@ export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/s
 export const SPACE_NAMES = { hub: 'Hub', core: 'Core', lens: 'Lens', studio: 'Studio', signal: 'Signal', stage: 'Stage', atlas: 'Atlas' };
 export const SPACE_ORDER = ['hub', 'core', 'lens', 'studio', 'signal', 'stage', 'atlas'];
 export const spaceBase = space => (space === 'hub' ? '/' : `/${space}`);
-export const spaceDrawing = space => `/static/brand/spaces/${space === 'hub' ? 'vetto' : space}.svg`;
+// The six spaces' drawings in watercolour (dark ink, no paper; painted from public/brand/spaces/ink/drawings.json, the
+// same strokes the space switch paints on the dark); the hub has no watercolour yet and keeps its drawing.
+export const spaceDrawing = space => (space === 'hub' ? '/static/brand/spaces/vetto.svg' : `/static/brand/spaces/ink/${space}.png`);
 // The Hub's own tabs (Today, Veto, Make, Measure) come with its dashboard; until then it has its Overview.
 export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
   hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, atlas: ATLAS_TABS,
@@ -573,6 +575,8 @@ ${req.brandPrefix ? html`<meta name="vetto-brand" content="${req.brandPrefix}" d
    a named element stops the glass under it from blurring the page. Set here, in the head, so it is in time for pagereveal. */
 const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
+${user && !bare && !start ? raw(`<script>/* arriving from a space switch (public/fx/portal.js): the dark stays on until it sinks away */
+try{const s=JSON.parse(sessionStorage.getItem('vetto-switch')||'null');if(s&&Date.now()-s.at<15e3&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const r=document.documentElement;r.classList.add('portal-in');if(/^(core|lens|studio|signal|stage|atlas)$/.test(s.k))r.style.setProperty('--portal-ground','var(--space-'+s.k+'-4)');}}catch{}</script>`) : ''}
 </head><body class="${start ? 'start' : landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare && !start ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
 ${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas class="si-bg" aria-hidden="true"></canvas>
   <div class="si-glass" data-glass><header class="si-top"><span class="lockup">vetto</span></header>
