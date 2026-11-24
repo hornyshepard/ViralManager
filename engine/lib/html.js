@@ -406,8 +406,8 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
       <span class="veil-wm">${raw(WORDMARK)}</span><span class="veil-place"><i class="veil-dot"></i>${where}${tabLabel ? html`<span class="veil-sep">/</span>` : ''}</span></button>
       ${veilSiblings(f, path, tabLabel) || (tabLabel ? html`<b class="veil-tabname">${tabLabel}</b>` : '')}</div>
     <div class="r16-acts">
-      ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
-      ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}Customize</button>` : ''}
+      ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><span class="veil-blabel">Demo</span></a>` : ''}
+      ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}<span class="veil-blabel">Customize</span></button>` : ''}
       <button type="button" class="r16-tb icon veil-search" data-cmdk aria-label="Search (⌘K)" title="Search ⌘K">${icon('search')}<span class="veil-slabel">Search <kbd>⌘K</kbd></span></button>
       <details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, settings, log out" title="${user.name}: account, settings, log out">${icon('user')}</summary>
         <div class="menu-pop r16-me-pop" id="r16-me" role="menu">

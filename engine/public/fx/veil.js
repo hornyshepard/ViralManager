@@ -33,7 +33,9 @@
     const t = w.textContent; w.textContent = '';
     [...t].forEach((c, j) => { const s = document.createElement('span'); s.className = 'ch'; s.style.setProperty('--j', j); s.textContent = c; w.append(s); });
   });
-  const hl = document.createElement('div'); hl.className = 'veil-hl'; side.append(hl);
+  // a second line, from the page you point at to its card
+  const rowWire = wire && document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  if (rowWire) { rowWire.setAttribute('class', 'row'); rowWire.setAttribute('pathLength', '1'); wire.after(rowWire); }
   const card = document.createElement('div'); card.className = 'veil-card'; card.setAttribute('aria-hidden', 'true'); third.append(card);
   const found = document.createElement('section'); found.className = 'veil-col veil-found'; found.setAttribute('aria-label', 'Pages found'); side.append(found);
   const typed = document.createElement('div'); typed.className = 'veil-typed'; typed.setAttribute('aria-live', 'polite'); pop.append(typed);
@@ -94,16 +96,21 @@
   });
 
   // ---------------------------------------------------------------- the page you point at: highlight and card
+  // the page you point at: it stays, the others go pale (CSS), its arrow shows
   function slide(a) {
-    if (!a) { hl.classList.remove('on'); pop.querySelectorAll('.veil-row.on').forEach(x => x.classList.remove('on')); return; }
-    const r = rel(a, side), fresh = !hl.classList.contains('on');
-    hl.style.setProperty('--veil-c', getComputedStyle(a).getPropertyValue('--veil-c'));
-    if (fresh) hl.classList.add('jump');
-    hl.style.width = `${r.w}px`; hl.style.height = `${r.h}px`; hl.style.transform = `translate(${r.x}px, ${r.y}px)`;
-    if (fresh) { void hl.offsetWidth; hl.classList.remove('jump'); }
-    hl.classList.add('on');
     pop.querySelectorAll('.veil-row.on').forEach(x => x !== a && x.classList.remove('on'));
-    a.classList.add('on');
+    if (a) a.classList.add('on'); else rowWire?.classList.remove('go');
+  }
+  // the line from that page to its card: from just after its arrow to the card's title, where the card will stop
+  function drawRowWire(a, y) {
+    if (!rowWire || small()) return;
+    const r = rel(a, body), t = rel(third, body);
+    const sx = r.x + r.w + 8, sy = r.y + r.h / 2, ex = t.x - 12, ey = t.y + y + 48;
+    const mx = (sx + ex) / 2;
+    rowWire.classList.remove('go');
+    rowWire.setAttribute('d', `M${sx},${sy} C${mx},${sy} ${mx},${ey} ${ex},${ey}`);
+    void rowWire.getBoundingClientRect();
+    rowWire.classList.add('go');
   }
   let cardKey = '', cardOff = null;
   function showCard(a, again) {
@@ -126,11 +133,12 @@
     card.style.transform = `translateY(${y}px)`;
     if (fresh) { void card.offsetWidth; card.classList.remove('jump'); }
     card.classList.add('on');
+    if (a.classList.contains('on')) drawRowWire(a, y);
   }
-  function hideCard() { clearTimeout(cardOff); cardOff = setTimeout(() => { card.classList.remove('on'); cardKey = ''; }, 140); }
+  function hideCard() { clearTimeout(cardOff); cardOff = setTimeout(() => { card.classList.remove('on'); cardKey = ''; rowWire?.classList.remove('go'); }, 140); }
   function bindRows(scope) {
     scope.querySelectorAll('.veil-row').forEach(a => {
-      const enter = () => { slide(a); showCard(a); };
+      const enter = () => { slide(a); showCard(a, false); };
       a.addEventListener('mouseenter', enter); a.addEventListener('focus', enter);
     });
   }

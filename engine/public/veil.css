@@ -51,7 +51,20 @@ html.veil-scrolled .veil-sibs { background: var(--glass); box-shadow: var(--card
 /* once the page scrolls, the corner and the buttons carry their own glass, so words under them stay out of the way */
 html.veil-scrolled .veil-corner, html.veil-scrolled .veil-top .r16-acts { background: var(--glass); box-shadow: var(--card-ring), var(--shadow-1);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
-html.veil-scrolled .veil-top .r16-acts { padding: var(--g-half); border-radius: var(--r-pill); }
+html.veil-scrolled .veil-top .r16-acts { padding: var(--g1); gap: var(--g1); border-radius: var(--r-pill); }
+/* when the page runs under it, the bar gathers itself: a little smaller, more air inside each glass, and the words of
+   Demo and Customize fold into their mark (the dot, the icon); under the pointer they come back, as Search's does */
+.veil-top .veil-lefty, .veil-top .r16-acts { transition: transform var(--dur-4) var(--ease); }
+.veil-top .veil-lefty { transform-origin: left center; }
+.veil-top .r16-acts { transform-origin: right center; }
+html.veil-scrolled .veil-top .veil-lefty, html.veil-scrolled .veil-top .r16-acts { transform: scale(.9); }
+html.veil-scrolled .veil-corner { padding: var(--g1) var(--g3) var(--g1) var(--g2); }
+html.veil-scrolled .veil-sibs { padding: 0 var(--g1); }
+.veil-blabel { display: inline-block; max-width: 120px; overflow: hidden; white-space: nowrap; vertical-align: bottom;
+  transition: max-width var(--dur-4) var(--ease), opacity var(--dur-2) var(--ease); }
+html.veil-scrolled .veil-top .veil-blabel { max-width: 0; opacity: 0; }
+html.veil-scrolled .veil-top #r16-arrange { gap: 0; min-width: 40px; justify-content: center; padding: 0 var(--g1); }
+html.veil-scrolled .veil-top .demo-chip { gap: 0; min-width: 24px; justify-content: center; padding: 0 var(--g1); }
 .veil-search { overflow: hidden; }
 .veil-slabel { display: inline-flex; align-items: center; gap: var(--g1); max-width: 0; opacity: 0; white-space: nowrap; font: var(--t-14);
   transition: max-width var(--dur-4) var(--ease), opacity var(--dur-2) var(--ease), margin var(--dur-4) var(--ease); }
@@ -67,6 +80,8 @@ html.veil-peek main#main { filter: blur(1.5px); }
   .veil-sibs:hover .veil-s { max-width: 160px; opacity: 1; padding: 0 var(--g1); }
   .veil-sibs:hover .veil-chev { transform: rotate(-90deg); }
   .veil-s:hover { color: var(--ink); }
+  html.veil-scrolled .veil-top :is(#r16-arrange, .demo-chip):hover { gap: var(--g1); padding: 0 var(--g2) 0 var(--g1); }
+  html.veil-scrolled .veil-top :is(#r16-arrange, .demo-chip):hover .veil-blabel { max-width: 120px; opacity: 1; }
 }
 
 /* ---------------------------------------------------------------- open: the page blurs behind, the map comes in */
@@ -85,6 +100,7 @@ html:has(#veil:popover-open) .veil-top { opacity: 0; }
 .veil-wire { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; transition: opacity var(--dur-3) var(--ease); }
 .veil-wire path { fill: none; stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; }
 .veil-wire path.go { stroke-dashoffset: 0; transition: stroke-dashoffset .55s var(--ease); }
+.veil-wire path.row.go { transition-duration: .4s; }
 .veil-stack { position: relative; z-index: 1; display: grid; align-content: start; }
 .veil-verb { display: flex; align-items: center; gap: var(--g2); padding: var(--g-half) var(--g1) var(--g-half) 0; color: var(--ink); text-decoration: none;
   transition: opacity var(--dur-3) var(--ease), transform var(--dur-4) var(--ease); }
@@ -113,8 +129,11 @@ html:not(.veil-js) .veil-col { position: static; opacity: 1; visibility: visible
 .veil-group .veil-dot { width: 6px; height: 6px; }
 .veil-rows { position: relative; display: grid; }
 .veil-row { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--g1); margin: 0 calc(-1 * var(--g1)); padding: var(--g1);
-  border-radius: var(--r-sm); font: var(--t-16); color: var(--ink); text-decoration: none; }
-.veil-n { flex: 1; min-width: 0; white-space: nowrap; }
+  border-radius: var(--r-sm); font: var(--t-16); color: var(--ink); text-decoration: none; transition: opacity var(--dur-3) var(--ease); }
+.veil-n { flex: 1; min-width: 0; white-space: nowrap; transition: transform var(--dur-3) var(--ease); }
+/* the page you point at stays, the others go pale, as the verbs do; no box: its arrow, and a line to its card */
+.veil-col:has(.veil-row.on) .veil-row:not(.on) { opacity: .3; }
+.veil-row.on .veil-n { transform: translateX(4px); }
 .veil-row.cur .veil-n { font-weight: 500; }
 .veil-here { font: var(--t-12); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .veil-m { font: var(--t-12); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; opacity: 0; transform: translateX(6px);
@@ -126,12 +145,6 @@ html:not(.veil-js) .veil-col { position: static; opacity: 1; visibility: visible
 .veil-row.on .veil-m, .veil-row:focus-visible .veil-m, .veil-row.on .veil-arr, .veil-row:focus-visible .veil-arr { opacity: 1; transform: none; }
 .veil-row:focus-visible, .veil-verb:focus-visible { outline: none; }
 .veil-verb:focus-visible .veil-w { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 8px; }
-/* the white highlight that slides to the row under the pointer, its edge in the space's colour */
-.veil-hl { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--r-sm); background: var(--white);
-  border: 1px solid color-mix(in oklab, var(--veil-c) 55%, transparent); box-shadow: var(--shadow-1); opacity: 0; pointer-events: none;
-  transition: transform var(--dur-3) var(--ease), width var(--dur-3) var(--ease), height var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease); }
-.veil-hl.on { opacity: 1; }
-.veil-hl.jump { transition: opacity var(--dur-2) var(--ease); }
 .veil-third { position: relative; }
 .veil-hint { position: fixed; right: var(--g4); bottom: var(--g2); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--g3); margin: 0;
   font: var(--t-12); color: var(--muted); }
@@ -226,5 +239,5 @@ html:not(.veil-js) .veil-js { display: none; }
   .veil-top .topbar { padding: var(--g1) var(--g2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .veil, .veil-verb, .veil-col, .veil-rows a, .veil-rh, .veil-group, .veil-card, .veil-cbox, .veil-hl, .veil-w, .veil-w .ch, .veil-wire path, .veil-s, main#main { transition: none !important; animation: none !important; }
+  .veil, .veil-verb, .veil-col, .veil-rows a, .veil-rh, .veil-group, .veil-card, .veil-cbox, .veil-n, .veil-blabel, .veil-w, .veil-w .ch, .veil-wire path, .veil-s, main#main { transition: none !important; animation: none !important; }
 }
