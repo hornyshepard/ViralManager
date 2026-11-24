@@ -19,6 +19,8 @@
 import { db, one, all, run } from './db.js';
 import { config } from './config.js';
 import { FEEDME_BRAND_ID } from './brand.js';
+import { SLUG } from './brand-request.js';
+import { unnamedBrand } from './invitations.js';
 
 // ---------------------------------------------------------------- columns, once
 const userCols = () => db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
@@ -129,13 +131,15 @@ export function accountState(user, session = {}) {
 export function brandState(user, session = {}) {
   const m = membershipOf(user, session);
   if (!m) return null;
+  // a brand made by a brand-less invitation starts with a working name ("Maria's brand"): its owner names it here
+  const name = unnamedBrand(m.slug) && !m.onboarded_at ? '' : m.name;
   const answers = parse(brandSetting(m.brand_id, 'answers'), {}) || {};
   // a website saved before the questions existed starts question 7
   const site = brandSetting(m.brand_id, 'link');
   if (site && !answers.have) answers.have = { pick: ['website'], text: site };
   const fixed = Object.fromEntries((parse(brandSetting(m.brand_id, 'understood'), []) || []).filter(l => l.by === 'you' || l.why)
     .map(l => [l.key, { text: l.by === 'you' ? l.text : '', why: l.why || [] }]));
-  return { id: m.brand_id, name: m.name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, lineOff: LINE_OFF, questions: QUESTIONS };
+  return { id: m.brand_id, name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, lineOff: LINE_OFF, questions: QUESTIONS };
 }
 
 // ---------------------------------------------------------------- checking what comes in
@@ -321,6 +325,17 @@ export function saveAccount(user, body = {}, session = {}) {
 
 // The brand onboarding: the owner's current brand, its name, its logo and the answers to the questions. Returns where
 // to go next.
+// The address of a brand named in its onboarding: its name in plain letters, with a number when it is taken.
+export function slugFor(name, brandId) {
+  const base = String(name).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'brand';
+  for (let n = 1; n < 1000; n++) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    if (SLUG.test(slug) && !one('SELECT id FROM brands WHERE slug = ? AND id != ?', slug, brandId)) return slug;
+  }
+  return `brand-${brandId}`;
+}
+
 export function saveBrand(user, body = {}, session = {}) {
   const m = membershipOf(user, session);
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
@@ -341,6 +356,7 @@ export function saveBrand(user, body = {}, session = {}) {
   db.exec('BEGIN');
   try {
     run('UPDATE brands SET name = ?, onboarded_at = COALESCE(onboarded_at, CURRENT_TIMESTAMP) WHERE id = ?', name, m.brand_id);
+    if (unnamedBrand(m.slug)) run('UPDATE brands SET slug = ? WHERE id = ?', slugFor(name, m.brand_id), m.brand_id);
     for (const [k, v] of Object.entries(values)) {
       if (v === '' || v == null) drop.run(m.brand_id, k);
       else put.run(m.brand_id, k, typeof v === 'string' ? v : JSON.stringify(v));
