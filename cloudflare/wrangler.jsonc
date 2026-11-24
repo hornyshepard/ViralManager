@@ -58,8 +58,13 @@
         // (the secret ENGINE_KB_TOKEN, for the English edition; without it the Romanian one is read).
         "ENGINE_KB_SYNC": "off",
         "ENGINE_CAP_200_MOVE": "on",
-        "EMAIL_FROM": "Vetto <login@mail.vetto.world>"
-      }
+        "EMAIL_FROM": "Vetto <login@mail.vetto.world>",
+        // Email goes out through Cloudflare Email Sending (src/mail-relay.js), not Resend: no EMAIL_API_KEY needed.
+        "EMAIL_VIA": "cloudflare"
+      },
+      // The binding the engine's email goes through (src/mail-relay.js). It may only send as login@mail.vetto.world,
+      // the domain onboarded with `wrangler email sending enable mail.vetto.world`.
+      "send_email": [{ "name": "EMAIL", "remote": true, "allowed_sender_addresses": ["login@mail.vetto.world"] }]
     },
     // The dev copy (system/CLOUDFLARE.md, "Dev"): deployed by hand from the dev branch, never by CI. Its own bucket,
     // container and secrets; an empty database; only Toyesh through Access. No paid video (cap 0).

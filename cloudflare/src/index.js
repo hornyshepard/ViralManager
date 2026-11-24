@@ -3,6 +3,7 @@
 // Litestream, so there is exactly one instance: one writer (system/CLOUDFLARE.md).
 import { Container, getContainer } from '@cloudflare/containers';
 import { mediaHost } from './media-host.js';
+import { MAIL_HOST, relayMail } from './mail-relay.js';
 import { engineEnv, fingerprint, forwarded, outdated, sendToEngine, WANT, OUTDATED } from './engine-fetch.js';
 
 export class VettoEngine extends Container {
@@ -11,6 +12,9 @@ export class VettoEngine extends Container {
   // requests, and only when the engine says nothing runs.
   sleepAfter = '30m';
   enableInternet = true;
+  // The engine's email goes out through this Worker's send_email binding (src/mail-relay.js). Only this hostname is
+  // intercepted; everything else the container calls still goes to the internet.
+  static outboundByHost = { [MAIL_HOST]: relayMail };
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -67,6 +71,9 @@ export class VettoEngine extends Container {
     await this.stop();
   }
 }
+
+// Required by @cloudflare/containers for outbound interception (outboundByHost above).
+export { ContainerProxy } from '@cloudflare/containers';
 
 export default {
   async fetch(request, env) {

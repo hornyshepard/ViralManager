@@ -1,24 +1,28 @@
-// Transactional email: login codes now, invitations later (stage S6). One function, send(), through Resend's HTTPS API
-// (PLAN-CONTURI-BRANDURI.md section 4; decision of 3 Nov 2026: Resend, from mail.vetto.world). Switching provider changes
-// this file only.
-//
-// Settings, per environment (Cloudflare secrets and vars, never a file in the repository):
-//   EMAIL_API_KEY  the provider's sending-only key. Without it nothing is sent: the caller logs the code instead.
-//   EMAIL_FROM     the sender, e.g. "Vetto <login@mail.vetto.world>".
-//   EMAIL_API_URL  only for tests: where the request goes (default Resend's /emails).
+// Transactional email: login codes, invitations, request notices. One function, send(). Two ways out, per environment:
+//   EMAIL_VIA=cloudflare  Cloudflare Email Sending (decision of 24 Nov 2026). The engine runs in a Container, and the
+//                         Worker in front of it holds the send_email binding: the engine posts the message to
+//                         MAIL_RELAY, a hostname only the container network answers, and cloudflare/src/mail-relay.js
+//                         sends it. No key. mail.vetto.world is onboarded for sending in Cloudflare.
+//   otherwise             Resend's HTTPS API (decision of 3 Nov 2026) with the secret EMAIL_API_KEY. Without the key and
+//                         without EMAIL_VIA nothing is sent: the caller logs the code instead.
+// EMAIL_FROM is the sender, e.g. "Vetto <login@mail.vetto.world>". EMAIL_API_URL is only for tests: where the request goes.
 const RESEND = 'https://api.resend.com/emails';
+export const MAIL_RELAY = 'http://mail.vetto.internal/send';
 
-export const mailConfigured = () => Boolean(process.env.EMAIL_API_KEY);
+const viaCloudflare = () => process.env.EMAIL_VIA === 'cloudflare';
+export const mailConfigured = () => viaCloudflare() || Boolean(process.env.EMAIL_API_KEY);
 export const mailFrom = () => process.env.EMAIL_FROM || 'Vetto <login@mail.vetto.world>';
 
 // Sends one email. Resolves to { sent: true, id } or { sent: false, reason }; never throws, so a mail problem never
 // changes what the login page answers (the answer stays neutral).
 export async function send({ to, subject, text, html }) {
   if (!mailConfigured()) return { sent: false, reason: 'no EMAIL_API_KEY' };
+  const cf = viaCloudflare();
   try {
-    const r = await fetch(process.env.EMAIL_API_URL || RESEND, {
+    const r = await fetch(process.env.EMAIL_API_URL || (cf ? MAIL_RELAY : RESEND), {
       method: 'POST',
-      headers: { authorization: `Bearer ${process.env.EMAIL_API_KEY}`, 'content-type': 'application/json' },
+      headers: cf ? { 'content-type': 'application/json' }
+        : { authorization: `Bearer ${process.env.EMAIL_API_KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify({ from: mailFrom(), to: [to], subject, text, ...(html ? { html } : {}) }),
       signal: AbortSignal.timeout(10_000),
     });
