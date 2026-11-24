@@ -15,6 +15,8 @@ import { requireUser } from '../lib/auth.js';
 import { one } from '../lib/db.js';
 import * as paid from '../lib/paid.js';
 import * as m from '../lib/paid-metrics.js';
+import { amount } from '../lib/market.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const paidRouter = Router();
 // The page's own styles (public/paid.css), versioned per start like the library's.
@@ -33,12 +35,7 @@ const anchor = key => `ad-${String(key).replace(/[^a-z0-9]+/gi, '-').toLowerCase
 const needsOn = (req, res, next) => (paid.isOn() ? next() : back(res, '/paid', 'Paid measurement is off: turn it on first.', true));
 
 // ---------------------------------------------------------------- numbers in words
-const money = (v, cur) => {
-  if (v === null || v === undefined) return '–';
-  const s = Math.abs(v).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const sign = v < 0 ? '−' : '';
-  return cur === 'EUR' ? `${sign}€${s}` : cur === 'USD' ? `${sign}$${s}` : `${sign}${s}${cur ? ` ${cur}` : ''}`;
-};
+const money = (v, cur) => amount(v, cur, brandCtx().market);
 const signedMoney = (v, cur) => (v > 0 ? `+${money(v, cur)}` : money(v, cur));
 const ratio = v => v.toFixed(2);
 const signedPct = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 100)}%`;

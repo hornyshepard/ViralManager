@@ -19,7 +19,7 @@ const tiktok = await import('../lib/tiktok.js');
 const production = await import('../lib/production.js');
 const { createApp } = await import('../server.js');
 const { db, one, all, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 let server, base, cookie;
 before(async () => {
@@ -38,7 +38,7 @@ const msg = r => { const q = where(r).searchParams; return q.get('err') || q.get
 
 const video = () => {
   const file = `prod-test-${Math.random().toString(16).slice(2)}.mp4`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOAD_DIR, file)]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOADS, file)]);
   return [{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }];
 };
 const make = cols => {
@@ -305,8 +305,11 @@ test('the script adds the 4 test accounts by their names: --dry-run changes noth
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-social-script-'));
   const env = { ...process.env, ENGINE_DATA_DIR: other, ENGINE_HYPIT_DIR: path.join(other, 'hypit') };
   const engine = path.resolve(import.meta.dirname, '..');
-  const runScript = (...a) => execFileSync(process.execPath, ['scripts/add-test-accounts.js', '--brand', 'feedme', ...a], { cwd: engine, env, encoding: 'utf8' });
+  const runScript = (...a) => execFileSync(process.execPath, ['scripts/add-test-accounts.js', '--brand', 'feedme', '--accounts', 'scripts/brand1-accounts.json', ...a], { cwd: engine, env, encoding: 'utf8' });
   try {
+    // The brand's accounts come from a file: without --accounts it stops and says so.
+    assert.throws(() => execFileSync(process.execPath, ['scripts/add-test-accounts.js', '--brand', 'feedme', '--dry-run'], { cwd: engine, env, encoding: 'utf8', stdio: 'pipe' }),
+      e => /--accounts/.test(e.stderr) && e.status === 1);
     // A connected FeedMe account, as on the live database (fake tokens; nothing calls TikTok).
     runScript('--dry-run');
     const sqlite = new (db.constructor)(path.join(other, 'engine.db'));
@@ -348,4 +351,13 @@ test('the script adds the 4 test accounts by their names: --dry-run changes noth
     assert.match(runScript('--apply'), /Nothing to do/);
     sqlite.close();
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
+});
+
+test('neutral copy: the handle example names no brand; a demo cover is the kit app icon, or none', async () => {
+  assert.throws(() => social.normHandle('meme feed'), /such as @yourbrand\./);
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const covers = await withTestBrand(async () => { tiktok.connectDemo(); return (await tiktok.listVideos()).map(v => v.cover_image_url); });
+  assert.equal(covers.length, 3);
+  assert.deepEqual(covers, [undefined, undefined, undefined], 'Test Brand has no app icon in its kit');
+  assert.equal((await tiktok.listVideos())[0].cover_image_url, '/static/feedme/app-icon.png', 'brand 1 keeps its cover: the kit app icon');
 });

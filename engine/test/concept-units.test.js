@@ -19,6 +19,8 @@ const claude = await import('../lib/claude.js');
 const config = await import('../lib/config.js');
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
+// The prompts read the brand context: brand 1's imported kit (scripts/brand1-kit.js).
+await (async () => { const { db } = await import('../lib/db.js'); const { importKit } = await import('../lib/brand-kit-store.js'); const { BRAND1_KIT } = await import('../scripts/brand1-kit.js'); importKit(db, 1, BRAND1_KIT, { mode: 'replace' }); })();
 
 let server, base, cookie;
 before(async () => {
@@ -171,8 +173,8 @@ test('an account study gets its analysis without the four parts; a curator save 
   const was = { key: config.config.claude.apiKey, mode: config.modes.claude };
   config.config.claude.apiKey = 'sk-test'; config.modes.claude = 'real';
   try {
-    const study = await claude.analyzeRadarItem({ url: 'u', why: 'Account study: @acct', signal: 'study' }, '-', null, [], []);
-    const save = await claude.analyzeRadarItem({ url: 'u', why: 'w', signal: 'save' }, '-', null, [], []);
+    const study = await claude.analyzeRadarItem({ url: 'u', why: 'Account study: @acct', signal: 'study' }, '-', null, []);
+    const save = await claude.analyzeRadarItem({ url: 'u', why: 'w', signal: 'save' }, '-', null, []);
     assert.deepEqual(study.adaptations, []);
     assert.equal(study.format_name, 'The calm flex');
     assert.deepEqual(save.adaptations, [], 'any Claude writes anyway are dropped');

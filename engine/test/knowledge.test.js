@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import './as-feedme.js';   // the prompts run as brand 1
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-kb-'));
 const kbDir = path.join(dir, 'kb');

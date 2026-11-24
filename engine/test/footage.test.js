@@ -32,7 +32,7 @@ globalThis.fetch = async (url, opts) => {
 };
 
 const { one, all, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const footage = await import('../lib/footage.js');
 const next = await import('../lib/next.js');
 const production = await import('../lib/production.js');
@@ -63,7 +63,7 @@ async function send(files, { uid = ALINA, note: text = '' } = {}) {
   const r = await realFetch(`${base}/footage`, { method: 'POST', redirect: 'manual', body: form, headers: { cookie: cookies[uid] } });
   return decodeURIComponent(r.headers.get('location') || '');
 }
-const uploads = () => fs.readdirSync(UPLOAD_DIR);
+const uploads = () => fs.readdirSync(UPLOADS);
 
 let first;
 test('Alina sends two clips and a photo with the shared password: kept whole, with posters, no Claude, no piece', async () => {
@@ -78,8 +78,8 @@ test('Alina sends two clips and a photo with the shared password: kept whole, wi
   assert.equal(JSON.parse(rows[1].meta).duration, 20, 'not cut: the 20 s take keeps its 20 s');
   assert.equal(JSON.parse(rows[0].meta).audio, true);
   for (const r of rows) {
-    assert.ok(fs.existsSync(path.join(UPLOAD_DIR, r.file)), 'the clip is kept');
-    assert.ok(r.poster && fs.existsSync(path.join(UPLOAD_DIR, r.poster)), 'with a poster');
+    assert.ok(fs.existsSync(path.join(UPLOADS, r.file)), 'the clip is kept');
+    assert.ok(r.poster && fs.existsSync(path.join(UPLOADS, r.poster)), 'with a poster');
   }
   assert.equal(uploads().length, before + 6);
   assert.equal(claudeCalls.length, 0, 'sending calls no Claude');
@@ -173,7 +173,7 @@ test('set aside leaves the list, is kept, and comes back with one click', async 
   const id = all(`SELECT id FROM footage WHERE status = 'new' ORDER BY id DESC`)[0].id;
   assert.match(decodeURIComponent(await post(`/footage/${id}/aside`)), /Set aside/);
   assert.equal(footage.get(id).status, 'aside');
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, footage.get(id).file)), 'kept');
+  assert.ok(fs.existsSync(path.join(UPLOADS, footage.get(id).file)), 'kept');
   assert.equal((await next.contentFlow()).footage.clips, 4);
   const page = await (await get('/footage')).text();
   assert.match(page, /Done in the last 14 days/);
@@ -192,8 +192,8 @@ test('Make a piece: the upload path from a copy of the clip, branding as picked;
   const f = footage.get(first.id);
   assert.deepEqual([f.status, f.production_id, f.done_by], ['used', pid, DUMITRU]);
   // Removing the piece's file leaves the clip.
-  fs.rmSync(path.join(UPLOAD_DIR, p.upload), { force: true });
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, f.file)));
+  fs.rmSync(path.join(UPLOADS, p.upload), { force: true });
+  assert.ok(fs.existsSync(path.join(UPLOADS, f.file)));
   assert.match(decodeURIComponent(await post(`/footage/${first.id}/make`)), new RegExp(`A piece was made from it already: #${pid}\\.`));
   const page = await (await get('/footage')).text();
   assert.match(page, new RegExp(`<a href="/productions/${pid}">Piece #${pid}</a>`));

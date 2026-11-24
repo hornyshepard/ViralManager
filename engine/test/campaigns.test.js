@@ -101,6 +101,30 @@ test('a campaign starts only from a post the team says worked; a pasted post and
   assert.match(fresh, /12,400 views · 900 likes · 40 comments · 230 shares · 80 saves \(shares 1\.85% of views/);
 });
 
+test('the room names the goal from the kit: brand 1 reads as before; a brand with no target has no goal line and no goal card', async () => {
+  run(`INSERT INTO daily_downloads (brand_id, day, downloads) VALUES (1, '2026-10-02', 200), (1, '2026-10-03', 40)`);
+  try {
+    assert.equal(campaigns.roomOf(campaigns.get(cid), 'proof').goal, 'FeedMe app downloads, 2026-10-01 to 2026-10-31: 240 of 1,500 typed so far.');
+  } finally { run(`DELETE FROM daily_downloads WHERE brand_id = 1 AND day IN ('2026-10-02', '2026-10-03')`); }
+
+  const { withTestBrand, TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
+  const { saveKitGroup } = await import('../lib/brand-kit-store.js');
+  const { B } = await import('../lib/brand-context.js');
+  const T = await withTestBrand(async () => {
+    saveKitGroup(B(), 'goal', { ...TESTBRAND_KIT.goal, target: {} });
+    const id = Number(run('INSERT INTO campaigns (brand_id, name, proof) VALUES (?, ?, ?)', B(), 'No goal', '[]').lastInsertRowid);
+    assert.equal(campaigns.roomOf(campaigns.get(id), 'proof').goal, '');
+    return B();
+  });
+  try {
+    const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'admin', 'tok-tess-goal', CURRENT_TIMESTAMP)`).lastInsertRowid);
+    run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'owner', 'm-tess-goal');
+    const now = await get('/b/testbrand/now', await login(uid));
+    assert.match(now, /<h1>Hi, Tess\.<\/h1>/);
+    assert.doesNotMatch(now, /fb-goal/);
+  } finally { await withTestBrand(async () => saveKitGroup(B(), 'goal', TESTBRAND_KIT.goal)); }
+});
+
 test('Posting → Posted offers "Make a campaign from this" on a posted piece', async () => {
   assert.match(await get('/to-post/posted'), new RegExp(`href="/campaigns/new\\?piece=${piece}"><span class="av" aria-hidden="true">✦</span><span><b>Make a campaign from this</b>`));
 });
@@ -237,6 +261,13 @@ test('the one-pager: the message, the chosen line and the channels; parts not ap
   assert.match(page, /<td>Paid ads<\/td>/);
   assert.doesNotMatch(page, /<td>Organic series<\/td>/, 'a skipped channel is left out');
   assert.match(page, /<title>.*· FeedMe<\/title>/);
+});
+
+test('the one-pager keeps brand 1 money without a thousands separator', async () => {
+  const had = run(`UPDATE campaign_steps SET data = json_set(COALESCE(data, '{}'), '$.budget_eur', 1500) WHERE campaign_id = ? AND step = 'objective' AND brand_id = 1`, cid).changes;
+  assert.ok(had, 'the campaign has an objective step');
+  const page = await get(`/campaigns/${cid}/export`);
+  assert.match(page, /budget €1500 ·/);
 });
 
 test('Claude writes a step from the room and its notes; the step keeps its cost, its notes and its trace', async () => {

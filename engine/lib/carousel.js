@@ -1,4 +1,4 @@
-// Carousels: a TikTok photo post made in the platform, for a Radar photo post remade with FeedMe's own pictures
+// Carousels: a TikTok photo post made in the platform, for a Radar photo post remade with the brand's own pictures
 // (system/CONTENT-BRAIN.md, phase 3). The team brings the pictures (its own, or free-to-use ones it has the rights to)
 // and the words for each slide. Each slide is drawn on this laptop by headless Chrome, in TikTok's classic text style
 // (TikTok Sans, white, black outline; lib/text-looks.js) over the picture, at 1080×1440 (3:4) or 1080×1920 (9:16). Free. The sound is a TikTok sound
@@ -9,12 +9,18 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { one, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { bin } from './videopack.js';
+import { fileStem } from './statics.js';
 import * as production from './production.js';
+import * as ledger from './ledger.js';
 import { DEFAULT_LOOK, isLook, look as lookNamed, pieceLook, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
+// A brand upload (lib/brand-files.js): upFile to read (brand 1 falls back to the old folder during the one-week window), newFile to write.
+const upFile = name => brandFileForRead('uploads', path.basename(String(name)));
+const newFile = name => brandFile('uploads', name);
 
 addColumn('productions', 'slides', 'TEXT');
 addColumn('productions', 'frame', 'TEXT');
@@ -52,10 +58,12 @@ export function create({ radarItemId = null, adaptation = null, count = null, ti
   const n = Math.min(SLIDES_MAX, Math.max(1, Math.round(Number(count)) || beats.length || (pack?.kind === 'photo' ? pack.slides_total : 0) || 6));
   const slides = Array.from({ length: n }, (_, i) => ({ ...blank(), text: String(beats[i]?.on_screen || '').trim().slice(0, 300) }));
   const name = String(title || '').trim().slice(0, 120) || found?.adaptation.title
-    || (json(item?.analysis, null)?.format_name ? `${json(item.analysis).format_name}, FeedMe version` : 'Carousel');
-  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
+    || (json(item?.analysis, null)?.format_name ? `${json(item.analysis).format_name}, ${brandCtx().core.name} version` : 'Carousel');
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
     VALUES (?, 'carousel', ?, ?, ?, ?, ?, '3:4', 'draft', ?)`, B(), item?.id ?? null, found ? Number(adaptation) : null, name,
   found ? JSON.stringify(found.adaptation) : null, JSON.stringify(slides), userId).lastInsertRowid);
+  if (found) production.recordPick('carousel', id, { shown: found.analysis.adaptations, chosen: Number(adaptation), what: x => x?.title || x?.hook, userId, extra: { radar_item: item.id } });
+  return id;
 }
 
 // ---------------------------------------------------------------- pictures
@@ -87,7 +95,7 @@ export async function readPicture(file) {
   const { width, height } = await production.probe(f);
   return { file: path.basename(f), w: width, h: height };
 }
-const dropFile = name => { if (name) fs.rmSync(path.join(UPLOAD_DIR, path.basename(name)), { force: true }); };
+const dropFile = name => { if (name) fs.rmSync(newFile(path.basename(name)), { force: true }); };
 
 // Several pictures at once, in the order chosen: they fill the empty slides first, then come after the last one.
 export async function addPictures(id, files = []) {
@@ -152,11 +160,23 @@ export function setGenerated(id, key, pic) {
   edited(p.id);
 }
 
+// The picture check of one slide (lib/finals.js), found by its key as setGenerated does; a slide removed meanwhile is skipped.
+export function setCheck(id, key, check) {
+  const p = production.get(id);
+  if (p?.kind !== 'carousel') throw new Error('This carousel does not exist.');
+  const slides = slidesOf(p);
+  const s = slides.find(x => x.key === key);
+  if (!s) return;
+  s.check = check;
+  saveSlides(p.id, slides);
+}
+
 // ---------------------------------------------------------------- words and order
 const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
 // The whole form: each slide's words, credit, AI tick, fit and place, the frame and the title.
-export function save(id, body = {}) {
+export function save(id, body = {}, userId = null) {
   const p = own(id);
+  const was = slidesOf(p);
   const slides = slidesOf(p).map((s, i) => ({ ...s,
     text: clean(body[`text_${i}`] ?? s.text, 300), credit: clean(body[`credit_${i}`] ?? s.credit, 200),
     ai: s.generated ? true : body[`text_${i}`] === undefined ? s.ai : body[`ai_${i}`] === '1',
@@ -164,50 +184,80 @@ export function save(id, body = {}) {
     place: Object.hasOwn(PLACES, body[`place_${i}`]) ? body[`place_${i}`] : s.place,
     look: body[`look_${i}`] === undefined ? s.look : isLook(body[`look_${i}`]) ? body[`look_${i}`] : undefined }));
   const frame = FRAMES[body.frame] ? body.frame : frameOf(p);
-  run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(slides), frame, clean(body.title, 120) || p.title, p.id, B());
+  const title = clean(body.title, 120) || p.title;
+  run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(slides), frame, title, p.id, B());
   edited(p.id);
+  try {   // the write is done: a ledger fault never reaches the caller
+    const changes = [];
+    slides.forEach((s, i) => { for (const f of SLIDE_FIELDS) if (!(f === 'ai' && s.generated) && (was[i][f] ?? null) !== (s[f] ?? null)) changes.push({ field: `slides[${i}].${f}`, before: was[i][f] ?? null, after: s[f] ?? null }); });
+    if (frameOf(p) !== frame) changes.push({ field: 'frame', before: frameOf(p), after: frame });
+    if (p.title !== title) changes.push({ field: 'title', before: p.title ?? null, after: title });
+    if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'carousel', id: p.id }, payload: { changes } });
+  } catch { /* see above */ }
 }
+const SLIDE_FIELDS = ['text', 'credit', 'ai', 'fit', 'place', 'look'];
 
 // One slide's text look (lib/look-choice.js); nothing goes back to the carousel's own look.
-export function setSlideLook(id, n, look = null) {
+export function setSlideLook(id, n, look = null, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   if (!slides[n]) throw new Error('This slide does not exist.');
+  const was = slides[n].look ?? null;
   if (isLook(look)) slides[n].look = look; else delete slides[n].look;
   saveSlides(p.id, slides);
   edited(p.id);
+  if (was !== (slides[n].look ?? null)) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'carousel', id: p.id }, payload: { changes: [{ field: `slides[${n}].look`, before: was, after: slides[n].look ?? null }] } });
+}
+
+// Written slides (lib/daily-set.js): slide i gets the text and background description (bg) of slides[i]; its other
+// fields stay. Slides past the list are left as they are.
+export function fillSlides(id, slides = []) {
+  const p = own(id);
+  const out = slidesOf(p);
+  slides.slice(0, out.length).forEach((s, i) => Object.assign(out[i], { text: clean(s?.text, 300), bg: clean(s?.bg, 300) }));
+  saveSlides(p.id, out);
+  edited(p.id);
 }
 // Whether every slide has its picture, so the slides can be drawn now.
-export const drawable = p => p?.kind === 'carousel' && p.status !== 'running' && ready() && slidesOf(p).every(s => s.file && fs.existsSync(path.join(UPLOAD_DIR, s.file)));
+export const drawable = p => p?.kind === 'carousel' && p.status !== 'running' && ready() && slidesOf(p).every(s => s.file && fs.existsSync(upFile(s.file)));
 
-export function move(id, n, dir) {
+// The ledger's order of slides: each slide's position before the change, in its new place ('new' for an added one).
+export function move(id, n, dir, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   const to = n + (dir === 'up' ? -1 : 1);
   if (!slides[n] || !slides[to]) return;
+  const order = slides.map((_, i) => i);
   [slides[n], slides[to]] = [slides[to], slides[n]];
   saveSlides(p.id, slides);
   edited(p.id);
+  const after = [...order];
+  [after[n], after[to]] = [after[to], after[n]];
+  ledger.record({ userId }, { kind: 'change', action: 'reorder', subject: { type: 'carousel', id: p.id }, payload: { before: order, after } });
 }
 
-export function remove(id, n) {
+export function remove(id, n, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   if (!slides[n]) return;
   if (slides.length === 1) throw new Error('A carousel keeps at least one slide.');
   dropFile(slides[n].file);
+  const before = slides.map((_, i) => i), text = slides[n].text || '';
   slides.splice(n, 1);
   saveSlides(p.id, slides);
   edited(p.id);
+  ledger.record({ userId }, { kind: 'change', action: 'remove', subject: { type: 'carousel', id: p.id }, payload: { before, after: before.filter(i => i !== n), removed_text: String(text).slice(0, 300) } });
 }
 
-export function addSlide(id) {
+export function addSlide(id, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   if (slides.length >= SLIDES_MAX) throw new Error(`A photo post takes ${SLIDES_MAX} pictures at most.`);
+  const before = slides.map((_, i) => i);
   slides.push(blank());
   saveSlides(p.id, slides);
   edited(p.id);
+  ledger.record({ userId }, { kind: 'change', action: 'add', subject: { type: 'carousel', id: p.id }, payload: { before, after: [...before, 'new'] } });
 }
 
 // ---------------------------------------------------------------- drawing
@@ -298,7 +348,7 @@ export const busy = id => drawing.has(Number(id));
 export function startRender(id) {
   const p = own(id);
   const slides = slidesOf(p);
-  const missing = slides.map((s, i) => (s.file && fs.existsSync(path.join(UPLOAD_DIR, s.file)) ? null : i + 1)).filter(Boolean);
+  const missing = slides.map((s, i) => (s.file && fs.existsSync(upFile(s.file)) ? null : i + 1)).filter(Boolean);
   if (missing.length) throw new Error(`${missing.length === 1 ? 'Slide' : 'Slides'} ${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} no picture yet.`);
   if (!ready()) throw new Error('Drawing the slides needs Google Chrome on this machine.');
   if (drawing.has(p.id)) throw new Error('The slides are already being drawn.');
@@ -316,21 +366,22 @@ async function draw(p, slides) {
     for (const [i, s] of slides.entries()) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ? AND status = ?', `drawing slide ${i + 1} of ${slides.length}`, p.id, B(), 'running');
       const page = path.join(tmp, `slide-${i + 1}.html`);
-      fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href, pieceLook(p)));
+      fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(upFile(s.file)).href, pieceLook(p)));
       // Headless Chrome now and then leaves the last strip of the window blank, so the window is taller than the slide and
       // the slide is cut from its top (as lib/statics.js does).
       const png = await shoot(page, path.join(tmp, `slide-${i + 1}.png`), [size[0], size[1] + SPARE], path.join(tmp, `profile-${i + 1}`));
       const name = `car-${p.id}-${String(i + 1).padStart(2, '0')}-${crypto.randomBytes(6).toString('hex')}.jpg`;
-      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', `crop=${size[0]}:${size[1]}:0:0`, '-q:v', '2', path.join(UPLOAD_DIR, name)]);
+      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', `crop=${size[0]}:${size[1]}:0:0`, '-q:v', '2', newFile(name)]);
       made.push({ kind: 'image', file: name, label: `Slide ${i + 1}`, mime: 'image/jpeg', slide: i + 1 });
     }
     const outputs = [...made];
     if (bin('zip')) {
       const dir = path.join(tmp, 'zip');
       fs.mkdirSync(dir);
-      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `FeedMe-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
+      const stem = fileStem(brandCtx());
+      for (const o of made) fs.copyFileSync(upFile(o.file), path.join(dir, `${stem}-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
       const zipName = `car-${p.id}-all-${crypto.randomBytes(6).toString('hex')}.zip`;
-      await sh('zip', ['-j', '-q', path.join(UPLOAD_DIR, zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
+      await sh('zip', ['-j', '-q', newFile(zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
       outputs.push({ kind: 'zip', file: zipName, label: 'All slides (zip)', mime: 'application/zip' });
     }
     for (const o of json(production.get(p.id).outputs, [])) dropFile(o.file);
@@ -356,7 +407,30 @@ async function draw(p, slides) {
 // (production.mixSong, as for any video). Free, here. Drawing the slides again drops the old video.
 export const SECONDS = [1.5, 2, 2.5, 3, 4];
 const videoing = new Set();
-export async function makeVideo(id, { seconds = 2.5 } = {}) {
+export const MOTIONS = ['none', 'panzoom'];
+const FIT = 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black';
+// The ffmpeg arguments for the video. 'none': the concat list (list.txt) as today. 'panzoom': one looped input per
+// slide; even slides zoom in to the centre, odd slides pan left to right at full zoom, joined with concat.
+export function videoArgs(slides, { seconds = 2.5, motion = 'none', out, list } = {}) {
+  const tail = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-movflags', '+faststart', out];
+  if (motion !== 'panzoom') {
+    return ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
+      '-vf', `${FIT},fps=30,format=yuv420p`, '-t', String(seconds * slides.length), ...tail];
+  }
+  const frames = Math.round(seconds * 30);
+  const step = 0.08 / frames;
+  const chains = slides.map((_, i) => {
+    // trim to one frame first: zoompan makes `frames` pictures from every input frame
+    const zoom = i % 2 === 0
+      ? `z='min(zoom+${step},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'`
+      : `z='1.08':x='(iw-iw/zoom)*on/${Math.max(frames - 1, 1)}':y='ih/2-(ih/zoom/2)'`;
+    return `[${i}:v]${FIT},scale=2160:-1,trim=end_frame=1,zoompan=${zoom}:d=${frames}:s=1080x1920:fps=30,setsar=1,format=yuv420p[v${i}]`;
+  });
+  const join = `${slides.map((_, i) => `[v${i}]`).join('')}concat=n=${slides.length}:v=1:a=0[v]`;
+  return ['-v', 'error', '-y', ...slides.flatMap(f => ['-loop', '1', '-t', String(seconds), '-i', f]),
+    '-filter_complex', [...chains, join].join(';'), '-map', '[v]', ...tail];
+}
+export async function makeVideo(id, { seconds = 2.5, motion = 'none' } = {}) {
   const p = production.get(id);
   if (!p || p.kind !== 'carousel') throw new Error('This carousel does not exist.');
   const slides = json(p.outputs, []).filter(o => o.slide);
@@ -368,12 +442,11 @@ export async function makeVideo(id, { seconds = 2.5 } = {}) {
   try {
     const list = path.join(tmp, 'list.txt');
     // The concat demuxer needs the last picture twice, or it is shown for one frame only.
-    const lines = slides.map(o => `file '${path.join(UPLOAD_DIR, o.file)}'\nduration ${each}`);
-    fs.writeFileSync(list, [...lines, `file '${path.join(UPLOAD_DIR, slides.at(-1).file)}'`].join('\n'));
+    const lines = slides.map(o => `file '${upFile(o.file)}'\nduration ${each}`);
+    fs.writeFileSync(list, [...lines, `file '${upFile(slides.at(-1).file)}'`].join('\n'));
     const name = `car-${p.id}-video-${crypto.randomBytes(6).toString('hex')}.mp4`;
-    await sh('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
-      '-vf', 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,format=yuv420p',
-      '-t', String(each * slides.length), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-movflags', '+faststart', path.join(UPLOAD_DIR, name)], 300000);
+    await sh('ffmpeg', videoArgs(slides.map(o => upFile(o.file)),
+      { seconds: each, motion: motion === 'panzoom' ? 'panzoom' : 'none', out: newFile(name), list }), 300000);
     const now = production.get(p.id);
     const kept = json(now.outputs, []).filter(o => o.kind !== 'video' || (dropFile(o.file), false));
     run('UPDATE productions SET outputs = ?, duration = ? WHERE id = ? AND brand_id = ?',

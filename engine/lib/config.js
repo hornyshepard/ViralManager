@@ -16,8 +16,8 @@ export function tiktokScopes(e) {
 }
 
 export const DATA_DIR = path.resolve(process.env.ENGINE_DATA_DIR || path.join(ROOT, 'data'));
-export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+// A brand's files are under DATA_DIR/brands/<id>/ (lib/brand-files.js, the only module that builds their paths).
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
 function persistentSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
@@ -57,6 +57,11 @@ export const config = {
     model: env.CLAUDE_MODEL || 'claude-sonnet-5',
     synthModel: env.CLAUDE_SYNTH_MODEL || 'claude-opus-5-5',
   },
+  // With a key, the text calls go through OpenRouter on this one model instead of the Anthropic API (lib/claude/openrouter.js).
+  openrouter: {
+    apiKey: env.OPENROUTER_API_KEY || '',
+    model: env.OPENROUTER_MODEL || 'anthropic/claude-haiku-5.5',
+  },
   oembed: env.ENGINE_OEMBED !== 'off',
   // "off" sends pages and files uncompressed: the way back from lib/compress.js without a code change (needs a restart).
   compression: env.ENGINE_COMPRESSION !== 'off',
@@ -65,7 +70,7 @@ export const config = {
 export const modes = {
   tiktok: config.tiktok.clientKey && config.tiktok.clientSecret ? 'real' : 'demo',
   tiktokBiz: config.tiktokBiz.appId && config.tiktokBiz.appSecret ? 'real' : 'demo',
-  claude: config.claude.apiKey ? 'real' : 'demo',
+  claude: config.claude.apiKey || config.openrouter.apiKey ? 'real' : 'demo',
 };
 
 export const redirectUri = () => `${config.baseUrl}/auth/tiktok/callback`;

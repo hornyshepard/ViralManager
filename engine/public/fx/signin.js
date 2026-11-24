@@ -43,6 +43,24 @@
     check();
   }
 
+  // The email field's example types itself, letter by letter, and changes, while the field is empty (17 Nov 2026).
+  // Only the placeholder moves: what someone types is never touched. Still with reduced motion.
+  const field = document.querySelector('[data-si="signin"] input[type=email]');
+  if (field && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const EXAMPLES = ['name@company.com', 'you@yourbrand.com', 'hello@studio.co'];
+    let n = 0, at = EXAMPLES[0].length, back = false;
+    const tick = () => {
+      const word = EXAMPLES[n];
+      let wait = back ? 35 : 75;
+      if (field.value) wait = 600;                      // someone is typing: hold, untouched
+      else if (!back && at === word.length) { back = true; wait = 2200; }
+      else if (back && at === 0) { back = false; n = (n + 1) % EXAMPLES.length; wait = 400; }
+      else { at += back ? -1 : 1; field.placeholder = word.slice(0, at) || ' '; }
+      setTimeout(tick, wait);
+    };
+    setTimeout(tick, 2200);
+  }
+
   // "Send a new code" waits 30 s after the last one
   const re = document.querySelector('.si-resend button[data-wait]');
   if (re) {

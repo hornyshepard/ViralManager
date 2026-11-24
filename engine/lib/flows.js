@@ -1,7 +1,7 @@
 // Vetto light (13 Nov 2026, prototype): a second way to use Vetto, next to the deep app. A flow is a chain of steps on a
 // canvas, like ManyChat's flow builder: it runs step by step (research → you pick a pain point → … → content), stops
 // where a person must pick (and emails them), stops again before anything that costs money, and goes on after a yes.
-// Three ways in (Dumitru, 13 Nov 2026): Chat (say what you want, Vetto draws the flow), From scratch (an empty canvas),
+// Three ways in (13 Nov 2026): Chat (say what you want, Vetto draws the flow), From scratch (an empty canvas),
 // Advanced (the app as it is today).
 //
 // The model takes the ideas of ngx-vflow and React Flow (studied in external/, nothing copied):

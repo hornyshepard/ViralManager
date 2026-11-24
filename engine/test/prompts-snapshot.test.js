@@ -8,6 +8,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import './as-feedme.js';   // the prompts run as brand 1
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const SNAP_DIR = path.join(import.meta.dirname, 'snapshots', 'prompts');
@@ -27,8 +28,14 @@ globalThis.fetch = async (url, opts = {}) => {
 const claude = await import('../lib/claude.js');
 // Prompts that are not in the facade (lib/claude.js), read from their owner's file.
 const radarAdapt = await import('../lib/prompts/radar-adapt.js');
+const learningPrompts = await import('../lib/prompts/learning.js');
 const kbPick = await import('../lib/kb-pick.js');
 const { modes } = await import('../lib/config.js');
+// Brand 1's context is the imported kit (scripts/brand1-kit.js).
+const { db } = await import('../lib/db.js');
+const { importKit, brandCtx } = await import('../lib/brand-kit-store.js');
+const { BRAND1_KIT } = await import('../scripts/brand1-kit.js');
+importKit(db, 1, BRAND1_KIT, { mode: 'replace' });
 after(() => { modes.claude = 'real'; });
 
 // ---------------------------------------------------------------- fixtures
@@ -345,7 +352,38 @@ snap('hook-matrix', () => marketingPrompts.hookMatrix({ brief: 'Next FMPT2 ad: g
     cells: [{ segment: 0, format: 0, see: 'phone buzzing', hear: 'I said anything is fine.', read: 'dinner chat', ad_text: 'Everyone swipes, one order.', voucher: 10 },
       { segment: 0, format: 1, see: 'a poll', hear: 'Zero votes.', read: 'day 2', ad_text: 'x', voucher: 15 }, { segment: 3, format: 0 }], hypotheses: ['A beats C on 6-second views'], note: 'guesses' }]);
 
+// The photo carousel (lib/prompts/carousel-ai.js): run as Test Brand, so the request carries its words and none of brand 1's.
+const carouselPrompts = await import('../lib/prompts/carousel-ai.js');
+const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+const asTestBrand = run => () => withTestBrand(run);
+const CAROUSEL_ITEM = { id: 3, title: 'five tools every small garden needs', why: 'a short list people save', territory: 'Spring planting', mechanism: 'Useful list' };
+const CAROUSEL_REMIX = { title: 'The rake test', hook: 'one rake, four jobs', twist: 'each slide uses the rake once more', for_whom: 'people with a small garden' };
+snap('carousel-cover-directions', asTestBrand(() => carouselPrompts.writeCoverDirections({ title: 'Five tools for a small garden', note: 'warmer light, no flowers',
+  slides: [{ text: 'one rake, four jobs' }, { text: 'it levels soil' }, { text: 'it clears leaves' }], n: 3 })),
+[{ directions: [{ prompt: 'A rake leaning on a wooden fence at dawn, low warm light.', why: 'a calm, specific object' }, { prompt: 'A rake lying across fresh soil rows, seen from above.', why: 'order is satisfying' }, { prompt: '', why: 'dropped: no picture' }] }]);
+snap('carousel-inspect-image', asTestBrand(async () => ({
+  plain: await carouselPrompts.inspectImage({ image: IMG[0], slideText: 'it clears leaves', background: 'a rake on a lawn with a few leaves', ctx: brandCtx() }),
+  rubric: await carouselPrompts.inspectImage({ image: IMG[0], slideText: 'it clears leaves', background: 'a rake on a lawn with a few leaves', ctx: brandCtx(), rubric: true }) })),
+[{ contains_text: false, contains_logo: false, contains_people: false, breaks_safety: [], matches_description: true, notes: 'a rake on grass' },
+  { contains_text: false, contains_logo: true, contains_people: false, breaks_safety: [1], matches_description: true, notes: 'a logo on the handle',
+    scores: { stopping_power: 6, fits_hook: 7, brand_fit: 5, text_space: 8, image_quality: 9 } }]);
+snap('carousel-judge', asTestBrand(() => carouselPrompts.judgePost({ image: IMG[0], caption: 'one rake, four jobs #GardenTips' })),
+[{ scores: { stopping_power: 7, fits_hook: 8, brand_fit: 6, text_space: 9, image_quality: 8 }, notes: 'a clear story with readable words' }]);
+snap('carousel-daily', asTestBrand(() => carouselPrompts.writeDailyCarousel({ item: CAROUSEL_ITEM, remix: CAROUSEL_REMIX, exploration: 'autumn tidy-up' })),
+[{ title: 'One rake, four jobs', caption: 'a small garden, one tool. #GardenTips', slides: [
+  { text: 'one rake, four jobs', bg: 'a rake leaning on a fence at dawn' }, { text: 'it levels the soil', bg: 'fresh soil rows from above' }, { text: '', bg: 'dropped: no words' },
+  { text: 'it clears the leaves', bg: 'a lawn with a few leaves' }, { text: 'it covers the seeds', bg: 'seed rows under a thin layer of soil' }, { text: 'one tool, small garden, done', bg: 'a tidy bed in soft light' }] }]);
+// The learning ranker (lib/learning/predict.js), with no learned memory yet.
+snap('learning-rank', asTestBrand(() => learningPrompts.rankAsk({ options: [{ key: 0, what: 'One rake, four jobs. a small garden, one tool.' },
+  { key: 1, what: 'The spade test. Five spades, one winner.' }, { key: 2, what: 'Autumn tidy-up in ten minutes. New angle: Odd' }] })),
+[{ options: [{ key: 0, p: 0.62, reason: 'a clear promise in the first line', features: { hook_type: 'specificity', angle_type: 'desire', framework: 'hook-demo-cta', format: 'carousel list' } },
+  { key: 1, p: 0.48, reason: 'a test people like to see settled', features: { hook_type: 'curiosity', angle_type: 'proof', framework: 'problem-solution-proof', format: 'carousel test' } },
+  { key: 2, p: 0.35, reason: 'a new angle, less proven', features: { hook_type: 'urgency', angle_type: 'pain', framework: 'pov', format: 'carousel' } }] }]);
+
 for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
+test('snapshot brand context is the imported kit', () => {
+  assert.equal(brandCtx().identity.end_card, 'Stop scrolling. Just eat.');
+});
 test('prompt snapshot: the system prompt', () => {
   assert.ok(system, 'a request was made');
   matches('system', `${system}\n`);
@@ -380,7 +418,7 @@ test('prompt snapshot: the helpers', () => {
     offerSlot: [claude.offerSlot([], 8), claude.offerSlot(PARENT.beats, 8), claude.offerSlot(HOOK_ONLY.beats, 8), claude.offerSlot([{ start: 0, end: 7.5, text: 'a' }], 8)],
     offerCaption: [claude.offerCaption(PARENT.caption, '€5 at sign-up.'), claude.offerCaption('no amount here. #a', 'Get €5.'), claude.offerCaption('x', '')],
     cleanOverlay: claude.cleanOverlay({ title: 't', beats: [{ start: -1, end: 99, text: 'w', style: 'coral' }], cta: 'c' }, 6, KB),
-    voucherOf: [5, '10', '€15', '15 euros', 'up to 15', 20, null, 'none', '0', false, ''].map(claude.voucherOf),
+    voucherOf: [5, '10', '€15', '15 euros', 'up to 15', 20, null, 'none', '0', false, ''].map(v => claude.voucherOf(v)),
     parseJson: [claude.parseJson('```json\n{"a":1}\n```'), claude.parseJson('Here: [1, 2] done')],
   };
   assert.throws(() => claude.parseJson('no json'), claude.ClaudeError);

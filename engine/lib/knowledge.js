@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { DATA_DIR } from './config.js';
 import { db, one, all, run, tx } from './db.js';
 import * as picker from './kb-pick.js';
+import { brandCtx } from './brand-kit-store.js';
 
 // Two editions, with the same ids, fields and links: the Romanian original and the English translation (30 Oct 2026).
 // The engine reads the English one: the tasks are written in English, and word matching finds more useful notes in the
@@ -175,13 +176,14 @@ export const PURPOSES = {
   lines: { copywriting: 6, 'consumer-insight': 3, 'brand-strategy': 3, 'social-influencer': 2, 'creative-ideation': 1 },
   script: { 'storytelling-content': 5, copywriting: 3, 'art-direction': 3, 'social-influencer': 2, 'creative-ideation': 2 },
 };
-const WHAT = {
+const WHAT = ctx => ({
   concepts: 'campaign concepts (angle, hook, mechanism, format)',
-  adaptations: 'an adaptation plan or remixes that remake a saved TikTok for FeedMe (keep the mechanism, change the rest)',
+  adaptations: `an adaptation plan or remixes that remake a saved TikTok for ${ctx.core.name} (keep the mechanism, change the rest)`,
   lines: 'campaign lines, end-card lines and caption openers',
   script: 'a short vertical video script (hook, beats with story turns, end card, caption)',
   ads: 'paid ad suggestions for TikTok and Meta, built from one content unit',
-};
+});
+export const whatOf = (purpose, ctx = brandCtx()) => WHAT(ctx)[purpose];
 const KIND_BONUS = { method: 0.3, framework: 0.25, principle: 0.25, checklist: 0.2, case: 0.15, concept: 0.05, debate: 0 };
 const STATUS_BONUS = { evergreen: 0.2, growing: 0.1, seed: 0 };
 export const noteText = n => `${n.title} ${n.title} ${n.idea} ${JSON.parse(n.tags || '[]').join(' ')} ${n.application}`;
@@ -230,7 +232,7 @@ export async function inspiration(purpose, query, { slots = PURPOSES[purpose], k
   const size = k ?? (slots ? Object.values(slots).reduce((a, b) => a + b, 0) : 10);
   if (picker.enabled('content')) {
     try {
-      const got = await picker.pick(notes, { query, what: what || WHAT[purpose] || purpose, slots, k: size });
+      const got = await picker.pick(notes, { query, what: what || whatOf(purpose) || purpose, slots, k: size });
       if (got.length) return got;
     } catch (e) { console.log(`[knowledge] Claude could not pick notes for ${purpose} (${e.message}); word matching instead.`); }
   }

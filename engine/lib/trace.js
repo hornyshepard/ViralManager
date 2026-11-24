@@ -5,6 +5,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, one, all, run, json } from './db.js';
 import { currentBrand } from './brand-context.js';
+import { record as ledgerRecord } from './ledger.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS generations (
   id INTEGER PRIMARY KEY, task TEXT NOT NULL, arm TEXT, sprint_id INTEGER, ref_id INTEGER, test_id INTEGER,
@@ -21,12 +22,24 @@ export const PRICES = {
   'claude-sonnet-5-5': [2, 10, 0.2, 2.5],
   'claude-sonnet-5': [2, 10, 0.2, 2.5],
   'claude-haiku-4-5': [1, 5, 0.1, 1.25],
+  // OpenRouter's list (openrouter.ai/api/v1/models, read 19 Nov 2026). Haiku 5.5 costs 5 times this above 100k prompt
+  // tokens, which this table does not model. Flux 3 Klein is billed per image token ($1.916 per million); how many tokens
+  // one image counts is not checked, so its cost here is an estimate. OpenRouter's own usage.cost is used when it comes.
+  'anthropic/claude-haiku-5.5': [0.1, 0.5, 0.01, 0.125],
+  'black-forest-labs/flux-3-image-klein': [0, 1.916, 0, 0],
 };
 export function cost(model, u = {}) {
+  if (Number.isFinite(u?.cost)) return u.cost;   // OpenRouter sends what it charged
   const p = PRICES[model];
   if (!p) return null;
   return ((u.input_tokens || 0) * p[0] + (u.output_tokens || 0) * p[1]
     + (u.cache_read_input_tokens || 0) * p[2] + (u.cache_creation_input_tokens || 0) * p[3]) / 1e6;
+}
+// USD per token for a call with no price (a model not in PRICES): the highest input and the highest output rate listed,
+// so the brand cap (lib/spend.js) counts it high rather than free.
+export function unpricedRate() {
+  const list = Object.values(PRICES);
+  return { input: Math.max(...list.map(p => p[0])) / 1e6, output: Math.max(...list.map(p => p[1])) / 1e6 };
 }
 
 const als = new AsyncLocalStorage();
@@ -45,6 +58,12 @@ export function record({ task, model, usage = {}, ms = null, attempts = 1, stop_
   cost(model, usage), ms, attempts, images, JSON.stringify(c.kb_offered || []), c.playbook_version || null,
   JSON.stringify(c.playbook_notes || []), prompt, response).lastInsertRowid);
   c.ids?.push(id);
+  // The learning ledger gets the cost, never the prompt or the answer. A machine call with no brand has no ledger.
+  if (currentBrand()) {
+    ledgerRecord({ vetto: true }, { kind: 'cost', action: 'generation', subject: { type: 'generation', id }, dedupeKey: `generations:${id}`,
+      payload: { task: task || c.task || 'other', ref_id: c.ref_id ?? null, model, usd: cost(model, usage), usage: { input: usage.input_tokens ?? null, output: usage.output_tokens ?? null }, ms, stop_reason, generation_id: id },
+      provenance: { model, generation_ids: [id] } });
+  }
   return id;
 }
 

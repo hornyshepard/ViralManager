@@ -22,7 +22,7 @@ const login = async uid => {
   return r.headers.get('set-cookie').split(';')[0];
 };
 const get = async (u, cookie) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
-const header = t => t.match(/<header class="header r16-top"[\s\S]*?<\/header>/)[0];
+const header = t => t.match(/<header class="header r16-top[" ][\s\S]*?<\/header>/)[0];
 const topTabs = t => t.match(/<nav class="r16-tabs"[\s\S]*?<\/nav>/)[0];
 const switcher = t => t.match(/<div class="r16-sw"[\s\S]*?<\/nav>/)[0];
 const tabbar = t => t.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)[0];
@@ -58,8 +58,8 @@ test('the round 16 bar: the corner drawing opens the hub and the six spaces; the
     assert.deepEqual([...switcher(t).matchAll(/data-space="(\w+)"/g)].map(m => m[1]), ['hub', 'core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
     assert.match(switcher(t), /class="lens here" aria-current="true"/);
     assert.match(header(t), /<a class="lockup" href="\/lens">vetto<span>Lens<\/span><\/a>/);
-    assert.deepEqual(hrefs(topTabs(t)), ['/lens', '/radar', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
-    assert.deepEqual(tabWords(topTabs(t)), ['Overview', 'Saves', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
+    assert.deepEqual(hrefs(topTabs(t)), ['/lens', '/radar', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
+    assert.deepEqual(tabWords(topTabs(t)), ['Overview', 'Saves', 'Trends', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
     // the bottom bar on a phone keeps the seven places, as it was
     assert.deepEqual(hrefs(tabbar(t)), PLACE_HREFS);
     assert.deepEqual(words(tabbar(t)), PLACE_WORDS);
@@ -75,7 +75,7 @@ test('the round 16 bar: the corner drawing opens the hub and the six spaces; the
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
   for (const [space, tabs] of [['core', ['/core', '/brand', '/characters']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
-    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests']],
+    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests', '/stage/spend']],
     ['atlas', ['/atlas', '/to-post/accounts', '/connect']]]) {
     const t = await get(`/${space}`, admin);
     assert.deepEqual(hrefs(topTabs(t)), tabs, space);
@@ -137,10 +137,11 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   const me = t => header(t).match(/<details class="menu r16-me">([\s\S]*?)<\/details>/)[1];
   const a = me(await get('/radar', admin));
   assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Dumitru/);
-  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/admin/users', '/admin/doctor', '/?tour=1']);
+  // the clear map (16 Nov 2026) has no place for Atlas in the bar: the map of the brand moved to the account menu
+  assert.deepEqual(hrefs(a), ['/atlas', '/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/admin/users', '/admin/doctor', '/?tour=1']);
   assert.match(a, /<p class="menu-h">Account<\/p>[\s\S]*<p class="menu-h">Settings<\/p>[\s\S]*<form method="post" action="\/logout"><button class="link">Log out<\/button><\/form>/);
   const e = me(await get('/radar', editor));
-  assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
+  assert.deepEqual(hrefs(e), ['/atlas', '/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
   // The sprint tests left Signal's tabs (Q12): their own two tabs on their pages; Drops is Stage's (in the bar)
   assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
   assert.ok(!topTabs(await get('/learnings', admin)).includes('/sprints'));

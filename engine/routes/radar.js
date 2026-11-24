@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import { config, modes } from '../lib/config.js';
-import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
+import { one, all, run, tx, json, MECHANISMS } from '../lib/db.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import { B } from '../lib/brand-context.js';
+import { mascotOf } from '../lib/shots.js';
+import { money } from '../lib/market.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
@@ -9,7 +12,7 @@ import { upload } from './sprints.js';
 import * as jobs from '../lib/jobs.js';
 import path from 'node:path';
 import fs from 'node:fs';
-import { PACK_DIR, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
+import { packDir, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
 import * as parts from '../lib/parts.js';
 import * as clean from '../lib/clean.js';
 import { cleanBox } from './clean.js';
@@ -25,7 +28,7 @@ import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 import * as production from '../lib/production.js';
 import * as shelf from '../lib/radar-archive.js';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 import multer from 'multer';
 import { footageRouter } from './footage.js';
 import { accountFields, pickedAccount } from './account-plans.js';
@@ -49,11 +52,16 @@ const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: 
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.'
   : remix.autoOn() ? 'Saved. 3 remixes are on the way.' : 'Saved to the Radar');
 // On the Radar page, with the cost: the 3 remixes come by themselves once the analysis is done (lib/remix.js auto).
-const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writes 3 remixes (about $${remix.REMIX_USD.toFixed(2)}). The plan comes when you Use one.`
+export const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writes 3 remixes (about $${remix.REMIX_USD.toFixed(2)}). The plan comes when you Use one.`
   : 'Saved. The analysis is starting.');
 const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
-function addItem({ url, territory, mechanism, why, signal }, userId) {
+// The brand's territory labels, in the kit's order. A save stores the label.
+export const territories = (ctx = brandCtx()) => ctx.content.territories.map(t => t.label);
+
+// The one save path. A repeat (same url) returns the existing save and
+// keeps its source; it never adds a row or a second analysis. Returns {id, duplicate, job?, restored?, platform}.
+export function addItem({ url, territory, mechanism, why, signal, source }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
   const where = detect(found);
@@ -61,10 +69,10 @@ function addItem({ url, territory, mechanism, why, signal }, userId) {
   // Saved again after it was archived: the team wants it, so it comes back.
   if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
   // auto_remix: once the analysis is done, the save gets its 3 remixes by itself (lib/remix.js auto, with its guards).
-  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
     B(), where.url, where.platform, where.platform === 'instagram' ? where.id : null,
-    TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
-    String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId);
+    territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
+    String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId, String(source || 'manual').slice(0, 100));
   const id = Number(r.lastInsertRowid);
   const job = jobs.spawn(jobs.analyzeRadar(id));
   return { id, duplicate: false, job, platform: where.platform };
@@ -75,7 +83,7 @@ radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), a
   const user = bearerUser(req);
   if (!user) return res.status(401).json({ ok: false, error: 'Invalid token' });
   try {
-    const r = addItem(req.body || {}, user.id);
+    const r = addItem({ ...(req.body || {}), source: 'api' }, user.id);
     if (req.query.wait === '1' && r.job) await r.job;
     res.json({ ok: true, id: r.id, duplicate: r.duplicate, message: savedMessage(r) });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
@@ -107,7 +115,7 @@ function fanBlock(list) {
     </div>
   </section>`;
 }
-function focusBlock({ save: i, seen }) {
+function focusBlock({ save: i, seen, why: ranked }) {
   const w = focus.why(i), pic = focus.hasPicture(i), name = saveName(i), title = w.title || name;
   const picture = cls => (pic ? html`<img class="${cls}" src="${focus.coverUrl(i)}" alt="${name}" width="240" height="426">` : html`<span class="${cls} art" aria-hidden="true"></span>`);
   const rows = [
@@ -120,6 +128,7 @@ function focusBlock({ save: i, seen }) {
     <header><h2 id="lf-focus-h">In focus</h2><span>Today’s pick from Radar</span></header>
     <div class="lf-pick">${picture('lf-pic')}
       <div class="lf-pick-in"><b>${title}</b>${w.title ? html`<span>${name}</span>` : ''}
+        ${ranked === 'radar' ? html`<span class="lf-why">Ranked by trend outperformance × look-alikes</span>` : ''}
         <a class="button" href="/radar/${i.id}" data-focus-open aria-haspopup="dialog" aria-controls="lf-fm">Focus</a></div>
     </div>
     <dialog class="lf-fm" id="lf-fm" aria-labelledby="lf-fm-h">
@@ -212,14 +221,14 @@ radar.get('/radar', requireUser, (req, res) => {
       <div class="card add" id="save"><h3>Save a video</h3><p class="small muted">Paste a TikTok or Instagram link.</p>
       <form method="post" action="/radar" class="grid-form">
         <label class="span2">TikTok or Instagram link <input name="url" type="url" value="${/^https:\/\/\S+$/.test(String(req.query.url || '')) ? String(req.query.url).slice(0, 500) : ''}" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
-        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
+        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(territories())}</select></label>
         <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
         <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
         <div class="span2 form-actions row"><button class="primary">Save to the Radar</button><span class="small muted">${saveCostLine()}</span></div>
       </form>
       </div>
       <div class="card"><h3>iOS Shortcut</h3><p class="small muted">From the share sheet, in two taps.</p>
-        <ol><li>From TikTok or Instagram: Share, then the FeedMe Radar Shortcut.</li><li>It asks for the territory, then why it is about us.</li><li>It sends the link here, and a notification says it is saved.</li></ol>
+        <ol><li>From TikTok or Instagram: Share, then the ${brandCtx().core.name} Radar Shortcut.</li><li>It asks for the territory, then why it is about us.</li><li>It sends the link here, and a notification says it is saved.</li></ol>
         <a class="button" href="/radar/shortcut">Set up the Shortcut</a></div>
       </div>
     </section>
@@ -239,7 +248,7 @@ radar.get('/radar', requireUser, (req, res) => {
 
 radar.post('/radar', requireUser, (req, res) => {
   try {
-    const r = addItem(req.body, req.user.id);
+    const r = addItem({ ...req.body, source: 'manual' }, req.user.id);
     res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
       ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : startedMessage())}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
@@ -248,19 +257,20 @@ radar.post('/radar', requireUser, (req, res) => {
 
 // ---------------------------------------------------------------- shortcut setup
 radar.get('/radar/shortcut', requireUser, (req, res) => {
+  const ctx = brandCtx();
   const endpoint = `${config.baseUrl}/api/radar`;
   res.send(page(req, 'iOS Shortcut', html`
     ${pageHead({ title: 'iOS Shortcut', lead: 'Save to the Radar from the share sheet, in two taps.' })}
     ${tabs(RADAR_TABS, req.path)}
     <section class="card prose">
-      <h2>The "FeedMe Radar" Shortcut</h2>
-      <p>From TikTok: <b>Share → More (…) → FeedMe Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → FeedMe Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
+      <h2>The "${ctx.core.name} Radar" Shortcut</h2>
+      <p>From TikTok: <b>Share → More (…) → ${ctx.core.name} Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → ${ctx.core.name} Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
       <p>Instagram reels are downloaded and analyzed like TikToks: public posts, no login. Now and then Instagram refuses anonymous downloads; the save then waits, and "Analyze again" later, or a screen recording on its page, finishes it.</p>
       <p>The phone has to reach the app: on the same Wi-Fi the laptop's address works; from anywhere else, the public https address (see the README).</p>
       <h2>Build it in the Shortcuts app (once)</h2>
       <ol>
         <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>URLs</b> and <b>Text</b>. Under "If there's no input": <b>Get Clipboard</b>.</li>
-        <li><b>List</b> with these items, written exactly like this: ${TERRITORIES.join(' · ')}. Then <b>Choose from List</b> (prompt "Territory") → <b>Set Variable</b> "Territory".</li>
+        <li><b>List</b> with these items, written exactly like this: ${territories().join(' · ')}. Then <b>Choose from List</b> (prompt "Territory") → <b>Set Variable</b> "Territory".</li>
         <li><b>Ask for Input</b> (Text): "Why is this about us?" → <b>Set Variable</b> "Why".</li>
         <li><b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input, <code>territory</code> = Territory, <code>why</code> = Why.</li>
         <li><b>Get Dictionary Value</b> "message" → <b>Show Notification</b>.</li>
@@ -341,13 +351,15 @@ function labelsView(an) {
 // The adaptations from the analysis, each with its shot list and video (routes/productions.js). The ones written in
 // detail or saved from the chat have their own section (deepView); the upload form for your own footage is below them.
 function adaptationsView(a, i) {
+  const ctx = brandCtx();
+  const mascot = mascotOf(ctx);
   const base = (a.adaptations || []).map((x, n) => ({ x, n })).filter(e => !e.x?.deep);
   if (!base.length) return '';
   const latest = latestByAdaptation(i.id);
-  return html`<h3 id="adaptations">FeedMe adaptations</h3>
-    <p class="small muted">Written by an earlier analysis. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
+  return html`<h3 id="adaptations">${ctx.core.name} adaptations</h3>
+    <p class="small muted">Written by an earlier analysis. Write the shot list for one${mascot ? `, with or without ${mascot.name},` : ','} then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
     <div class="cards">${base.map(({ x, n }) => html`<div class="card adaptation-card">
-      <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
+      <b>${n + 1}. ${x.title}</b> ${x.mascot && mascot ? html`<span class="pill">${mascot.name} fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}
       ${!latest[n] || ['draft', 'error'].includes(latest[n].status) ? developForm(i.id, n, x, latest[n]) : html`<p class="small"><a href="/productions/${latest[n].id}">Open the production</a></p>`}
     </div>`)}</div>`;
@@ -359,7 +371,7 @@ const ownUploadForm = (itemId, n, x) => html`<form method="post" action="/produc
   <label>Your ${x.format === 'photo' || x.format === 'carousel' ? 'photo' : 'video or photo'} <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
   ${brandingSelect()}
   <button class="primary">Adapt it</button>
-  <p class="small muted">Claude writes the words on it from this adaptation's beats and timing; the FeedMe design goes over it and it renders on this laptop, at no charge. A video keeps up to ${UPLOAD_MAX_SECONDS} s.</p></form>`;
+  <p class="small muted">Claude writes the words on it from this adaptation's beats and timing; the ${brandCtx().core.name} design goes over it and it renders on this laptop, at no charge. A video keeps up to ${UPLOAD_MAX_SECONDS} s.</p></form>`;
 
 // One adaptation written in detail. A version the team shoots puts the upload first; a generated one the shot list.
 function deepCard(i, x, n, latest, uploads) {
@@ -421,7 +433,7 @@ function partsView(a, i) {
     ${status}${readingNow ? '' : readForm('Read the 4 parts', true)}</section>`;
   const busy = i.chat_status === 'pending';
   return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
-    <p class="small muted">The original, in its four parts. Choose a direction for every part: keep it, let Vetto propose FeedMe's version, or write your own. Nothing is adapted before all four have one. The plan comes in the chat below, where you can still change anything.</p>
+    <p class="small muted">The original, in its four parts. Choose a direction for every part: keep it, let Vetto propose ${brandCtx().core.name}'s version, or write your own. Nothing is adapted before all four have one. The plan comes in the chat below, where you can still change anything.</p>
     ${remixLine}
     ${parts.readingView(reading)}
     <form method="post" action="/radar/${i.id}/parts" class="stack parts-form" data-parts>
@@ -470,12 +482,15 @@ function messageView(i, m, open, userId = null) {
 }
 
 function chatView(i, userId = null) {
+  const ctx = brandCtx();
+  const amounts = ctx.capabilities.vouchers ? ctx.offer.vouchers.amounts : [];
+  const voucher = amounts.length ? money(amounts[1] ?? amounts[0], ctx.market) : '';
   const list = adapt.messages(i.id);
   const busy = i.chat_status === 'pending';
   const lastPlan = [...list].reverse().find(m => m.plan)?.id;
   return html`<section class="card chat" id="chat">
     <h2>Adaptation chat</h2>
-    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines and cautions, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
+    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU${voucher ? `, the ${voucher} voucher` : ''}, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines and cautions, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
     <p class="small muted">Add your own photos, videos or sound (up to ${material.FILES_MAX} files a message). Claude sees them and puts them on top of the footage where you say, for example "M1 in the bottom right from 2 s to 5 s, the sound low": the footage stays underneath and the words stay on top. Rendered on this laptop, free.</p>
     ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan, userId))}</ol>` : ''}
     ${busy ? html`<p class="warn-text small" role="status">Claude is writing the answer…</p>` : ''}
@@ -511,7 +526,7 @@ function analysisView(a, mode, i) {
     // Items analyzed before the format schema existed.
     return html`<dl class="dl"><dt>Setup</dt><dd>${a.setup}</dd><dt>Payoff</dt><dd>${a.payoff}</dd>
       <dt>Mechanism</dt><dd>${a.comic_mechanism}</dd><dt>Keep</dt><dd>${a.keep}</dd><dt>Avoid</dt><dd>${a.avoid}</dd>
-      <dt>FeedMe fit</dt><dd>${a.brand_fit} · ${a.fit_score}/5</dd></dl>`;
+      <dt>${brandCtx().core.name} fit</dt><dd>${a.brand_fit} · ${a.fit_score}/5</dd></dl>`;
   }
   const nc = a.note_check;
   return html`
@@ -614,10 +629,11 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
   if (!req.file?.mimetype?.startsWith('video/')) return back('Choose a video file: a screen recording of the post (MP4 or MOV).');
   if (i.analysis_status === 'pending') return back('An analysis is already running. Try again when it is done.');
   if (!toolStatus().local) return back('ffmpeg is not installed on the laptop, so recordings cannot be measured.');
-  if (i.recording) fs.rmSync(i.recording, { force: true });
+  // An old row holds an absolute path; a new one the file's name in the brand's uploads.
+  if (i.recording) fs.rmSync(path.isAbsolute(i.recording) ? i.recording : brandFileForRead('uploads', path.basename(i.recording)), { force: true });
   const stats = Object.fromEntries(['views', 'likes', 'comments', 'shares'].map(k => [k, parseCount(req.body[k])]));
   run(`UPDATE radar_items SET recording = ?, manual_stats = ?, analysis_status = 'pending', analysis_stage = 'queued', analysis_error = NULL WHERE id = ? AND brand_id = ?`,
-    req.file.path, JSON.stringify(stats), id, B());
+    path.basename(req.file.path), JSON.stringify(stats), id, B());
   jobs.spawn(jobs.analyzeRadar(id));
   res.redirect(`/radar/${id}?ok=${encodeURIComponent('Recording received. Measuring it now.')}`);
 });
@@ -635,7 +651,7 @@ radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
   const file = path.basename(req.params.file);
   if (!/^\d+$/.test(req.params.id) || !(/^(sheet|s_\d{2})\.jpg$/.test(file) || PICTURE_FILE.test(file))) return res.status(404).end();
   // `root` keeps send's dotfile check on the file name only (a checkout under a dot-folder, like .claude/, would otherwise 404).
-  res.sendFile(file, { root: path.join(PACK_DIR, req.params.id) }, err => { if (err) res.status(404).end(); });
+  res.sendFile(file, { root: packDir(req.params.id) }, err => { if (err) res.status(404).end(); });
 });
 
 radar.get('/radar/:id', requireUser, (req, res, next) => {
@@ -664,7 +680,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
         ${i.title ? html`<p class="small muted clip">${i.title}</p>` : ''}
         <details class="r-edit"><summary>Edit the save</summary>
           <form method="post" action="/radar/${i.id}" class="stack">
-            <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES, i.territory)}</select></label>
+            <label>Territory <select name="territory"><option value="">–</option>${options(territories(), i.territory)}</select></label>
             <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS, i.mechanism)}</select></label>
             <label>Why it is "about us" (optional) <input name="why" value="${i.why || ''}" maxlength="500"></label>
             <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
@@ -700,7 +716,7 @@ radar.post('/radar/:id', requireUser, (req, res, next) => {
   // An archived save stays archived when its note is edited: Restore brings it back.
   const was = one('SELECT status FROM radar_items WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   run('UPDATE radar_items SET territory = ?, mechanism = ?, why = ?, status = ? WHERE id = ? AND brand_id = ?',
-    TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
+    territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
     String(why || '').slice(0, 500), shelf.isArchived(was) ? shelf.ARCHIVED : RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id), B());
   res.redirect(`/radar/${req.params.id}?ok=Saved`);
 });
@@ -732,11 +748,11 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   if (!i) return res.redirect('/radar');
   if (req.user.role !== 'admin' && i.saved_by !== req.user.id) return res.status(403).send('Only Dumitru or the person who saved it can delete it.');
   const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? AND brand_id = ? ORDER BY id', id, B());
-  const dir = path.join(PACK_DIR, String(id));
+  const dir = packDir(id);
   tx(() => {
     if (dups.length) {
       const heir = dups[0];
-      if (fs.existsSync(dir)) fs.renameSync(dir, path.join(PACK_DIR, String(heir.id)));
+      if (fs.existsSync(dir)) fs.renameSync(dir, packDir(heir.id));
       for (const d of dups) {
         const p = json(d.pack, null);
         if (p) p.from_item = d.id === heir.id ? undefined : heir.id;
@@ -778,7 +794,7 @@ radar.post('/radar/:id/parts', requireUser, adaptLimit, (req, res) => {
 
 // The files of a chat message (lib/material.js): kept under a random name, checked before the message is stored.
 const chatFiles = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, material.fileName(file)) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, material.fileName(file)) }),
   limits: { fileSize: material.FILE_MAX_MB * 1024 * 1024, files: material.FILES_MAX },
   fileFilter: (req, file, cb) => { if (!material.kindOf(file)) (req.refused ||= []).push(file.originalname); cb(null, Boolean(material.kindOf(file))); },
 });
@@ -803,13 +819,14 @@ radar.post('/radar/:id/chat', requireUser, adaptLimit, (req, res, next) => chatF
 radar.get('/radar/:id/material/:file', requireUser, (req, res) => {
   const f = /^\d+$/.test(req.params.id) ? material.fileOf(Number(req.params.id), req.params.file) : null;
   if (!f) return res.status(404).end();
-  res.type(f.mime || path.extname(f.file)).sendFile(path.basename(f.file), { root: UPLOAD_DIR }, err => { if (err && !res.headersSent) res.status(404).end(); });
+  const file = brandFileForRead('uploads', path.basename(f.file));
+  res.type(f.mime || path.extname(f.file)).sendFile(path.basename(file), { root: path.dirname(file) }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {
   const id = Number(req.params.id);
   try {
-    adapt.retry(id);
+    adapt.retry(id, req.user.id);
     jobs.spawn(adapt.answer(id));
     res.redirect(`/radar/${id}#chat`);
   } catch (e) { backTo(res, id, 'chat', e.message, true); }
@@ -852,13 +869,13 @@ radar.post('/radar/:id/chat/:mid/save', requireUser, (req, res) => {
   } catch (e) { backTo(res, id, 'chat', e.message, true); }
 });
 
-// "Make it more FeedMe" on one adaptation's hook: one Claude call, on request. It takes a few seconds, so the page waits.
+// "Make it more <brand>" on one adaptation's hook: one Claude call, on request. It takes a few seconds, so the page waits.
 radar.post('/radar/:id/adaptations/:n/more-feedme', requireUser, adaptLimit, async (req, res) => {
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
-    await adapt.moreFeedMe(id, n);
-    backTo(res, id, `adaptation-${n + 1}`, 'A more FeedMe hook is in. Undo brings the original back.');
+    await adapt.moreFeedMe(id, n, req.user.id);
+    backTo(res, id, `adaptation-${n + 1}`, `A more ${brandCtx().core.name} hook is in. Undo brings the original back.`);
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
 // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
@@ -866,7 +883,7 @@ radar.post('/radar/:id/adaptations/:n/more-feedme/undo', requireUser, (req, res)
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
-    const r = adapt.undoFeedMe(id, n);
+    const r = adapt.undoFeedMe(id, n, req.user.id);
     const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: r.to });
     res.redirect(askWhy(`/radar/${id}?ok=${encodeURIComponent('The original hook is back.')}#adaptation-${n + 1}`, why));
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }

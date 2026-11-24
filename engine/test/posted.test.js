@@ -31,7 +31,7 @@ const production = await import('../lib/production.js');
 const scheduler = await import('../lib/scheduler.js');
 const { createApp } = await import('../server.js');
 const { db, one, all, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 let server, base;
 const cookies = {};
@@ -54,7 +54,7 @@ const radarId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, wh
   JSON.stringify({ format_name: 'POV group chat', adaptations: [{ title: 'Group chat', hook: 'Who picks dinner?' }] })).lastInsertRowid);
 const finished = title => {
   const file = `prod-test-${Math.random().toString(16).slice(2)}.mp4`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOAD_DIR, file)]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOADS, file)]);
   return Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, radar_item_id, adaptation, status, duration, outputs) VALUES (1, 'upload', 'video', ?, ?, 0, 'done', 1, ?)`,
     title, radarId, JSON.stringify([{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
 };

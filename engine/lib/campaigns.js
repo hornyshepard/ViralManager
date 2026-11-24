@@ -11,7 +11,7 @@
 // killed, a slot skipped, a gate reopened) goes to the taste log (lib/taste.js) with its optional why.
 // Nothing here is published or paid by itself: the "Make it" of each slot (routes/campaigns.js) hands the campaign's
 // words to the producer that already exists (ads, remixes, statics, drops), and records what was made.
-import { db, one, all, run, tx, json, today, brandText } from './db.js';
+import { db, one, all, run, tx, json, brandText } from './db.js';
 import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as kb from './knowledge.js';
@@ -26,6 +26,8 @@ import * as brandbook from './brandbook.js';
 import * as trace from './trace.js';
 import * as drops from './drops.js';
 import * as prompts from './prompts/campaign.js';
+import { brandCtx } from './brand-kit-store.js';
+import { currencySymbol, currencyName, todayIn } from './market.js';
 import { teamChoices } from './decisions.js';
 import { learningsText, FORMAT_KIND } from './learnings.js';
 import { parseCount } from './platforms.js';
@@ -58,8 +60,9 @@ export const SLOTS = [
     what: 'A series of organic posts on our TikTok and Instagram accounts that keeps the winner\'s format: remixes of its Radar save, or the team\'s own footage.' },
   { key: 'statics', label: 'Banners and statics', sub: 'Static ads and banners', kb: 'banners_ooh', look: true,
     what: 'Static ads and banners Vetto draws (9:16, 4:5, 1:1) from a still of the winner and the campaign line.' },
-  { key: 'merch', label: 'Merch', sub: 'A drop, unlocked by a code from the FeedMe app', kb: 'merch', look: true,
-    what: 'A merch drop: a public reservation page whose product carries the campaign line, unlocked by a code shown in the FeedMe app. No money is taken; the reservations say whether to print.' },
+  // sub and what are built when read: the app is the active brand's.
+  { key: 'merch', label: 'Merch', get sub() { return `A drop, unlocked by a code from the ${brandCtx().core.name} app`; }, kb: 'merch', look: true,
+    get what() { return `A merch drop: a public reservation page whose product carries the campaign line, unlocked by a code shown in the ${brandCtx().core.name} app. No money is taken; the reservations say whether to print.`; } },
 ];
 export const slotOf = key => SLOTS.find(s => s.key === key) || null;
 
@@ -91,11 +94,12 @@ export function estimate(step) {
 // What a card shows and what its edit form changes: [path, label, type, options]. type: text | long | lines | number |
 // date | select. A path may go into the step's data ("slots.ads.role", "routes.1.line").
 const PEOPLE = () => all('SELECT name FROM users ORDER BY id').map(r => r.name);
-export function fieldsOf(step, data = {}) {
+export function fieldsOf(step, data = {}, ctx = brandCtx()) {
+  const cur = currencySymbol(ctx.market);
   const F = (path, label, type = 'long', options = null) => ({ path, label, type, options });
   switch (step) {
     case 'proof': return [F('summary', 'What it is'), F('numbers', 'The numbers, read'), F('worked', 'What worked', 'lines'), F('keep', 'What the campaign keeps', 'lines'), F('unknown', 'What we cannot tell yet')];
-    case 'objective': return [F('problem', 'Business problem'), F('kpi', 'KPI', 'select', prompts.KPIS), F('target', 'Target', 'text'), F('budget_eur', 'Budget (€)', 'number'),
+    case 'objective': return [F('problem', 'Business problem'), F('kpi', 'KPI', 'select', prompts.kpis(ctx)), F('target', 'Target', 'text'), F('budget_eur', `Budget (${cur})`, 'number'),
       F('start', 'Start', 'date'), F('end', 'End', 'date'), F('debrief', 'Debrief', 'date'), F('why', 'Why this KPI and target')];
     case 'insight': return [F('truth', 'The human truth'), F('tension', 'The tension'), F('evidence', 'Evidence'), F('avoid', 'Not this cliché', 'text')];
     case 'strategy': return [F('audience', 'Who it is for'), F('benefit', 'One benefit', 'text'), F('effect', 'The effect we want'), F('reason', 'Reason to believe'), F('tone', 'Tone', 'text')];
@@ -104,10 +108,10 @@ export function fieldsOf(step, data = {}) {
     case 'idea': return (data.routes || []).flatMap((r, i) => [F(`routes.${i}.title`, `Route ${ROUTE_NAMES[i]}: title`, 'text'), F(`routes.${i}.idea`, 'The idea'),
       F(`routes.${i}.line`, 'Campaign line', 'text'), F(`routes.${i}.extends`, 'How it extends the winner'), F(`routes.${i}.why`, 'Why it should work'), F(`routes.${i}.risk`, 'Risk')]);
     case 'channels': return SLOTS.flatMap(s => [F(`slots.${s.key}.role`, `${s.label}: Role`, 'text'), F(`slots.${s.key}.message`, 'Message'), F(`slots.${s.key}.format`, 'Format', 'text'),
-      F(`slots.${s.key}.kpi`, 'KPI', 'text'), F(`slots.${s.key}.cost_eur`, 'Cost (€)', 'number'), F(`slots.${s.key}.owner`, 'Owner', 'select', ['', ...PEOPLE()]),
+      F(`slots.${s.key}.kpi`, 'KPI', 'text'), F(`slots.${s.key}.cost_eur`, `Cost (${cur})`, 'number'), F(`slots.${s.key}.owner`, 'Owner', 'select', ['', ...PEOPLE()]),
       ...(s.key === 'merch' ? [F('slots.merch.product', 'Product', 'select', prompts.MERCH), F('slots.merch.line', 'The line on it', 'text')] : [])]);
     case 'measurement': return [...SLOTS.flatMap(s => [F(`per_slot.${s.key}.kpi`, `${s.label}: KPI`, 'text'), F(`per_slot.${s.key}.target`, 'Target', 'text'),
-      F(`per_slot.${s.key}.tracking`, 'How it is tracked', 'text'), F(`budget.${s.key}`, 'Budget (€)', 'number')]), F('timeline', 'Timeline', 'lines'), F('debrief', 'Debrief', 'date')];
+      F(`per_slot.${s.key}.tracking`, 'How it is tracked', 'text'), F(`budget.${s.key}`, `Budget (${cur})`, 'number')]), F('timeline', 'Timeline', 'lines'), F('debrief', 'Debrief', 'date')];
     default: return [];
   }
 }
@@ -123,7 +127,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 function coerce(f, raw) {
   const v = String(raw ?? '');
   if (f.type === 'lines') return v.split('\n').map(l => l.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean).slice(0, 12).map(l => l.slice(0, 300));
-  if (f.type === 'number') { const n = prompts.euros(v); if (v.trim() && n === null) throw new Error(`${f.label}: type a number of euros, such as 150.`); return n; }
+  if (f.type === 'number') { const n = prompts.euros(v); if (v.trim() && n === null) throw new Error(`${f.label}: type a number of ${currencyName(brandCtx().market)}, such as 150.`); return n; }
   if (f.type === 'date') { if (v.trim() && !DAY.test(v.trim())) throw new Error(`${f.label}: pick a day.`); return v.trim(); }
   if (f.type === 'select') return f.options.includes(v) ? v : f.options[0] ?? '';
   return v.replace(/\s+/g, ' ').trim().slice(0, f.type === 'text' ? 200 : 800);
@@ -345,12 +349,14 @@ function stepsText(c, step, st) {
 const tensionsText = () => all(`SELECT t.label, t.summary FROM tensions t WHERE t.brand_id = ? AND t.run_id = (SELECT MAX(id) FROM tension_runs WHERE status = 'done' AND brand_id = t.brand_id) ORDER BY t.strength DESC LIMIT 6`, B())
   .map(t => `- ${t.label}${t.summary ? `: ${t.summary}` : ''}`).join('\n');
 // Everything a step's prompt reads besides its notes (lib/prompts/campaign.js roomText).
+// Today in the brand's own time zone, as 2026-11-19 (the format the room has always shown).
+export const roomToday = (ctx = brandCtx()) => todayIn(ctx.market.timezone);
 export function roomOf(c, step, st = steps(c.id)) {
   const g = downloads.summary();
   return {
     brand: brandText({ look: step === 'channels' }), kit: step === 'channels' ? brandbook.kitText() : '',
-    learnings: learningsText(), teamChoices: teamChoices(), today: today(), people: PEOPLE(),
-    goal: `FeedMe app downloads, ${g.from} to ${g.until}: ${g.total.toLocaleString('en')} of ${g.target.toLocaleString('en')} typed so far.`,
+    learnings: learningsText(), teamChoices: teamChoices(), today: roomToday(), people: PEOPLE(),
+    goal: g ? `${downloads.goalOf().room}, ${g.from} to ${g.until}: ${g.total.toLocaleString('en')} of ${g.target.toLocaleString('en')} typed so far.` : '',
     proof: proofText(c), proofLine: proofLineOf(c), steps: stepsText(c, step, st), feelings: step === 'insight' ? tensionsText() : '',
     finalTest: one(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Final test' AND TRIM(rule) != '' ORDER BY position LIMIT 1`, B())?.rule || '',
     skipped: skippedKeys(c),
@@ -548,4 +554,4 @@ export function madeOf(c) {
 }
 export const dropsOf = id => drops.ofCampaign(id);
 export const PARTS = prompts.PARTS;
-export const KPIS = prompts.KPIS;
+export const KPIS = prompts.kpis;

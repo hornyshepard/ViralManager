@@ -11,7 +11,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-stats-import-'));
-Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '' });
+const accountsDir = path.join(dir, 'accounts');
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), ENGINE_ACCOUNTS_DIR: accountsDir, CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '' });
 
 const stats = await import('../lib/stats-import.js');
 const posted = await import('../lib/posted.js');
@@ -200,7 +201,7 @@ test('what cannot be read stops the import, row by row: nothing is written', asy
   assert.equal(p.problems.length, 4);
   assert.match(p.problems.join('\n'), /nodate\.csv has no date in its name/);
   assert.match(p.problems.join('\n'), /line 2: views "lots" is not a count/);
-  assert.match(p.problems.join('\n'), /line 3: "https:\/\/vm\.tiktok\.com\/ZMabc\/" is not the link of a TikTok post/);
+  assert.match(p.problems.join('\n'), /line 3: "https:\/\/vm\.tiktok\.com\/ZMabc\/" is not the link of a TikTok or Instagram post/);
   assert.match(p.problems.join('\n'), /line 5: post \d+ is also in .*line 4, read at the same time with other numbers/);
   assert.throws(() => stats.apply(p), /Nothing written: 4 problems/);
   assert.equal(social.byHandle('tiktok', 'frank.mey2'), null);
@@ -224,13 +225,16 @@ test('the script: a dry run by default, --apply backs up then writes, again writ
     fs.writeFileSync(to, f.text);
     return to;
   });
-  const script = (...a) => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', ...files, ...a], { cwd: engine, env, encoding: 'utf8' });
+  const script = (...a) => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', '--accounts', '../creative/accounts/accounts.json', ...files, ...a], { cwd: engine, env, encoding: 'utf8' });
   try {
+    // The names of new accounts come from a file: without --accounts it stops and says so.
+    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', ...files], { cwd: engine, env, encoding: 'utf8', stdio: 'pipe' }),
+      e => /--accounts/.test(e.stderr) && e.status === 1);
     let out = script();
-    assert.match(out, /Fred May \(@plsfeedmefirst\): new account, provisional · 1 post/);
-    assert.match(out, /FeedMe Please Thanks 2 \(@feedmeplzthanks2\): new account, provisional · 3 posts/);
+    assert.match(out, /Fred Mey \(PS2\) \(@plsfeedmefirst\): new account, provisional · 1 post/);
+    assert.match(out, /FMPT2 \(@feedmeplzthanks2\): new account, provisional · 3 posts/);
     assert.match(out, new RegExp(`new post +${fred} .* 643 views +20 likes +2 saves +0 comments +1 shares +"I’m so hungry :d #feedme"`));
-    assert.match(out, /Followers: Fred May 7 on .* · FeedMe Please Thanks 2 5 on /);
+    assert.match(out, /Followers: Fred Mey \(PS2\) 7 on .* · FMPT2 5 on /);
     assert.match(out, /4 rows: 4 posts on 2 accounts\. 4 new posts/);
     assert.match(out, /Dry run: nothing changed\. Add --apply/);
     const sqlite = new (db.constructor)(path.join(other, 'engine.db'));
@@ -244,7 +248,78 @@ test('the script: a dry run by default, --apply backs up then writes, again writ
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM metric_snapshots').get().n, 4);
     sqlite.close();
     assert.throws(() => script('--dry-run', '--apply'), /Pick one/);
-    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', path.join(other, 'nothing.csv')], { cwd: engine, env, encoding: 'utf8' }),
+    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', '--accounts', 'scripts/brand1-accounts.json', path.join(other, 'nothing.csv')], { cwd: engine, env, encoding: 'utf8' }),
       e => /No such file/.test(e.stdout) && e.status === 1);
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
+});
+
+// Instagram (2 Nov 2026): the public page of a post gives its likes, its comments and its day; views stay unknown.
+const IG_HEAD = 'date,url,views,likes,comments,caption';
+const igFile = (handle, day, rows) => ({ file: `instagram/${handle}/stats-${day}.csv`, text: [IG_HEAD, ...rows].join('\n') });
+const IG_NAMES = { 'instagram/frank_mey_': 'Frank May (Real) IG' };
+
+test('an Instagram post comes in on its Instagram account, keyed by its shortcode, with likes and comments only', async () => {
+  const file = igFile('frank_mey_', yesterday, [`${yesterday},https://www.instagram.com/frank_mey_/reel/DfNE08UxZnt/,,2,0,Voyage voyage 😎`,
+    `${yesterday},https://www.instagram.com/frank_mey_/p/DfNE9CDxPUG/?igsh=x,,1,0,"Not even the rain, can stop me."`]);
+  const p = await stats.plan([file], { names: IG_NAMES });
+  assert.deepEqual(p.problems, []);
+  assert.deepEqual(p.accounts.map(a => [a.key, a.platform, a.name, a.isNew]), [['instagram/frank_mey_', 'instagram', 'Frank May (Real) IG', true]]);
+  assert.deepEqual(p.posts.map(x => [x.platform, x.id, x.url]), [['instagram', 'DfNE08UxZnt', 'https://www.instagram.com/reel/DfNE08UxZnt/'],
+    ['instagram', 'DfNE9CDxPUG', 'https://www.instagram.com/p/DfNE9CDxPUG/']]);
+  assert.deepEqual(p.posts[0].numbers, { views: null, likes: 2, comments: 0, shares: null, saves: null });
+  const r = stats.apply(p, { userId: 1 });
+  assert.deepEqual([r.accounts, r.pieces, r.snapshots], [1, 2, 2]);
+  const a = social.byHandle('instagram', 'frank_mey_');
+  assert.deepEqual([a.name, a.platform, a.provisional], ['Frank May (Real) IG', 'instagram', 1]);
+  const m = one(`SELECT * FROM manual_posts WHERE platform = 'instagram' AND post_id = 'DfNE08UxZnt'`);
+  assert.equal(m.account_id, a.id);
+  const s = posted.latest(m.production_id, 'instagram');
+  assert.deepEqual([s.source, s.views, s.likes, s.comments], [posted.IMPORTED_INSTAGRAM, null, 2, 0]);
+  assert.equal(posted.latest(m.production_id, 'tiktok'), null, 'not a TikTok number');
+  assert.deepEqual((await stats.plan([file], { names: IG_NAMES })).posts.map(x => x.action), ['same', 'same']);
+
+  // The same handle on TikTok is another account.
+  const tt = await stats.plan([{ file: `frank_mey_/stats-${yesterday}.csv`, text: [HEAD, row('frank_mey_', idAt(1), [5, 1, 0, 0, 0])].join('\n') }]);
+  assert.deepEqual(tt.accounts.map(x => [x.platform, x.isNew]), [['tiktok', true]]);
+});
+
+test('Accounts shows each account\'s posts, views, likes and followers, and imports the account files with one button', async () => {
+  const day = today();
+  const id = idAt(2);
+  for (const f of [{ file: `weareextremelyhongry/stats-${day}.csv`, text: [HEAD, row('weareextremelyhongry', id, [65400, 21, 6, 0, 3], 'Stop scrolling #feedme')].join('\n') },
+    { file: `comparison-${day}.csv`, text: 'account,videos,views,followers\nweareextremelyhongry,1,65400,11' },
+    igFile('hongry.royalty', day, [`${day},https://www.instagram.com/hongry.royalty/reel/DfK6GOqi1qO/,,3,0,You don’t have to ask us twice`])]) {
+    fs.mkdirSync(path.dirname(path.join(accountsDir, f.file)), { recursive: true });
+    fs.writeFileSync(path.join(accountsDir, f.file), f.text);
+  }
+  assert.deepEqual(stats.accountFiles().map(f => path.relative(accountsDir, f.file)).sort(),
+    [`comparison-${day}.csv`, `instagram/hongry.royalty/stats-${day}.csv`, `weareextremelyhongry/stats-${day}.csv`]);
+  // The folder is the brand's only once its accounts.json says so: until then no card, and nothing to import.
+  assert.equal(stats.accountsManifest(), null);
+  assert.doesNotMatch(await get('/to-post/accounts'), /id="files"/);
+  fs.writeFileSync(path.join(accountsDir, stats.MANIFEST), JSON.stringify({ brand: 'other-brand', names: {} }));
+  assert.deepEqual(stats.brandFiles('feedme'), { files: [], names: {} }, 'another brand\'s folder');
+  assert.doesNotMatch(await get('/to-post/accounts'), /id="files"/);
+  fs.writeFileSync(path.join(accountsDir, stats.MANIFEST), '{ not json');
+  assert.throws(() => stats.accountsManifest(), /accounts\.json is not valid JSON/);
+  fs.writeFileSync(path.join(accountsDir, stats.MANIFEST), JSON.stringify({ brand: 'feedme',
+    names: { weareextremelyhongry: 'We Are Extremely Hongry', 'instagram/hongry.royalty': 'Hongry Royalty IG' } }));
+  assert.equal(stats.brandFiles('feedme').files.length, 3);
+  let page = await get('/to-post/accounts');
+  const card = page.slice(page.indexOf('id="files"')).split('</section>')[0];
+  assert.match(card, /<b>We Are Extremely Hongry<\/b> \(@weareextremelyhongry\) <span class="pill">new account<\/span>:\s+1 new posts/);
+  assert.match(card, /<b>Hongry Royalty IG<\/b> \(@hongry\.royalty, Instagram\)/);
+  assert.match(card, /Followers: We Are Extremely Hongry 11 on /);
+  assert.match(card, /action="\/to-post\/accounts\/import"/);
+
+  const r = await fetch(`${base}/to-post/accounts/import`, { method: 'POST', redirect: 'manual', headers: { cookie } });
+  assert.equal(r.status, 302);
+  const a = social.byHandle('tiktok', 'weareextremelyhongry');
+  assert.equal(a.provisional, 1);
+  page = await get('/to-post/accounts');
+  const tr = page.slice(page.indexOf(`id="account-${a.id}"`)).split('</tr>')[0];
+  assert.match(tr, /<td class="num">1<\/td><td class="num">65,400<\/td><td class="num">21<\/td>\s*<td class="num">11<span class="meta">/);
+  const ig = page.slice(page.indexOf(`id="account-${social.byHandle('instagram', 'hongry.royalty').id}"`)).split('</tr>')[0];
+  assert.match(ig, /<td class="num">1<\/td><td class="num">–<\/td><td class="num">3<\/td>/, 'no views on Instagram: unknown, never 0');
+  assert.match(page.slice(page.indexOf('id="files"')).split('</section>')[0], /Everything in the files is in\./);
 });

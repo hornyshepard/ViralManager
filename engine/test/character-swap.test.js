@@ -20,7 +20,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(d
 const swap = await import('../lib/character-swap.js');
 const production = await import('../lib/production.js');
 const { aiOf } = await import('../lib/ads.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { run, one } = await import('../lib/db.js');
 const taste = await import('../lib/taste.js');
 const { createApp } = await import('../server.js');
@@ -105,7 +105,7 @@ const until = async (id, statuses, ms = 60000) => {
   }
 };
 // A file in the uploads, as the panel's upload leaves it.
-const uploaded = (file, ext = path.extname(file)) => { const to = path.join(UPLOAD_DIR, `swap-upload-${Math.random().toString(16).slice(2)}${ext}`); fs.copyFileSync(file, to); return to; };
+const uploaded = (file, ext = path.extname(file)) => { const to = path.join(UPLOADS, `swap-upload-${Math.random().toString(16).slice(2)}${ext}`); fs.copyFileSync(file, to); return to; };
 const prepared = async (file, opts = {}) => {
   const id = swap.create({ characterId: 'frank-mey', source: { kind: 'upload' }, file: uploaded(file), prompt: 'Frank instead of the person', realPerson: true, userId: 1, ...opts });
   await swap.prepare(id);
@@ -313,23 +313,23 @@ test('a video with a real person: instructions, then "Make it", the anchor and i
   assert.match(pruna.input.image, /^data:image\/jpeg;base64,/);
   assert.match(pruna.input.instruction_prompt, /from the very first frame/);
   // The result: 1080×1920, 6 s, the original's 440 Hz sound and not the model's 1000 Hz one.
-  const result = path.join(UPLOAD_DIR, done.result);
+  const result = path.join(UPLOADS, done.result);
   const m = await production.probe(result);
   assert.deepEqual([m.width, m.height, Math.round(m.duration), m.audio], [1080, 1920, 6, true]);
   const f = freq(result);
-  const model = freq(path.join(UPLOAD_DIR, done.raw));
+  const model = freq(path.join(UPLOADS, done.raw));
   assert.ok(model.high > model.low + 10, `the model's own sound is the 1000 Hz one (low ${model.low} dB, high ${model.high} dB)`);
   assert.ok(f.low > f.high + 20, `the original sound is back (low ${f.low} dB, high ${f.high} dB)`);
   const checks = JSON.parse(done.qa);
   assert.equal(checks.align.lag, 0, 'the picture lines up with the original');
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, done.compare)) && fs.existsSync(path.join(UPLOAD_DIR, done.start_strip)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, done.compare)) && fs.existsSync(path.join(UPLOADS, done.start_strip)));
   const manifest = JSON.parse(done.manifest);
   assert.equal(manifest.is_ai, true);
   assert.equal(manifest.human_review, 'pending');
   assert.equal(manifest.ai_label, true);
   assert.equal(manifest.paid_usd, 0.32);
   assert.match(manifest.audio, /the original sound from t=0/);
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, `swap-${s.id}-manifest.json`)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, `swap-${s.id}-manifest.json`)));
   const doneView = await page(`/characters/swaps/${s.id}`);
   assert.match(doneView, /<button class="primary">Use it<\/button>/);
   assert.match(doneView, /data-compare/, 'the original and the result play together');
@@ -365,7 +365,7 @@ test('a video over the inline limit goes to Pruna as a temporary link, deleted a
   assert.ok(fs.statSync(BIG).size > swap.INLINE_MAX_BYTES, 'the test file is big enough');
   const s = await prepared(BIG, { prefer: 'replace' });
   // The 720p copy may come out smaller; the link is used whenever the copy is still above the limit.
-  const input = path.join(UPLOAD_DIR, s.input);
+  const input = path.join(UPLOADS, s.input);
   if (fs.statSync(input).size <= swap.INLINE_MAX_BYTES) fs.writeFileSync(input, Buffer.concat([fs.readFileSync(input), Buffer.alloc(swap.INLINE_MAX_BYTES)]));
   sim.hosted.length = 0;
   await swap.make(s.id, 1);
@@ -383,7 +383,7 @@ test('a small video whose request with the anchor picture is over the limit goes
   const s = await prepared(SRC, { prefer: 'animate' });
   assert.equal(s.route, 'animate');
   // The video alone fits inline; with the anchor picture and the prompt the request does not (Pruna: "Request size limit exceeded").
-  const input = path.join(UPLOAD_DIR, s.input);
+  const input = path.join(UPLOADS, s.input);
   const want = Math.floor((swap.INLINE_MAX_BYTES - 2000 - 'data:video/mp4;base64,'.length) / 4) * 3;
   assert.ok(fs.statSync(input).size < want, 'the test file is small enough to pad');
   fs.writeFileSync(input, Buffer.concat([fs.readFileSync(input), Buffer.alloc(want - fs.statSync(input).size)]));
@@ -433,7 +433,7 @@ test('a video with a real person goes to Kling as the base video: one call, no a
   assert.match(call.input.prompt, /exactly as in <<<video_1>>>; he is lit and affected by the weather like the original person\. Only the person changes\.$/);
   assert.ok(call.input.prompt.length <= 1500 && !Object.keys(call.input).some(x => /safety/i.test(x)));
   assert.deepEqual(JSON.parse(done.anchor || 'null'), null);
-  const result = path.join(UPLOAD_DIR, done.result);
+  const result = path.join(UPLOADS, done.result);
   const m = await production.probe(result);
   assert.deepEqual([m.width, m.height, Math.round(m.duration), m.audio], [1080, 1920, 6, true]);
   const f = freq(result);
@@ -458,7 +458,7 @@ test('Kling with a cut and a part under 3 s: each part is its own call, the shor
   assert.ok(sim.seconds[0] >= 3.9 && sim.seconds[0] <= 4.2, `part 1 is its own 4 s (${sim.seconds[0]})`);
   assert.ok(sim.seconds[1] >= 3 && sim.seconds[1] <= 3.4, `part 2 is 2 s held to 3 s (${sim.seconds[1]})`);
   assert.ok(sim.calls.every(c => /^Edit <<<video_1>>>/.test(c.input.prompt)), 'the whole instruction for every part');
-  const m = await production.probe(path.join(UPLOAD_DIR, done.result));
+  const m = await production.probe(path.join(UPLOADS, done.result));
   assert.deepEqual([Math.round(m.duration), m.audio], [6, true], 'the held seconds are cut off when the parts are joined');
   assert.equal(done.paid_usd, 1.17, 'each call is kept to the cent: $0.67 + $0.50');
 });
@@ -508,7 +508,7 @@ test('Seedance in two parts: a part with no answer may have been charged; the ne
   const done = await until(s.id, ['done', 'error']);
   assert.equal(done.status, 'done', done.error);
   assert.equal(sim.calls.length - n0, 3, 'two parts, and only the second again');
-  const m = await production.probe(path.join(UPLOAD_DIR, done.result));
+  const m = await production.probe(path.join(UPLOADS, done.result));
   assert.equal(Math.round(m.duration), 12);
 });
 
@@ -543,7 +543,7 @@ test('a game clip with a cut: one Seedance call a part, each reference as long a
   const kept = JSON.parse(done.parts);
   assert.deepEqual(Object.keys(kept), ['1', '2']);
   assert.equal(kept[2].start, cuts[0]);
-  const result = path.join(UPLOAD_DIR, done.result);
+  const result = path.join(UPLOADS, done.result);
   const m = await production.probe(result);
   assert.deepEqual([m.width, m.height, Math.round(m.duration), m.audio], [1080, 1920, 6, true], 'the parts joined back to 6 s');
   const f = freq(result);
@@ -599,7 +599,7 @@ test('a real-person clip with a cut: an anchor picture for each part, one redone
   assert.deepEqual(video.map(c => c.model), ['pruna/p-video-animate', 'pruna/p-video-animate'], 'a Pruna call a part');
   assert.ok(video.every(c => /^Replace every person in the video with Frank Mey/.test(c.input.instruction_prompt) && /^data:video\/mp4;base64,/.test(c.input.video)));
   assert.deepEqual(JSON.parse(done.calls).map(c => c.step), ['anchor 1', 'anchor 2', 'anchor 2', 'part 1', 'part 2']);
-  const result = path.join(UPLOAD_DIR, done.result);
+  const result = path.join(UPLOADS, done.result);
   const m = await production.probe(result);
   assert.equal(Math.round(m.duration), 6);
   const f = freq(result);
@@ -625,7 +625,7 @@ test('a photo: Nano Banana Pro with the photo and his approved pictures; no requ
   assert.equal(call.input.image_input.length, 3);
   assert.equal(call.input.aspect_ratio, '9:16');
   assert.match(call.input.prompt, /a real photo/);
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, done.compare)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, done.compare)));
   for (const c of sim.calls) {
     assert.ok(!Object.keys(c.input).some(x => /safety/i.test(x)), `${c.model}: no safety setting`);
     assert.ok(sentImages(c.input).every(x => x.startsWith('data:image/jpeg;base64,')));
@@ -648,6 +648,13 @@ test('the guards: no Cloudflare key, the cap, a character with nothing approved,
     JSON.stringify([{ step: 'video', model: 'x', usd: production.MONTHLY_CAP_USD - spent - 0.1, outcome: 'done' }]));
   assert.throws(() => swap.make(s.id, 1), /This month's cap is \$30/);
   run(`DELETE FROM character_swaps WHERE source_kind = 'upload' AND file IS NULL`);
+  // The brand's own cap (lib/spend.js) stops it too, under the machine's cap.
+  const spend = await import('../lib/spend.js');
+  spend.setLimits(1, { cap: 0.01 });
+  try {
+    assert.throws(() => swap.make(s.id, 1), e => e instanceof spend.SpendCapError && /Stage → Spend/.test(e.message));
+    assert.equal(swap.get(s.id).status, 'ready', 'nothing started');
+  } finally { spend.setLimits(1, { cap: null }); }
   assert.throws(() => swap.create({ characterId: 'nobody', source: { kind: 'upload' }, file: uploaded(SRC) }), /Nobody Yet has no approved picture yet/);
   assert.equal(swap.readiness({ route: 'seedance', input: s.input }).ok, true);
   // Kling needs the Replicate key and not Cloudflare's.

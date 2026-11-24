@@ -45,7 +45,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { UPLOAD_DIR, DATA_DIR, config } from './config.js';
+import { DATA_DIR, config } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { db, one, all, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as characters from './characters.js';
@@ -75,7 +76,7 @@ const r1 = x => Math.round(x * 10) / 10;
 const r2 = x => Math.round(x * 100) / 100;
 const sum = xs => r2(xs.reduce((a, x) => a + (Number(x) || 0), 0));
 const hex = () => crypto.randomBytes(6).toString('hex');
-const up = f => (f ? path.join(UPLOAD_DIR, path.basename(f)) : null);
+const up = f => (f ? brandFileForRead('uploads', path.basename(f)) : null);
 
 export const get = id => one('SELECT * FROM character_swaps WHERE id = ? AND brand_id = ?', Number(id), B());
 export const forCharacter = id => all('SELECT * FROM character_swaps WHERE character_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 50', String(id), B());
@@ -299,14 +300,19 @@ export function promptSize(s) {
 // waiting for the anchor's yes is held, so the month never pays an anchor for a video it could not finish.
 // A call counts in the month it was sent (its `at`): the real background can be approved in a later month than the swap.
 // The real background's cut-outs still to come are held while it runs, like the video behind an anchor.
-// One total for the machine (one Cloudflare account and one Replicate key pay); the per-brand cap comes in PR6.
-const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
-export function monthOf() {
+// One total for the machine (one Cloudflare account and one Replicate key pay), and one per brand for its own cap.
+// With no arguments, this month for the machine; with a month key ('YYYY-MM') and a brand, that brand's month
+// (lib/spend.js brandMonth). A background still running holds its rest in the current month only.
+export function monthOf(key, brandId) {
   let made = 0;
   let charged = 0;
-  const since = one("SELECT datetime('now', 'start of month') AS t").t;
-  const inMonth = c => !c.at || String(c.at).replace('T', ' ').slice(0, 19) >= since;
-  for (const r of all(`SELECT status, estimate_usd, calls, background, ${THIS_MONTH} AS current FROM character_swaps WHERE ${THIS_MONTH} OR background LIKE '%"approved_at"%' /* every brand */`)) {
+  const [when, at] = spend.inMonth('approved_at', key);
+  const since = key === undefined ? one("SELECT datetime('now', 'start of month') AS t").t : `${key}-01 00:00:00`;
+  const until = key === undefined ? null : one("SELECT datetime(?, '+1 month') AS t", since).t;
+  const inMonth = c => { const t = String(c.at).replace('T', ' ').slice(0, 19); return !c.at || (t >= since && (until === null || t < until)); };
+  const now = key === undefined || key === spend.monthKey();
+  for (const r of all(`SELECT status, estimate_usd, calls, background, ${when} AS current FROM character_swaps
+      WHERE (${when} OR background LIKE '%"approved_at"%') AND (? IS NULL OR brand_id = ?) /* every brand */`, ...at, ...at, ...spend.brandSql(brandId))) {
     const calls = (json(r.calls, []) || []).filter(inMonth);
     for (const c of calls) {
       if (['done', 'running'].includes(c.outcome)) made += Number(c.usd) || 0;
@@ -314,7 +320,7 @@ export function monthOf() {
     }
     if (r.status === 'anchor' && r.current) made += Number(r.estimate_usd) || 0;
     const bg = json(r.background, null);
-    if (bg?.status === 'running') {
+    if (now && bg?.status === 'running') {
       const sent = (json(r.calls, []) || []).filter(c => c.model === realbg.MODEL && c.at >= bg.approved_at && ['done', 'running', 'unknown'].includes(c.outcome));
       made += Math.max(0, (Number(bg.estimate_usd) || 0) - sent.reduce((a, c) => a + (Number(c.usd) || 0), 0));
     }
@@ -328,6 +334,7 @@ function canSpend(usd, what, own = 0) {
   if (spent + usd > production.MONTHLY_CAP_USD + 1e-9) {
     throw new Error(`This month's cap is $${production.MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent, running or held, and ${what} needs about $${usd.toFixed(2)}.`);
   }
+  spend.guard('media', Math.max(0, usd - own));   // the brand's own cap (lib/spend.js), which counts `own` already
 }
 
 // A swap still running or being prepared when the app stopped: what was sent may have been charged, and is said so.
@@ -718,7 +725,7 @@ export function sourceInfo(kind, ref) {
 // The source's file, copied into the uploads under the swap's own name. A Radar save's video is its clean copy or a fresh
 // download (free, local); a piece gives its own footage before its words.
 async function fetchSource(s) {
-  const to = ext => path.join(UPLOAD_DIR, `swap-${s.id}-source-${hex()}${ext}`);
+  const to = ext => brandFile('uploads', `swap-${s.id}-source-${hex()}${ext}`);
   const copy = from => { const t = to(path.extname(from) || '.mp4'); try { fs.linkSync(from, t); } catch { fs.copyFileSync(from, t); } return t; };
   if (s.source_kind === 'radar') {
     const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(s.source_ref), B());
@@ -800,7 +807,7 @@ export async function prepare(id, { prompt } = {}) {
       kept = r1(Math.min(meta.duration, MAX_SECONDS));
       if (!s.input || !fs.existsSync(up(s.input))) {
         stage(id, `getting the video ready: 720p, ${kept} s`);
-        input = path.join(UPLOAD_DIR, `swap-${id}-in-${hex()}.mp4`);
+        input = brandFile('uploads', `swap-${id}-in-${hex()}.mp4`);
         const scale = meta.width <= meta.height ? `scale=${Math.min(720, meta.width - (meta.width % 2))}:-2` : `scale=-2:${Math.min(720, meta.height - (meta.height % 2))}`;
         await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', source, '-t', String(kept), '-vf', scale, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
           ...(meta.audio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-movflags', '+faststart', input], { timeout: 300_000 });
@@ -897,7 +904,7 @@ async function runAnchor(id) {
       if (list[k]) continue;
       stage(id, parts.length > 1 ? `making the anchor picture for part ${k + 1} of ${parts.length}` : 'making the anchor picture');
       const at = await anchorTime(up(s.input), p.start, p.end - p.start);
-      const frame = path.join(UPLOAD_DIR, `swap-${id}-frame-${hex()}.jpg`);
+      const frame = brandFile('uploads', `swap-${id}-frame-${hex()}.jpg`);
       await frameAt(source, at, frame);
       const m = await production.probe(frame);
       const prompt = framePrompt(c, plan, { refs: refs.length, later: k > 0 });
@@ -920,7 +927,7 @@ async function runVideo(id) {
     const plan = json(s.plan);
     if (s.route === 'photo') return await runPhoto(id, s, c, plan);
     const input = up(s.input);
-    const raw = path.join(UPLOAD_DIR, `swap-${id}-raw-${hex()}.mp4`);
+    const raw = brandFile('uploads', `swap-${id}-raw-${hex()}.mp4`);
     const prompts = {};
     const parts = piecesOf(s).pieces;
     const anchors = anchorList(s, parts);
@@ -1116,7 +1123,7 @@ function done(id, { result, compare, startStrip = null, qa: checked, prompts, ba
     ...(s.media === 'photo' ? {} : { background: 'generated' }),
     is_ai: true, human_review: 'pending', ai_label: true,
   };
-  fs.writeFileSync(path.join(UPLOAD_DIR, `swap-${id}-manifest.json`), JSON.stringify(manifest, null, 2));
+  fs.writeFileSync(brandFile('uploads', `swap-${id}-manifest.json`), JSON.stringify(manifest, null, 2));
   run(`UPDATE character_swaps SET status = 'done', stage = NULL, error = NULL, result = ?, compare = ?, start_strip = ?, qa = ?, manifest = ?, finished_at = CURRENT_TIMESTAMP${background ? ', background = ?' : ''} WHERE id = ? AND brand_id = ?`,
     result, compare, startStrip, JSON.stringify(checked), JSON.stringify(manifest), ...(background ? [JSON.stringify(background)] : []), id, B());
 }
@@ -1304,7 +1311,7 @@ async function runBackground(id) {
       models: [...new Set(calls.filter(x => x.outcome === 'done').map(x => x.model))], calls, estimate_usd: r2((Number(now.estimate_usd) || 0) + (Number(backgroundOf(now).estimate_usd) || 0)), paid_usd: now.paid_usd,
       output_sha256: crypto.createHash('sha256').update(bytes).digest('hex'), qa_status: status, is_ai: true, human_review: 'pending', ai_label: true,
     };
-    fs.writeFileSync(path.join(UPLOAD_DIR, `swap-${id}-real-manifest.json`), JSON.stringify(manifest, null, 2));
+    fs.writeFileSync(brandFile('uploads', `swap-${id}-real-manifest.json`), JSON.stringify(manifest, null, 2));
     setBackground(id, { status: 'done', stage: null, error: null, result, compare, sides, qa: qaOut, manifest, finished_at: new Date().toISOString() });
   } catch (e) { failBackground(id, e); }
 }
@@ -1322,7 +1329,7 @@ export async function makePiece(id, userId = null, { version = 'model' } = {}) {
   if (made && production.get(made)) throw new Error(`A piece was made from it already: #${made}.`);
   const from = up(real ? bg.result : s.result);
   if (!fs.existsSync(from)) throw new Error('Its file is missing.');
-  const to = path.join(UPLOAD_DIR, `src-${crypto.randomBytes(12).toString('hex')}${path.extname(from)}`);
+  const to = brandFile('uploads', `src-${crypto.randomBytes(12).toString('hex')}${path.extname(from)}`);
   fs.copyFileSync(from, to);
   try {
     const pid = await production.createUpload({ path: to, mimetype: s.media === 'photo' ? 'image/jpeg' : 'video/mp4' }, { userId });

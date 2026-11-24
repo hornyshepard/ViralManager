@@ -24,7 +24,7 @@ const production = await import('../lib/production.js');
 const scheduler = await import('../lib/scheduler.js');
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 // The simulated TikTok: two creators, each with a token and their own posts. `down` makes one token fail.
 const people = {
@@ -88,7 +88,7 @@ const post = (u, body = {}, uid = 2) => realFetch(base + u, { method: 'POST', re
 const msg = r => { const q = new URL(r.headers.get('location'), base).searchParams; return q.get('err') || q.get('ok') || ''; };
 const finished = title => {
   const file = `acct-test-${Math.random().toString(16).slice(2)}.mp4`;
-  fs.writeFileSync(path.join(UPLOAD_DIR, file), Buffer.alloc(2000, 1));
+  fs.writeFileSync(path.join(UPLOADS, file), Buffer.alloc(2000, 1));
   return Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, status, duration, outputs) VALUES (1, 'upload', 'video', ?, 'done', 1, ?)`,
     title, JSON.stringify([{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
 };

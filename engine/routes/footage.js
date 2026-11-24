@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
-import { config, UPLOAD_DIR } from '../lib/config.js';
+import { config } from '../lib/config.js';
+import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
@@ -20,7 +21,7 @@ import * as plans from '../lib/account-plans.js';
 export const footageRouter = Router();
 
 const upload = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, footage.fileName(file)) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, footage.fileName(file)) }),
   limits: { fileSize: footage.FILE_MAX_MB * 1024 * 1024, files: footage.FILES_MAX },
   fileFilter: (req, file, cb) => { const ok = Boolean(footage.kindOf(file)); if (!ok) (req.refused ||= []).push(file.originalname); cb(null, ok); },
 });
@@ -144,14 +145,16 @@ footageRouter.post('/api/footage', limit({ name: 'api', max: 60, windowMs: 60 * 
 footageRouter.get('/footage/:id/file', requireUser, (req, res) => {
   const f = /^\d+$/.test(req.params.id) ? footage.get(req.params.id) : null;
   if (!f) return res.status(404).end();
-  const file = path.basename(f.file);
-  if (req.query.download) return res.download(path.join(UPLOAD_DIR, file), f.name || file, err => { if (err && !res.headersSent) res.status(404).end(); });
-  res.type(f.mime || path.extname(file)).sendFile(file, { root: UPLOAD_DIR }, err => { if (err && !res.headersSent) res.status(404).end(); });
+  const full = brandFileForRead('uploads', path.basename(f.file));
+  const file = path.basename(full);
+  if (req.query.download) return res.download(full, f.name || file, err => { if (err && !res.headersSent) res.status(404).end(); });
+  res.type(f.mime || path.extname(file)).sendFile(file, { root: path.dirname(full) }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 footageRouter.get('/footage/:id/poster', requireUser, (req, res) => {
   const f = /^\d+$/.test(req.params.id) ? footage.get(req.params.id) : null;
   if (!f?.poster) return res.status(404).end();
-  res.type('jpg').sendFile(path.basename(f.poster), { root: UPLOAD_DIR }, err => { if (err && !res.headersSent) res.status(404).end(); });
+  const poster = brandFileForRead('uploads', path.basename(f.poster));
+  res.type('jpg').sendFile(path.basename(poster), { root: path.dirname(poster) }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 // "Make a piece": the upload path of lib/production.js, from the clip. The piece's page follows it.

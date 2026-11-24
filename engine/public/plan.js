@@ -1,5 +1,5 @@
 // Vetto light, the Plan view of a space (24 Nov 2026): the steps as cards on a canvas, after BoardUI (white steps, the
-// space's colour on the edge only, no violet fill) and the 11 motions Dumitru kept in the Plan Motion Lab:
+// space's colour on the edge only, no violet fill) and the 11 motions kept in the Plan Motion Lab:
 //   the plan writes itself · the result travels · each space works its own way · waiting lifts the step · the money
 //   shows before it moves · a new step makes room · a finished space folds · replay the run · the finish line ·
 //   zoom changes what you see · a ghost shows where a new step goes.

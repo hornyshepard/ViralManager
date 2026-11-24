@@ -154,3 +154,10 @@ test('"Make it now" in the chat takes the account too; the card counts today\'s 
   run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at, account_id) VALUES (1, ?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
   assert.match(await get('/to-post/accounts'), /<dt>How often<\/dt><dd>3 a day · 1 posted today<\/dd>/);
 });
+
+test('the plan card example: the kit audience when there is one, else a neutral line', async () => {
+  const audience = () => plans.FIELDS.find(f => f.key === 'audience').placeholder;
+  assert.equal(audience(), 'e.g. who they are, their age, when they watch', 'brand 1 has no audience in its kit');
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  assert.equal(await withTestBrand(() => audience()), 'e.g. People with a small garden');
+});

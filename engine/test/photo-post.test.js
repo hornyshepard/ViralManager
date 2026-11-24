@@ -2,6 +2,7 @@
 // its slides become contact sheets (slide 1 alone, then four per image), the sound and the numbers are kept, and the
 // images and the sound are deleted. TikTok is simulated: no network.
 import { test, before, after } from 'node:test';
+import './as-feedme.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -81,9 +82,9 @@ test('a photo post behind a short link becomes a pack of slides, sound and numbe
   assert.equal(pack.stats.uploader_url, 'https://www.tiktok.com/@maker');
   assert.ok(pack.music, 'the sound was measured');
   assert.ok(stages.includes('reading the photo post'));
-  const left = fs.readdirSync(path.join(vp.PACK_DIR, '31')).sort();
+  const left = fs.readdirSync(vp.packDir(31, 1)).sort();
   assert.deepEqual(left, ['pack.json', 's_01.jpg', 's_02.jpg', 'sheet.jpg'], 'only the contact sheets and the numbers stay');
-  const [w, h] = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path.join(vp.PACK_DIR, '31', 's_01.jpg')]).toString().trim().split(',').map(Number);
+  const [w, h] = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path.join(vp.packDir(31, 1), 's_01.jpg')]).toString().trim().split(',').map(Number);
   assert.ok(w >= 768 && h >= 1024, `four slides per image, large enough to read (${w}x${h})`);
 
   const brief = vp.packBrief(pack);

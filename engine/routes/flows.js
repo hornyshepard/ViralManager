@@ -33,7 +33,7 @@ const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; retur
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
 
 // ---------------------------------------------------------------- /light
-// Mercury OS (Jason Yuan, 2019) as the model (Dumitru, 13 Nov 2026): one line to say what you want (the Locus), and the
+// Mercury OS (Jason Yuan, 2019) as the model (13 Nov 2026): one line to say what you want (the Locus), and the
 // spaces made so far on a Timeline. Saying it makes a space named after it; inside, the steps are modules in a row.
 // Blueprints: ready asks, for a first try.
 const BLUEPRINTS = [

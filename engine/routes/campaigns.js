@@ -5,14 +5,17 @@
 // - /campaigns: the list, under Posting (a campaign is built on posts that worked; the menu keeps its five places);
 // - /campaigns/new: pick a post, or paste its link and its numbers (they land in the results log, lib/results-log.js);
 // - /campaigns/:id: the 8 cards; the channels' Make it hands the campaign's words to the producers that exist;
-// - /campaigns/:id/export: one page, for a deck for FeedMe.
+// - /campaigns/:id/export: one page, for a deck for the brand.
 // "Make a campaign from this" on Posting → Posted opens /campaigns/new?piece=<id>.
 import fs from 'node:fs';
 import { Router } from 'express';
-import { html, raw, page, pageHead, flash, chip, info, stepBar, working, localTime, errorText, tabs, STAGE_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, chip, info, stepBar, working, localTime, errorText, tabs, stageTabs } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { config, modes } from '../lib/config.js';
 import { all } from '../lib/db.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { faceOf, lookOf } from '../lib/brandbook.js';
+import { money } from '../lib/market.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as campaigns from '../lib/campaigns.js';
@@ -86,7 +89,7 @@ campaignsRouter.get('/campaigns', requireUser, (req, res) => {
     ${pageHead({ title: archived ? 'Archived campaigns' : 'Campaigns', back: archived ? ['/campaigns', 'Campaigns'] : null,
     actions: archived ? '' : html`<a class="button primary" href="/campaigns/new">New campaign</a>`,
     lead: html`A campaign grows a post that worked into several channels, in 8 fixed steps. ${info('campaigns', 'What is a campaign here?', 'Content is many fast posts. A campaign is rarer: it starts from a post you mark as working, and Vetto proposes each step for you to edit, approve or turn down.')}` })}
-    ${archived ? '' : tabs(STAGE_TABS, req.path)}
+    ${archived ? '' : tabs(stageTabs(), req.path)}
     ${rows.length ? html`<ul class="cg-list">${rows.map(card)}</ul>`
     : html`<div class="empty"><p><b>${archived ? 'Nothing archived.' : 'No campaign yet.'}</b></p>${archived ? '' : html`<p>A campaign starts from a posted piece that worked: pick it, or paste its link and its numbers.</p>
       <a class="button" href="/campaigns/new">Start from a post</a>`}</div>`}
@@ -153,10 +156,10 @@ campaignsRouter.post('/campaigns', requireUser, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- one campaign
-const valueView = (f, v) => (f.type === 'lines' ? (v?.length ? html`<ul class="cg-lines">${v.map(x => html`<li>${x}</li>`)}</ul>` : '–')
-  : f.type === 'number' ? (v === null || v === undefined || v === '' ? '–' : `€${Number(v).toLocaleString('en')}`)
+const valueView = (f, v, market) => (f.type === 'lines' ? (v?.length ? html`<ul class="cg-lines">${v.map(x => html`<li>${x}</li>`)}</ul>` : '–')
+  : f.type === 'number' ? (v === null || v === undefined || v === '' ? '–' : money(Number(v), market))
     : f.type === 'date' ? dayLabel(v) : (v === null || v === undefined || v === '' ? '–' : String(v)));
-const dl = (fields, data) => html`<dl class="dl cg-dl">${fields.map(f => html`<dt>${f.label}</dt><dd>${valueView(f, campaigns.getPath(data, f.path))}</dd>`)}</dl>`;
+const dl = (fields, data, market) => html`<dl class="dl cg-dl">${fields.map(f => html`<dt>${f.label}</dt><dd>${valueView(f, campaigns.getPath(data, f.path), market)}</dd>`)}</dl>`;
 
 function fieldInput(f, v) {
   if (f.type === 'long') return html`<label class="span2">${f.label}<textarea name="${f.path}" rows="3" maxlength="800">${v ?? ''}</textarea></label>`;
@@ -178,9 +181,9 @@ function editForm(c, key, s) {
         <div class="grid-form">${fs.map(f => fieldInput(f, campaigns.getPath(s.data, f.path)))}</div>`)}
       <div class="form-actions"><button>Save the changes</button></div></form></details>`;
 }
-const proposeForm = (c, key, { primary = false, again = false } = {}) => html`<form method="post" action="/campaigns/${c.id}/steps/${key}/propose" class="cg-propose">
+const proposeForm = (c, key, brand, { primary = false, again = false } = {}) => html`<form method="post" action="/campaigns/${c.id}/steps/${key}/propose" class="cg-propose">
   <label><span>${again ? 'What should change?' : 'Anything Vetto should know?'} <span class="muted">(optional)</span></span>
-    <textarea name="note" rows="2" maxlength="${campaigns.NOTE_MAX}" placeholder="${again ? 'e.g. shorter; for people over 30; leave the voucher out' : 'e.g. €100 at most; Amsterdam only; it must be ready by Friday'}"></textarea></label>
+    <textarea name="note" rows="2" maxlength="${campaigns.NOTE_MAX}" placeholder="${again ? 'e.g. shorter; for people over 30; leave the voucher out' : `e.g. ${money(100, brand.market)} at most; ${brand.market.place} only; it must be ready by Friday`}"></textarea></label>
   <button class="${primary ? 'primary' : ''}">${again ? 'Propose again' : 'Propose'} · ${costText(key)}</button></form>`;
 const tiny = (action, label, { cls = 'quiet small', confirm = '' } = {}) => html`<form method="post" action="${action}" class="cg-inline"${confirm ? raw(` onsubmit="return confirm('${confirm}')"`) : ''}><button class="${cls}">${label}</button></form>`;
 
@@ -217,7 +220,7 @@ function ideaView(c, s, ctx) {
 }
 
 // ---------------------------------------------------------------- the channels: the slots and their Make it
-function makeView(c, st, slot, lead) {
+function makeView(c, st, slot, lead, brand) {
   const w = campaigns.wordsFor(st, slot.key);
   const p = lead?.p;
   if (slot.key === 'ads') {
@@ -245,10 +248,10 @@ function makeView(c, st, slot, lead) {
         <label>Product <select name="product">${drops.PRODUCTS.map(x => html`<option ${x === w.product ? raw('selected') : ''}>${x}</option>`)}</select></label>
         <label>Sizes <input name="sizes" value="S,M,L,XL" maxlength="40"></label>
         <label class="span2">The line on it <input name="headline" required maxlength="140" value="${w.line}"></label>
-        <label class="span2">The code from the FeedMe app <input name="code" required maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="e.g. PLZDROP"></label>
-        <label class="check span2"><input type="checkbox" name="logo" value="1"> <span>Show the FeedMe logo (the face) on the page</span></label>
+        <label class="span2">The code from the ${brand.core.name} app <input name="code" required maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="e.g. PLZDROP"></label>
+        ${faceOf(brand) ? html`<label class="check span2"><input type="checkbox" name="logo" value="1"> <span>Show the ${brand.core.name} logo (the ${lookOf(brand).logo?.noun || 'logo'}) on the page</span></label>` : ''}
         <div class="form-actions span2"><button>Publish the drop page</button></div></form>
-      <p class="meta">People reserve with the code the FeedMe app shows, so the drop needs the app. No money is taken.</p></details></div>`;
+      <p class="meta">People reserve with the code the ${brand.core.name} app shows, so the drop needs the app. No money is taken.</p></details></div>`;
   }
   return html`<p class="meta">Making this channel is not built yet.</p>`;
 }
@@ -262,21 +265,21 @@ function channelsView(c, st, s, ctx) {
     return html`<li class="cg-slot${skipped ? ' skipped' : ''}" id="slot-${slot.key}">
       <div class="cg-slot-head"><h3>${slot.label}</h3>${skipped ? chip('', 'Skipped') : x.owner ? chip('', x.owner) : ''}<span class="meta">${slot.sub}</span></div>
       ${skipped ? html`<div class="cg-acts"><span class="meta">Skipped by ${ctx.names.get(skipped.by) || 'the team'}.</span>${tiny(`/campaigns/${c.id}/slots/${slot.key}/unskip`, 'Bring it back')}</div>`
-      : html`${s.data ? dl(fields, d) : ''}
-        ${live ? makeView(c, st, slot, ctx.lead) : ''}
+      : html`${s.data ? dl(fields, d, ctx.brand.market) : ''}
+        ${live ? makeView(c, st, slot, ctx.lead, ctx.brand) : ''}
         ${c.archived_at ? '' : tiny(`/campaigns/${c.id}/slots/${slot.key}/skip`, 'Skip this channel')}`}
     </li>`;
   })}</ul>`;
 }
 
 // ---------------------------------------------------------------- measurement: per slot, the timeline, the links
-function measurementView(c, s) {
+function measurementView(c, s, market) {
   const d = s.data;
   const live = campaigns.SLOTS.filter(x => !c.skipped[x.key]);
   const list = campaigns.dropsOf(c.id);
   const cts = social.list().filter(a => a.ct);
   return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>KPI</th><th>Target</th><th>How it is tracked</th><th>Budget</th></tr></thead>
-    <tbody>${live.map(x => { const r = d.per_slot?.[x.key] || {}; const b = d.budget?.[x.key]; return html`<tr><td>${x.label}</td><td>${r.kpi || '–'}</td><td>${r.target || '–'}</td><td>${r.tracking || '–'}</td><td class="tnum">${b === null || b === undefined ? '–' : `€${b}`}</td></tr>`; })}</tbody></table></div>
+    <tbody>${live.map(x => { const r = d.per_slot?.[x.key] || {}; const b = d.budget?.[x.key]; return html`<tr><td>${x.label}</td><td>${r.kpi || '–'}</td><td>${r.target || '–'}</td><td>${r.tracking || '–'}</td><td class="tnum">${b === null || b === undefined ? '–' : money(b, market, { grouping: false })}</td></tr>`; })}</tbody></table></div>
     <dl class="dl cg-dl"><dt>Timeline</dt><dd>${d.timeline?.length ? html`<ul class="cg-lines">${d.timeline.map(t => html`<li>${t}</li>`)}</ul>` : '–'}</dd><dt>Debrief</dt><dd>${dayLabel(d.debrief)}</dd></dl>
     <p class="cg-label">Tracked links</p>
     <ul class="cg-lines">${list.map(x => html`<li>Drop “${x.headline}”: <code>${config.baseUrl}/d/${x.slug}?utm=c${c.id}</code> (${x.n} reserved)</li>`)}
@@ -296,7 +299,7 @@ function stepCard(c, st, key, ctx) {
   const state = s.status === 'pending' ? chip('tint', 'Vetto is writing') : approved ? chip('ok', meta.gate ? `Gate ${meta.gate} passed` : 'Approved')
     : s.status === 'rejected' ? chip('bad', 'Turned down') : s.status === 'error' ? chip('bad', 'Stopped') : s.data ? chip(meta.gate ? 'warn' : '', meta.gate ? `Gate ${meta.gate} waits` : 'To approve') : '';
   const has = Boolean(s.data);
-  const special = key === 'idea' && has ? ideaView(c, s, ctx) : key === 'channels' ? channelsView(c, st, s, ctx) : key === 'measurement' && has ? measurementView(c, s) : has ? dl(campaigns.fieldsOf(key, s.data), s.data) : '';
+  const special = key === 'idea' && has ? ideaView(c, s, ctx) : key === 'channels' ? channelsView(c, st, s, ctx) : key === 'measurement' && has ? measurementView(c, s, ctx.brand.market) : has ? dl(campaigns.fieldsOf(key, s.data), s.data, ctx.brand.market) : '';
   const approver = ctx.names.get(s.approved_by);
   const editable = has && !approved && s.status !== 'pending' && !c.archived_at;
   return html`<li class="card cg-step${isCurrent ? ' now' : ''}${approved ? ' done' : ''}" id="step-${key}">
@@ -315,12 +318,12 @@ function stepCard(c, st, key, ctx) {
         ${c.archived_at ? '' : tiny(`/campaigns/${c.id}/steps/${key}/reopen`, meta.gate && s.approved_by !== ctx.user.id ? 'Veto: reopen' : 'Reopen')}`
       : s.status === 'pending' ? ''
       : !has && blocked ? html`<p class="meta">${prev && !campaigns.isApproved(st[prev.key]) ? `After step ${i}, ${prev.label}.` : blocked}</p>`
-      : !has ? proposeForm(c, key, { primary: isCurrent })
+      : !has ? proposeForm(c, key, ctx.brand, { primary: isCurrent })
       : html`<div class="cg-acts">${key === 'idea' ? '' : html`<form method="post" action="/campaigns/${c.id}/steps/${key}/approve" class="cg-inline"><button class="${isCurrent && s.status !== 'rejected' ? 'primary' : ''}" ${s.status === 'rejected' ? raw('disabled') : ''}>${meta.gate ? `Approve the brief (Gate ${meta.gate})` : 'Approve'}</button></form>`}
           ${key === 'brief' && s.status !== 'rejected' ? tiny(`/campaigns/${c.id}/brief/reject`, 'Not this brief') : ''}</div>
         ${key === 'idea' ? html`<p class="meta">Gate 2: pick one route; Dumitru or Alina. Kill the ones you would not run.</p>` : ''}
         ${editable ? editForm(c, key, s) : ''}
-        ${blocked ? '' : html`<details class="cg-more"><summary>Propose again</summary>${proposeForm(c, key, { again: true })}</details>`}`}
+        ${blocked ? '' : html`<details class="cg-more"><summary>Propose again</summary>${proposeForm(c, key, ctx.brand, { again: true })}</details>`}`}
     </div>
   </li>`;
 }
@@ -338,7 +341,7 @@ function madeView(c) {
 
 function campaignPage(req, c) {
   const st = campaigns.steps(c.id);
-  const ctx = { user: req.user, names: names(), current: campaigns.currentIndex(st), pieces: campaigns.proofPieces(c) };
+  const ctx = { user: req.user, brand: brandCtx(), names: names(), current: campaigns.currentIndex(st), pieces: campaigns.proofPieces(c) };
   ctx.lead = ctx.pieces[0] || null;
   const phase = campaigns.phaseOf(st);
   const pending = Object.values(st).some(s => s.status === 'pending') || campaigns.madeOf(c).some(m => m.remix?.status === 'pending');
@@ -424,6 +427,7 @@ campaignsRouter.post('/campaigns/:id/restore', requireUser, act((c, req, res) =>
 campaignsRouter.post('/campaigns/:id/make/:slot', requireUser, async (req, res) => {
   const c = campaignOr404(req, res);
   if (!c) return;
+  const brand = brandCtx();
   const key = req.params.slot;
   const here = `/campaigns/${c.id}#slot-${key}`;
   try {
@@ -459,7 +463,7 @@ campaignsRouter.post('/campaigns/:id/make/:slot', requireUser, async (req, res) 
       const b = req.body || {};
       const d = drops.fromCampaign(c.id, { product: b.product, headline: b.headline, sizes: b.sizes, code: b.code, logo: b.logo === '1' });
       campaigns.recordMade(c.id, key, 'drop', d.id);
-      return back(res, here, `The drop page is live: ${config.baseUrl}/d/${d.slug}?utm=c${c.id}. Put the code ${d.unlock_code} in the FeedMe app.`);
+      return back(res, here, `The drop page is live: ${config.baseUrl}/d/${d.slug}?utm=c${c.id}. Put the code ${d.unlock_code} in the ${brand.core.name} app.`);
     }
     throw new Error('Making this channel is not built yet.');
   } catch (e) { back(res, here, e.message, true); }
@@ -470,6 +474,7 @@ campaignsRouter.get('/campaigns/:id/export', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const c = campaignOr404(req, res);
   if (!c) return;
+  const brand = brandCtx();
   const st = campaigns.steps(c.id);
   const d = k => st[k].data || {};
   const draft = k => (st[k].data && !campaigns.isApproved(st[k]) ? html` <span class="pill">draft</span>` : '');
@@ -481,19 +486,19 @@ campaignsRouter.get('/campaigns/:id/export', requireUser, (req, res, next) => {
   res.send(page(req, `${c.name}: one-pager`, html`${css()}
     <article class="cg-export">
       <p class="cg-actions-bar no-print"><a class="button quiet" href="/campaigns/${c.id}">← Back to the campaign</a><button type="button" class="button" onclick="print()">Print or save as PDF</button></p>
-      <header><p class="meta">FeedMe · campaign one-pager · ${dayLabel(new Date().toLocaleDateString('sv-SE'))}</p><h1>${c.name}</h1>
+      <header><p class="meta">${brand.core.name} · campaign one-pager · ${dayLabel(new Date().toLocaleDateString('sv-SE'))}</p><h1>${c.name}</h1>
         ${d('brief').message ? html`<p class="cg-ex-lead">${d('brief').message}${draft('brief')}</p>` : ''}</header>
       <section><h2>Proof: the post that worked</h2>${lead ? html`<p><b>“${lead.hook}”</b>${lead.posts[0] ? html` · ${campaigns.numbersText(lead.posts[0].numbers)}` : ''}</p>` : ''}
         ${d('proof').worked?.length ? html`<ul>${d('proof').worked.map(x => html`<li>${x}</li>`)}</ul>${draft('proof')}` : ''}</section>
       <section class="cg-ex-two"><div><h2>Objective${draft('objective')}</h2><p>${o.problem || '–'}</p>
-        <p class="meta">KPI: ${o.kpi || '–'} · target ${o.target || '–'} · budget ${o.budget_eur === null || o.budget_eur === undefined ? '–' : `€${o.budget_eur}`} · ${o.start ? `${dayLabel(o.start)} to ${dayLabel(o.end)}` : 'dates to set'}</p></div>
+        <p class="meta">KPI: ${o.kpi || '–'} · target ${o.target || '–'} · budget ${o.budget_eur === null || o.budget_eur === undefined ? '–' : money(o.budget_eur, brand.market, { grouping: false })} · ${o.start ? `${dayLabel(o.start)} to ${dayLabel(o.end)}` : 'dates to set'}</p></div>
         <div><h2>Insight${draft('insight')}</h2><p>${d('insight').truth || '–'}</p><p class="meta">${d('insight').tension || ''}</p></div></section>
-      <section><h2>Strategy${draft('strategy')}</h2>${dl(campaigns.fieldsOf('strategy'), d('strategy'))}</section>
+      <section><h2>Strategy${draft('strategy')}</h2>${dl(campaigns.fieldsOf('strategy'), d('strategy'), brand.market)}</section>
       <section><h2>The idea${route ? '' : html` <span class="pill">not chosen yet</span>`}</h2>${route ? html`<p class="cg-line">“${route.line}”</p><p><b>${route.title}.</b> ${route.idea}</p>` : ''}</section>
       <section><h2>Channels${draft('channels')}</h2><div class="table-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>Role</th><th>Message</th><th>KPI</th><th>Cost</th><th>Owner</th></tr></thead>
-        <tbody>${live.map(x => { const r = ch.slots?.[x.key] || {}; return html`<tr><td>${x.label}</td><td>${r.role || '–'}</td><td>${r.message || '–'}</td><td>${r.kpi || '–'}</td><td class="tnum">${r.cost_eur === null || r.cost_eur === undefined ? '–' : `€${r.cost_eur}`}</td><td>${r.owner || '–'}</td></tr>`; })}</tbody></table></div></section>
+        <tbody>${live.map(x => { const r = ch.slots?.[x.key] || {}; return html`<tr><td>${x.label}</td><td>${r.role || '–'}</td><td>${r.message || '–'}</td><td>${r.kpi || '–'}</td><td class="tnum">${r.cost_eur === null || r.cost_eur === undefined ? '–' : money(r.cost_eur, brand.market, { grouping: false })}</td><td>${r.owner || '–'}</td></tr>`; })}</tbody></table></div></section>
       <section><h2>Measurement and calendar${draft('measurement')}</h2>${m.timeline?.length ? html`<ul>${m.timeline.map(t => html`<li>${t}</li>`)}</ul>` : html`<p class="meta">Not planned yet.</p>`}
-        <p class="meta">Debrief: ${dayLabel(m.debrief)}${m.budget ? ` · budget split: ${live.map(x => `${x.label} €${m.budget[x.key] ?? 0}`).join(', ')}` : ''}</p></section>
+        <p class="meta">Debrief: ${dayLabel(m.debrief)}${m.budget ? ` · budget split: ${live.map(x => `${x.label} ${money(m.budget[x.key] ?? 0, brand.market, { grouping: false })}`).join(', ')}` : ''}</p></section>
       <footer class="meta">Built on a post the team marked as working. ADC notes used: ${cited.join(', ') || 'none'}. Made with Vetto.</footer>
     </article>`, { bare: true }));
 });

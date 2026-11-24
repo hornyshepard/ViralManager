@@ -300,3 +300,17 @@ test('whole loop, end to end', async () => {
   assert.match((await get(`/files/${f}`)).location, /\/login/);
   assert.equal((await get('/files/..%2F..%2Fengine.db', A)).status, 404);
 });
+
+test('drop page of a Test Brand drop uses its brand', async () => {
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const { findForbidden } = await import('./brand1-words.js');
+  const { run } = await import('../lib/db.js');
+  const tb = await withTestBrand(() => one(`SELECT id FROM brands WHERE slug = 'testbrand'`));
+  run(`INSERT INTO drops (brand_id, slug, product, headline, sizes, logo, unlock_code) VALUES (?, 'tb-drop', 'Tote', 'Rake it', 'S,M', 1, 'AB12')`, tb.id);
+  const page = (await get('/d/tb-drop')).text;   // no session: the brand comes from the drop row
+  assert.match(page, /Test Brand Tote: "Rake it"/);
+  assert.match(page, /Code from the Test Brand app/);
+  assert.match(page, /<title>Rake it · Test Brand<\/title>/);
+  assert.deepEqual(findForbidden(page), []);
+  assert.doesNotMatch(page, /\/static\/feedme\/|class="mascot"/, 'no logo in its kit: no <img>, never the brand 1 icon');
+});

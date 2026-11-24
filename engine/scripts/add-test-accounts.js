@@ -1,16 +1,14 @@
-// Adds the 4 TikTok accounts of October's test (Dumitru and Alina, 8 Oct 2026), by the names the team gave them on
-// 27 Oct (Dumitru: "astea sunt denumirile conturilor noastre"): FMPT2, Fred Mey (PS2), Frank May (Real) and Hongry
-// Royalty, in that order. Each has its App Store campaign code (ct) for the link in bio, and the posts a day of the
-// plan's starting pace (PLAN-CONTURI.md, kept from the account each one replaces). The handles stay empty: the first
-// post marked with a link from each account fills it in. FMPT2 is linked to the connected TikTok account called FeedMe,
-// as the FeedMe account was; the 3 others are posted by hand.
-// The accounts added on 8 Oct under their first names (FeedMe, Dublura, Meme, Alina) are renamed in place: each takes
-// its new name and code, and is no longer provisional. Its id, pieces, posts, plan and numbers stay. A code changed by
-// hand on the Accounts page stays as it is.
-// Run from the engine folder, by vetto-ops, after the merge and with Dumitru's yes:
-//   node scripts/add-test-accounts.js --brand feedme --dry-run     lists what would be added, renamed or linked; changes nothing
-//   node scripts/add-test-accounts.js --brand feedme --apply       makes a backup of the database, then does it
-// --brand names the brand the accounts are added to, by its slug. Required.
+// Adds a brand's test accounts, in the order of the file, each by the name the team gave it. Each has its App Store
+// campaign code (ct) for the link in bio, and the posts a day of the plan's starting pace. The handles stay empty: the
+// first post marked with a link from each account fills it in. An account with "api" is linked to the connected TikTok
+// account of that display name; the others are posted by hand.
+// An account named under "was" (its earlier name and code) is renamed in place: it takes its new name and code, and is
+// no longer provisional. Its id, pieces, posts, plan and numbers stay. A code changed by hand on the Accounts page stays.
+// Run from the engine folder, by vetto-ops, after the merge and with the brand owner's yes:
+//   node scripts/add-test-accounts.js --brand <slug> --accounts <file.json> --dry-run   lists what would be added, renamed or linked
+//   node scripts/add-test-accounts.js --brand <slug> --accounts <file.json> --apply     makes a backup of the database, then does it
+// --brand names the brand the accounts are added to, by its slug. --accounts names the file with its accounts
+// ({ "accounts": [{ name, ct, daily_target, api?, was? }] }). Both are required.
 // An account that is already there under its name (TikTok) is left as it is, so running it twice changes nothing.
 // Without --apply nothing is written. Free: no TikTok call, no Claude call.
 import fs from 'node:fs';
@@ -20,16 +18,11 @@ import { DATA_DIR } from '../lib/config.js';
 import * as social from '../lib/social-accounts.js';
 import * as tiktok from '../lib/tiktok.js';
 import { B, enterBrand } from '../lib/brand-context.js';
-import { brandArg } from './brand-arg.js';
+import { brandArg, accountsArg } from './brand-arg.js';
 
 enterBrand(await brandArg());
 
-const TEST_ACCOUNTS = [
-  { name: 'FMPT2', ct: 'fmpt2', daily_target: 1, api: 'FeedMe', was: { name: 'FeedMe', ct: 'feedme' } },
-  { name: 'Fred Mey (PS2)', ct: 'fred', daily_target: 2, was: { name: 'Dublura', ct: 'dublura' } },
-  { name: 'Frank May (Real)', ct: 'frank', daily_target: 3, was: { name: 'Meme', ct: 'meme' } },
-  { name: 'Hongry Royalty', ct: 'hongry', daily_target: 2, was: { name: 'Alina', ct: 'alina' } },
-];
+const TEST_ACCOUNTS = (await accountsArg()).accounts || [];
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
@@ -49,12 +42,12 @@ function backup(what) {
 const apiNamed = name => tiktok.accounts().find(a => a.mode === 'real' && String(a.display_name || '').toLowerCase() === name.toLowerCase()) || null;
 const existing = name => one(`SELECT * FROM social_accounts WHERE platform = 'tiktok' AND lower(name) = lower(?) AND archived_at IS NULL AND brand_id = ?`, name, B());
 // The new code, unless the old account's code was changed by hand.
-const newCt = (t, have) => (!have.ct || have.ct === t.was.ct ? t.ct : have.ct);
+const newCt = (t, have) => (!have.ct || have.ct === t.was?.ct ? t.ct : have.ct);
 
 console.log(`Database: ${path.join(DATA_DIR, 'engine.db')}`);
 const plan = TEST_ACCOUNTS.map(t => {
   const named = existing(t.name);
-  const have = named || existing(t.was.name);
+  const have = named || (t.was ? existing(t.was.name) : null);
   const api = t.api ? apiNamed(t.api) : null;
   return { t, have, api, rename: Boolean(have && !named), link: api && (!have || !have.tiktok_account_id) && !social.forApi(api.id) };
 });

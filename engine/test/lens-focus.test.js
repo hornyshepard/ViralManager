@@ -14,7 +14,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
-const { PACK_DIR } = await import('../lib/videopack.js');
+const PACK_DIR = (await import('../lib/brand-files.js')).brandDir('radar', 1);   // brand 1's radar packs (lib/brand-files.js)
 const focus = await import('../lib/radar-focus.js');
 const anatomy = await import('../lib/anatomy.js');
 
@@ -118,4 +118,45 @@ test('a cover is served from the app itself: one frame, or 404 with nothing to s
   assert.match(ok.headers.get('content-type'), /image\/jpeg/);
   assert.equal((await fetch(`${base}/radar/${quiet}/cover`, { headers: { cookie } })).status, 404, 'no picture');
   assert.equal((await fetch(`${base}/radar/${a}/cover`, { headers: { cookie } })).status, 404, 'its sheet is not on disk');
+});
+
+// Task 7: trend outperformance (lib/trends.js scoresFor) × look-alikes
+const tiktokId = i => i.url.match(/\/(video|photo)\/(\d+)/)[2];
+const row = id => focus.recent().find(i => i.id === id);
+
+test('radar score lifts a save over a bigger group', () => {
+  // curiosity group of 3 (a, b, d) vs c alone (identity)
+  const scores = new Map([[tiktokId(row(a)), 1], [tiktokId(row(c)), 5]]);
+  const p = focus.pick(focus.recent(), { scores });
+  assert.equal(p.save.id, c);
+  assert.equal(p.why, 'radar');
+});
+
+test('look-alikes still count', () => {
+  const scores = new Map([[tiktokId(row(a)), 2], [tiktokId(row(c)), 5]]);
+  const p = focus.pick(focus.recent(), { scores });
+  assert.equal(p.why, 'radar');
+  assert.equal(p.seen.n, 3);
+  assert.ok([a, b, d].includes(p.save.id), '2 x 3 beats 5 x 1');
+});
+
+test('no radar data keeps the old pick', () => {
+  const list = focus.recent();
+  const old = focus.pick(list, { scores: new Map() });
+  assert.equal(old.why, 'lookalikes');
+  assert.equal(old.save.id, b);
+  assert.deepEqual(old.seen && { n: old.seen.n, value: old.seen.value }, { n: 3, value: 'curiosity' });
+  const zero = focus.pick(list, { scores: new Map([[tiktokId(row(c)), 0]]) });
+  assert.deepEqual(zero, old, 'a zero score is no radar data');
+});
+
+test('focus card says why', async () => {
+  assert.doesNotMatch(block(await get('/radar'), 'lf-focus-h'), /Ranked by trend outperformance/);
+  const id = tiktokId(row(c)), now = Math.floor(Date.now() / 1000);
+  run(`INSERT INTO trend_videos (brand_id, id, author, followers, "desc", hashtags, music, duration, created_at, share_url, region, first_term, first_seen)
+       VALUES (1, ?, 'maker', 1000, 'desk setup', '[]', 'x', 10, ?, NULL, 'NL', 'desk setup', ?)`, id, now - 3600, now);
+  run(`INSERT INTO trend_snapshots (brand_id, video_id, plays, likes, comments, shares, saves, followers, taken_at) VALUES (1, ?, 5000000, 0, 0, 0, 0, 1000, ?)`, id, now);
+  const f = block(await get('/radar'), 'lf-focus-h');
+  assert.match(f, /Ranked by trend outperformance × look-alikes/);
+  assert.match(f, new RegExp(`href="/radar/${c}"`));
 });

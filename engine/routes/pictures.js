@@ -5,14 +5,24 @@ import { html, raw } from '../lib/html.js';
 import { BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as pictures from '../lib/pictures.js';
+import { mascotOf } from '../lib/shots.js';
+import { label } from '../lib/brandbook.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 const usd = x => `$${Number(x).toFixed(2)}`;
-const brandingSelect = (name, value) => html`<label>Branding <select name="${name}">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
+const brandingSelect = (name, value) => html`<label>Branding <select name="${name}">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT()[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
 const month = () => `This month: ${usd(production.monthSpent())} of the ${usd(production.MONTHLY_CAP_USD)} cap.`;
-// Where FeedMe's colours start (lib/pictures.js BRAND_LOOK): the 90/10 starting point, said where the level is picked.
-const coloursNote = p => (pictures.isCampaign(p)
-  ? 'This is a campaign ad, so its picture starts from FeedMe\'s colours: one touch of pink at Light, the palette at Branded; Human keeps the place\'s own colours.'
-  : 'Human and Light pictures keep the place\'s own colours; Branded starts from FeedMe\'s colours.');
+// Where the brand's colours start (lib/pictures.js BRAND_LOOK): the 90/10 starting point, said where the level is picked.
+// A brand without a palette keeps the place's own colours at every level.
+const coloursNote = (p, ctx = brandCtx()) => {
+  const colours = ctx.look?.colours || [];
+  if (!colours.length) return 'Every picture keeps the place\'s own colours.';
+  const impulse = colours.find(c => c.role === 'impulse');
+  const touch = impulse ? `one touch of ${label(impulse.name)}` : 'one quiet touch of the brand\'s colour';
+  return pictures.isCampaign(p)
+    ? `This is a campaign ad, so its picture starts from ${ctx.core.name}'s colours: ${touch} at Light, the palette at Branded; Human keeps the place's own colours.`
+    : `Human and Light pictures keep the place's own colours; Branded starts from ${ctx.core.name}'s colours.`;
+};
 
 // Who may approve the spend, and whether this machine can make it: null when the buttons can show.
 function blocker(req) {
@@ -26,6 +36,7 @@ function blocker(req) {
 // One slot or slide. `key` names its fields; `current` is its picture, if any; `last` its last picture job.
 export function generateBox(req, p, { key, current = null, choices = [], last = null, action }) {
   const ready = pictures.readiness();
+  const mascot = mascotOf(brandCtx());
   const status = pictures.statusLine(last);
   const stop = blocker(req);
   const busy = Boolean(status?.busy);
@@ -36,8 +47,8 @@ export function generateBox(req, p, { key, current = null, choices = [], last = 
         <label class="span2">What it shows (optional) <input name="gen_note_${key}" maxlength="${pictures.NOTE_MAX}" placeholder="e.g. three friends sharing fries on a sofa"></label>
         <label>Reference (optional) <select name="gen_ref_${key}"><option value="">None</option>${choices.map(c => html`<option value="${c.value}">${c.label}</option>`)}</select></label>
         ${brandingSelect(`gen_branding_${key}`, p.branding)}
-        <label class="check span2"><input type="checkbox" name="gen_blob_${key}" value="1" ${ready.sheet ? '' : raw('disabled')}>
-          <span>BLOB in the picture${ready.sheet ? ' (its reference sheet goes with it)' : html` <span class="small muted">(its reference sheet is not on this machine)</span>`}</span></label>
+        ${mascot ? html`<label class="check span2"><input type="checkbox" name="gen_blob_${key}" value="1" ${ready.sheet ? '' : raw('disabled')}>
+          <span>${mascot.name} in the picture${ready.sheet ? ' (its reference sheet goes with it)' : html` <span class="small muted">(its reference sheet is not on this machine)</span>`}</span></label>` : ''}
         ${current ? html`<label class="span2">Change this picture: what to change <input name="gen_change_${key}" maxlength="${pictures.NOTE_MAX}" placeholder="e.g. make it evening, with one lamp on"></label>` : ''}
       </div>
       ${stop || html`<label class="check"><input type="checkbox" name="gen_confirm_${key}" value="1"> I approve spending about ${usd(pictures.rate())} from the Cloudflare credits</label>

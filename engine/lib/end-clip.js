@@ -11,7 +11,7 @@
 // The file lives in the uploads folder; a settings row says which one it is.
 import fs from 'node:fs';
 import path from 'node:path';
-import { UPLOAD_DIR } from './config.js';
+import { brandFileForRead } from './brand-files.js';
 import { db, one, run, json } from './db.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
@@ -37,7 +37,7 @@ export function current() {
   const c = json(one('SELECT value FROM settings WHERE key = ?', KEY)?.value, null);
   return c?.file && fs.existsSync(fileOf(c)) ? c : null;
 }
-export const fileOf = c => path.join(UPLOAD_DIR, path.basename(c.file));
+export const fileOf = c => brandFileForRead('uploads', path.basename(c.file));
 
 // `file` is the upload's name in the uploads folder. A new clip replaces the old one and its file: a video already
 // made keeps it, since its Hypit project has its own copy.

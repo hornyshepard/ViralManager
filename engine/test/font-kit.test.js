@@ -26,7 +26,8 @@ const carousel = await import('../lib/carousel.js');
 const statics = await import('../lib/statics.js');
 const production = await import('../lib/production.js');
 const { run, json } = await import('../lib/db.js');
-const { UPLOAD_DIR, ROOT } = await import('../lib/config.js');
+const { ROOT } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 
 const clip = path.join(dir, 'clip.mp4');
@@ -187,7 +188,7 @@ test('a static in a look: the headline, the big number and the line under it; wi
 });
 
 const insert = row => Number(run(`INSERT INTO productions (brand_id, ${Object.keys(row).join(', ')}) VALUES (1, ${Object.keys(row).map(() => '?').join(', ')})`, ...Object.values(row)).lastInsertRowid);
-const uploadOf = () => { const name = `src-look-${Math.random().toString(16).slice(2)}.mp4`; fs.copyFileSync(clip, path.join(UPLOAD_DIR, name)); return name; };
+const uploadOf = () => { const name = `src-look-${Math.random().toString(16).slice(2)}.mp4`; fs.copyFileSync(clip, path.join(UPLOADS, name)); return name; };
 
 test('POST /productions/:id/look on an upload: saved, then rendered again here in that look, free', async () => {
   const id = insert({ kind: 'upload', title: 'look test', status: 'done', upload: uploadOf(), upload_kind: 'video', duration: 2,
@@ -291,4 +292,14 @@ test('a carousel: a slide keeps its own look, which moves with it; the pages hav
   assert.match(s.message, /Press Draw to see it/);
   assert.equal(production.get(st).look, 'ig-classic');
   assert.match(await page(`/productions/${st}`), /data-look-picker data-action="\/productions\/\d+\/look" data-target="piece" data-current="ig-classic"/);
+});
+
+test('emWidth is unchanged after the width tables moved to font-widths.js', async () => {
+  const { emWidth } = await import('../lib/brandbook.js');
+  assert.ok(WIDTHS['LilitaOne-Regular.ttf'] && WIDTHS['Onest-Variable.ttf'], 'the brand faces have width tables');
+  // Recorded with the tables that lived in brandbook.js, before the move.
+  const before = {"display":{"0":0.639,"1":0.406,"2":0.525,"3":0.528,"4":0.598,"5":0.524,"6":0.575,"7":0.5,"8":0.57,"9":0.565," ":0.188,"!":0.287,"\"":0.46,"#":0.833,"$":0.531,"%":0.798,"&":0.667,"'":0.301,"(":0.43,")":0.422,"*":0.557,"+":0.602,",":0.305,"-":0.525,".":0.229,"/":0.573,":":0.277,";":0.277,"<":0.484,"=":0.58,">":0.45,"?":0.584,"@":0.867,"A":0.655,"B":0.594,"C":0.561,"D":0.616,"E":0.493,"F":0.472,"G":0.621,"H":0.644,"I":0.429,"J":0.462,"K":0.62,"L":0.435,"M":0.907,"N":0.648,"O":0.696,"P":0.57,"Q":0.706,"R":0.59,"S":0.531,"T":0.502,"U":0.628,"V":0.661,"W":0.953,"X":0.683,"Y":0.615,"Z":0.563,"[":0.385,"\\":0.587,"]":0.385,"^":0.687,"_":0.636,"`":0.35,"a":0.517,"b":0.52,"c":0.424,"d":0.565,"e":0.486,"f":0.375,"g":0.516,"h":0.501,"i":0.273,"j":0.271,"k":0.531,"l":0.272,"m":0.788,"n":0.551,"o":0.513,"p":0.555,"q":0.511,"r":0.396,"s":0.45,"t":0.368,"u":0.544,"v":0.521,"w":0.752,"x":0.557,"y":0.537,"z":0.454,"{":0.362,"|":0.628,"}":0.362,"~":0.459,"€":0.574,"’":0.314,"‘":0.341,"“":0.564,"”":0.53,"é":0.486,"è":0.486,"à":0.517,"ä":0.517,"ö":0.513,"ü":0.544,"ç":0.424,"–":0.469,"—":0.789,"…":0.909,"·":0.309,"×":0.61,"Stop scrolling. Just eat.":9.851,"Ünïcödé €5 — “quoted”":10.371},"reading":{"0":0.662,"1":0.381,"2":0.562,"3":0.608,"4":0.635,"5":0.615,"6":0.623,"7":0.509,"8":0.624,"9":0.621," ":0.278,"!":0.294,"\"":0.394,"#":0.672,"$":0.661,"%":0.859,"&":0.704,"'":0.238,"(":0.338,")":0.338,"*":0.446,"+":0.578,",":0.288,"-":0.462,".":0.272,"/":0.501,":":0.274,";":0.287,"<":0.578,"=":0.578,">":0.578,"?":0.524,"@":0.99,"A":0.698,"B":0.669,"C":0.711,"D":0.727,"E":0.618,"F":0.602,"G":0.728,"H":0.737,"I":0.283,"J":0.576,"K":0.657,"L":0.587,"M":0.885,"N":0.758,"O":0.769,"P":0.646,"Q":0.769,"R":0.679,"S":0.657,"T":0.586,"U":0.734,"V":0.704,"W":0.997,"X":0.643,"Y":0.659,"Z":0.611,"[":0.342,"\\":0.501,"]":0.343,"^":0.578,"_":0.451,"`":0.593,"a":0.563,"b":0.617,"c":0.559,"d":0.618,"e":0.574,"f":0.378,"g":0.618,"h":0.6,"i":0.24,"j":0.263,"k":0.546,"l":0.24,"m":0.841,"n":0.6,"o":0.597,"p":0.617,"q":0.618,"r":0.386,"s":0.511,"t":0.368,"u":0.582,"v":0.55,"w":0.859,"x":0.545,"y":0.61,"z":0.513,"{":0.399,"|":0.276,"}":0.399,"~":0.578,"€":0.709,"’":0.283,"‘":0.283,"“":0.5,"”":0.5,"é":0.574,"è":0.574,"à":0.563,"ä":0.563,"ö":0.597,"ü":0.582,"ç":0.559,"–":0.601,"—":0.797,"…":0.74,"·":0.273,"×":0.578,"Stop scrolling. Just eat.":11.15,"Ünïcödé €5 — “quoted”":11.56}};
+  for (const font of ['display', 'reading']) {
+    for (const [s, w] of Object.entries(before[font])) assert.equal(emWidth(s, font), w, `${font} ${JSON.stringify(s)}`);
+  }
 });

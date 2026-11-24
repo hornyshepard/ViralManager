@@ -57,7 +57,48 @@
         // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token
         // (the secret ENGINE_KB_TOKEN, for the English edition; without it the Romanian one is read).
         "ENGINE_KB_SYNC": "off",
+        "ENGINE_CAP_200_MOVE": "on",
         "EMAIL_FROM": "Vetto <login@mail.vetto.world>"
+      }
+    },
+    // The dev copy (system/CLOUDFLARE.md, "Dev"): deployed by hand from the dev branch, never by CI. Its own bucket,
+    // container and secrets; an empty database; only Toyesh through Access. No paid video (cap 0).
+    "dev": {
+      "name": "vetto-engine-dev",
+      // media.vetto.world is the public media host (src/media-host.js): TikTok pulls slide images from it, outside Access.
+      "routes": [{ "pattern": "media.vetto.world", "custom_domain": true }],
+      // The bucket the Worker serves slides from; the engine writes them under PUB_PREFIX.
+      "r2_buckets": [{ "binding": "PUB_FILES", "bucket_name": "vetto-dev" }],
+      "containers": [
+        {
+          "class_name": "VettoEngine",
+          "image": "../Dockerfile",
+          "image_build_context": "..",
+          "instance_type": "standard-2",
+          "max_instances": 1
+        }
+      ],
+      "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+      "version_metadata": { "binding": "VERSION" },
+      "vars": {
+        "PUBLIC_BASE_URL": "https://vetto-engine-dev.jetskibay.workers.dev",
+        "R2_BUCKET": "vetto-dev",
+        "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
+        "ENGINE_KB_SYNC": "off",
+        "ENGINE_CAP_200_MOVE": "on",
+        "ENGINE_PRODUCE_MONTHLY_USD": "0",
+        // The host the Worker answers itself; the engine reads PUBLIC_MEDIA_BASE to build the slide URLs it gives TikTok.
+        "PUBLIC_MEDIA_HOST": "media.vetto.world",
+        "PUBLIC_MEDIA_BASE": "https://media.vetto.world",
+        // Where the brand folders sit in the bucket: slides and per-send manifests are at <prefix><brand_id>/uploads/.
+        "PUB_PREFIX": "brands/",
+        // TikTok's URL-prefix verification for media.vetto.world/pub/: the file path and its body. Public by design.
+        "TIKTOK_PREFIX_SIG_PATH": "/pub/tiktokTi8HKqlJkXqudZ7JdsM1qsSI2jezpgPM.txt",
+        "TIKTOK_PREFIX_SIG": "tiktok-developers-site-verification=Ti8HKqlJkXqudZ7JdsM1qsSI2jezpgPM",
+        // Posting stays off until the sandbox app is switched on.
+        "POSTING_MODE": "off",
+        // The scopes of the sandbox TikTok app (D147).
+        "TIKTOK_SCOPES": "user.info.basic,user.info.stats,video.list,video.upload,video.publish"
       }
     }
   }

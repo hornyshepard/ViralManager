@@ -52,6 +52,27 @@ test('the live data has every field the spaces read, and zero is zero', async ()
   assert.equal((await get('/r16/data.json', {})).status, 302);
 });
 
+test('data.json has the brand block: brand 1 as before, Test Brand with no brand 1 word', async () => {
+  const { data } = await (await get('/r16/data.json?space=core')).json();
+  assert.equal(data.brand.name, 'FeedMe');
+  assert.equal(data.brand.slug, 'feedme');
+  assert.equal(data.brand.characters.length, 2);
+  assert.deepEqual(data.brand.characters.map(c => [c.name, c.look, c.image]), [['Fred May', 'The PS2 look', 'fred-may.jpg'], ['Frank Mey', 'The realistic look', 'frank-mey.jpg']]);
+  assert.ok(data.brand.territories.some(t => t.label === 'Life in Amsterdam / NL' && t.short === 'Amsterdam'));
+  assert.equal(data.brand.capabilities.drops, true);
+  const { db, run } = await import('../lib/db.js');
+  const { importKit } = await import('../lib/brand-kit-store.js');
+  const { withBrand } = await import('../lib/brand-context.js');
+  const { TESTBRAND, TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
+  const { findForbidden } = await import('./brand1-words.js');
+  const id = Number(run('INSERT INTO brands (slug, name, onboarded_at) VALUES (?, ?, CURRENT_TIMESTAMP)', TESTBRAND.slug, TESTBRAND.name).lastInsertRowid);
+  importKit(db, id, TESTBRAND_KIT, { mode: 'replace' });
+  const tb = withBrand({ id }, () => liveData().brand);
+  assert.equal(tb.name, 'Test Brand');
+  assert.deepEqual(findForbidden(JSON.stringify(tb)), []);
+  assert.deepEqual(tb.characters, [{ name: 'Gus', role: 'host', look: 'A friendly gardener in a straw hat', tag: '', image: '' }]);
+});
+
 test('a layout is kept per person and space, and can be cleared', async () => {
   const put = body => fetch(`${base}/r16/layout/lens`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   assert.equal((await put({ layout: { pinned: ['fan'], tab: 'Saves' } })).status, 200);

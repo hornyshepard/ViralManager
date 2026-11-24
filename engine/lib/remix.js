@@ -11,6 +11,8 @@
 // automatic plan at about $0.07): auto() runs once its analysis is done. The plan still comes only with Use.
 import { db, one, all, run, tx, json, brandText, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { longDateIn } from './market.js';
 import { modes } from './config.js';
 import * as trace from './trace.js';
 import * as adapt from './adapt.js';
@@ -19,6 +21,7 @@ import { canAdapt } from './batch.js';
 import { teamChoices } from './decisions.js';
 import { writeRemixes, REMIX_AXES, REMIX_ORDER } from './prompts/radar-adapt.js';
 import * as originality from './originality.js';
+import * as ledger from './ledger.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS remix_sets (
   id INTEGER PRIMARY KEY, radar_item_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error TEXT,
@@ -114,7 +117,8 @@ export async function audienceFor(accountId = null) {
     ...cards.map(([n, w]) => `- ${n} account, for whom: ${w}`)].join('\n'), source: cards.length ? 'cards' : 'icp' };
 }
 
-const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+// Today in the brand's time zone, as the prompt reads it.
+export const todayText = (d = new Date()) => longDateIn(brandCtx().market.timezone, d);
 
 // ---------------------------------------------------------------- the set
 // "Remix it" / "Try again": a new set, written in the background (run). One at a time per save. Throws in the team's
@@ -128,10 +132,16 @@ export function start(id, userId, { note = '', accountId = null, auto = false } 
   if (json(i.analysis, null)?.format_name === undefined) throw new Error('Analyze the save first.');
   const n = String(note ?? '').trim();
   if (n.length > NOTE_MAX) throw new Error(`Keep the note under ${NOTE_MAX} characters.`);
-  return tx(() => {
+  const earlier = [];
+  const setId = tx(() => {
     if (one(`SELECT id FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? AND status = 'pending'`, i.id, B())) throw new Error('Vetto is still writing the last remixes.');
+    earlier.push(...all('SELECT id FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 5', i.id, B()).map(x => x.id));
     return Number(run('INSERT INTO remix_sets (brand_id, radar_item_id, note, account_id, created_by, auto) VALUES (?, ?, ?, ?, ?, ?)', B(), i.id, n, social.get(accountId)?.id ?? null, userId ?? null, auto ? 1 : 0).lastInsertRowid);
   });
+  // "Try again" or a note on a save's remixes is a regeneration; the automatic first set and a first click are not.
+  if (!auto && (n || earlier.length)) ledger.record({ userId }, { kind: 'change', action: 'regenerate', subject: { type: 'remix_set', id: setId }, dedupeKey: `remix_sets:${setId}:regen`,
+    payload: { what: 'remixes', ...(n && { instruction: n }), previous_ids: earlier, radar_item: i.id } });
+  return setId;
 }
 
 // ---------------------------------------------------------------- by themselves, at the save
@@ -198,7 +208,7 @@ export async function write(setId) {
     const audience = await audienceFor(account?.id ?? null);
     const remixes = await trace.context({ task: 'remix', ref_id: item.id }, () => writeRemixes({ item, analysis: a, brand: brandText(), pack: pack && !pack.failed ? pack : null,
       audience: audience.text, account: account?.name || null, references: references(item), note: s.note, earlier: json(before?.remixes, []) || [],
-      teamChoices: teamChoices(), crowd: originality.crowdLine(originality.formatCrowd(item)), today: today() }));
+      teamChoices: teamChoices(), crowd: originality.crowdLine(originality.formatCrowd(item)), today: todayText() }));
     if (!remixes.length) throw new Error('Claude wrote no remix. Try again.');
     run(`UPDATE remix_sets SET status = 'done', error = NULL, remixes = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(remixes), modes.claude, s.id, B());
   } catch (e) {
@@ -223,6 +233,9 @@ export function use(id, setId, k, userId) {
   // say() refuses while Claude answers another message, and keeps its own transaction.
   const mid = adapt.say(id, userId, useText(x), [], { remix: { set: s.id, k: n, axis: x.axis } });
   run('UPDATE remix_sets SET used = ? WHERE id = ? AND brand_id = ?', JSON.stringify([...(get(s.id).used || []), { k: n, mid, by: userId ?? null }]), s.id, B());
+  const shown = s.remixes.map((r, i) => ({ key: i, what: String(r.title || '').slice(0, 120), axis: r.axis }));
+  ledger.record({ userId }, { kind: 'decide', action: 'pick', subject: { type: 'remix_set', id: s.id }, dedupeKey: `remix_sets:${s.id}:use:${n}`,
+    payload: { chosen: n, shown, losers: shown.map(x => x.key).filter(k => k !== n), radar_item: s.radar_item_id } });
   return mid;
 }
 

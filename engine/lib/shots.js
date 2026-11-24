@@ -3,6 +3,7 @@
 // model gets, so the fixed rules are never left out and every shot is written in the same slot order.
 // After the visual director of gossip-pipeline and The Ad Director of the PYNK library (ideas only), and the Seedance
 // prompt craft of creative/4-create/create-shot-realism.md (creative/SOURCES.md, creative/LICENSES-THIRD-PARTY.md).
+import { brandCtx } from './brand-kit-store.js';
 
 export const MAX_CAST = 3;
 export const MAX_FOOD = 3;
@@ -10,8 +11,8 @@ export const MAX_PROPS = 4;
 export const SHOT_MIN = 1.5;   // seconds
 export const SHOT_MAX = 10;    // the longest clip a video model makes in one request
 export const BILLED_MIN = 4;   // the shortest clip the video models render (Seedance 2.0, Veo 3.1): a shorter shot is cut from it
-export const MASCOT = 'BLOB';
-const MASCOT_LOOK = 'the FeedMe mascot, on-model from its reference sheet';
+// The brand's mascot from its kit (identity.mascot), or null when the brand has none: then nothing is a mascot.
+export const mascotOf = (ctx = brandCtx()) => (ctx.identity.mascot.name ? ctx.identity.mascot : null);
 // The same for every shot. Words on screen are typeset afterwards, never generated.
 // The clip's own sound: the place and the food, never a voice or music (a person picks the song).
 export const SOUND_RULE = 'Natural sound of the place and the food only: no speech, no singing, no music.';
@@ -46,13 +47,13 @@ export const captureOf = v => (/prop|mount|tripod|stand|lean|rest|fixed/i.test(S
 export const lightOf = lock => lock?.light || lock?.scene?.light || '';
 
 // The lock: how the phone films, the one light, at most three people and three dishes, one scene with its everyday
-// objects. The mascot comes on top of the three, also when Claude left it out of the cast but a shot names it. Its look
-// comes from its reference sheet, so only its name is kept.
-// `characters` are our characters that may act (lib/characters.js ready): one named in the cast, or in a shot like BLOB,
+// objects. The brand's mascot (its kit) comes on top of the three, also when Claude left it out of the cast but a shot
+// names it. Its look comes from its reference sheet, so only its name is kept. A brand without a mascot has none.
+// `characters` are our characters that may act (lib/characters.js ready): one named in the cast, or in a shot like the mascot,
 // is a locked person under its own name, first in the cast, with `character` (its id) and its look from its sheet; its
 // approved pictures go with every first frame that shows it (lib/hypit-source.js). The PS2 look keeps its `style` for
 // the clip's prompt. Without characters the lock is what it was.
-export function cleanLock(v, shots = [], { characters = [] } = {}) {
+export function cleanLock(v, shots = [], { characters = [], ctx } = {}) {
   if (!v || typeof v !== 'object') return null;
   const castIn = Array.isArray(v.cast) ? v.cast : [];
   const charOf = c => characters.find(k => (c?.character && String(c.character) === k.id) || String(c?.name ?? '').trim().toLowerCase() === k.name.toLowerCase());
@@ -60,13 +61,15 @@ export function cleanLock(v, shots = [], { characters = [] } = {}) {
     || (Array.isArray(s?.uses) && s.uses.some(u => String(u).trim().toLowerCase() === name.toLowerCase())));
   const chars = characters.length ? [...new Set([...castIn.map(charOf).filter(Boolean), ...characters.filter(k => inAnyShot(k.name))])].slice(0, MAX_CAST) : [];
   const actors = chars.map(k => ({ name: k.name, look: str(k.who, 900), character: k.id, ...(k.style ? { style: str(k.style, 600) } : {}) }));
-  const people = named(castIn.filter(c => String(c?.name).trim().toUpperCase() !== MASCOT && !(chars.length && charOf(c))), MAX_CAST - chars.length, 300);
-  const inShots = (Array.isArray(shots) ? shots : []).some(s => mentions(said(s), MASCOT)
-    || (Array.isArray(s?.uses) && s.uses.some(u => String(u).trim().toUpperCase() === MASCOT)));
-  const mascot = inShots || (Array.isArray(v.cast) && v.cast.some(c => String(c?.name).trim().toUpperCase() === MASCOT));
+  const m = mascotOf(ctx);
+  const isMascot = name => !!m && String(name).trim().toUpperCase() === m.name.toUpperCase();
+  const people = named(castIn.filter(c => !isMascot(c?.name) && !(chars.length && charOf(c))), MAX_CAST - chars.length, 300);
+  const inShots = !!m && (Array.isArray(shots) ? shots : []).some(s => mentions(said(s), m.name)
+    || (Array.isArray(s?.uses) && s.uses.some(isMascot)));
+  const mascot = inShots || (Array.isArray(v.cast) && v.cast.some(c => isMascot(c?.name)));
   return {
     capture: captureOf(v.capture), light: str(v.light || v.scene?.light, 160),
-    cast: mascot ? [...actors, ...people, { name: MASCOT, look: MASCOT_LOOK, mascot: true }] : [...actors, ...people], food: named(v.food, MAX_FOOD, 200),
+    cast: mascot ? [...actors, ...people, { name: m.name, look: m.shot_look, mascot: true }] : [...actors, ...people], food: named(v.food, MAX_FOOD, 200),
     scene: { place: str(v.scene?.place, 200), palette: str(v.scene?.palette, 160), props: strings(v.scene?.props ?? v.props, MAX_PROPS, 60) },
   };
 }
@@ -135,20 +138,20 @@ export function feeling(names, emotion) {
 // so the prompt describes the motion only: the looks are in the first frame, and saying them again makes the model
 // redraw them. No "Label: value" lines, which a model can draw as text. The duration goes to the model as a parameter.
 // `rules` are the fixed rules of the model that gets the prompt (hypit-source passes its own, the same text today).
-export function compose(script, shot, { rules = RULES } = {}) {
+export function compose(script, shot, { rules = RULES, ctx } = {}) {
   const lock = script.locked;
   if (!lock || !shot.prompt) return '';
   const cast = people(lock, shot);
-  const blob = shot.uses.includes(MASCOT);
+  const mascot = (lock.cast || []).find(x => x.mascot && shot.uses.includes(x.name));
   const food = foods(lock, shot).length > 0;
-  const feels = cast.length ? cast.map(x => x.name) : blob ? [MASCOT] : [];
+  const feels = cast.length ? cast.map(x => x.name) : mascot ? [mascot.name] : [];
   const light = lightOf(lock).replace(/[.;]+$/, '');
-  // One of our characters in the PS2 look keeps it while he moves, as BLOB stays a drawing.
+  // One of our characters in the PS2 look keeps it while he moves, as the mascot stays a drawing.
   const styled = cast.filter(x => x.character && x.style);
   return [
     isFirst(shot) && 'The action is already underway at the first frame.',
     sentence(shot.prompt),
-    blob && 'BLOB moves like a flat drawing; the background stays realistic and true to life, not illustrated or painted.',
+    mascot && mascotOf(ctx)?.motion,
     ...styled.map(x => `${x.name} keeps the look of the first frame while moving, ${x.style.replace(/[.;]+$/, '')}.`),
     'Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details.',
     cameraLine(lock, shot),

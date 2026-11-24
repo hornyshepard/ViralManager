@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SCOPED_TABLES } from '../lib/brand.js';
+import { SCOPED_TABLES, BRAND_KEYED_TABLES } from '../lib/brand.js';
 
 const ENGINE = path.resolve(import.meta.dirname, '..');
 const BASELINE = path.join(import.meta.dirname, 'brand-scope-baseline.json');
@@ -29,7 +29,7 @@ function files() {
 }
 
 // SQL here is written in capitals (FROM, INTO…), so copy on a page ("turns it into concepts") is not read as SQL.
-const TOUCH = new RegExp(`\\b(?:FROM|JOIN|INTO|UPDATE|DELETE\\s+FROM)\\s+(?:${SCOPED_TABLES.join('|')})\\b`);
+const TOUCH = new RegExp(`\\b(?:FROM|JOIN|INTO|UPDATE|DELETE\\s+FROM)\\s+(?:${[...SCOPED_TABLES, ...BRAND_KEYED_TABLES].join('|')})\\b`);
 const EVERY = /\/\* every brand \*\//;
 const LITERAL = /`(?:\\[\s\S]|[^`\\])*`|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g;
 
@@ -64,4 +64,8 @@ test('every SQL statement on a brand table names brand_id, or is counted in the 
 test('the baseline total is written down, so the PR shows how many are left', () => {
   const base = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
   assert.equal(base.total, Object.values(base.files).reduce((a, n) => a + n, 0));
+});
+
+test('the lint scans brand_settings', () => {
+  assert.ok(TOUCH.test("SELECT value FROM brand_settings WHERE key = ?"));
 });

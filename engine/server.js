@@ -11,6 +11,7 @@ import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
 import { dashboards } from './routes/dashboards.js';
 import { radar } from './routes/radar.js';
+import { trendsRouter } from './routes/trends.js';
 import { cleanRouter } from './routes/clean.js';
 import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
@@ -19,7 +20,9 @@ import { drops } from './routes/drops.js';
 import { productions } from './routes/productions.js';
 import { voiceRouter } from './routes/voice.js';
 import { posting } from './routes/posting.js';
+import { publishRouter } from './routes/publish.js';
 import { carousels } from './routes/carousels.js';
+import { carouselCovers } from './routes/carousel-covers.js';
 import { adFormats } from './routes/statics.js';
 import { brandsRouter } from './routes/brands.js';
 import { skillTestsRouter } from './routes/skilltests.js';
@@ -30,25 +33,32 @@ import { vetto } from './routes/vetto.js';
 import { admin } from './routes/admin.js';
 import { batchRouter } from './routes/batch.js';
 import { charactersRouter } from './routes/characters.js';
+import { brandFilesRouter } from './routes/brand-files.js';
 import { methodRouter } from './routes/method.js';
 import { paidRouter } from './routes/paid.js';
 import { tasteRouter } from './routes/taste.js';
 import { campaignsRouter } from './routes/campaigns.js';
 import { marketingRouter } from './routes/marketing.js';
+import { spendRouter } from './routes/spend.js';
 import { boardRouter } from './routes/board.js';
 import { onboardingRouter, onboardingGate } from './routes/onboarding.js';
 import { linksRouter } from './routes/links.js';
 import { flowsRouter } from './routes/flows.js';
 import { connectionsRouter } from './routes/connections.js';
 import { tiktokRouter } from './routes/tiktok.js';
+import { todayRouter } from './routes/today.js';
+import { learningRouter } from './routes/learning.js';
+import { judgeRouter } from './routes/judge.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
+import * as judgeRun from './lib/judge-run.js';
 import { notFound, appErrors } from './lib/html.js';
 import { brandMiddleware } from './lib/brand-request.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
 import * as health from './lib/health.js';
+import './lib/ledger.js';
 
 // A file linked as /static/x.css?v=<version> is kept by the browser for a year, with no check at all. That is safe only if
 // the version changes with the file. html.js builds it from the newest asset's mtime. units.css and library.* use the
@@ -91,12 +101,14 @@ export function createApp() {
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, linksRouter, connectionsRouter, tiktokRouter, flowsRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
     console.error(err);
     if (res.headersSent) return next(err);
+    // A brand file name with a path in it, or another brand's file (lib/brand-files.js): not found.
+    if (err?.name === 'BrandFileError') return res.status(404).send('Not found.');
     res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 500).send(err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 500 MB).' : 'Internal error. Details are in the terminal.');
   });
   return app;
@@ -124,6 +136,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     jobs.recoverInterrupted();
     brands.recover();
     if (skilltests.recover()) console.log('[skills test] a test interrupted by the restart was marked as failed');
+    if (judgeRun.recover()) console.log('[judge test] a test interrupted by the restart was marked as failed');
     try {
       const k = kb.status(), n = kb.index();
       console.log(`[knowledge] ${n} notes indexed from ${k.repo}${k.lastSync ? `, last sync ${k.lastSync}` : ', not synced yet'}`);
