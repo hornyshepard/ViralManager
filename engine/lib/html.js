@@ -733,23 +733,29 @@ export function flash(req) {
   return html`${m ? html`<div class="flash ${m[0]}${m[0] === 'ok' ? ' toast' : ''}${stays ? ' stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[0] === 'bad' ? errorText(m[1]) : m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : ''}${whyToast(req)}`;
 }
 
-// "Why? (optional)", after a no (lib/taste.js, the taste log). The no is already done; one line of why, or one tap on a
-// reason the team gave before, teaches Vetto the team's taste. It never blocks: ignored or closed, nothing is lost.
+// "What's off?", after a no (lib/taste.js, the taste log; piece 2a of the onboarding plan, 24 Nov 2026). The no is
+// already done; a tap on one or more set reasons (in groups, by what was judged: lib/taste.js offGroups), a reason the
+// team gave before, or a few words teach Vetto the team's taste. It never blocks: ignored or closed, nothing is lost.
 // The route that said no adds ?why=<its taste row> to its answer (routes/taste.js askWhy); only the person who said no
-// sees it, and only while the row has no reason. The chips are the team's own most-used reasons, once there are some.
+// sees it, and only while the row has no reason. Without JavaScript the taps are tick boxes and Save posts the form.
 export function whyToast(req) {
   const r = taste.get(req.query?.why);
   if (!r || r.reason || !req.user || (r.user_id !== null && r.user_id !== req.user.id)) return '';
   const back = new URL(req.originalUrl || req.url || '/', 'http://x');
   back.searchParams.delete('why');
-  const chips = taste.chips({ kind: r.kind });
-  return html`<div class="why-toast toast" role="group" aria-label="Why no? Optional" id="why-${r.id}" data-why="${r.id}">
+  const groups = taste.offGroups(r.kind), set = new Set(groups.flatMap(([, xs]) => xs.map(x => x.toLowerCase())));
+  // the team's own reasons that are not set ones already
+  const chips = taste.chips({ kind: r.kind, limit: 6 }).filter(c => !set.has(c.reason.toLowerCase())).slice(0, 4);
+  const tag = (name, value) => html`<label class="chip why-tag"><input type="checkbox" name="${name}" value="${value}">${value}</label>`;
+  return html`<div class="why-toast toast" role="group" aria-label="What's off? Optional" id="why-${r.id}" data-why="${r.id}">
     <form method="post" action="/taste/${r.id}" class="why-form">
       <input type="hidden" name="back" value="${back.pathname}${back.search}">
-      <label class="why-line"><span class="why-q">Why? <span class="muted">(optional)</span></span>
-        <input name="reason" maxlength="${taste.REASON_MAX}" autocomplete="off" enterkeyhint="send" placeholder="In a few words"></label>
+      <p class="why-q">What's off? <span class="muted">Optional. Tap what fits, or say it.</span></p>
+      <div class="why-groups">${groups.map(([g, xs]) => html`<div class="why-group" role="group" aria-label="${g}"><span class="why-g">${g}</span>${xs.map(x => tag('pick', x))}</div>`)}
+        ${chips.length ? html`<div class="why-group" role="group" aria-label="You said before"><span class="why-g">You said before</span>${chips.map(c => tag('chip', c.reason))}</div>` : ''}</div>
+      <label class="why-line"><span class="sr-only">In your words</span>
+        <input name="reason" maxlength="${taste.REASON_MAX}" autocomplete="off" enterkeyhint="send" placeholder="In your words"></label>
       <button class="small">Save</button>
-      ${chips.length ? html`<div class="why-chips">${chips.map(c => html`<button class="chip" name="chip" value="${c.reason}">${c.reason}</button>`)}</div>` : ''}
     </form>
     <button type="button" class="quiet icon why-x" aria-label="Close, without a reason">${icon('x', 's16')}</button>
   </div>`;

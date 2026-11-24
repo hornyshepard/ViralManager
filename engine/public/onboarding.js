@@ -188,25 +188,31 @@
     },
     understood() {
       const list = $('#onb-und', card), err = $('#onb-err', card);
-      let rows = [], editing = null;
-      const fixOf = (k) => ((D.fixes || {})[k] || '').trim();
+      let rows = [], editing = null, off = [];
+      // a line's correction: { text, why } (a plain string from an older draft is the text)
+      const fixOf = (k) => { const f = (D.fixes || {})[k]; return f && typeof f === 'object' ? { text: (f.text || '').trim(), why: f.why || [] } : { text: (f || '').trim(), why: [] }; };
       const paint = () => {
         list.innerHTML = rows.map((r) => {
-          const fix = fixOf(r.key), text = fix || r.text, q = qOf(`q-${r.step}`);
-          if (editing === r.key) return `<li class="editing"><b>${esc(r.label)}</b><span>${textarea({ name: 'fix', value: text, rows: 3, max: 400, label: `${r.label}, in your words` })}
+          const fix = fixOf(r.key), text = fix.text || r.text, q = qOf(`q-${r.step}`), changed = fix.text || fix.why.length;
+          // What's off (piece 2a): a tap on what is wrong, and/or the line written your way
+          if (editing === r.key) return `<li class="editing"><b>${esc(r.label)}</b><span>
+            <span class="onb-label">What's off?</span><span class="onb-opts" role="group" aria-label="What's off?">${(DATA.lineOff || []).map((x) => `<button type="button" class="onb-opt" data-off="${esc(x)}" aria-pressed="${off.includes(x)}">${esc(x)}</button>`).join('')}</span>
+            ${textarea({ name: 'fix', value: text, rows: 3, max: 400, label: `${r.label}, in your words` })}
             <span class="onb-und-acts">${quiet('Save', 'data-save')}${quiet('Cancel', 'data-cancel')}${q ? quiet('Change the answer instead', `data-go="q-${r.step}"`) : ''}</span></span></li>`;
-          return `<li class="${text ? '' : 'empty'}"><b>${esc(r.label)}</b><span>${text ? esc(text) : 'Nothing yet.'}${fix ? '<small>Your words</small>' : ''}</span>
-            <em>${fix ? quiet('Undo', `data-undo="${r.key}"`) : quiet(text ? 'Not right' : 'Add', `data-fix="${r.key}"`)}</em></li>`;
+          const note = [fix.text ? 'Your words' : '', fix.why.length ? `Off: ${fix.why.join(', ').toLowerCase()}` : ''].filter(Boolean).join(' · ');
+          return `<li class="${text ? '' : 'empty'}"><b>${esc(r.label)}</b><span>${text ? esc(text) : 'Nothing yet.'}${note ? `<small>${esc(note)}</small>` : ''}</span>
+            <em>${changed ? quiet('Undo', `data-undo="${r.key}"`) : quiet(text ? 'Not right' : 'Add', `data-fix="${r.key}"`)}</em></li>`;
         }).join('');
         $$('[data-go]', list).forEach((b) => (b.onclick = () => go(b.dataset.go)));
-        $$('[data-fix]', list).forEach((b) => (b.onclick = () => { editing = b.dataset.fix; paint(); const t = $('textarea', list); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }));
+        $$('[data-fix]', list).forEach((b) => (b.onclick = () => { editing = b.dataset.fix; off = [...fixOf(editing).why]; paint(); const t = $('textarea', list); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }));
+        $$('[data-off]', list).forEach((b) => (b.onclick = () => { const x = b.dataset.off; off = off.includes(x) ? off.filter((y) => y !== x) : [...off, x]; b.setAttribute('aria-pressed', String(off.includes(x))); }));
         $$('[data-undo]', list).forEach((b) => (b.onclick = () => { const f = { ...(D.fixes || {}) }; delete f[b.dataset.undo]; D.fixes = f; keep(); paint(); }));
         const t = $('textarea', list);
         if (t) {
           const row = rows.find((r) => r.key === editing);
-          $('[data-save]', list).onclick = () => { const v = t.value.trim(), f = { ...(D.fixes || {}) };
-            if (v && v !== row.text) f[editing] = v; else delete f[editing];
-            D.fixes = f; keep(); editing = null; paint(); };
+          $('[data-save]', list).onclick = () => { const v = t.value.trim(), f = { ...(D.fixes || {}) }, own = v && v !== row.text ? v : '';
+            if (own || off.length) f[editing] = { text: own, why: off }; else delete f[editing];
+            D.fixes = f; keep(); editing = null; off = []; paint(); };
           $('[data-cancel]', list).onclick = () => { editing = null; paint(); };
           t.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); editing = null; paint(); } };
         }

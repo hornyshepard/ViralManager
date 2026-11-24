@@ -133,8 +133,9 @@ export function brandState(user, session = {}) {
   // a website saved before the questions existed starts question 7
   const site = brandSetting(m.brand_id, 'link');
   if (site && !answers.have) answers.have = { pick: ['website'], text: site };
-  const fixed = Object.fromEntries((parse(brandSetting(m.brand_id, 'understood'), []) || []).filter(l => l.by === 'you').map(l => [l.key, l.text]));
-  return { id: m.brand_id, name: m.name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, questions: QUESTIONS };
+  const fixed = Object.fromEntries((parse(brandSetting(m.brand_id, 'understood'), []) || []).filter(l => l.by === 'you' || l.why)
+    .map(l => [l.key, { text: l.by === 'you' ? l.text : '', why: l.why || [] }]));
+  return { id: m.brand_id, name: m.name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, lineOff: LINE_OFF, questions: QUESTIONS };
 }
 
 // ---------------------------------------------------------------- checking what comes in
@@ -286,13 +287,18 @@ export function needChoice(v, a = {}) {
   return out;
 }
 
-// A person's own words for a line ("Not right"): { key: text }, only the six lines, short.
+// "Not right" on a line (piece 1c), with what is off (piece 2a): a tap on one or more of these, and/or the line in the
+// person's own words. Never a bare "not good enough" (his comment, 18 Nov 2026).
+export const LINE_OFF = ['Too vague', 'Not us', 'Wrong about us', 'Missing something'];
+// { key: { text, why: [...] } } (a plain string is the text alone), only the six lines, short; nothing given, nothing kept.
 export function fixes(v) {
   const out = {};
-  for (const [k, t] of Object.entries(v && typeof v === 'object' ? v : {})) {
+  for (const [k, raw] of Object.entries(v && typeof v === 'object' ? v : {})) {
     if (!UND_KEYS.has(k)) continue;
-    const text = cleanLong(t, 400);
-    if (text) out[k] = text;
+    const f = raw && typeof raw === 'object' ? raw : { text: raw };
+    const text = cleanLong(f.text, 400);
+    const why = [...new Set((Array.isArray(f.why) ? f.why : []).map(String))].filter(x => LINE_OFF.includes(x));
+    if (text || why.length) out[k] = { text, why };
   }
   return out;
 }
@@ -322,7 +328,12 @@ export function saveBrand(user, body = {}, session = {}) {
   if (!name) throw new Error('The brand needs a name.');
   const a = answers(body.answers), mine = fixes(body.fixes), picked = needChoice(body.needs, a);
   // the six lines as they start: Vetto's words, or the person's own where they said "Not right"
-  const lines = understood(a).map(({ key, label, text }) => (mine[key] ? { key, label, text: mine[key], by: 'you' } : { key, label, text, by: 'vetto' }));
+  // what is off, when said, stays with the line: the next round of Vetto's words learns from it
+  const lines = understood(a).map(({ key, label, text }) => {
+    const f = mine[key];
+    if (!f) return { key, label, text, by: 'vetto' };
+    return { key, label, text: f.text || text, by: f.text ? 'you' : 'vetto', ...(f.why.length ? { why: f.why } : {}) };
+  });
   const values = { logo: image(body.logo, 'The logo'), answers: Object.keys(a).length ? a : null, link: a.have?.text || '',
     understood: lines.some(l => l.text) ? lines : null, needs: picked };
   const put = db.prepare('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value');

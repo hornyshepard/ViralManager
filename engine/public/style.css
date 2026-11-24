@@ -1374,23 +1374,30 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .undo-toast .count:empty { display: none; }
 .undo-toast form { margin: 0; flex: none; }
 
-/* ---------------------------------------------------------------- "Why? (optional)" after a no (whyToast() in lib/html.js, public/fx/toast.js)
-   A .toast that stays until it is answered or closed: one line of why and Save, the team's own reasons as chips under
-   it, × to close. The no is already done: nothing here blocks it. 12 px corners, because it can hold two rows. */
-.why-toast { width: min(560px, calc(100vw - 32px)); max-width: none; align-items: flex-start; padding: var(--g1) var(--g-half) var(--g1) var(--g2); border-radius: var(--r); }
+/* ---------------------------------------------------------------- "What's off?" after a no (whyToast() in lib/html.js, public/fx/toast.js)
+   A .toast that stays until it is answered or closed: the question, the set reasons in groups (a row each: Idea, Words,
+   Look, Facts, Fit), the team's own reasons, a line for words and Save, × to close. A tapped reason gets the indigo
+   ring. The no is already done: nothing here blocks it. (Piece 2a, 24 Nov 2026; it was "Why? (optional)".) */
+.why-toast { width: min(640px, calc(100vw - 32px)); max-width: none; align-items: flex-start; padding: var(--g2) var(--g1) var(--g2) var(--g2); border-radius: var(--r); }
 .why-form { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin: 0; }
+.why-q { flex-basis: 100%; margin: 0; font: var(--t-14); font-weight: 500; color: var(--ink); }
+.why-q .muted { font-weight: 400; }
+.why-groups { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--g1); }
+.why-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); }
+.why-g { flex: 0 0 96px; font: var(--t-12); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.why-tag { position: relative; cursor: pointer; color: var(--ink); box-shadow: var(--ring-inset); }
+.why-tag input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.why-tag:has(input:checked) { box-shadow: var(--ring-selected); }
+.why-tag:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .why-line { flex: 1 1 240px; min-width: 0; flex-direction: row; align-items: center; gap: var(--g1); font: var(--t-14); color: var(--ink); }
-.why-q { flex: none; white-space: nowrap; }
 .why-line input { flex: 1; min-width: 0; }
-.why-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--g1); }
-.why-chips .chip { color: var(--ink); box-shadow: var(--ring-inset); }
 .why-toast .why-x { color: var(--muted); }
 .why-toast.said { align-items: center; }
 /* on a phone: the question on its own line, then the field with Save beside it */
 @media (max-width: 767px) {
   .why-form { align-items: flex-end; }
   .why-line { flex: 1 1 0; flex-wrap: wrap; }
-  .why-q { flex-basis: 100%; }
+  .why-g { flex-basis: 100%; }
 }
 
 /* ---------------------------------------------------------------- steps in words, a bar under each (stepBar() in lib/html.js; .steps is Home's checklist)

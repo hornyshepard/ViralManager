@@ -153,6 +153,7 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-sum li.editing { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
 .onb-sum li.editing > span { display: flex; flex-direction: column; gap: var(--g1); }
 .onb-und-acts { display: flex; flex-wrap: wrap; gap: var(--g2); }
+.onb-sum li.editing .onb-opts { margin-bottom: var(--g1); }
 .onb-sum-logo { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; margin-right: var(--g1); border-radius: var(--r-sm); box-shadow: var(--card-ring); }
 
 @media (prefers-reduced-motion: reduce) { .onb-in { animation: none; } }

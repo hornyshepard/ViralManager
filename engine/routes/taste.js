@@ -1,4 +1,4 @@
-// The taste log's route (lib/taste.js): the "Why? (optional)" line after a no (whyToast() in lib/html.js). A route that
+// The taste log's route (lib/taste.js): "What's off?" after a no (whyToast() in lib/html.js). A route that
 // says no records it (taste.record) and answers with askWhy(its address, the row's id); the page then asks why, once.
 // The answer comes back here: in the background (public/fx/toast.js, JSON) or as a plain form post (back to the page).
 import { Router } from 'express';
@@ -20,7 +20,9 @@ export const NOTED = 'Noted. Vetto reads it as a precedent, not a rule.';
 
 tasteRouter.post('/taste/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
-  const reason = String(req.body?.chip || req.body?.reason || '').trim();
+  // the set reasons tapped (pick, one or more), a reason the team gave before (chip), and the words typed (reason)
+  const picked = [].concat(req.body?.pick ?? [], req.body?.chip ?? []);
+  const reason = taste.compose(picked, req.body?.reason);
   const saved = reason ? taste.explain(req.params.id, reason, { userId: req.user.id }) : false;
   if (req.get('X-Vetto-Why')) return res.json({ ok: saved, text: saved ? NOTED : reason ? 'It was not saved: this no has a reason already, or it is not yours.' : '' });
   const back = new URL(localBack(req.body?.back), 'http://x');
