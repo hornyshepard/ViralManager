@@ -12,8 +12,9 @@
 // --brand names the brand the posts come into, by its slug. --accounts names the file whose "names" ({handle: name})
 // name a new account for a handle. Both are required.
 // The 2 Nov files: the same for the 5 TikTok accounts, followers from each profile page; the Instagram ones
-// (creative/accounts/instagram/<account>/) from each public post page: likes, comments, the day and the caption.
-//   node scripts/import-tiktok-stats.js --brand <slug> --accounts <file.json> ../creative/accounts/*/stats-2026-11-02.csv ../creative/accounts/instagram/*/stats-2026-11-02.csv ../creative/accounts/comparison-2026-11-02.csv
+// (creative/accounts/instagram/<account>/) from each public post page: likes, comments, the day and the caption. The
+// folder's own accounts.json (its brand and its names, lib/stats-import.js) serves as the --accounts file.
+//   node scripts/import-tiktok-stats.js --brand <slug> --accounts ../creative/accounts/accounts.json ../creative/accounts/*/stats-2026-11-02.csv ../creative/accounts/instagram/*/stats-2026-11-02.csv ../creative/accounts/comparison-2026-11-02.csv
 // How the October files were made, for the daily refresh to come: yt-dlp 2026.08.19 read each public post with
 // --write-info-json, next to its video in creative/accounts/<account>/; a row is one .info.json: view_count, like_count,
 // save_count, comment_count, repost_count (shares), duration (seconds), description (caption) and track (sound).

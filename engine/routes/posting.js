@@ -691,13 +691,13 @@ const accountFields = (a = {}) => html`
   <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. hongry"></label>
   <label class="check span2"><input type="hidden" name="provisional" value="0"><input type="checkbox" name="provisional" value="1" ${a.provisional ? raw('checked') : ''}> The name is provisional: not chosen yet</label>`;
 
-// The account files in the repository (creative/accounts/, lib/stats-import.js): what importing them would add, said
-// per account, with one Import button. The same file twice adds nothing, so the card goes quiet once they are in.
+// The account files in the repository (creative/accounts/, lib/stats-import.js), for the brand its accounts.json names:
+// what importing them would add, said per account, with one Import button. Another brand sees no card. The same file twice adds nothing, so the card goes quiet once they are in.
 const fmtCount = n => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en'));
 async function filesCard() {
-  const files = statsImport.accountFiles();
+  const { files, names } = statsImport.brandFiles(brandCtx().core.slug);
   if (!files.length) return '';
-  const p = await statsImport.plan(files, { names: statsImport.NAMES });
+  const p = await statsImport.plan(files, { names });
   const todo = p.posts.filter(x => x.action !== 'same');
   const followers = p.followers.filter(x => x.action !== 'same');
   const days = [...new Set(p.files.map(f => f.taken.day))].sort();
@@ -762,7 +762,9 @@ posting.post('/to-post/accounts', requireUser, (req, res) => {
 
 posting.post('/to-post/accounts/import', requireUser, async (req, res) => {
   try {
-    const p = await statsImport.plan(statsImport.accountFiles(), { names: statsImport.NAMES });
+    const { files, names } = statsImport.brandFiles(brandCtx().core.slug);
+    if (!files.length) throw new Error('This brand has no account files to import.');
+    const p = await statsImport.plan(files, { names });
     const r = statsImport.apply(p, { userId: req.user.id });
     back(res, '/to-post/accounts#accounts', `Imported: ${r.pieces} new posts, ${r.snapshots + r.updated} numbers, ${r.followers} followers counts${r.accounts ? `, ${r.accounts} new accounts (provisional)` : ''}.`);
   } catch (e) { back(res, '/to-post/accounts#files', e.message, true); }
