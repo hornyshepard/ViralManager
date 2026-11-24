@@ -17,6 +17,11 @@
 //   chips({ kind, limit })  → [{ reason, n }]: the team's own most-used reasons for a no, for one-tap chips (this kind's
 //       first).
 //   offGroups(kind)  → [[group, [reason, …]], …]: the set reasons "What's off?" offers for this kind (piece 2a, below).
+//   units(reason)  → the reasons in one why: "Too salesy, Weak opening: Café owners…" is three (piece 2c).
+//   learned()  → what Vetto reads from the nos, reason by reason (piece 2c): [{ key, reason, n, first, last, items }].
+//   forget(key) / remember(key)  → a reason Vetto stops reading, or reads again (taste_forgotten); the nos stay.
+//       forgotten() lists them. A forgotten reason leaves the prompts (recent, lines, text), the chips and the stacks;
+//       the other reasons of the same no stay.
 //   compose(picked, words)  → one line from the reasons tapped and the words typed: "Too salesy, Weak opening: …".
 // Gate 1 keeps its own reason (gate_votes.reason, routes/gates.js), already in teamChoices' Gate 1 line and the Brand
 // brain: it is not copied here. Demo text ([demo]) never reaches a prompt.
@@ -30,6 +35,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS taste_reasons (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, reason_at TEXT
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS taste_reasons_ref ON taste_reasons (kind, ref_id)');
+// "Forget" in What Vetto learned (piece 2c, 24 Nov 2026): a reason (its key: the words in lower case) the brand told Vetto
+// to stop reading. The nos stay; only that reason leaves what Vetto reads.
+db.exec(`CREATE TABLE IF NOT EXISTS taste_forgotten (
+  brand_id INTEGER NOT NULL, key TEXT NOT NULL, user_id INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (brand_id, key)
+)`);
 
 export const VERDICTS = ['no', 'edit', 'yes'];
 export const REASON_MAX = 200; // one line
@@ -68,6 +78,28 @@ export function compose(picked = [], words = '') {
   const tags = [...new Set((Array.isArray(picked) ? picked : [picked]).map(x => String(x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 6);
   const own = String(words ?? '').replace(/\s+/g, ' ').trim();
   return line(tags.length && own ? `${tags.join(', ')}: ${own}` : tags.join(', ') || own, REASON_MAX);
+}
+
+// The reasons in one why (piece 2c). A why made by "What's off?" is the set reasons tapped, then ": " and the words typed
+// (compose, above); each counts on its own. Any other why (typed before 2a, or words alone) is one reason, commas and all.
+const SET_REASONS = new Set([PIECE, SAVE, ABOUT_US].flatMap(gs => gs.flatMap(([, xs]) => xs.map(x => x.toLowerCase()))));
+const isSet = x => SET_REASONS.has(x.toLowerCase());
+export function units(reason) {
+  const r = line(reason, REASON_MAX);
+  if (!r) return [];
+  const at = r.indexOf(': '), head = at > 0 ? r.slice(0, at) : r, rest = at > 0 ? r.slice(at + 2).trim() : '';
+  const tags = head.split(', ').map(x => x.trim()).filter(Boolean);
+  if (tags.length && tags.every(isSet)) return rest ? [...tags, rest] : tags;
+  return [r];
+}
+const keyOfUnit = u => u.toLowerCase();
+const forgottenKeys = () => new Set(all('SELECT key FROM taste_forgotten WHERE brand_id = ?', B()).map(r => r.key));
+// A why without its forgotten reasons ('' when none is left), written back the way compose writes it.
+function kept(reason, gone) {
+  const us = units(reason);
+  if (!gone.size || !us.some(u => gone.has(keyOfUnit(u)))) return line(reason, REASON_MAX);
+  const left = us.filter(u => !gone.has(keyOfUnit(u)));
+  return compose(left.filter(isSet), left.filter(u => !isSet(u)).join('; '));
 }
 export const kindLabel = k => KINDS[k] || String(k).replace(/_/g, ' ');
 const line = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
@@ -126,12 +158,14 @@ export function withdraw(kind, refId) {
 export const reasonOf = (kind, refId) => one(`SELECT reason FROM taste_reasons WHERE brand_id = ? AND kind = ? AND ref_id = ? AND verdict = 'no' AND reason != ''
   ORDER BY id DESC LIMIT 1`, B(), slug(kind), Number(refId))?.reason || '';
 
-// The rows with a reason, newest first: the why is the point, a bare no is already in the thing's own state.
+// The rows with a reason, newest first: the why is the point, a bare no is already in the thing's own state. A reason the
+// team told Vetto to forget is taken out of the why (piece 2c); a row with nothing left is not read.
 export function recent({ limit = 6, verdict = null } = {}) {
-  const v = VERDICTS.includes(verdict) ? verdict : null;
+  const v = VERDICTS.includes(verdict) ? verdict : null, gone = forgottenKeys();
   return all(`SELECT t.*, u.name FROM taste_reasons t LEFT JOIN users u ON u.id = t.user_id
-    WHERE t.brand_id = ? AND t.reason != '' ${v ? 'AND t.verdict = ?' : ''} ORDER BY COALESCE(t.reason_at, t.created_at) DESC, t.id DESC LIMIT ?`, B(), ...(v ? [v] : []), Math.max(limit * 2, limit))
-    .filter(r => !`${r.what} ${r.reason}`.includes('[demo]')).slice(0, limit);
+    WHERE t.brand_id = ? AND t.reason != '' ${v ? 'AND t.verdict = ?' : ''} ORDER BY COALESCE(t.reason_at, t.created_at) DESC, t.id DESC LIMIT ?`, B(), ...(v ? [v] : []), Math.max(limit * 3, limit + 10))
+    .filter(r => !`${r.what} ${r.reason}`.includes('[demo]'))
+    .map(r => ({ ...r, reason: kept(r.reason, gone) })).filter(r => r.reason).slice(0, limit);
 }
 
 export const sentence = r => `${VERB[r.verdict] || VERB.no} ${r.what ? `"${line(r.what, 60)}"` : kindLabel(r.kind)}${r.what ? ` (${kindLabel(r.kind)})` : ''}: ${line(r.reason, 100)}`;
@@ -143,14 +177,17 @@ export function text({ limit = 6, verdict = null } = {}) {
 // One-tap reasons: the team's own for a no, the most used first (this kind's before the others'), short enough for a chip.
 export const CHIP_MAX = 40;
 export function chips({ kind = null, limit = 4 } = {}) {
-  const k = slug(kind), groups = new Map();
-  // The newest 500 nos with a short why; a reason's newest spelling names it.
-  for (const r of all(`SELECT id, kind, reason FROM taste_reasons WHERE brand_id = ? AND verdict = 'no' AND reason != '' AND LENGTH(reason) <= ?
-    AND reason NOT LIKE '%[demo]%' ORDER BY id DESC LIMIT 500`, B(), CHIP_MAX)) {
-    const key = r.reason.toLowerCase();
-    const g = groups.get(key) || groups.set(key, { reason: r.reason, n: 0, here: false, last: r.id }).get(key);
-    g.n++;
-    if (r.kind === k) g.here = true;
+  const k = slug(kind), groups = new Map(), gone = forgottenKeys();
+  // The newest 500 nos with a why, reason by reason (units); a reason's newest spelling names it; forgotten ones stay out.
+  for (const r of all(`SELECT id, kind, reason FROM taste_reasons WHERE brand_id = ? AND verdict = 'no' AND reason != ''
+    AND reason NOT LIKE '%[demo]%' ORDER BY id DESC LIMIT 500`, B())) {
+    for (const u of units(r.reason)) {
+      const key = keyOfUnit(u);
+      if (u.length > CHIP_MAX || gone.has(key)) continue;
+      const g = groups.get(key) || groups.set(key, { reason: u, n: 0, here: false, last: r.id }).get(key);
+      g.n++;
+      if (r.kind === k) g.here = true;
+    }
   }
   return [...groups.values()].sort((a, b) => b.here - a.here || b.n - a.n || b.last - a.last).slice(0, limit).map(({ reason, n }) => ({ reason, n }));
 }
@@ -158,14 +195,48 @@ export function chips({ kind = null, limit = 4 } = {}) {
 // What you vetoed (Core, round 15 "D", 2 Nov 2026): every no with a why, grouped by its reason (the same words, case and
 // spaces aside), the tallest first. Each stack: the reason (its newest spelling), how many nos, the newest few things.
 export function stacks({ limit = 5, items = 3 } = {}) {
-  const groups = new Map();
+  const groups = new Map(), gone = forgottenKeys();
   for (const r of all(`SELECT id, kind, what, reason FROM taste_reasons WHERE brand_id = ? AND verdict = 'no' AND TRIM(reason) != ''
     ORDER BY id DESC LIMIT 2000`, B())) {
     if (`${r.what} ${r.reason}`.includes('[demo]')) continue;
-    const reason = line(r.reason, REASON_MAX), key = reason.toLowerCase();
-    const g = groups.get(key) || groups.set(key, { key, reason, n: 0, items: [], last: r.id }).get(key);
-    g.n++;
-    if (g.items.length < items) g.items.push(line(r.what, 60) || kindLabel(r.kind));
+    for (const reason of units(r.reason)) {
+      const key = keyOfUnit(reason);
+      if (gone.has(key)) continue;
+      const g = groups.get(key) || groups.set(key, { key, reason, n: 0, items: [], last: r.id }).get(key);
+      g.n++;
+      if (g.items.length < items) g.items.push(line(r.what, 60) || kindLabel(r.kind));
+    }
   }
   return [...groups.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, limit);
 }
+
+// ---------------------------------------------------------------- what Vetto learned (piece 2c)
+// The nos with a why, reason by reason (units), as Vetto reads them before it writes: how many, from when to when, the
+// newest few things. The forgotten ones apart, with the same counts.
+function byReason(wantForgotten, items) {
+  const groups = new Map(), gone = forgottenKeys();
+  for (const r of all(`SELECT id, kind, what, reason, COALESCE(reason_at, created_at) AS at FROM taste_reasons
+    WHERE brand_id = ? AND verdict = 'no' AND TRIM(reason) != '' ORDER BY id DESC LIMIT 2000`, B())) {
+    if (`${r.what} ${r.reason}`.includes('[demo]')) continue;
+    for (const reason of units(r.reason)) {
+      const key = keyOfUnit(reason);
+      if (gone.has(key) !== wantForgotten) continue;
+      const g = groups.get(key) || groups.set(key, { key, reason, n: 0, first: r.at, last: r.at, items: [] }).get(key);
+      g.n++;
+      if (r.at < g.first) g.first = r.at;
+      if (r.at > g.last) g.last = r.at;
+      if (g.items.length < items) g.items.push(line(r.what, 60) || kindLabel(r.kind));
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.n - a.n || String(b.last).localeCompare(String(a.last)));
+}
+export const learned = ({ items = 3 } = {}) => byReason(false, items);
+export const forgotten = ({ items = 3 } = {}) => byReason(true, items);
+// Forget a reason: how many nos carry it (0: no such reason, nothing kept). Remember: true when it was forgotten.
+export function forget(key, { userId = null } = {}) {
+  const k = String(key ?? '').trim().toLowerCase();
+  const n = k ? learned({ items: 0 }).find(g => g.key === k)?.n || 0 : 0;
+  if (n) run('INSERT OR IGNORE INTO taste_forgotten (brand_id, key, user_id) VALUES (?, ?, ?)', B(), k, userId);
+  return n;
+}
+export const remember = key => run('DELETE FROM taste_forgotten WHERE brand_id = ? AND key = ?', B(), String(key ?? '').trim().toLowerCase()).changes > 0;
