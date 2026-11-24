@@ -144,6 +144,7 @@ export const BRAND_KEYED_TABLES = ['brand_settings'];
 export const LOGIN_TABLES = [
   'login_codes',
   'sessions',
+  'access_requests', // asking for access from the sign-in page (lib/access-requests.js): before there is a person or a brand
 ];
 
 // Tables made by the evaluation scripts in scripts/kb-eval/, not by the app.

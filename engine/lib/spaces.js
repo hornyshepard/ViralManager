@@ -31,7 +31,7 @@ export const SPACES = {
 // machine's own logs (generations is the log of every Claude call, whatever it was for).
 const BY_SPACE = {
   hub: ['users', 'login_codes', 'sessions', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
-    'brands', 'memberships', 'invitations', 'brand_settings', 'user_settings', 'daily_sets', 'daily_options', 'flows'],
+    'brands', 'memberships', 'invitations', 'access_requests', 'brand_settings', 'user_settings', 'daily_sets', 'daily_options', 'flows'],
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'overrides', 'learning_events',
     'learning_snapshots', 'learning_proposals', 'learning_prompts'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports',

@@ -42,3 +42,27 @@ export function codeEmail(code) {
 <p>It works for 10 minutes. If you did not ask for it, ignore this email: nobody can sign in without the code.</p></div>`;
   return { subject: `${code} is your Vetto code`, text, html };
 }
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const wrap = body => `<div style="font-family:Helvetica Neue,Helvetica,Arial,sans-serif;color:#1c1a1b;font-size:16px;line-height:1.5">${body}</div>`;
+
+// The invitation email (stage S6): who invited, to which brand (or to make their own), the link, how long it works.
+export function inviteEmail({ inviter, brandName = null, role = null, link, days = 7 }) {
+  const who = inviter || 'Someone on the Vetto team';
+  const as = { owner: 'an owner', editor: 'an editor', viewer: 'a viewer' }[role];
+  const what = brandName ? `to work on ${brandName} in Vetto${as ? `, as ${as}` : ''}`
+    : 'to Vetto, to set up your own brand';
+  const text = `${who} invited you ${what}.\n\nOpen this link to join (it works for ${days} days, once):\n${link}\n\nIf you did not expect this, ignore this email.\n`;
+  const html = wrap(`<p>${esc(who)} invited you ${esc(what)}.</p>
+<p style="margin:20px 0"><a href="${esc(link)}" style="background:#1c1a1b;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none">Join Vetto</a></p>
+<p style="font-size:14px;color:#6b6567">It works for ${days} days, once. If you did not expect this, ignore this email.</p>`);
+  return { subject: brandName ? `Join ${brandName} in Vetto` : 'You are invited to Vetto', text, html };
+}
+
+// To the platform admins: someone asked for access on the sign-in page.
+export function requestNoticeEmail({ name, email, note, link }) {
+  const text = `${name} (${email}) asked for access to Vetto.${note ? `\n\n"${note}"` : ''}\n\nAccept or decline: ${link}\n`;
+  const html = wrap(`<p><b>${esc(name)}</b> (${esc(email)}) asked for access to Vetto.</p>${note ? `<p style="color:#6b6567">“${esc(note)}”</p>` : ''}
+<p><a href="${esc(link)}">Accept or decline on People</a></p>`);
+  return { subject: `${name} asked for access to Vetto`, text, html };
+}

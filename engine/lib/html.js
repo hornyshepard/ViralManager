@@ -195,8 +195,9 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
 // The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
 const ACCOUNT_LINKS = [['/atlas', 'Map of the brand (Atlas)'], ['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
-const SETTINGS_LINKS = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
-  ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
+const SETTINGS_LINKS = (admin, staff = admin) => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
+  ...(staff ? [['/admin/people', 'People']] : []),
+  ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Passwords'], ['/admin/doctor', 'This machine']] : [])];
 // The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own pages (Now and the
 // welcome); its other pages (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
 export const placeOf = path => {
@@ -371,7 +372,7 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
         <div class="menu-pop r16-me-pop" id="r16-me" role="menu">
           <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
           ${brandSwitch(user, brand)}<p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
-          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin, admin || Boolean(user?.platform_admin)).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
           <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>

@@ -7,7 +7,9 @@ import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '.
 import { verifyLogin, sharedPasswordOn, setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
   signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie, issueJoinCode, checkJoinCode, liveUserByEmail, WRONG_CODE } from '../lib/auth.js';
 import { openInvitation, invitationById, acceptInvitation, nameProblem, NAME_MAX } from '../lib/invitations.js';
-import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
+import { requestAccess, requestProblem, admins as platformAdmins, NOTE_MAX } from '../lib/access-requests.js';
+import { accessEmail } from '../lib/access.js';
+import { send as sendMail, mailConfigured, codeEmail, requestNoticeEmail } from '../lib/mail.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard, limit } from '../lib/ratelimit.js';
@@ -62,7 +64,7 @@ const signinStep = async (req, out) => {
       <input type="hidden" name="next" value="${safeNext(req.query.next || pending.next)}">
       <button class="primary si-full">Email me a code</button>
     </form>
-    <p class="si-foot"><b>New to Vetto?</b> Vetto is by invitation. Open the link in your invitation email, or ask someone on your brand's team to invite you.</p>
+    <p class="si-foot"><b>New to Vetto?</b> Open the link in your invitation email, or <a href="/login?step=ask">ask for access</a>.</p>
     <p class="si-other"><a href="/login?step=other${req.query.next ? `&next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Other ways to sign in</a></p></div>`;
 };
 
@@ -87,6 +89,28 @@ const codeStep = (req, pending) => {
     </form>
     <form method="post" action="/login/resend" class="si-resend"><button class="link" data-wait="${wait}"${wait ? raw(' disabled') : ''}>Send a new code</button><small class="si-hint" aria-live="polite">${wait ? `in 0:${String(wait).padStart(2, '0')}` : ''}</small></form>
     <p class="si-foot">${join ? 'No email after a minute? Look in spam, or send a new code.' : 'No email after a minute? Look in spam. If this email has no Vetto account yet, you need an invitation first.'}</p></div>`;
+};
+
+// Asking for access (lib/access-requests.js): email, name, a line about the brand. Behind Cloudflare Access the email is
+// the one Access checked. The answer is the same whatever happens, so the page never says who is in Vetto.
+const askStep = async (req) => {
+  const sent = req.query.sent === '1';
+  const checked = normEmail(await accessEmail(req).catch(() => null));
+  return html`
+    <header class="si-head">
+    <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Sign in instead</span></a>
+    <span class="si-eyebrow">New to Vetto</span><h1>${sent ? 'Thanks, we have it' : 'Ask for access'}</h1>
+    <p class="si-line">${sent ? 'When someone on the Vetto team accepts, you get an email with a link to make your account. Nothing else to do now.'
+      : 'Tell us who you are. Someone on the Vetto team reads every request; when they accept, you get an email with a link to make your account.'}</p></header>
+    <div class="si-body">
+    ${flash(req)}
+    ${sent ? html`<p class="si-other"><a href="/login">Back to sign in</a></p>` : html`
+    <form method="post" action="/login/ask" class="si-form" data-si="ask">
+      <label><span class="si-lab">Your name</span> <input type="text" name="name" placeholder="Your name" maxlength="${NAME_MAX}" autocomplete="name" autocapitalize="words" required autofocus></label>
+      <label><span class="si-lab">Email</span> <input type="email" name="email" value="${checked}" placeholder="name@company.com" autocomplete="email" autocapitalize="off" spellcheck="false" required${checked ? raw(' readonly') : ''}></label>
+      <label><span class="si-lab">Your brand, in a line <small>(optional)</small></span> <input type="text" name="note" maxlength="${NOTE_MAX}" placeholder="For example: a coffee roaster in Utrecht"></label>
+      <button class="primary si-full">Ask for access</button>
+    </form>`}</div>`;
 };
 
 // The fallback until stage S8: a typed name (never a list of names) and a password.
@@ -114,9 +138,10 @@ core.get('/login', async (req, res) => {
   const step = String(req.query.step || '');
   const pending = getPending(req);
   const body = step === 'other' ? otherStep(req)
+    : step === 'ask' ? await askStep(req)
     : step === 'code' && pending.email ? codeStep(req, pending)
       : await signinStep(req, ['1', 'all'].includes(req.query.out) ? req.query.out : null);
-  res.send(page(req, step === 'code' && pending.email ? 'Your code' : 'Sign in', body, { auth: true }));
+  res.send(page(req, step === 'code' && pending.email ? 'Your code' : step === 'ask' ? 'Ask for access' : 'Sign in', body, { auth: true }));
 });
 
 // The email of this request: the form's on the sign-in step, the pending cookie's on "Send a new code".
@@ -187,6 +212,27 @@ core.post('/login/access', async (req, res) => {
   res.redirect(safeNext(req.body?.next));
 });
 
+// Ask for access: kept for the People page, and the platform admins get one short email. Same answer every time.
+const askLimits = [
+  limit({ name: 'ask-ip', max: 5, windowMs: 60 * 60 * 1000, onLimit: (req, res, s) => res.redirect(`/login?step=ask&err=${encodeURIComponent(`Too many requests from this network. Try again in ${minutes(s)}.`)}`) }),
+];
+core.post('/login/ask', ...askLimits, async (req, res) => {
+  const checked = normEmail(await accessEmail(req).catch(() => null));
+  const form = { email: checked || req.body?.email, name: req.body?.name, note: req.body?.note };
+  const problem = requestProblem(form);
+  if (problem) return res.redirect(`/login?step=ask&err=${encodeURIComponent(problem)}`);
+  const r = requestAccess({ ...form, ip: req.ip });
+  if (r.fresh && mailConfigured()) {
+    const mail = requestNoticeEmail({ name: String(form.name).trim(), email: normEmail(form.email), note: String(form.note || '').trim(), link: `${config.baseUrl}/admin/people` });
+    for (const a of platformAdmins()) {
+      const sent = await sendMail({ to: a.email, ...mail });
+      if (!sent.sent) console.error(`[ask] the notice to a platform admin did not go out: ${sent.reason}`);
+    }
+  }
+  if (r.fresh) console.log(`[ask] a new access request (#${r.id})`);
+  res.redirect('/login?step=ask&sent=1');
+});
+
 // The fallback: a typed name and a password. `uid` still works (the tests and old bookmarks of the form).
 core.post('/login', async (req, res) => {
   const named = req.body.name ? one('SELECT * FROM users WHERE name = ? COLLATE NOCASE', String(req.body.name).trim()) : null;
@@ -226,20 +272,28 @@ const goneStep = req => html`
   <div class="si-body">${flash(req)}
   <p class="si-other"><a href="/login">Already in Vetto? Sign in</a></p></div>`;
 
-const joinStep = (req, inv, token) => {
+// checked: Cloudflare Access already checked this email (the same one as the invitation), so no code is needed.
+const joinStep = (req, inv, token, checked = false) => {
   const known = Boolean(liveUserByEmail(inv.email));
+  const where = inv.brand_id ? inv.brand_name : 'Vetto';
+  const button = checked ? `Join ${where}` : known ? `Join ${where}` : 'Email me a code';
+  const foot = checked ? html`You are signed in to Cloudflare as <b>${inv.email}</b>, so no code is needed.`
+    : known ? html`<b>${inv.email}</b> already has a Vetto account: we email it a code, and ${inv.brand_id ? `${inv.brand_name} joins your brands` : 'you set up your new brand'}.`
+      : html`We email a code to <b>${inv.email}</b>. Only that inbox can use this invitation.`;
   return html`
-    <header class="si-head"><span class="si-eyebrow">Invitation</span><h1>Join ${inv.brand_name}</h1>
-    <p class="si-line">${inv.invited_by_name || 'Someone on the team'} invited <b>${inv.email}</b> to work on ${inv.brand_name} in Vetto, as ${ROLE_WORDS[inv.role] || 'a member'}.</p></header>
+    <header class="si-head"><span class="si-eyebrow">Invitation</span><h1>Join ${where}</h1>
+    <p class="si-line">${inv.invited_by_name || 'Someone on the team'} invited <b>${inv.email}</b> ${inv.brand_id ? `to work on ${inv.brand_name} in Vetto, as ${ROLE_WORDS[inv.role] || 'a member'}.` : 'to Vetto. Next you set up your own brand: its name, then ten short questions.'}</p></header>
     <div class="si-body">
     ${flash(req)}
     <form method="post" action="/join/${token}" class="si-form" data-si="join">
       ${known ? '' : html`<label><span class="si-lab">Your name</span> <input type="text" name="name" placeholder="Your name" maxlength="${NAME_MAX}" autocomplete="name" autocapitalize="words" required autofocus></label>`}
-      <button class="primary si-full">${known ? `Join ${inv.brand_name}` : 'Email me a code'}</button>
+      <button class="primary si-full">${button}</button>
     </form>
-    <p class="si-foot">${known ? html`<b>${inv.email}</b> already has a Vetto account: we email it a code, and ${inv.brand_name} joins your brands.` : html`We email a code to <b>${inv.email}</b>. Only that inbox can use this invitation.`}</p>
+    <p class="si-foot">${foot}</p>
     <p class="si-other"><a href="/login">Already in Vetto? Sign in</a></p></div>`;
 };
+// Access vouches for this email on this request (a JWT for the invitation's own address).
+const accessChecked = async (req, inv) => Boolean(inv) && normEmail(await accessEmail(req).catch(() => null)) === normEmail(inv.email);
 
 async function mailJoinCode(req, res, inv, pending) {
   const code = issueJoinCode(inv.email, inv.id, { ip: req.ip });
@@ -255,9 +309,10 @@ async function mailJoinCode(req, res, inv, pending) {
   res.redirect('/login?step=code');
 }
 
-core.get('/join/:token', (req, res) => {
+core.get('/join/:token', async (req, res) => {
   const inv = openInvitation(req.params.token);
-  res.send(page(req, inv ? `Join ${inv.brand_name}` : 'Invitation', inv ? joinStep(req, inv, req.params.token) : goneStep(req), { auth: true }));
+  res.send(page(req, inv ? `Join ${inv.brand_id ? inv.brand_name : 'Vetto'}` : 'Invitation',
+    inv ? joinStep(req, inv, req.params.token, await accessChecked(req, inv)) : goneStep(req), { auth: true }));
 });
 
 // The link and the name are checked first, so a dead link or an empty name never uses up the wait between two codes.
@@ -275,6 +330,12 @@ function joinable(req, res, next) {
 
 core.post('/join/:token', joinable, ...joinLimits, async (req, res) => {
   const { inv, name, back } = req.join;
+  if (await accessChecked(req, inv)) {
+    const joined = acceptInvitation(inv.id, { name });
+    if (!joined) return res.redirect(`/join/${encodeURIComponent(req.params.token)}`);
+    signedIn(req, res, joined.user, 'access');
+    return res.redirect(`/b/${joined.brandSlug}${HOME}`);
+  }
   await mailJoinCode(req, res, inv, { name, back });
 });
 
