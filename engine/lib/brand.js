@@ -134,6 +134,7 @@ export const ACCOUNT_TABLES = [
   'invitations',
   'brand_settings',
   'user_settings',
+  'audit_events',
 ];
 
 // Account tables that carry brand_id; the brand-scope lint scans them too (they stay in ACCOUNT_TABLES: migration counts and the isolation sweep use SCOPED_TABLES).

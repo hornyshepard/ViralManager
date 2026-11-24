@@ -4,6 +4,7 @@
 // asks: test/unit-adapt.test.js.) Claude runs in demo mode; nothing is paid.
 import './as-feedme.js';
 import { test, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -62,7 +63,7 @@ test('the Brand book shows the kit and the chapters, one link from the Brand bra
   await new Promise(r => server.once('listening', r));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+    const r = await loginAs(base, 2);
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const get = u => fetch(`${base}${u}`, { redirect: 'manual', headers: { cookie } });
     const pageText = await (await get('/brand/book')).text();
@@ -277,7 +278,7 @@ test('book.json for brand 1 is unchanged', async () => {
   await new Promise(r => server.once('listening', r));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+    const r = await loginAs(base, 2);
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const j = await (await fetch(`${base}/brand/book.json`, { headers: { cookie } })).json();
     assert.deepEqual(j, JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'brand1-book.json'), 'utf8')));
@@ -301,7 +302,7 @@ test('book page for a brand without a book', () => withTestBrand(async () => {
   await new Promise(r => server.once('listening', r));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const res = await fetch(`${base}/b/testbrand/brand/book`, { headers: { cookie } });
     const body = await res.text();
@@ -327,7 +328,7 @@ test('a brand with a book but no logo, mascot or library fonts: none of brand 1\
   await new Promise(r => server.once('listening', r));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const body = await (await fetch(`${base}/b/bookbrand/brand/book`, { headers: { cookie } })).text();
     assert.match(body, /Brand book p\. 3\./);

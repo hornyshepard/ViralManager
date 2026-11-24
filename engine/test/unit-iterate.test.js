@@ -5,6 +5,7 @@
 // fake runner that hands back clips made with ffmpeg. Nothing here is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -70,9 +71,8 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   // Approving a spend needs Dumitru's own password; Alina keeps the shared one.
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -470,7 +470,7 @@ test('style: new footage is paid, so each style variant is a draft with its shot
   assert.doesNotMatch(page, /action="\/radar\/\d+\/adaptations\/\d+\/develop"/, 'not the adaptation\'s own shot list');
   assert.match(page, /Write the shot list again/);
   page = (await get(`/productions/${parent.id}`)).text;
-  assert.match(page, /Shot list ready: about <b>\$\d+\.\d\d<\/b> to generate, once Dumitru approves\./);
+  assert.match(page, /Shot list ready: about <b>\$\d+\.\d\d<\/b> to generate, once the owner approves\./);
   assert.equal((await post(`/productions/${kids[0].id}/generate`, { confirm: '1' }, 2)).status, 403);
   // Writing the adaptation's own shot list again does not take a style draft.
   const r = await post(`/radar/${itemId}/adaptations/1/develop`, { duration: '8' });

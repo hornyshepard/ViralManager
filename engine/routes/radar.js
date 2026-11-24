@@ -6,7 +6,8 @@ import { B } from '../lib/brand-context.js';
 import { mascotOf } from '../lib/shots.js';
 import { money } from '../lib/market.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
-import { requireUser, bearerUser } from '../lib/auth.js';
+import { requireUser, bearerUser, ownToken } from '../lib/auth.js';
+import { atLeast } from '../lib/brand-request.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
 import { upload } from './sprints.js';
 import * as jobs from '../lib/jobs.js';
@@ -272,13 +273,13 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
         <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>URLs</b> and <b>Text</b>. Under "If there's no input": <b>Get Clipboard</b>.</li>
         <li><b>List</b> with these items, written exactly like this: ${territories().join(' · ')}. Then <b>Choose from List</b> (prompt "Territory") → <b>Set Variable</b> "Territory".</li>
         <li><b>Ask for Input</b> (Text): "Why is this about us?" → <b>Set Variable</b> "Why".</li>
-        <li><b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input, <code>territory</code> = Territory, <code>why</code> = Why.</li>
+        <li><b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${ownToken(req.user)}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input, <code>territory</code> = Territory, <code>why</code> = Why.</li>
         <li><b>Get Dictionary Value</b> "message" → <b>Show Notification</b>.</li>
       </ol>
       <p class="muted">The token above is personal (${req.user.name}). Do not share it: whoever has it can add to the Radar.</p>
       <p>Your own clips, from Photos: the <a href="/footage#shortcut">"Vetto Footage" Shortcut</a>.</p>
       <h2>Quick test from the terminal</h2>
-      <pre>curl -X POST ${endpoint} -H "Authorization: Bearer ${req.user.api_token}" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@creator/video/123","territory":"Group chat chaos","why":"test"}'</pre>
+      <pre>curl -X POST ${endpoint} -H "Authorization: Bearer ${ownToken(req.user)}" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@creator/video/123","territory":"Group chat chaos","why":"test"}'</pre>
     </section>`));
 });
 
@@ -288,7 +289,7 @@ radar.get('/radar/tensions', requireUser, (req, res) => {
   // While a new grouping runs (or if it failed), the last finished one stays on screen.
   const shown = last?.status === 'done' ? last : one(`SELECT * FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
   const list = shown ? all('SELECT * FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', shown.id, B()) : [];
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   res.send(page(req, 'Tensions', html`
     ${flash(req)}
     ${pageHead({ title: 'Tensions', lead: "Claude groups the saves into lived problems that keep coming back. The sprint's Core Message starts from one of them.",
@@ -411,7 +412,7 @@ function deepView(a, i) {
 }
 
 // Adapt it part by part (lib/parts.js): the original's four parts, then a direction for each. Nothing is adapted before
-// all four have one (Dumitru, 6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
+// all four have one (6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
 const costOf = usd => (modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `One Claude call, about $${usd.toFixed(2)}.`);
 function partsView(a, i) {
   if (i.signal === 'study') return '';
@@ -746,7 +747,7 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) return res.redirect('/radar');
-  if (req.user.role !== 'admin' && i.saved_by !== req.user.id) return res.status(403).send('Only Dumitru or the person who saved it can delete it.');
+  if (!atLeast(req.membership?.role, 'owner') && i.saved_by !== req.user.id) return res.status(403).send('Only an owner or the person who saved it can delete it.');
   const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? AND brand_id = ? ORDER BY id', id, B());
   const dir = packDir(id);
   tx(() => {

@@ -3,6 +3,7 @@
 // "Dumitru" and "Alina" are the team's names in the copy of these pages; they leave with the people work (PR4, PR5, see
 // leftover-allow.json), so they are the only brand 1 words these pages may still hold.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,6 +14,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
 const { findForbidden } = await import('./brand1-words.js');
 
@@ -20,7 +22,7 @@ const brandWords = text => findForbidden(text).filter(w => w !== 'Dumitru' && w 
 
 let server, base, cookie, T;
 const ids = {};
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
 const get = async (u, { session = true } = {}) => { const r = await fetch(`${base}${u}`, { redirect: 'manual', headers: session ? { cookie } : {} }); return { status: r.status, text: await r.text(), headers: r.headers }; };
 const clean = async u => {
   const r = await get(`/b/testbrand${u}`);

@@ -9,7 +9,8 @@ import { multerDest } from '../lib/brand-files.js';
 import { one, all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import { requireRole, atLeast } from '../lib/brand-request.js';
 import * as production from '../lib/production.js';
 import * as carousel from '../lib/carousel.js';
 import * as publish from '../lib/publish.js';
@@ -217,7 +218,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${soundCard(p)}
     ${originalView(item)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
-      ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this carousel and its files</button></form>` : ''}</section>
+      ${atLeast(req.membership?.role, 'owner') && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this carousel and its files</button></form>` : ''}</section>
   `, { refresh: running ? 2 : pictures.busy(p.id) || coverDrafts.roundsOf(p.id).running || finals.running(p.id) ? 3 : 0 }));
 });
 
@@ -277,7 +278,7 @@ carousels.post('/productions/:id/carousel', requireUser, uploadPictures.any(), a
 // "Generate the picture" or "Change this picture" for one slide, or a picture for every empty slide (lib/pictures.js):
 // paid, so only Dumitru, with his own password, and with the box ticked. The form is saved first, so typed words are
 // kept and each prompt reads its slide's words.
-carousels.post('/productions/:id/carousel/generate', requireUser, requireAdmin, requireOwnLogin, uploadPictures.any(), async (req, res) => {
+carousels.post('/productions/:id/carousel/generate', requireUser, requireRole('owner'), requireOwnLogin, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);
   const files = req.files || [];
   const notes = [];

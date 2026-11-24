@@ -2,6 +2,7 @@
 // The menu's links carry their space, the page carries its own, the two scripts load on every app page, the drawings
 // are in the app, and a sign-in leaves the cookie that plays the logo once on the hub. Nothing is paid.
 import { test, before, after } from 'node:test';
+import { addPeople, codeSignIn, PEOPLE } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,17 +19,17 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
-  const set = r.headers.getSetCookie();
-  cookie = set.find(c => !c.startsWith('vetto_hello')).split(';')[0];
-  hello = set.find(c => c.startsWith('vetto_hello='));
+  addPeople();
+  const r = await codeSignIn(base, PEOPLE.owner.email);
+  cookie = r.cookie;
+  hello = r.setCookies.find(c => c.startsWith('vetto_hello='));
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 const get = async u => (await fetch(base + u, { headers: { cookie, accept: 'text/html' } })).text();
 
 test('a sign-in leaves the cookie that plays the opening logo once, for ten minutes, readable by the page', () => {
-  assert.ok(hello, 'POST /login sets vetto_hello');
+  assert.ok(hello, 'the sign-in (POST /login/verify) sets vetto_hello');
   assert.match(hello, /^vetto_hello=1; Max-Age=600;/);
   assert.doesNotMatch(hello, /HttpOnly/i, 'the page reads it, then clears it');
   assert.match(hello, /SameSite=Lax/i);

@@ -2,6 +2,7 @@
 // brands stay apart, a sealed secret cannot move to another brand, the health states, the sign-in state (single-use,
 // not another person's), only owners connect, and demo mode makes no call.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,6 +17,7 @@ Object.assign(process.env, {
 
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { modes } = await import('../lib/config.js');
 const conns = await import('../lib/connections.js');
 const secrets = await import('../lib/secrets.js');
@@ -24,7 +26,7 @@ const doctor = await import('../lib/doctor.js');
 const realFetch = globalThis.fetch;
 let server, base, calls = [], answer;
 const login = async uid => {
-  const r = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const HTML = { Accept: 'text/html' };

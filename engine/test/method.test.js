@@ -4,6 +4,7 @@
 // reader for method/. Nothing here calls a model or pays.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,9 +22,8 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   // Dumitru logs in with his own password, as he does to approve a spend; Alina keeps the shared one.
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -152,7 +152,7 @@ test('the run manifest has every field of the template and is made from what the
   assert.equal(m.aspect, '9:16');
   assert.equal(m.duration_seconds, 4.1);
   assert.equal(m.task_id, 'bld_x');
-  assert.equal(m.approved_by, 'Dumitru');
+  assert.equal(m.approved_by, 'Owner One');
   assert.equal(m.is_ai, true);
   assert.equal(m.human_review, 'pending');
   assert.match(m.prompt_sha256, /^[0-9a-f]{64}$/);

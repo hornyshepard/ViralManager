@@ -1,4 +1,4 @@
-// The Brand brain: the brand's precedents (Dumitru, 7 Oct 2026: for content there are no rules, only precedents; 5 Oct:
+// The Brand brain: the brand's precedents (7 Oct 2026: for content there are no rules, only precedents; 5 Oct:
 // the brand is found over time, and people decide). Every entry has a strength (Strong precedent, Experiment, Open,
 // Didn't work), the words the prompts use too, and any of them can change at any time.
 // Read, not edited (Option B, 8 Oct 2026; vetto-brand text.md §4): 8 groups with plain names, one on screen; each entry
@@ -11,7 +11,7 @@
 // click turns it into suggestions.
 // Tests (12 Oct 2026): the content method's small experiments (method/TESTS.md) as proposed precedents, each with its
 // question, what changes, the notes it feeds, its cost and a place to record what came out (lib/methodtests.js).
-// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; the brand's own book is the Brand book.
+// One name (proposed 7 Oct 2026; the owner can change it): the page is the Brand brain; the brand's own book is the Brand book.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -21,7 +21,8 @@ import { modes, ROOT } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, tabs, BRAND_TABS } from '../lib/html.js';
 import * as book from '../lib/brandbook.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser } from '../lib/auth.js';
+import { requireRole, atLeast } from '../lib/brand-request.js';
 import * as proposals from '../lib/proposals.js';
 import * as decisions from '../lib/decisions.js';
 import * as precedents from '../lib/precedents.js';
@@ -30,6 +31,7 @@ import * as audience from '../lib/audience.js';
 import * as tests from '../lib/methodtests.js';
 import * as taste from '../lib/taste.js';
 import * as ledger from '../lib/ledger.js';
+import * as audit from '../lib/audit-log.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -66,7 +68,7 @@ function strengthOptions(r) {
   const value = { strong: STRONG.includes(r.status) ? r.status : 'ok', experiment: 'to confirm', open: OPEN.includes(r.status) ? r.status : 'to fill', didnt_work: 'did not work' };
   return precedents.STRENGTH_ORDER.map(k => html`<option value="${value[k]}" ${k === now ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`);
 }
-// Dumitru changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
+// The owner changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
 function ruleStrength(r, name, admin, g) {
   if (!admin) return html`<span class="pill">${strengthLabel(r.status)}</span>`;
   return html`<form method="post" action="/brand/rules/${r.id}/strength" class="bb-strength"><input type="hidden" name="g" value="${g}">
@@ -122,7 +124,7 @@ function textBlock(body, summed = false) {
   if (summed) return html`<div class="bb-text" data-folded>${ps}</div>${readAll(n)}`;
   return n > LONG ? html`<div class="bb-text" data-long>${ps}</div>${readAll(n)}` : html`<div class="bb-text">${ps}</div>`;
 }
-// A summary Dumitru used (or wrote): one line on top; the full text one tap away. Said when the text changed after it.
+// A summary the owner used (or wrote): one line on top; the full text one tap away. Said when the text changed after it.
 const summaryLine = r => (r.summary ? html`<p class="bb-summary">${r.summary}${proposals.summaryStale(r) ? html` <span class="pill">may be out of date</span>` : ''}</p>` : '');
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // The Audience: one small card per person, their own words in it.
@@ -282,7 +284,7 @@ function learningCard(admin) {
 
 // ---------------------------------------------------------------- what you vetoed
 // Every no with a why (lib/taste.js), stacked by its reason, the tallest first. From 3 nos for one reason, Vetto offers
-// what it would learn: a proposal only. Dumitru's rule (2 Nov 2026): a no to X means Vetto never does X; it may propose
+// what it would learn: a proposal only. The rule (2 Nov 2026): a no to X means Vetto never does X; it may propose
 // X once more at most; it never applies a rule by itself. His yes makes it a precedent under "Where we stop", as an
 // experiment (lib/proposals.js: propose, then use, as a suggestion's Use does). One proposal per reason, ever.
 export const VETO_SOURCE = 'learned from your vetoes';
@@ -331,7 +333,7 @@ function afterDecided(res, msg, ruleId, decided = null, before = [], why = null)
 
 // ---------------------------------------------------------------- the page
 brand.get('/brand', requireUser, (req, res) => {
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   const rules = all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => ({ ...r, place: view.place(r.section, r.rule) }));
   const open = proposals.pendingByRule();
   const o = precedents.overview();
@@ -343,7 +345,7 @@ brand.get('/brand', requireUser, (req, res) => {
   const editing = admin ? rules.find(r => r.id === (from ? from.rule_id : Number(req.query.entry))) || null : null;
   const fresh = (open.get(null) || []).map(p => ({ p, group: view.place(p.section, p.text).group }));
   const pending = admin ? reviewOrder(proposals.pending(), rules) : [];
-  // Alina reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for Dumitru.
+  // Alina reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for the owner.
   const waitFor = admin ? 0 : proposals.pending().length;
   const g = editing?.place.group || (from && from.rule_id === null ? view.place(from.section, from.text).group : '')
     || (req.query.g === 'review' && pending.length ? 'review' : '') || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
@@ -374,9 +376,9 @@ brand.get('/brand', requireUser, (req, res) => {
     ${assets()}
     ${tabs(BRAND_TABS, req.path)}
     ${flash(req)}
-    ${pageHead({ title: 'Core', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
+    ${pageHead({ title: 'Core', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' The owner edits this page.'}`),
       actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
-    ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for Dumitru.</p>` : ''}
+    ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for the owner.</p>` : ''}
     ${pending.length && g !== 'review' ? html`<div class="bb-review"><p><b>${pending.length} suggestion${pending.length === 1 ? '' : 's'}</b></p><a class="button primary" href="/brand?g=review">Review</a></div>` : ''}
     <div class="bb-layout">
       <nav class="bb-groups" aria-label="Brand brain groups">${pending.length ? html`<a href="/brand?g=review" data-g="review" ${g === 'review' ? raw('aria-current="true"') : ''}><span class="t">Suggestions</span><span class="dot" aria-hidden="true"></span><span class="n">${pending.length}</span></a><hr>` : ''}${groups.map(gr => html`${['are', 'tests'].includes(gr.id) ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
@@ -400,7 +402,7 @@ brand.get('/brand', requireUser, (req, res) => {
 
 // Save: the entries in the form (one, after Edit), the pieces' strengths, a new precedent. A new version only when an
 // entry changed.
-brand.post('/brand', requireUser, requireAdmin, (req, res) => {
+brand.post('/brand', requireUser, requireRole('owner'), (req, res) => {
   const b = req.body;
   const saved = [];
   const before = b.from_proposal ? reviewOrder(proposals.pending()) : [];
@@ -435,6 +437,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
     // Saved after "Edit": the suggestion is used, through this person's own edit.
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
   });
+  if (saved.length || added) audit.record({ brandId: B(), userId: req.user.id, action: 'settings_changed', target: 'brand', detail: `the brand brain: ${saved.length + (added ? 1 : 0)} entries` });
   for (const m of moved) ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: m.id },
     payload: { what: m.what, from: strengthOf(m.from), to: strengthOf(m.to), taste_kind: 'brand_rule' } });
   const one1 = saved.length === 1 ? saved[0] : added;
@@ -446,7 +449,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
 });
 
 // One entry's strength, from its menu on the page.
-brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, next) => {
+brand.post('/brand/rules/:id/strength', requireUser, requireRole('owner'), (req, res, next) => {
   const r = /^\d+$/.test(req.params.id) ? one('SELECT * FROM brand_rules WHERE id = ? AND brand_id = ?', Number(req.params.id), B()) : null;
   if (!r) return next();
   const g = view.place(r.section, r.rule).group;
@@ -458,7 +461,7 @@ brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, ne
   back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 
-brand.post('/brand/proposals/:id', requireUser, requireAdmin, (req, res, next) => {
+brand.post('/brand/proposals/:id', requireUser, requireRole('owner'), (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const p = proposals.get(req.params.id);
   const g = p ? (p.rule_id ? groupOfRule(p.rule_id) : view.place(p.section, p.text).group) : '';
@@ -478,15 +481,15 @@ brand.post('/brand/proposals/:id', requireUser, requireAdmin, (req, res, next) =
   } catch (e) { back(res, e.message, { bad: true, g, at }); }
 });
 
-brand.post('/brand/suggest', requireUser, requireAdmin, (req, res) => {
+brand.post('/brand/suggest', requireUser, requireRole('owner'), (req, res) => {
   try {
     proposals.startSuggest(req.user.id);
     back(res, 'Claude is reading your choices. The suggestions appear under their precedents.', { g: 'shows', at: '#learning' });
   } catch (e) { back(res, e.message, { bad: true, g: 'shows', at: '#learning' }); }
 });
 
-// "Yes, learn it": the tallest stack's proposal, with Dumitru's yes. Checked again here, so it is made once.
-brand.post('/brand/vetoes/learn', requireUser, requireAdmin, (req, res) => {
+// "Yes, learn it": the tallest stack's proposal, with the owner's yes. Checked again here, so it is made once.
+brand.post('/brand/vetoes/learn', requireUser, requireRole('owner'), (req, res) => {
   const at = { g: 'shows', at: '#vetoes' };
   try {
     const s = taste.stacks().find(x => x.key === String(req.body.reason ?? '').trim().toLowerCase());
@@ -500,7 +503,7 @@ brand.post('/brand/vetoes/learn', requireUser, requireAdmin, (req, res) => {
 });
 
 // A test's result, from its card: what we tried, on which pieces, how it came out, and the strength this person sets.
-brand.post('/brand/tests/:key/result', requireUser, requireAdmin, (req, res) => {
+brand.post('/brand/tests/:key/result', requireUser, requireRole('owner'), (req, res) => {
   const key = String(req.params.key).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
   const b = req.body;
   try {

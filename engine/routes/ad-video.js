@@ -37,11 +37,11 @@ export function videoAdForm(unitId, setId, i, a, piece) {
   }
   const mascot = mascotOf(brandCtx());
   return html`<form method="post" action="${action}" class="row small">
-    ${mascot ? html`<label class="check" title="Only when Dumitru or Alina said yes to ${mascot.name} in this piece"><input type="checkbox" name="mascot" value="1"> with ${mascot.name}</label>` : ''}
+    ${mascot ? html`<label class="check" title="Only when the team said yes to ${mascot.name} in this piece"><input type="checkbox" name="mascot" value="1"> with ${mascot.name}</label>` : ''}
     ${brandingSelect(adVideo.brandingFor(a))}
     <select name="duration" aria-label="Length">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === 10 ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>Make the video ad</button>
-    <span class="muted">${modes.claude === 'demo' ? 'Demo mode: the shot list is a placeholder, at no cost.' : 'One Claude call writes the shot list.'} The video is generated only after Dumitru approves its estimate.</span></form>`;
+    <span class="muted">${modes.claude === 'demo' ? 'Demo mode: the shot list is a placeholder, at no cost.' : 'One Claude call writes the shot list.'} The video is generated only after the owner approves its estimate.</span></form>`;
 }
 
 // On a finished piece's card (routes/units.js).

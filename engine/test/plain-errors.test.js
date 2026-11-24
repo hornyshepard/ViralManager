@@ -1,6 +1,7 @@
 // Errors in plain words (PLAN-DESIGN D0): a provider's code, an id or a JSON answer goes under "Details"; a 403, 404 or
 // 500 reaches a browser in the app's own frame with a way back; the one "Vetto is working" state. Nothing is paid.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +16,7 @@ const { ROOT } = await import('../lib/config.js');
 
 let server, base, admin, editor;
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return r.headers.get('set-cookie').split(';')[0];
 };
 const page = (u, cookie, accept = 'text/html,application/xhtml+xml') => fetch(base + u, { redirect: 'manual', headers: { cookie, accept } });

@@ -28,7 +28,6 @@
     "learning": "node scripts/learning.js",
     "precedents:sync": "node scripts/precedents.js",
     "method:tests": "node scripts/method-tests.js",
-    "password": "node scripts/password.js",
     "invite": "node scripts/invite.js"
   },
   "dependencies": {

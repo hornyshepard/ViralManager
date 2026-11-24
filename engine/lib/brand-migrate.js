@@ -59,7 +59,12 @@ CREATE TABLE IF NOT EXISTS brand_settings (
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id INTEGER NOT NULL REFERENCES users(id), brand_id INTEGER NOT NULL REFERENCES brands(id), key TEXT NOT NULL,
   value TEXT, PRIMARY KEY (user_id, brand_id, key)
-);`);
+);
+CREATE TABLE IF NOT EXISTS audit_events (
+  id INTEGER PRIMARY KEY, brand_id INTEGER REFERENCES brands(id), user_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL, target TEXT, detail TEXT, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_events_brand_at ON audit_events (brand_id, at);`);
   db.prepare(`INSERT OR IGNORE INTO brands (id, slug, name, timezone) VALUES (?, 'feedme', 'FeedMe', 'Europe/Amsterdam')`).run(B1);
 }
 
@@ -255,6 +260,30 @@ function copySettings(db) {
     }
   }
   return { brand, person };
+}
+
+// ---------------------------------------------------------------- PR4: admins by role become platform admins, once
+// With passwords gone (PR4), the admin pages follow users.platform_admin. Every user whose old users.role is 'admin' and
+// is not a platform admin yet gets it, once: the settings row ADMIN_GRANT_KEY records when and whom, and its being there
+// stops a second run (a later change by hand stands). scripts/platform-admin-rollback.js reads it to take exactly that
+// back. Nothing else in the row changes; password_hash keeps its data. Run by lib/auth.js after it adds the column.
+// Returns the ids given it now.
+export const ADMIN_GRANT_KEY = 'pr4_platform_admin_grant';
+export function grantPlatformAdmins(db, { now = new Date() } = {}) {
+  const cols = tableExists(db, 'users') ? db.prepare('PRAGMA table_info(users)').all().map(c => c.name) : [];
+  if (!cols.includes('platform_admin') || !cols.includes('role')) return [];
+  db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
+  if (db.prepare('SELECT 1 FROM settings WHERE key = ?').get(ADMIN_GRANT_KEY)) return [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (db.prepare('SELECT 1 FROM settings WHERE key = ?').get(ADMIN_GRANT_KEY)) { db.exec('COMMIT'); return []; }   // another process was first
+    const ids = db.prepare(`SELECT id FROM users WHERE role = 'admin' AND platform_admin = 0 ORDER BY id`).all().map(r => Number(r.id));
+    const give = db.prepare('UPDATE users SET platform_admin = 1 WHERE id = ?');
+    for (const id of ids) give.run(id);
+    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(ADMIN_GRANT_KEY, JSON.stringify({ at: now.toISOString(), ids }));
+    db.exec('COMMIT');
+    return ids;
+  } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
 }
 
 // ---------------------------------------------------------------- step 7: the check

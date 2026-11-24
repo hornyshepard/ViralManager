@@ -10,6 +10,7 @@
 //   6. Jobs: work running for Test Brand does not reach FeedMe's rows.
 //   7. Public routes: each finds its brand from the object it serves; an unknown one gets no brand, never FeedMe's.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,6 +22,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 const { TESTBRAND } = await import('./fixtures/testbrand-kit.js');
 const { createApp } = await import('../server.js');
 const { db, one, all, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { withBrand } = await import('../lib/brand-context.js');
 const { FEEDME_BRAND_ID: F, SCOPED_TABLES, NULLABLE_BRAND_TABLES } = await import('../lib/brand.js');
 const { isBrandPath } = await import('../lib/brand-request.js');
@@ -81,7 +83,7 @@ before(async () => {
   };
   for (const [k, name, brand] of [['tb', 'Tess', T], ['fm', 'Fay', F]]) {
     const id = person(name, brand);
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${id}&password=test-password-only` });
+    const r = await loginAs(base, id);
     users[k] = { id, cookie: r.headers.get('set-cookie').split(';')[0], slug: k === 'tb' ? TEST_BRAND.slug : 'feedme' };
   }
 });

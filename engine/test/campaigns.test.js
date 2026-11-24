@@ -5,6 +5,7 @@
 // the code from the FeedMe app. The last test simulates Claude for one step: its cost and its notes are kept.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,8 +30,7 @@ const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
 
 let server, base, alina, dumitru;
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
 before(async () => {
   kb.index();
   server = createApp().listen(0);
@@ -196,7 +196,7 @@ test('the gates: either of them approves; a no (brief, route, channel, veto) goe
   // The other one vetoes Gate 2 later: Reopen. The route goes, and the steps after it wait again.
   await proposeAndApprove(cid, 'channels');
   page = await get(`/campaigns/${cid}`, dumitru);
-  assert.match(page, /Gate 2 approved by Alina[\s\S]*?>Veto: reopen<\/button>/, 'the other person vetoes');
+  assert.match(page, /Gate 2 approved by Editor Two[\s\S]*?>Veto: reopen<\/button>/, 'the other person vetoes');
   const veto = await post(`/campaigns/${cid}/steps/idea/reopen`, {}, dumitru);
   assert.match(where(veto).search, /why=\d+/);
   const v = one(`SELECT * FROM taste_reasons WHERE kind = 'campaign_route' ORDER BY id DESC LIMIT 1`);

@@ -2,6 +2,7 @@
 // evidence, the taste log and the overrides belong to one brand. A second brand starts empty, never reads FeedMe's rows,
 // cannot reach one by its id, and what it writes is its own. Through the library (inside withBrand) and through /b/<slug>/.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,7 +34,7 @@ before(async () => {
   // An admin of the test brand only (requireAdmin still reads users.role until PR4).
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Ola', 'admin', 'tok-ola', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, 'owner', 'm-ola')`, uid, T);
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   cookie = r.headers.get('set-cookie').split(';')[0];
   // FeedMe's rows, one of each.
   asF(() => {

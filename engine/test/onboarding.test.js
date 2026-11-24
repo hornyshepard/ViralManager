@@ -2,6 +2,7 @@
 // are skipped, what they save, FeedMe never asked, editors and viewers never get the brand part, the owners' preview,
 // and the tour offered once.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,12 +13,13 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const onb = await import('../lib/onboarding.js');
 
 let server, base;
 const HTML = { Accept: 'text/html,application/xhtml+xml' };
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const get = (p, who, headers = HTML) => fetch(base + p, { headers: { ...who, ...headers }, redirect: 'manual' });
