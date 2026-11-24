@@ -1,7 +1,9 @@
-/* Veil, the hidden menu (24 Nov 2026, the pick "A · Veil" from the artifact "Vetto Hidden Nav").
-   At rest: no bar. The wordmark and where you are on the left; Demo, Customize, Search and the account on the right.
-   Open (a click on the wordmark): the page blurs, the map comes in as a circle from the wordmark, the five verbs rise one
-   after another, the one you are in has the Spectrum line and its pages. lib/html.js draws it, public/fx/veil.js moves it. */
+/* Index, the hidden menu (24 Nov 2026, version "E · Index" from the artifact "Vetto Hidden Nav"; the file keeps the
+   name of the first try, Veil). At rest: no bar. The wordmark and where you are; the page's name unfolds its sibling
+   pages next to it; Demo, Customize, Search and the account on the right. Open (a click on the wordmark): the page blurs,
+   the map comes in as a circle from the wordmark, the five verbs stand stacked like a book's index, the pages of the one
+   you point at glide beside it, a thin line draws from the verb to them, and the page under the pointer shows a card.
+   lib/html.js draws it, public/fx/veil.js moves it. */
 
 /* ---------------------------------------------------------------- the space of each verb: its colour for the small dots */
 [data-verb="start"] { --veil-c: var(--line-field); }
@@ -25,6 +27,26 @@
 .veil-wm svg { display: block; width: 100%; height: 100%; }
 .veil-place { display: inline-flex; align-items: center; gap: var(--g1); font: var(--t-14); color: var(--muted); white-space: nowrap; }
 .veil-place b { font-weight: 500; color: var(--ink); }
+/* the page's name and its siblings: they unfold under the pointer, on a click, or on focus (Tab), without a script too */
+.veil-lefty { display: flex; align-items: center; gap: var(--g-half); min-width: 0; }
+.veil-lefty .veil-corner { padding-right: var(--g-half); }
+.veil-tabname { font: var(--t-14); font-weight: 500; color: var(--ink); white-space: nowrap; }
+.veil-sibs { position: relative; display: flex; align-items: center; min-width: 0; border-radius: var(--r-pill); }
+.veil-curtab { display: inline-flex; align-items: center; gap: var(--g1); min-height: 40px; padding: 0 var(--g1); border: 0; border-radius: var(--r-pill);
+  background: none; font: var(--t-14); font-weight: 500; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.veil-chev { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: transform var(--dur-4) var(--ease); }
+.veil-sibs.out .veil-chev, .veil-sibs:focus-within .veil-chev { transform: rotate(-90deg); }
+.veil-sib-list { display: flex; align-items: center; }
+.veil-s { display: inline-flex; align-items: center; min-height: 40px; max-width: 0; overflow: hidden; opacity: 0; padding: 0; white-space: nowrap;
+  font: var(--t-14); color: var(--muted); text-decoration: none;
+  transition: max-width var(--dur-4) var(--ease), opacity var(--dur-3) var(--ease), padding var(--dur-4) var(--ease), color var(--dur-2) var(--ease);
+  transition-delay: calc(var(--j) * 28ms); }
+.veil-sibs.out .veil-s, .veil-sibs:focus-within .veil-s { max-width: 160px; opacity: 1; padding: 0 var(--g1); }
+.veil-sl { position: absolute; left: 0; bottom: var(--g-half); height: 1px; background: var(--line-field); opacity: 0; pointer-events: none;
+  transition: transform var(--dur-3) var(--ease), width var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease); }
+.veil-sl.on { opacity: 1; }
+html.veil-scrolled .veil-sibs { background: var(--glass); box-shadow: var(--card-ring), var(--shadow-1); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+@media (pointer: coarse) { .veil-curtab, .veil-s { min-height: 44px; } }
 .veil-sep { opacity: .5; }
 /* once the page scrolls, the corner and the buttons carry their own glass, so words under them stay out of the way */
 html.veil-scrolled .veil-corner, html.veil-scrolled .veil-top .r16-acts { background: var(--glass); box-shadow: var(--card-ring), var(--shadow-1);
@@ -42,6 +64,9 @@ html.veil-peek main#main { filter: blur(1.5px); }
   .veil-corner:hover { background: var(--glass); }
   .veil-search:hover { width: auto; padding: 0 var(--g2) 0 var(--g1); }
   .veil-search:hover .veil-slabel { max-width: 120px; opacity: 1; margin-left: var(--g1); }
+  .veil-sibs:hover .veil-s { max-width: 160px; opacity: 1; padding: 0 var(--g1); }
+  .veil-sibs:hover .veil-chev { transform: rotate(-90deg); }
+  .veil-s:hover { color: var(--ink); }
 }
 
 /* ---------------------------------------------------------------- open: the page blurs behind, the map comes in */
@@ -54,26 +79,39 @@ html:has(#veil:popover-open) .veil-top { opacity: 0; }
 @starting-style { .veil:popover-open { clip-path: circle(0 at 64px 48px); } }
 .veil-head { display: flex; align-items: center; min-height: 72px; padding: var(--g2) var(--g3); }
 .veil-head kbd { font: var(--t-12); color: var(--muted); }
-.veil-cols { position: relative; display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: var(--g3);
-  align-content: start; padding: var(--g4) var(--g6) var(--g8); }
-.veil-col { position: relative; min-width: 0; transition: opacity var(--dur-4) var(--ease); }
-.veil:popover-open .veil-col { animation: veil-rise .6s var(--ease) both; animation-delay: calc(var(--i) * 55ms + 60ms); }
+/* three columns: the verbs, the pages of the one you point at, the card of the page you point at */
+.veil-body { position: relative; display: grid; grid-template-columns: max-content minmax(0, 320px) minmax(0, 1fr); gap: 0 var(--g8);
+  align-items: start; padding: var(--g3) var(--g6) var(--g8); }
+.veil-wire { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; transition: opacity var(--dur-3) var(--ease); }
+.veil-wire path { fill: none; stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.veil-wire path.go { stroke-dashoffset: 0; transition: stroke-dashoffset .55s var(--ease); }
+.veil-stack { position: relative; z-index: 1; display: grid; align-content: start; }
+.veil-verb { display: flex; align-items: center; gap: var(--g2); padding: var(--g-half) var(--g1) var(--g-half) 0; color: var(--ink); text-decoration: none;
+  transition: opacity var(--dur-3) var(--ease), transform var(--dur-4) var(--ease); }
+.veil:popover-open .veil-verb { animation: veil-rise .6s var(--ease) backwards; animation-delay: calc(var(--i) * 50ms + 60ms); }
 @keyframes veil-rise { from { opacity: 0; transform: translateY(16px); } }
-.veil-cols:has(.veil-col.hot) .veil-col:not(.hot) { opacity: .3; }
-.veil-verb { display: inline-flex; align-items: center; gap: var(--g1); color: var(--ink); text-decoration: none; }
-.veil-w { position: relative; isolation: isolate; font: var(--t-40); letter-spacing: -.015em; white-space: nowrap; }
-.veil-w::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 2px; border-radius: var(--r-pill);
+.veil-w { position: relative; isolation: isolate; font: var(--t-64); letter-spacing: -.02em; white-space: nowrap; }
+.veil-w::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; border-radius: var(--r-pill);
   background: linear-gradient(90deg, var(--v-spectrum)); transform: scaleX(0); transform-origin: left; transition: transform .7s var(--ease) .35s; }
-.veil-col.cur .veil-w::after { transform: scaleX(1); }
-.veil-line { margin: var(--g2) 0 0 var(--g2); font: var(--t-14); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.veil-rows { position: relative; display: grid; margin: 0 0 0 var(--g2); min-width: 160px; }
-.veil-line + .veil-rows, .veil-line + .veil-group { margin-top: var(--g2); }
-.veil-rows a, .veil-group { opacity: 0; transform: translateY(8px); transition: opacity var(--dur-3) var(--ease), transform var(--dur-4) var(--ease); }
-.veil-col.hot :is(.veil-rows a, .veil-group) { opacity: 1; transform: none; transition-delay: calc(var(--j, 0) * 32ms + 40ms); }
-.veil-col:not(.hot) :is(.veil-rows a, .veil-group) { pointer-events: none; }
-html:not(.veil-js) :is(.veil-rows a, .veil-group) { opacity: 1; transform: none; pointer-events: auto; }   /* without the script, every list shows */
-.veil-group { display: flex; align-items: center; gap: var(--g1); margin: 0 0 0 var(--g2); padding: var(--g1) 0 var(--g-half); font: var(--t-12); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.veil-verb.cur .veil-w::after { transform: scaleX(1); }
+.veil-verb .veil-dot { opacity: 0; transform: scale(.4); transition: opacity var(--dur-3) var(--ease), transform var(--dur-4) var(--ease); }
+.veil-verb.hot .veil-dot { opacity: 1; transform: none; }
+.veil-verb.hot { transform: translateX(8px); }
+.veil-stack:has(.hot) .veil-verb:not(.hot) { opacity: .28; }
+/* the pages: every verb's list sits in the same place; the one you point at shows, and the place glides to its verb */
+.veil-side { position: relative; z-index: 1; }
+.veil-col { position: absolute; left: 0; right: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(var(--y, 0px)); transition: transform .55s var(--ease), opacity var(--dur-2) var(--ease), visibility 0s linear var(--dur-2); }
+.veil-col.hot { opacity: 1; visibility: visible; pointer-events: auto; transition: transform .55s var(--ease), opacity var(--dur-2) var(--ease); }
+html:not(.veil-js) .veil-col { position: static; opacity: 1; visibility: visible; pointer-events: auto; transform: none; margin-bottom: var(--g4); }
+.veil-rh { display: flex; align-items: center; gap: var(--g1); margin: 0 0 var(--g1); padding-bottom: var(--g1); border-bottom: 1px solid var(--line); font: var(--t-12); color: var(--muted); }
+.veil-rh b { font-weight: 500; color: var(--ink); }
+.veil-line { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.veil-col.hot :is(.veil-rh, .veil-group, .veil-rows a) { animation: veil-inx .42s var(--ease) backwards; animation-delay: calc(var(--j, 0) * 28ms + 80ms); }
+@keyframes veil-inx { from { opacity: 0; transform: translateX(-8px); } }
+.veil-group { display: flex; align-items: center; gap: var(--g1); padding: var(--g1) 0 var(--g-half); font: var(--t-12); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .veil-group .veil-dot { width: 6px; height: 6px; }
+.veil-rows { position: relative; display: grid; }
 .veil-row { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--g1); margin: 0 calc(-1 * var(--g1)); padding: var(--g1);
   border-radius: var(--r-sm); font: var(--t-16); color: var(--ink); text-decoration: none; }
 .veil-n { flex: 1; min-width: 0; white-space: nowrap; }
@@ -86,17 +124,15 @@ html:not(.veil-js) :is(.veil-rows a, .veil-group) { opacity: 1; transform: none;
 .veil-arr { width: 12px; height: 12px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.3; opacity: 0; transform: translateX(-6px);
   transition: opacity var(--dur-2) var(--ease), transform var(--dur-3) var(--ease); }
 .veil-row.on .veil-m, .veil-row:focus-visible .veil-m, .veil-row.on .veil-arr, .veil-row:focus-visible .veil-arr { opacity: 1; transform: none; }
-.veil-row:focus-visible { outline: none; }
+.veil-row:focus-visible, .veil-verb:focus-visible { outline: none; }
+.veil-verb:focus-visible .veil-w { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 8px; }
 /* the white highlight that slides to the row under the pointer, its edge in the space's colour */
 .veil-hl { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--r-sm); background: var(--white);
   border: 1px solid color-mix(in oklab, var(--veil-c) 55%, transparent); box-shadow: var(--shadow-1); opacity: 0; pointer-events: none;
   transition: transform var(--dur-3) var(--ease), width var(--dur-3) var(--ease), height var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease); }
 .veil-hl.on { opacity: 1; }
 .veil-hl.jump { transition: opacity var(--dur-2) var(--ease); }
-/* a thin ink line under the verb you point at; the Spectrum line stays where you are */
-.veil-ink { position: absolute; left: 0; top: 0; height: 1px; background: var(--line-field); opacity: 0; pointer-events: none;
-  transition: transform var(--dur-4) var(--ease), width var(--dur-4) var(--ease), opacity var(--dur-2) var(--ease); }
-.veil-ink.on { opacity: 1; }
+.veil-third { position: relative; }
 .veil-hint { position: fixed; right: var(--g4); bottom: var(--g2); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--g3); margin: 0;
   font: var(--t-12); color: var(--muted); }
 .veil-hint span { display: inline-flex; align-items: center; gap: var(--g-half); }
@@ -107,27 +143,26 @@ html:not(.veil-js) .veil-js { display: none; }
 .veil-w .ch { display: inline-block; }
 [data-verb="understand"] .veil-w.mo { animation: veil-focus .65s var(--ease); }
 @keyframes veil-focus { from { filter: blur(5px); letter-spacing: .04em; opacity: .6; } }
-[data-verb="make"] .veil-w.mo::before { content: ''; position: absolute; left: -4px; right: -4px; bottom: 6px; height: 16px; z-index: -1; border-radius: var(--r-sm);
+[data-verb="make"] .veil-w.mo::before { content: ''; position: absolute; left: -4px; right: -4px; bottom: 8px; height: 24px; z-index: -1; border-radius: var(--r-sm);
   background: var(--veil-c); opacity: .22; transform-origin: left; animation: veil-paint .6s var(--ease) both; }
 @keyframes veil-paint { from { transform: scaleX(0) skewX(-14deg); } }
 [data-verb="measure"] .veil-w.mo .ch { animation: veil-wave .7s var(--ease) both; animation-delay: calc(var(--j) * 38ms); }
-@keyframes veil-wave { 35% { transform: translateY(-6px); } }
+@keyframes veil-wave { 35% { transform: translateY(-8px); } }
 [data-verb="grow"] .veil-w.mo { animation: veil-lift .7s var(--ease) both; }
 @keyframes veil-lift { from { transform: translateY(8px) scale(.95); opacity: .5; } }
 [data-verb="start"] .veil-w.mo { animation: veil-seal .5s var(--ease); }
 @keyframes veil-seal { 35% { transform: scale(.92); } }
 
-/* ---------------------------------------------------------------- typing on the map */
+/* ---------------------------------------------------------------- typing on the map: the pages found, in the middle */
 .veil-typed { position: fixed; left: 0; right: 0; bottom: var(--g8); display: flex; justify-content: center; align-items: baseline; gap: var(--g2);
   pointer-events: none; opacity: 0; transform: translateY(8px); transition: opacity var(--dur-3) var(--ease), transform var(--dur-4) var(--ease); }
 .veil-typed.on { opacity: 1; transform: none; }
 .veil-typed b { font: var(--t-28); }
 .veil-typed span { font: var(--t-12); color: var(--muted); }
-.veil-cols.typing :is(.veil-rows a, .veil-group) { opacity: 1; transform: none; pointer-events: auto; transition: none; }
-.veil-cols.typing .veil-col { opacity: 1 !important; }
-.veil-cols.typing .veil-col.nomatch { opacity: .18 !important; }
-.veil-cols.typing .veil-ink { opacity: 0; }
-.veil-cols.typing .veil-row.miss { opacity: .14; }
+.veil-body.typing .veil-wire { opacity: 0; }
+.veil-body.typing .veil-verb { opacity: 1; transform: none; }
+.veil-body.typing .veil-verb.miss { opacity: .16; }
+.veil-found .veil-row .veil-where { font: var(--t-12); color: var(--muted); }
 
 /* ---------------------------------------------------------------- the card of the page under the pointer */
 .veil-card { position: absolute; left: 0; top: 0; z-index: 2; width: 320px; pointer-events: none; opacity: 0;
@@ -184,12 +219,12 @@ html:not(.veil-js) .veil-js { display: none; }
 .vz-text p { margin: 0; font: var(--t-14); animation: veil-reveal .7s var(--ease) both; animation-delay: calc(var(--k) * 240ms + 100ms); }
 
 @media (max-width: 767px) {
-  .veil-cols { grid-template-columns: 1fr; gap: var(--g3); padding: var(--g2) var(--g3) var(--g8); }
-  :is(.veil-rows a, .veil-group) { opacity: 1; transform: none; pointer-events: auto; }
-  .veil-card, .veil-hint, .veil-place, .veil-slabel { display: none; }
+  .veil-body { grid-template-columns: 1fr; padding: var(--g2) var(--g3) var(--g8); }
+  .veil-w { font: var(--t-40); }
+  .veil-col { position: static; opacity: 1; visibility: visible; pointer-events: auto; transform: none; margin-top: var(--g3); }
+  .veil-third, .veil-wire, .veil-hint, .veil-place, .veil-slabel, .veil-sibs { display: none; }
   .veil-top .topbar { padding: var(--g1) var(--g2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .veil, .veil-col, .veil-rows a, .veil-group, .veil-card, .veil-cbox, .veil-hl, .veil-ink, .veil-w, .veil-w .ch, main#main { transition: none !important; animation: none !important; }
-  :is(.veil-rows a, .veil-group) { opacity: 1; transform: none; }
+  .veil, .veil-verb, .veil-col, .veil-rows a, .veil-rh, .veil-group, .veil-card, .veil-cbox, .veil-hl, .veil-w, .veil-w .ch, .veil-wire path, .veil-s, main#main { transition: none !important; animation: none !important; }
 }

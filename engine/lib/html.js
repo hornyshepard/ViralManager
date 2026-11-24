@@ -340,18 +340,22 @@ const VERBS = [
   ['grow', 'Grow', '/stage', ['stage'], 'Stage'],
 ];
 const verbOf = space => VERBS.find(v => v[3].includes(space)) || VERBS[0];
-// Veil (24 Nov 2026, the pick from the "Vetto Hidden Nav" artifact): no bar. The page keeps the wordmark and where
-// you are, then Demo, Customize, Search and the account. A click on the wordmark opens the map (a native popover, so it
-// opens, closes on Esc and on a click outside without JavaScript): the five verbs, each with its pages. public/fx/veil.js
-// adds the figures, the card under the pointer, the keys and typing to find; public/veil.css draws it and blurs the page.
+// Index (24 Nov 2026; from the "Vetto Hidden Nav" study, version E, after a first try with A · Veil): no bar. The page
+// keeps the wordmark and where you are ("Grow / Overview ›": the page's name unfolds its sibling pages, for a switch inside
+// the space), then Demo, Customize, Search and the account. A click on the wordmark opens the map, a native popover, so
+// it opens, closes on Esc and on a click outside without JavaScript: the five verbs stacked like a book's index, and the
+// pages of each. public/fx/veil.js glides the pages beside the verb you point at, draws the line between them, shows a
+// card for the page under the pointer and adds the keys and typing; public/veil.css draws it and blurs the page.
 const ARROW = raw('<svg class="veil-arr" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 6h8M6.5 2.5 10 6l-3.5 3.5"/></svg>');
+const VEIL_CHEV = raw('<svg class="veil-chev" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2 3.5 5 6.5 8 3.5"/></svg>');
+const verbSpace = k => (k === 'start' ? 'hub' : VERBS.find(v => v[0] === k)[3][0]);
 // The pages of a verb, as one or two lists: [space or null, label of the list, rows]. Understand holds Lens and Core.
 function veilGroups(k) {
   const off = offPages();
   const keep = list => list.filter(([href]) => !off.has(href));
   if (k === 'start') return [[null, 'Start', [['/light', 'What to make'], ['/', 'Today']]]];
   if (k === 'understand') return ['lens', 'core'].map(sp => [sp, `${SPACE_NAMES[sp]} tabs`, keep(spaceTabs(sp))]);
-  const sp = VERBS.find(v => v[0] === k)[3][0];
+  const sp = verbSpace(k);
   return [[null, `${SPACE_NAMES[sp]} tabs`, keep(spaceTabs(sp))]];
 }
 const veilHere = (f, path, href, k) => {
@@ -368,12 +372,26 @@ function veilMap(f, path) {
   };
   return html`<div class="veil" id="veil" popover aria-label="Map of Vetto">
     <div class="veil-head"><button type="button" class="veil-corner" popovertarget="veil" popovertargetaction="hide" aria-label="Close the map"><span class="veil-wm">${raw(WORDMARK)}</span><kbd>Esc</kbd></button></div>
-    <div class="veil-cols" id="veil-cols">${VERBS.map(([k, label, href, , sub], i) => { j = 0; return html`<section class="veil-col${k === verb ? ' cur' : ''}" data-verb="${k}" style="--i:${i}">
-      <a class="veil-verb" href="${href}" data-space="${k === 'start' ? 'hub' : VERBS.find(v => v[0] === k)[3][0]}"><i class="veil-dot"></i><span class="veil-w">${label}</span></a>
-      <p class="veil-line" data-line="${k}">${sub || 'Where it starts'}</p>
-      ${veilGroups(k).map(([group, name, rows]) => html`${group ? html`<p class="veil-group" data-group="${group}" style="--j:${j++}"><i class="veil-dot"></i>${SPACE_NAMES[group]}</p>` : ''}<nav class="veil-rows" aria-label="${name}">${rows.map(([rhref, rlabel]) => row(k, rhref, rlabel, group || (k === 'start' ? 'hub' : VERBS.find(v => v[0] === k)[3][0])))}</nav>`)}</section>`; })}</div>
-    <p class="veil-hint"><span>Point at a word</span><span class="veil-js">or just type</span><span class="veil-js"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
+    <div class="veil-body" id="veil-body">
+      <svg class="veil-wire" aria-hidden="true" focusable="false"><path pathLength="1"/></svg>
+      <nav class="veil-stack" aria-label="Verbs">${VERBS.map(([k, label, href], i) => html`<a class="veil-verb${k === verb ? ' cur' : ''}" href="${href}" data-space="${verbSpace(k)}" data-verb="${k}" style="--i:${i}"><span class="veil-w">${label}</span><i class="veil-dot"></i></a>`)}</nav>
+      <div class="veil-side">${VERBS.map(([k, label, , , sub], i) => { j = 0; return html`<section class="veil-col${k === verb ? ' cur' : ''}" data-verb="${k}" style="--i:${i}">
+        <p class="veil-rh"><i class="veil-dot"></i><b>${label}</b><span class="veil-line" data-line="${k}">${sub || 'Where it starts'}</span></p>
+        ${veilGroups(k).map(([group, name, rows]) => html`${group ? html`<p class="veil-group" data-group="${group}" style="--j:${j++}"><i class="veil-dot"></i>${SPACE_NAMES[group]}</p>` : ''}<nav class="veil-rows" aria-label="${name}">${rows.map(([rhref, rlabel]) => row(k, rhref, rlabel, group || verbSpace(k)))}</nav>`)}</section>`; })}</div>
+      <div class="veil-third"></div>
+    </div>
+    <p class="veil-hint"><span>Point at a word</span><span class="veil-js">or just type</span><span class="veil-js"><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
   </div>`;
+}
+// The other pages of where you are, next to its name in the corner: they unfold under the pointer, or on focus (Tab).
+function veilSiblings(f, path, label) {
+  const v = verbOf(f.space)[0];
+  const groups = veilGroups(v);
+  const list = v === 'understand' ? (groups.find(([g]) => g === f.space) || groups[0])[2] : groups[0][2];
+  const others = list.filter(([href]) => !veilHere(f, path, href, v));
+  if (!label || !others.length) return '';
+  const sp = v === 'understand' ? f.space : verbSpace(v);
+  return html`<div class="veil-sibs" id="veil-sibs"><button type="button" class="veil-curtab" aria-expanded="false" aria-controls="veil-sib-list">${label}${VEIL_CHEV}</button><span class="veil-sib-list" id="veil-sib-list">${others.map(([href, l], i) => html`<a class="veil-s" href="${href}" data-space="${sp}" style="--j:${i}">${l}</a>`)}</span><i class="veil-sl" aria-hidden="true"></i></div>`;
 }
 
 function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
@@ -384,8 +402,9 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
   const tabLabel = v[0] === 'start' ? (path === '/' ? 'Today' : 'What to make') : f.tab ? f.tab[1] : '';
   const where = v[0] === 'understand' ? SPACE_NAMES[f.space] : v[1];
   return html`<header class="header r16-top veil-top" id="header" data-verb="${v[0]}"><div class="topbar">
-    <button type="button" class="veil-corner" id="veil-open" popovertarget="veil" aria-label="Open the map of Vetto. You are in ${where}${tabLabel ? `, ${tabLabel}` : ''}">
-      <span class="veil-wm">${raw(WORDMARK)}</span><span class="veil-place"><i class="veil-dot"></i>${where}${tabLabel ? html`<span class="veil-sep">/</span><b>${tabLabel}</b>` : ''}</span></button>
+    <div class="veil-lefty"><button type="button" class="veil-corner" id="veil-open" popovertarget="veil" aria-label="Open the map of Vetto. You are in ${where}${tabLabel ? `, ${tabLabel}` : ''}">
+      <span class="veil-wm">${raw(WORDMARK)}</span><span class="veil-place"><i class="veil-dot"></i>${where}${tabLabel ? html`<span class="veil-sep">/</span>` : ''}</span></button>
+      ${veilSiblings(f, path, tabLabel) || (tabLabel ? html`<b class="veil-tabname">${tabLabel}</b>` : '')}</div>
     <div class="r16-acts">
       ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
       ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}Customize</button>` : ''}

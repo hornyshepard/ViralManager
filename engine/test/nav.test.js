@@ -50,24 +50,33 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 const PLACE_HREFS = ['/', '/brand', '/radar', '/ideas', '/to-post/posted', '/campaigns', '/to-post/accounts'];
 const PLACE_WORDS = ['Hub', 'Core', 'Lens', 'Studio', 'Signal', 'Stage', 'Atlas'];
 
-test('Veil: no bar; the wordmark opens the map of the five verbs, each with its pages, Overview first; where you are is lit', async () => {
+test('Index: no bar; the page name unfolds its siblings; the wordmark opens the five verbs stacked, each with its pages; where you are is lit', async () => {
   for (const cookie of [admin, editor]) {
     const t = await get('/radar/patterns', cookie);
     // at rest: the wordmark and where you are, one button that opens the map (a popover: it opens without JavaScript)
     assert.match(header(t), /<button type="button" class="veil-corner" id="veil-open" popovertarget="veil"/);
-    assert.match(header(t), /<span class="veil-place"><i class="veil-dot"><\/i>Lens<span class="veil-sep">\/<\/span><b>Patterns<\/b><\/span>/);
+    assert.match(header(t), /<span class="veil-place"><i class="veil-dot"><\/i>Lens<span class="veil-sep">\/<\/span><\/span><\/button>/);
+    // the page's name, and its siblings in Lens next to it (they unfold on hover or focus, without a script too)
+    const sibs = header(t).match(/<div class="veil-sibs" id="veil-sibs">([\s\S]*?)<\/div>/)[1];
+    assert.match(sibs, /<button type="button" class="veil-curtab" aria-expanded="false" aria-controls="veil-sib-list">Patterns/);
+    assert.deepEqual(hrefs(sibs), ['/lens', '/radar', '/radar/trends', '/radar/tensions', '/radar/brands', '/library']);
+    assert.match(sibs, /<a class="veil-s" href="\/radar" data-space="lens"/);
     assert.match(header(t), /data-cmdk aria-label="Search \(⌘K\)"/, 'Search sits next to the account (24 Nov 2026)');
     const map = veil(t);
     assert.match(map, /<div class="veil" id="veil" popover aria-label="Map of Vetto">/);
+    // the five verbs stacked, the one you are in marked; then each verb's pages
+    const stack = map.match(/<nav class="veil-stack" aria-label="Verbs">([\s\S]*?)<\/nav>/)[1];
+    assert.deepEqual([...stack.matchAll(/data-verb="(\w+)"/g)].map(m => m[1]), ['start', 'understand', 'make', 'measure', 'grow']);
+    assert.match(stack, /<a class="veil-verb cur" href="\/lens" data-space="lens" data-verb="understand"/, 'the verb you are in');
     assert.deepEqual([...map.matchAll(/<section class="veil-col[^"]*" data-verb="(\w+)"/g)].map(m => m[1]), ['start', 'understand', 'make', 'measure', 'grow']);
-    assert.match(map, /<section class="veil-col cur" data-verb="understand"/, 'the verb you are in');
+    assert.match(map, /<section class="veil-col cur" data-verb="understand"/);
     assert.deepEqual([...map.matchAll(/<nav class="veil-rows" aria-label="([^"]+)">/g)].map(m => m[1]), ['Start', 'Lens tabs', 'Core tabs', 'Studio tabs', 'Signal tabs', 'Stage tabs']);
     assert.deepEqual(hrefs(topTabs(t)), ['/lens', '/radar', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
     assert.deepEqual(tabWords(topTabs(t)), ['Overview', 'Saves', 'Trends', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
     assert.deepEqual(current(map), ['/radar/patterns'], 'one page lit in the whole map');
     // each link knows its space, so a page in another space plays the Hill switch (public/fx/portal.js)
     assert.match(map, /<a class="veil-row" href="\/brand" data-href="\/brand" data-space="core"/);
-    assert.match(map, /<a class="veil-verb" href="\/studio" data-space="studio">/);
+    assert.match(map, /<a class="veil-verb" href="\/studio" data-space="studio" data-verb="make"/);
     // the bottom bar on a phone keeps the seven places, as it was
     assert.deepEqual(hrefs(tabbar(t)), PLACE_HREFS);
     assert.deepEqual(words(tabbar(t)), PLACE_WORDS);
