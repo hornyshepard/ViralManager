@@ -196,6 +196,12 @@
   // once the page scrolls, the corner and the buttons get their own glass
   const scrolled = () => root.classList.toggle('veil-scrolled', scrollY > 8);
   addEventListener('scroll', scrolled, { passive: true }); scrolled();
+  // a page in another space plays the space switch (public/fx/portal.js): the map, in the top layer, closes first so
+  // the switch is seen; the same space just opens the page
+  pop.addEventListener('click', e => {
+    const a = e.target.closest?.('a[data-space]');
+    if (a && a.dataset.space !== document.body.dataset.space && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) pop.hidePopover();
+  }, true);
   // the search opens over the map: the map closes first
   document.addEventListener('click', e => { if (e.target.closest?.('[data-cmdk]') && pop.matches(':popover-open')) pop.hidePopover(); }, true);
 })();

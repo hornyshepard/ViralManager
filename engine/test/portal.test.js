@@ -51,9 +51,33 @@ test('the drawings and the script: one per space, reduced motion opens the link,
   for (const k of ['core', 'lens', 'studio', 'signal', 'stage', 'atlas', 'vetto']) assert.ok(fs.existsSync(path.join(ROOT, 'public', 'brand', 'spaces', `${k}.svg`)), k);
   const js = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'portal.js'), 'utf8');
   assert.match(js, /k === here \|\| A\.still\(\)\) return;/, 'the same space, or reduced motion: the link just opens');
-  assert.match(js, /within\(A\.gsap\(\), 1200\)/, 'a slow library never holds the page');
+  assert.match(js, /within\(Promise\.all\(\[A\.gsap\(\), hazeglow\(\)\]\), 1200\)/, 'a slow library never holds the page');
   assert.match(js, /vettoHere\(\) : location\.pathname\) === '\/hub'/, 'the opening logo plays only on the welcome, where a sign-in lands (under /b/<slug> too)');
   assert.match(js, /vetto_hello=; Path=\/; Max-Age=0/, 'and only once');
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   assert.match(css, /\.portal \{ position: fixed; inset: 0; z-index: var\(--z-portal\);/);
+});
+
+test('the Hill switch (24 Nov 2026): hazeglow and the watercolour drawings ship, the new page is covered until the dark lifts', async () => {
+  // the libraries and the drawings it loads on demand
+  for (const f of [['vendor', 'hazeglow', 'core.js'], ['vendor', 'hazeglow', 'LICENSE.txt'], ['fx', 'watercolour.js'], ['brand', 'spaces', 'ink', 'drawings.json']]) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'public', ...f)), f.join('/'));
+  }
+  const drawings = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'brand', 'spaces', 'ink', 'drawings.json'), 'utf8'));
+  assert.deepEqual(Object.keys(drawings).sort(), ['atlas', 'core', 'lens', 'signal', 'stage', 'studio']);
+  for (const [k, d] of Object.entries(drawings)) {
+    assert.ok(d.lines.length && d.shapes.length && d.vb.length === 4, `${k} has lines, a colour shape and a view box`);
+    for (const sh of d.shapes) assert.match(sh.fill, /^(space|spectrum)$/, `${k}: colours come from the tokens, never typed in the data`);
+  }
+  // the six watercolour icons for the menu and the corner
+  for (const k of Object.keys(drawings)) assert.ok(fs.existsSync(path.join(ROOT, 'public', 'brand', 'spaces', 'ink', `${k}.png`)), `${k}.png`);
+  const js = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'portal.js'), 'utf8');
+  assert.match(js, /sessionStorage\.setItem\(NOTE/, 'the old page leaves a note for the new one');
+  assert.match(js, /classList\.contains\('portal-in'\)/, 'the new page lifts the cover the head put on');
+  assert.doesNotMatch(js, /hz-q|SPACE_Q/, 'no description of the space on the dark');
+  // the head of a signed-in page covers it at once when it comes from a switch, and a cover that is never lifted fades
+  const t = await get('/lens');
+  assert.match(t, /sessionStorage\.getItem\('vetto-switch'\)[\s\S]{0,200}?classList\.add\('portal-in'\)/);
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
+  assert.match(css, /html\.portal-in::after \{[^}]*animation: portal-out[^}]*forwards;/);
 });

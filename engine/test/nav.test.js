@@ -65,6 +65,9 @@ test('Veil: no bar; the wordmark opens the map of the five verbs, each with its 
     assert.deepEqual(hrefs(topTabs(t)), ['/lens', '/radar', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
     assert.deepEqual(tabWords(topTabs(t)), ['Overview', 'Saves', 'Trends', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
     assert.deepEqual(current(map), ['/radar/patterns'], 'one page lit in the whole map');
+    // each link knows its space, so a page in another space plays the Hill switch (public/fx/portal.js)
+    assert.match(map, /<a class="veil-row" href="\/brand" data-href="\/brand" data-space="core"/);
+    assert.match(map, /<a class="veil-verb" href="\/studio" data-space="studio">/);
     // the bottom bar on a phone keeps the seven places, as it was
     assert.deepEqual(hrefs(tabbar(t)), PLACE_HREFS);
     assert.deepEqual(words(tabbar(t)), PLACE_WORDS);
