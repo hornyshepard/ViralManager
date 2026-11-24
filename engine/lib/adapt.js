@@ -1,16 +1,16 @@
 // Adapting a Radar save (system/CONTENT-BRAIN.md, section 5): part by part, in the adaptation chat. Nothing is adapted
-// before a person says how (Dumitru, 6 Oct 2026).
+// before a person says how (the owner, 6 Oct 2026).
 // - The four parts (lib/parts.js): the analysis reads the original's style, layout, copy and strategy; a save analysed
 //   before that gets them with "Read the 4 parts" (readParts). The team gives a direction for every part and says what
 //   to make; sayParts turns that into one chat message, and Claude answers it with a plan (claude.adaptChat).
-// - The chat: Dumitru or Alina may also say what, how and from which material in their own words. A plan becomes an
+// - The chat: the owner or the editor may also say what, how and from which material in their own words. A plan becomes an
 //   adaptation with one click. A message can carry photos, videos and sound files (lib/material.js): the plan places
 //   them on top of the footage, in `media`.
 // Plans saved from the chat are appended to the save's analysis.adaptations, marked `deep`, so the shot list and the
 // upload flow work on them and productions that point to an earlier index keep pointing to the same adaptation. A new
 // analysis keeps them, and so do the adaptations the older "Adapt in detail" wrote. A saved plan gets the swap test on
-// its hook: a measure of how branded it is, never a rewrite. A person may click "Make it more FeedMe" on one
-// (moreFeedMe below), and "Undo" brings the original back.
+// its hook: a measure of how branded it is, never a rewrite. A person may click "Make it more <brand>" on one
+// (moreBrand below), and "Undo" brings the original back.
 import fs from 'node:fs';
 import { db, one, all, run, tx, json, addColumn, brandText } from './db.js';
 import { B } from './brand-context.js';
@@ -156,7 +156,7 @@ export async function brandCheck(id, set) {
   } catch (e) { log('swap test', id, e.message); }
 }
 
-// "Make it more FeedMe" on one adaptation: its hook is written again in one Claude call (claude.rewriteGeneric), and
+// "Make it more <brand>" on one adaptation: its hook is written again in one Claude call (claude.rewriteGeneric), and
 // the first beat changes with it when it shows the hook. The original stays in swap_rewrite, for "Undo".
 const withHook = (x, from, to) => ({ ...x, hook: to,
   timed_beats: (x.timed_beats || []).map((b, m) => (m === 0 && b.on_screen.trim().toLowerCase() === from.trim().toLowerCase() ? { ...b, on_screen: to } : b)) });
@@ -167,11 +167,11 @@ function adaptationAt(id, n) {
   return { a, x };
 }
 const adaptationSubject = (id, n) => ({ type: 'adaptation', id: `${id}:${Number(n)}` });
-export async function moreFeedMe(id, n, userId = null) {
+export async function moreBrand(id, n, userId = null) {
   const { x } = adaptationAt(id, n);
   if (!x.hook) throw new Error('This plan has no words on screen to rewrite.');
   if (swaptest.parseRecord(x.swap_rewrite)?.kept === 'rewrite') throw new Error(`It was already made more ${brandCtx().core.name}: undo it first.`);
-  const r = await swaptest.moreFeedMe({ kind: 'concept', text: x.hook, format: x.format, anchor: x.anchor, anchor_words: x.anchor_words }, x.swap_test,
+  const r = await swaptest.moreBrand({ kind: 'concept', text: x.hook, format: x.format, anchor: x.anchor, anchor_words: x.anchor_words }, x.swap_test,
     list => trace.context({ task: 'rewrite', ref_id: id }, () => claude.rewriteGeneric(list, brandText())));
   // Read again: the analysis may have changed while Claude wrote.
   const { a, x: now } = adaptationAt(id, n);
@@ -180,7 +180,7 @@ export async function moreFeedMe(id, n, userId = null) {
   writeAnalysis(id, a);
   ledger.record({ userId }, { kind: 'change', action: 'regenerate', subject: adaptationSubject(id, n), payload: { what: 'more on-brand hook', adaptation: Number(n), previous: x.hook } });
 }
-export function undoFeedMe(id, n, userId = null) {
+export function undoBrand(id, n, userId = null) {
   const { a, x } = adaptationAt(id, n);
   const r = swaptest.parseRecord(x.swap_rewrite);
   if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
@@ -363,7 +363,7 @@ const soundLine = s => (!s ? '–' : s.kind === 'tiktok'
 
 // Everything a deep adaptation says, in reading order: the idea and anchor, the timed beats, pacing against the original,
 // the sound, the words, the film list, why and the risk, then how branded it is and the copy checks.
-// `more` is the address of "Make it more FeedMe" for this adaptation, on the Radar page.
+// `more` is the address of "Make it more <brand>" for this adaptation, on the Radar page.
 export function detailView(x, { checks = true, more = null } = {}) {
   const o = x.original;
   const problems = checks ? issues(x) : [];

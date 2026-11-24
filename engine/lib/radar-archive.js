@@ -1,4 +1,4 @@
-// Archived Radar saves (Dumitru, 7 Oct 2026: "the 26 old saves, not adapted, are archived; they can be brought back at
+// Archived Radar saves (the owner, 7 Oct 2026: "the 26 old saves, not adapted, are archived; they can be brought back at
 // any time"). An archived save is put away, never deleted: its analysis, frames, chat and pieces stay. It leaves the
 // lists of work and Home's numbers (the saves to adapt, "Adapt several", the Radar's grid, the content units, the
 // errors in "Needs attention") and waits under Radar → Archived, where one click restores it.

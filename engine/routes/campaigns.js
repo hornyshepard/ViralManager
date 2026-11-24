@@ -1,6 +1,6 @@
 // The campaign room (lib/campaigns.js, 26 Oct 2026): a campaign grows a posted piece the team says worked into several
 // channels, in 8 fixed steps, one card each. Vetto proposes a step when a person clicks (its rough cost on the button),
-// people edit it, approve it or say no; Gate 1 (the brief) and Gate 2 (the route) are approved by Dumitru or Alina, and
+// people edit it, approve it or say no; Gate 1 (the brief) and Gate 2 (the route) are approved by an owner or an editor, and
 // the other can veto later (Reopen). Every no asks "Why? (optional)" after it (lib/taste.js, routes/taste.js).
 // - /campaigns: the list, under Posting (a campaign is built on posts that worked; the menu keeps its five places);
 // - /campaigns/new: pick a post, or paste its link and its numbers (they land in the results log, lib/results-log.js);
@@ -19,6 +19,7 @@ import { money } from '../lib/market.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as campaigns from '../lib/campaigns.js';
+import * as audit from '../lib/audit-log.js';
 import * as kb from '../lib/knowledge.js';
 import * as posted from '../lib/posted.js';
 import * as social from '../lib/social-accounts.js';
@@ -321,7 +322,7 @@ function stepCard(c, st, key, ctx) {
       : !has ? proposeForm(c, key, ctx.brand, { primary: isCurrent })
       : html`<div class="cg-acts">${key === 'idea' ? '' : html`<form method="post" action="/campaigns/${c.id}/steps/${key}/approve" class="cg-inline"><button class="${isCurrent && s.status !== 'rejected' ? 'primary' : ''}" ${s.status === 'rejected' ? raw('disabled') : ''}>${meta.gate ? `Approve the brief (Gate ${meta.gate})` : 'Approve'}</button></form>`}
           ${key === 'brief' && s.status !== 'rejected' ? tiny(`/campaigns/${c.id}/brief/reject`, 'Not this brief') : ''}</div>
-        ${key === 'idea' ? html`<p class="meta">Gate 2: pick one route; Dumitru or Alina. Kill the ones you would not run.</p>` : ''}
+        ${key === 'idea' ? html`<p class="meta">Gate 2: pick one route; an owner or an editor. Kill the ones you would not run.</p>` : ''}
         ${editable ? editForm(c, key, s) : ''}
         ${blocked ? '' : html`<details class="cg-more"><summary>Propose again</summary>${proposeForm(c, key, ctx.brand, { again: true })}</details>`}`}
     </div>
@@ -420,7 +421,10 @@ campaignsRouter.post('/campaigns/:id/slots/:slot/unskip', requireUser, act((c, r
   back(res, `/campaigns/${c.id}#slot-${req.params.slot}`, 'It is back in the plan.');
 }));
 campaignsRouter.post('/campaigns/:id/name', requireUser, act((c, req, res) => { campaigns.rename(c.id, req.body?.name); back(res, `/campaigns/${c.id}`, 'Renamed.'); }));
-campaignsRouter.post('/campaigns/:id/archive', requireUser, act((c, req, res) => { campaigns.archive(c.id); back(res, '/campaigns', `“${c.name}” is archived.`); }));
+campaignsRouter.post('/campaigns/:id/archive', requireUser, act((c, req, res) => {
+  if (campaigns.archive(c.id)) audit.record({ brandId: req.brand.id, userId: req.user.id, action: 'archived', target: `campaign:${c.id}`, detail: c.name });
+  back(res, '/campaigns', `“${c.name}” is archived.`);
+}));
 campaignsRouter.post('/campaigns/:id/restore', requireUser, act((c, req, res) => { campaigns.restore(c.id); back(res, `/campaigns/${c.id}`, 'It is back.'); }));
 
 // Make it: the campaign's words go to the producer that already exists, and what it made is kept with the campaign.

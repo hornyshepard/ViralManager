@@ -1,4 +1,4 @@
-// Paid measurement, an option the team turns on (Dumitru, 20 Oct 2026: TikTok Ads and Meta ads come soon, and measuring
+// Paid measurement, an option the team turns on (the owner, 20 Oct 2026: TikTok Ads and Meta ads come soon, and measuring
 // them must be an option on the platform). Off by default, and off nothing changes anywhere. On, /paid (routes/paid.js)
 // shows each ad's numbers and the queue Vetto proposes for it (lib/paid-metrics.js), or what to import while there is
 // nothing yet.

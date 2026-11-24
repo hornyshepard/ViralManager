@@ -37,9 +37,6 @@ export const config = {
   host: env.ENGINE_HOST || undefined,
   trustProxy: trustProxy(env.ENGINE_TRUST_PROXY || 'loopback'),
   baseUrl: (env.PUBLIC_BASE_URL || `http://localhost:${env.PORT || 8787}`).replace(/\/$/, ''),
-  // The team's shared password, for whoever has no password of their own yet. ENGINE_SHARED_PASSWORD=off ends it.
-  appPassword: env.APP_PASSWORD || '',
-  sharedPassword: env.ENGINE_SHARED_PASSWORD !== 'off',
   sessionSecret: persistentSecret(),
   tiktok: {
     clientKey: env.TIKTOK_CLIENT_KEY || '',
@@ -65,6 +62,9 @@ export const config = {
   oembed: env.ENGINE_OEMBED !== 'off',
   // "off" sends pages and files uncompressed: the way back from lib/compress.js without a code change (needs a restart).
   compression: env.ENGINE_COMPRESSION !== 'off',
+  // PLATFORM_ADMINS (a secret; emails, separated by commas): who may come in through Cloudflare Access as the first platform
+  // admin while no user has that email (lib/auth.js bootstrapAdmin). Read on each use, lower case. Never in git.
+  get platformAdmins() { return String(process.env.PLATFORM_ADMINS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean); },
 };
 
 export const modes = {

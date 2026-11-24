@@ -4,6 +4,7 @@
 // way to start lives on its tab. Search (⌘K) stays as a shortcut and a native dialog; the seven places stay in a bar at
 // the bottom on a phone. Every old address stays. No count on the bar. Nothing is paid.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,7 +19,7 @@ const { ROOT } = await import('../lib/config.js');
 
 let server, base, admin, editor;
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return r.headers.get('set-cookie').split(';')[0];
 };
 const get = async (u, cookie) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
@@ -136,8 +137,8 @@ test('Customize: one button on page types A to E only, with the hooks stage 0b u
 test('the account icon: Account, Settings, Take the tour, Log out', async () => {
   const me = t => header(t).match(/<details class="menu r16-me">([\s\S]*?)<\/details>/)[1];
   const a = me(await get('/radar', admin));
-  assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Dumitru/);
-  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/admin/users', '/admin/doctor', '/?tour=1']);
+  assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Owner One/);
+  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/settings/members', '/design', '/?tour=1'], 'the owner: Members and the design system; Users and This machine are a platform admin\'s (role-gates.test.js)');
   assert.match(a, /<p class="menu-h">Account<\/p>[\s\S]*<p class="menu-h">Settings<\/p>[\s\S]*<form method="post" action="\/logout"><button class="link">Log out<\/button><\/form>/);
   const e = me(await get('/radar', editor));
   assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');

@@ -3,6 +3,7 @@
 // switch and the "Vetto's pieces only" filter; Display-only and demo data both render; a brand never sees another's posts.
 // No network: the data is written straight into the store, and demo mode (no TIKTOK_BIZ_* credentials) makes no call.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,6 +18,7 @@ delete process.env.TIKTOK_BIZ_APP_ID; delete process.env.TIKTOK_BIZ_APP_SECRET;
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const store = await import('../lib/tiktok-store.js');
 const { pullOrganic } = await import('../lib/tiktok-organic.js');
 const { hubCard } = await import('../lib/tiktok-dashboard.js');
@@ -26,7 +28,7 @@ const NOW = Date.now();
 const iso = t => new Date(t).toISOString();
 let server, base, brand2, brand3, owner1, editor1, viewer1, owner2, owner3;
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const person = (name, brandId, role) => {
@@ -106,7 +108,8 @@ test('the target form posts, redirects back with ok, and the page shows the pace
   const bad = await fetch(`${base}/tiktok/target.json`, { method: 'POST', redirect: 'manual', headers: { ...who, 'content-type': 'application/x-www-form-urlencoded' }, body: `month=${month}&views=-3` });
   assert.match(bad.headers.get('location'), /^\/tiktok\?err=/);
   const v = await fetch(`${base}/tiktok/target.json`, { method: 'POST', redirect: 'manual', headers: { ...(await login(viewer1)), 'content-type': 'application/x-www-form-urlencoded' }, body: `month=${month}&views=1` });
-  assert.match(v.headers.get('location'), /^\/tiktok\?err=/);
+  assert.equal(v.status, 403, 'the brand guard refuses a viewer\'s write (lib/brand-request.js)');
+  assert.equal(await v.text(), 'Viewers can look but not change things.');
   assert.equal(store.getTarget(1, 'views', month), 50000);
 });
 

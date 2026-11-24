@@ -7,7 +7,7 @@
 // A table made in lib/, routes/ or server.js and missing here fails test/brand-migrate.test.js.
 // No database import here: lib/db.js and lib/brand-migrate.js both read these lists.
 
-// FeedMe, the first brand. Every row made before brands existed belongs to it.
+// Brand 1, the first brand. Every row made before brands existed belongs to it.
 export const FEEDME_BRAND_ID = 1;
 
 // One table per line, so stages that add a table touch one line each.
@@ -134,6 +134,7 @@ export const ACCOUNT_TABLES = [
   'invitations',
   'brand_settings',
   'user_settings',
+  'audit_events',
 ];
 
 // Account tables that carry brand_id; the brand-scope lint scans them too (they stay in ACCOUNT_TABLES: migration counts and the isolation sweep use SCOPED_TABLES).
@@ -180,8 +181,8 @@ export const PERSON_SETTING_KEYS = [
   { re: /^last_seen:(\d+)$/, key: () => 'last_seen' },
 ];
 
-// The machine's own keys, which stay in settings only. The first three were FeedMe's scheduler record; since PR1f each
-// brand keeps its own in brand_settings (lib/scheduler.js), and FeedMe's old ones are read until its first write there.
+// The machine's own keys, which stay in settings only. The first three were brand 1's scheduler record; since PR1f each
+// brand keeps its own in brand_settings (lib/scheduler.js), and brand 1's old ones are read until its first write there.
 // last_dashboard_pull is one timer for the machine: each brand's pull records its own sync.
 export const MACHINE_SETTING_KEYS = ['last_metrics_pull', 'last_metrics_error', 'last_dashboard_pull', 'last_tensions_week', 'last_kb_sync',
   'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup', 'brand_cap_default_200'];

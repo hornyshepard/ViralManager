@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { brandDir, brandFileForRead } from './brand-files.js';
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
+import { atLeast } from './brand-request.js';
 import * as secrets from './secrets.js';
 import * as carousel from './carousel.js';
 import * as accounts from './tiktok-accounts.js'; // adds productions/variants.tiktok_account_id and publish_at
@@ -23,7 +24,6 @@ export const TITLE_MAX = 90; // TikTok photo title limit, UTF-16 units
 export const DESCRIPTION_MAX = 4000;
 export const INBOX_PER_24H = 5; // TikTok: at most 5 pending inbox shares per 24 h
 export const MEDIA_TTL_MS = 2 * 3600 * 1000; // TikTok's pull times out 1 h after it starts
-export const SENDERS = ['owner', 'editor'];
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS publications (
@@ -91,7 +91,8 @@ export function checkChoices(body, creator) {
   return { choices: { title, description, privacy_level: privacy, allow_comment: allow, disclose, your_brand: yourBrand, branded_content: branded }, problems: p };
 }
 
-export const canSend = role => SENDERS.includes(role);
+// An owner or an editor sends (PR4 roles); a platform admin counts above the owner, a viewer never sends.
+export const canSend = role => atLeast(role, 'editor');
 
 // The live publication of a post: a non-failed row, or a pseudo-row when the post was sent as a draft before this table.
 export function liveFor(productionId) {

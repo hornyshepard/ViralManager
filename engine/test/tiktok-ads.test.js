@@ -3,6 +3,7 @@
 // built and shown; nothing reaches TikTok: any call to the API for Business fails the test. Nothing is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +21,7 @@ globalThis.fetch = async (url, opts) => {
 
 const { createApp } = await import('../server.js');
 const { run, addColumn } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const ads = await import('../lib/ads.js');
 const tta = await import('../lib/tiktok-ads.js');
 const { cleanAds } = await import('../lib/claude.js');
@@ -56,7 +58,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const r = await loginAs(base, 1);
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); assert.deepEqual(tiktokCalls, [], 'nothing was sent to TikTok'); });
@@ -115,7 +117,7 @@ test('the plan: one paused Smart+ campaign, equal paused ad groups and paused Sp
 
   assert.deepEqual(plan.budget, { currency: 'EUR', daily_per_ad_group: 30, ad_groups: 2, days: 5, ceiling: 300, cap: 500, within_cap: true });
   assert.deepEqual([plan.before.spend_per_day, plan.after.spend_per_day, plan.after.ads], [0, 0, 2]);
-  assert.equal(plan.approver.name, 'Dumitru');
+  assert.equal(plan.approver.name, 'Owner One');
   assert.equal(plan.approver.role, 'admin');
   assert.equal(plan.advertiser, null);
   assert.ok(plan.notes.some(x => /ad account is not chosen/.test(x)));
@@ -216,7 +218,7 @@ test('the unit page links the dry run, and the plan page shows the requests and 
   assert.equal(r.status, 200);
   for (const want of ['Ad plan', 'nothing is sent', 'as a dry run', 'ENGINE_TIKTOK_ADS_TOKEN', 'Upgraded Smart+', 'POST /smart_plus/campaign/create/', 'POST /smart_plus/adgroup/create/', 'POST /smart_plus/ad/create/',
     'GET /smart_plus/campaign/get/', 'POST /creative/portfolio/create/', 'The button, once per ad account', 'not chosen yet',
-    '7300000000000000001', '&quot;operation_status&quot;: &quot;DISABLE&quot;', 'Rollback', 'Turn on, after approval', 'Dumitru', 'Idempotency key', 'To check:']) {
+    '7300000000000000001', '&quot;operation_status&quot;: &quot;DISABLE&quot;', 'Rollback', 'Turn on, after approval', 'Owner One', 'Idempotency key', 'To check:']) {
     assert.ok(r.text.includes(want), want);
   }
   assert.doesNotMatch(r.text, /<form method="post"[^>]*ad-plan/, 'without the TikTok Ads token the page sends nothing');

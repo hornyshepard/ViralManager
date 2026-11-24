@@ -1,8 +1,8 @@
 {
-  "name": "feedme-engine",
+  "name": "vetto-engine",
   "version": "0.1.0",
   "private": true,
-  "description": "FeedMe Engine: radar, brand brain, gates, lab and publish in one local web app.",
+  "description": "Vetto engine: radar, brand brain, gates, lab and publish in one web app.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -28,7 +28,6 @@
     "learning": "node scripts/learning.js",
     "precedents:sync": "node scripts/precedents.js",
     "method:tests": "node scripts/method-tests.js",
-    "password": "node scripts/password.js",
     "invite": "node scripts/invite.js"
   },
   "dependencies": {

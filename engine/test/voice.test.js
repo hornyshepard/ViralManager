@@ -4,6 +4,7 @@
 // no paid call. The voice stays behind ENGINE_VOICE, which these tests turn on and off.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -14,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-voice-'));
 const hypitDir = path.join(dir, 'hypit');
 const BINDING = '@hypit/fishaudio-speech@1#voice-design-1';
-const profile = bound => JSON.stringify({ bindings: bound ? { [BINDING]: 'cloudflare.feedme' } : {} });
+const profile = bound => JSON.stringify({ bindings: bound ? { [BINDING]: 'cloudflare.vetto' } : {} });
 for (const [f, body] of [['hypit.runtime.json', profile(true)], ['assets/fonts/BarlowCondensed-Bold.ttf', 'x'], ['assets/blob-sheet.png', 'x']]) {
   fs.mkdirSync(path.dirname(path.join(hypitDir, f)), { recursive: true });
   fs.writeFileSync(path.join(hypitDir, f), body);
@@ -71,9 +72,8 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   // Approving a spend needs Dumitru's own password; Alina keeps the shared one.
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });

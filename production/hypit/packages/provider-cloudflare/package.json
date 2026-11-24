@@ -1,5 +1,5 @@
 {
-  "name": "@feedme/provider-cloudflare",
+  "name": "@vetto/provider-cloudflare",
   "version": "0.1.0",
   "private": true,
   "description": "Hypit Provider: Nano Banana Pro, Seedance 2.0 and inworld/tts-2 voice through Cloudflare Workers AI partner models",

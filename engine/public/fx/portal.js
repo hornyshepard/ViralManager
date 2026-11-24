@@ -1,4 +1,4 @@
-/* Going from one space to another, and the opening logo (PLAN-ALIVE.md parts 1, 5 and 14; picked by Dumitru: version
+/* Going from one space to another, and the opening logo (PLAN-ALIVE.md parts 1, 5 and 14; picked by the owner: version
    B of the round 15 space switch, 1 Nov 2026, and the logo only when you come in, 2 Nov 2026).
    - A click on another space in the menu (a link with data-space) plays the switch: a four-point spark opens in the
      middle, turns into an arch filled with the new space's slow fluid (its own colours; the seven for Atlas and the

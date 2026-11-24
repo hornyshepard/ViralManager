@@ -4,6 +4,7 @@
 // come from the team's own most-used reasons. No network, nothing paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,7 +26,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -197,16 +198,16 @@ test('Archive a save asks why after it; Restore takes the no back', async () => 
 test('Undo of "Make it more FeedMe" is a no to the rewrite: on an adaptation and on an ad', async () => {
   fresh();
   const id = save({ adaptations: [{ title: 'Fridge', hook: REWRITE.to, timed_beats: [], swap_rewrite: REWRITE }] });
-  const r = await post(`/radar/${id}/adaptations/0/more-feedme/undo`, {}, 2);
+  const r = await post(`/radar/${id}/adaptations/0/more-brand/undo`, {}, 2);
   assert.match(r.headers.get('location'), new RegExp(`^/radar/${id}\\?ok=The%20original%20hook%20is%20back\\.&why=\\d+#adaptation-1$`));
-  assert.deepEqual(rowOf(whyOf(r)), ['feedme_rewrite', id, 'no', 'swipe. eat. FeedMe it.', '']);
+  assert.deepEqual(rowOf(whyOf(r)), ['brand_rewrite', id, 'no', 'swipe. eat. FeedMe it.', '']);
   assert.equal(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis).adaptations[0].hook, 'swipe. eat.');
 
   const set = Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, data, swap) VALUES (1, ?, 'done', ?, '[]')`, id,
     JSON.stringify({ ads: [{ hook: REWRITE.to, swap_rewrite: REWRITE }, { hook: 'second ad' }] })).lastInsertRowid);
-  const u = await post(`/units/${id}/ads/${set}/0/more-feedme/undo`, {}, 2);
+  const u = await post(`/units/${id}/ads/${set}/0/more-brand/undo`, {}, 2);
   assert.match(u.headers.get('location'), new RegExp(`^/units/${id}\\?set=${set}&why=\\d+&ok=[^#]+#ad-1$`));
-  assert.deepEqual(rowOf(whyOf(u)), ['feedme_rewrite', set, 'no', 'swipe. eat. FeedMe it.', '']);
+  assert.deepEqual(rowOf(whyOf(u)), ['brand_rewrite', set, 'no', 'swipe. eat. FeedMe it.', '']);
 
   // "Suggest ads again": a no to the set on the page, named by its first hooks.
   const again = await post(`/units/${id}/ads`, { count: '4' }, 2);

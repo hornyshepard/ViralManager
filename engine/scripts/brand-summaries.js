@@ -1,9 +1,9 @@
 // Adds the short summaries (system/BRAND-BRAIN-SUMMARIES.json) to a Brand brain as suggestions, one per entry.
-// It writes no entry: each summary waits in Review until Dumitru uses, edits or dismisses it (lib/proposals.js), and a
+// It writes no entry: each summary waits in Review until the owner uses, edits or dismisses it (lib/proposals.js), and a
 // used one only shows on the page; the prompts keep reading the full text. Run it again and it adds nothing twice.
 //
 // Run from the engine folder:
-//   node scripts/brand-summaries.js --db <file> --brand feedme [--from <summaries.json>] [--dry-run]
+//   node scripts/brand-summaries.js --db <file> --brand <slug> [--from <summaries.json>] [--dry-run]
 //
 // --db       the database. Required, so the live one (data/engine.db) is never changed by accident. A backup comes first.
 // --brand    the brand's slug, whose Brand brain gets the suggestions. Required.

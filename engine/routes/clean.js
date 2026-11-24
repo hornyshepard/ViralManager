@@ -6,7 +6,7 @@ import { config } from '../lib/config.js';
 import { one } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, tabs, RADAR_TABS, notFound } from '../lib/html.js';
-import { requireUser, bearerUser } from '../lib/auth.js';
+import { requireUser, bearerUser, ownToken } from '../lib/auth.js';
 import { detect, isRadarUrl } from '../lib/platforms.js';
 import { limit } from '../lib/ratelimit.js';
 import { toolStatus } from '../lib/videopack.js';
@@ -108,7 +108,7 @@ cleanRouter.get('/radar/download', requireUser, (req, res) => {
       <details><summary>Build the "Vetto Download" Shortcut (once)</summary>
         <ol>
           <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>URLs</b> and <b>Text</b>. Under "If there's no input": <b>Get Clipboard</b>.</li>
-          <li><b>Get Contents of URL</b>: <code>${config.baseUrl}/api/clean</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input.</li>
+          <li><b>Get Contents of URL</b>: <code>${config.baseUrl}/api/clean</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${ownToken(req.user)}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input.</li>
           <li><b>Save to Photo Album</b> (Recents).</li>
         </ol>
         <p class="small muted">Videos only: a photo post comes as a ZIP, so download it on this page. The token is personal (${req.user.name}); do not share it.</p>

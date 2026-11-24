@@ -1,7 +1,7 @@
 // Batches: more pieces a day with fewer clicks (6 Oct 2026, the goal is 5-10 pieces a day). Each batch shows its total
 // first and needs a click; the team can stop it.
 // - Generate the ticked drafts: every generate draft whose shot list is written and passes its checks can be ticked on
-//   /productions. Dumitru approves the total with his own login, then they start one after another (Hypit builds one at a
+//   /productions. The owner approves the total with their own login, then they start one after another (Hypit builds one at a
 //   time), each through production.startGenerate. Each is checked against the monthly cap before it starts: the first
 //   that would pass it waits there, says so, and the ones behind it wait too.
 //   The queue lives in memory. A draft waiting in it is marked on its row (queue_note), so a restart can say what was

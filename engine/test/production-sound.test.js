@@ -4,6 +4,7 @@
 // runner that hands back clips made with ffmpeg. Nothing here is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,7 +56,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -219,7 +220,7 @@ test('a song file: the rights tick (optional, a warning without it), the type, t
   const o = one(`SELECT * FROM overrides WHERE kind = 'song_rights' AND ref_id = ?`, skip);
   assert.equal(o.user_id, 2);
   assert.match(o.note, /without the rights tick/);
-  assert.match((await get(`/productions/${skip}`)).text, /Rights not ticked: saved by Alina, /);
+  assert.match((await get(`/productions/${skip}`)).text, /Rights not ticked: saved by Editor Two, /);
 
   const id = await uploadVideo(upload);
   const before = songFiles().length;
@@ -234,7 +235,7 @@ test('a song file: the rights tick (optional, a warning without it), the type, t
   assert.equal((await fetch(`${base}/productions/${id}/song`, { headers: { cookie: cookies[1] } })).status, 200, 'the song can be heard on the page');
   let page = (await get(`/productions/${id}`)).text;
   assert.match(page, /<b>Song file:<\/b> My Song, from 12 s\. Song on top/);
-  assert.match(page, /Rights confirmed by Alina/);
+  assert.match(page, /Rights confirmed by Editor Two/);
   assert.match(page, />Mix the song<\/button>/);
 
   const r = await post(`/productions/${id}/mix`, {}, 2);

@@ -46,7 +46,7 @@ export function accountPicker(userId, prefer = null) {
   return html`<label class="inline">To the TikTok account <select name="account">${list.map(a => html`<option value="${a.id}" ${a.id === pick?.id ? raw('selected') : ''}>${accounts.label(a)}</option>`)}</select></label>`;
 }
 
-// " · to the account · sent by Alina, 5 Oct, 14:02" for a sent draft (a production or a variant row), or ''.
+// " · to the account · sent by <name>, 5 Oct, 14:02" for a sent draft (a production or a variant row), or ''.
 export function sentLine(row) {
   const to = accounts.accountLine(row);
   const by = row?.publish_by ? one('SELECT name FROM users WHERE id = ?', row.publish_by)?.name : null;
@@ -413,7 +413,7 @@ function accountStrip(base, pick, list, paces, all, { waitingWord = 'waiting' } 
   </nav>`;
 }
 
-// The account's plan, Alina's card of five (vetto-flow, lib/account-plans.js FIELDS), when something is written.
+// The account's plan, the editor's card of five (vetto-flow, lib/account-plans.js FIELDS), when something is written.
 // Folded under the tiles; written and changed on the plan page.
 function planCard(a) {
   const c = plans.get(a.id);
@@ -901,7 +901,7 @@ posting.post('/to-post/tonight/post', requireUser, async (req, res) => {
   } catch (e) { res.status(400).send(tonightPage(req, { add: { values: req.body || {}, error: e.message } })); }
 });
 
-// Tonight's numbers have one place: this form, all accounts in one go, one Save (Dumitru, 2 Nov 2026, Q8).
+// Tonight's numbers have one place: this form, all accounts in one go, one Save (the owner, 2 Nov 2026, Q8).
 // Later hook: once the accounts are linked, their numbers arrive by themselves into the same tables
 // (posted.typeNumbers, accountNumbers.save) and this form keeps only what is still typed by hand.
 posting.post('/to-post/tonight', requireUser, (req, res) => {

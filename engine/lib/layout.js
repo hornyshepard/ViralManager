@@ -1,4 +1,4 @@
-// The layout pre-flight, v1 (production plan step 0.4, Dumitru's yes of 7 Oct 2026): where the words and the team's
+// The layout pre-flight, v1 (production plan step 0.4, the owner's yes of 7 Oct 2026): where the words and the team's
 // pictures land, read from the plan before any paid build and shown on every piece's page. Each finding is a technical
 // quality hint with a suggested fix. Nothing here blocks: the team can use it anyway. Free and local.
 // It looks at:

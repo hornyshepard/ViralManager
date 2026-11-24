@@ -24,7 +24,7 @@ db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)'
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
 const set = (k, v) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
 const log = (...a) => console.log('[schedule]', ...a);
-// A brand's own record (when its metrics were last pulled, its tensions last run), in brand_settings. FeedMe's was in
+// A brand's own record (when its metrics were last pulled, its tensions last run), in brand_settings. Brand 1's was in
 // settings before brands: it is read from there until its first write here, so a deploy does not run it all again.
 const bget = k => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', B(), k)?.value ?? (B() === FEEDME_BRAND_ID ? get(k) : null);
 const bset = (k, v) => run('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value', B(), k, v);

@@ -2,6 +2,7 @@
 // Nothing leaves the machine: Scan now talks to a local http server through TREG_BASE_URL.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,6 +32,7 @@ const items = id => all(`SELECT id, url, source, status, analysis_status FROM ra
 const flashOf = r => decodeURIComponent((r.headers.get('location').match(/[?&](?:ok|err)=([^&]*)/) || [])[1] ?? '');
 
 before(async () => {
+  addPeople();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -41,9 +43,8 @@ before(async () => {
   });
   await new Promise(r => treg.listen(0, '127.0.0.1', r));
   process.env.TREG_BASE_URL = `http://127.0.0.1:${treg.address().port}`;
-  // A scan is paid: it needs Dumitru's own password; Alina keeps the shared one.
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  // A scan is paid: it needs the owner's own login (user 1, by email code); user 2 is the editor.
+  const r = (await loginAs(base, 1));
   cookie = r.headers.get('set-cookie').split(';')[0];
   run(`INSERT INTO brands (id, slug, name) VALUES (2, 'other', 'Other')`);
 });
@@ -150,7 +151,7 @@ test('scan shows the cap message', async () => {
 });
 
 test('only the approver can scan: an editor gets no button and a 403', async () => {
-  const r0 = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+  const r0 = (await loginAs(base, 2));
   const editor = r0.headers.get('set-cookie').split(';')[0];
   const before = one('SELECT COUNT(*) n FROM trend_scans').n;
   const t = await (await fetch(base + '/radar/trends', { headers: { cookie: editor, accept: 'text/html' } })).text();

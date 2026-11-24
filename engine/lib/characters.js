@@ -1,4 +1,4 @@
-// Our characters: the team's AI personas, today Fred May (the PS2 look) and Frank Mey (the realistic one), the same
+// Our characters: the team's AI personas, today two (one in a PS2 look, one realistic), the same
 // pink-buzzcut man in two looks (.claude/board/propunere-2026-10-11-personaje.md). Each lives in system/characters/<id>/:
 // its sheet character.json (written by vetto-brand, schema vetto.character/1) with its reference pictures next to it.
 //   { schema, id, name, look: "realistic" | "ps2", status: "approved" | "draft", approved_by, approved_at, is_ai: true,
@@ -13,7 +13,7 @@
 // shown on /characters, but it is not cast in a plan and nothing is generated with it.
 // Where a character acts:
 // - in a plan, as a member of the fixed cast (lib/shots.js cleanLock): its approved pictures go with every first frame
-//   that shows it (lib/hypit-source.js references), like BLOB's sheet;
+//   that shows it (lib/hypit-source.js references), like the mascot's sheet;
 // - "Put our character in" on a video or a photo (lib/character-swap.js).
 // Each brand has its own folder (dir): the one its kit names under system/ (files.characters), else
 // <data>/brands/<brand id>/characters, made empty when missing. Reads only: nothing here writes a sheet.
@@ -109,7 +109,7 @@ export function refFile(id, file) {
 }
 
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// The characters a text names, by their full name as a word ("with Fred May", "fred may"), in the order they are listed.
+// The characters a text names, by their full name as a word ("with Jane Doe", "jane doe"), in the order they are listed.
 export function mentioned(text, among = ready()) {
   const t = String(text || '');
   return among.filter(c => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(c.name)}($|[^\\p{L}\\p{N}])`, 'iu').test(t));
@@ -125,7 +125,7 @@ export function forMember(member, among = ready()) {
 // How a model hears about the character, in plain sentences: who he is, what he wears, and, for the PS2 look, its style.
 // No "Label: value" lines, which a model can draw as text.
 const bare = s => String(s || '').trim().replace(/[.;,]+$/, '').replace(/:\s+/g, ', ');
-// "A young man…" reads "Fred May is a young man…"; a name or an acronym keeps its capital.
+// "A young man…" reads "Jane Doe is a young man…"; a name or an acronym keeps its capital.
 const lowerFirst = s => (/^(A|An|The)\s|^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 export function describe(c, { name = c?.name } = {}) {
   if (!c) return '';

@@ -1,4 +1,4 @@
-// The campaign room (Dumitru, 26 Oct 2026). Content is plentiful, varied and fast; a campaign is rarer, has a fixed
+// The campaign room (26 Oct 2026). Content is plentiful, varied and fast; a campaign is rarer, has a fixed
 // structure and spans several channels. A campaign starts ONLY from a posted piece the team marked by hand as "it
 // worked" (worked below), never the reverse. Vetto detects no winner: the room shows the numbers when they exist, and
 // people decide.
@@ -7,7 +7,7 @@
 // routes), channels (the slots below) and measurement. Each step is a card: Vetto proposes it on a person's click (its
 // rough cost on the button; lib/prompts/campaign.js), people edit or approve it, and it cites the ADC notes it used
 // (kb.forStep, the base's own list for the step, free; kb.forCampaign, Claude's pick for the room's question).
-// Either Dumitru or Alina approves a gate; the other can veto it later (Reopen). Every no (a brief turned down, a route
+// An owner or an editor approves a gate; another person on the team can veto it later (Reopen). Every no (a brief turned down, a route
 // killed, a slot skipped, a gate reopened) goes to the taste log (lib/taste.js) with its optional why.
 // Nothing here is published or paid by itself: the "Make it" of each slot (routes/campaigns.js) hands the campaign's
 // words to the producer that already exists (ads, remixes, statics, drops), and records what was made.
@@ -73,7 +73,7 @@ export const STEPS = [
   { key: 'objective', label: 'Objective', kb: ['business_problem'], usd: 0.06, lead: 'The business problem, one KPI, the budget and the dates.' },
   { key: 'insight', label: 'Insight', kb: ['insight'], usd: 0.06, lead: 'The human truth behind the winner.' },
   { key: 'strategy', label: 'Strategy', kb: ['positioning'], usd: 0.06, lead: 'Who it is for, one single benefit, the effect we want.' },
-  { key: 'brief', label: 'Brief', kb: ['creative_brief'], usd: 0.08, gate: 1, lead: 'One page. Gate 1: Dumitru or Alina approves it.' },
+  { key: 'brief', label: 'Brief', kb: ['creative_brief'], usd: 0.08, gate: 1, lead: 'One page. Gate 1: an owner or an editor approves it.' },
   { key: 'idea', label: 'Campaign idea', kb: ['big_idea', 'idea_evaluation'], usd: 0.3, gate: 2, lead: 'Many ideas, a critic, then 3 routes that extend the winner. Gate 2: the team picks one.' },
   { key: 'channels', label: 'Channels', kb: ['channel_plan', ...SLOTS.map(s => s.kb)], usd: 0.12, lead: 'Each slot: its role, message, format, KPI, cost and owner, and a Make it.' },
   { key: 'measurement', label: 'Measurement and calendar', kb: ['measurement'], usd: 0.08, lead: 'A KPI per slot, the tracked links, the timeline, the budget split and the debrief.' },

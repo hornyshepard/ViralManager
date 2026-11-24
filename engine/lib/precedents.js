@@ -1,4 +1,4 @@
-// Precedents, not rules (Dumitru, 7 Oct 2026; production plan, step 1.1). For content and marketing the team keeps no
+// Precedents, not rules (the owner, 7 Oct 2026; production plan, step 1.1). For content and marketing the team keeps no
 // rules, only precedents: what it tried, on which pieces, how it went, and how strong that makes it. A precedent can be
 // followed, adapted or broken; breaking one is an experiment, not a mistake. Fixed are only the team's own guardrails
 // (money with a yes, the mascot and the logo with a tick, technical safety), and those are not precedents.

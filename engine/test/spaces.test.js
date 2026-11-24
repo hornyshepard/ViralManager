@@ -3,6 +3,7 @@
 // /admin/spaces.json counts the records, for Dumitru only. Read-only: nothing here changes what a page shows.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs, addAdmin, signIn } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +18,7 @@ const spaces = await import('../lib/spaces.js');
 
 let app, server, base, admin, editor;
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return r.headers.get('set-cookie').split(';')[0];
 };
 
@@ -114,8 +115,9 @@ test('a batch unit is Studio until it is posted, and joins its save through its 
   assert.deepEqual(spaces.threadOf('save', save).units.map(u => [u.batch, u.n]), [[bid, 1]]);
 });
 
-test('/admin/spaces.json counts every record by space, for Dumitru only', async () => {
-  const r = await fetch(`${base}/admin/spaces.json`, { headers: { cookie: admin } });
+test('/admin/spaces.json counts every record by space, for a platform admin only', async () => {
+  addAdmin();
+  const r = await fetch(`${base}/admin/spaces.json`, { headers: { cookie: await signIn(base, 'admin') } });
   assert.equal(r.status, 200);
   const c = await r.json();
   assert.deepEqual(c.unmapped, []);
@@ -124,5 +126,6 @@ test('/admin/spaces.json counts every record by space, for Dumitru only', async 
   assert.equal(c.spaces.lens.tables.radar_items, one('SELECT COUNT(*) AS n FROM radar_items').n);
   assert.equal(c.records, Object.values(c.spaces).reduce((a, s) => a + s.records, 0));
   assert.equal((await fetch(`${base}/admin/spaces.json`, { headers: { cookie: editor } })).status, 403);
+  assert.equal((await fetch(`${base}/admin/spaces.json`, { headers: { cookie: admin } })).status, 403, 'the brand owner is not a platform admin');
   assert.notEqual((await fetch(`${base}/admin/spaces.json`, { redirect: 'manual' })).status, 200);
 });

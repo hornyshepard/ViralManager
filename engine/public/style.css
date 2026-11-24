@@ -1,4 +1,4 @@
-/* FeedMe Engine components. Values come from theme.css. Order: base, shell, page, blocks, data, forms, feedback, gates, public.
+/* Vetto engine components. Values come from theme.css. Order: base, shell, page, blocks, data, forms, feedback, gates, public.
    Motion and touch rules follow emilkowalski/skills; header, table and badge patterns follow 21st.dev and componentry (all MIT). */
 
 /* ---------------------------------------------------------------- base */
@@ -67,10 +67,10 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 /* the keyboard ring sits inside the link, rounded (review of B, #35) */
 .nav-link:focus-visible { outline-offset: -6px; border-radius: var(--r); }
 
-/* The preview of a place's pages (previews() in lib/html.js, vetto-fx.js), back on 15 Oct 2026 at Dumitru's ask: one
+/* The preview of a place's pages (previews() in lib/html.js, vetto-fx.js), back on 15 Oct 2026 at the team's ask: one
    glass container under the bar that morphs its x, width and height from place to place, while the content slides the
    way the pointer went (after the Halden nav). Every place: its rows beside a column of art, a ceramic tile in grey per
-   row (Dumitru's patterns, engine/scripts/tiles-gray.py), crossfading to the row under the pointer. With a mouse only,
+   row (the team's patterns, engine/scripts/tiles-gray.py), crossfading to the row under the pointer. With a mouse only,
    from 1024 px; fixed under the bar, so the page never moves. The words never sit on the art. */
 .dd { --x: 0px; --w: 400px; --h: 300px; --s: .97;
   position: fixed; top: calc(var(--bar-h) - 6px); left: 0; z-index: var(--z-preview); width: var(--w); height: var(--h);
@@ -114,7 +114,7 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
     radial-gradient(60% 60% at 60% 85%, var(--v-yellow), transparent 70%), radial-gradient(45% 50% at 15% 85%, var(--v-indigo), transparent 70%);
   transition: opacity var(--dur-4) ease; }
 .d-media.has-gl::after { opacity: 0; }
-/* The live glow (public/fx/glow.js, 15 Oct 2026, Dumitru's choice): the brand's seven colours drifting slowly over the
+/* The live glow (public/fx/glow.js, 15 Oct 2026, the team's choice): the brand's seven colours drifting slowly over the
    grey tile of the open panel only ([data-glow]); the light takes the colour and the tile keeps its relief. Imagery,
    never behind words: the rows keep their clean glass. One canvas, moved to the open panel, stopped when it closes. */
 .dd [data-glow] > canvas { position: absolute; inset: -24px; z-index: 1; width: calc(100% + 48px); height: calc(100% + 48px); display: block; pointer-events: none;
@@ -1870,7 +1870,7 @@ body[data-frame="adjacent"] .page-head .lead { margin-top: var(--g2); font: var(
 /* ---------------------------------------------------------------- every page of a space in round 16 (3 Nov 2026)
    A space's base page is a round 16 dashboard (public/r16/); its tab and adjacent pages (Campaigns, Drops, Radar,
    Batches, Productions, To post, Brand, Characters, Accounts, Downloads, details, forms) are drawn by this block, from
-   the page's data-space (--k-0 … --k-4), so every page of a space reads as one system, not page by page. Dumitru, 3 Nov:
+   the page's data-space (--k-0 … --k-4), so every page of a space reads as one system, not page by page. 3 Nov:
    the old gradient came back on a space's second page, and its buttons were not in the space's colours.
    - the ground: the dashboard's paper field: warm paper at the top, the space's own light at the bottom, still, no blobs.
      Atlas and the Hub stay neutral.

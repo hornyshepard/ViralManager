@@ -1,18 +1,18 @@
-// The batch board (27 Oct 2026): the team's own artifact "FeedMe batch board" (claude.ai, Alina and Dumitru, 26 Oct),
+// The batch board (27 Oct 2026): the team's own artifact "<brand> batch board" (claude.ai, the owner and the editor, 26 Oct),
 // brought into Vetto as a tab of Ideas, with the same structure. One tab per account, plus a weekly calendar.
 // - A batch is one subject at one level of the funnel (TOFU, MOFU, BOFU), with an angle, made as three units. Its
 //   letter names the units: P1, P2, P3. It belongs to one account (lib/social-accounts.js, the Accounts of Posting).
 // - A unit has a type (why it is made), a format (the form it ships in), a tactic (Meme, UGC, Offer…), a reference (a
 //   link, a Radar save or a file), the script adapted to the account and its level, the final content (the posted link
-//   or a file), an owner (Alina or Dumitru) and a status: Idea, Scripted, Made, Posted (with the day it was posted).
+//   or a file), an owner (a person on the team) and a status: Idea, Scripted, Made, Posted (with the day it was posted).
 // - Angles are one list for every batch; tactics start from the level's three and the team adds its own. Types and
-//   formats are fixed lists, in Dumitru's words (27 Oct 2026); an account's tab shows the mix of its types.
+//   formats are fixed lists, in the owner's words (27 Oct 2026); an account's tab shows the mix of its types.
 // - The calendar plans, per day, how many videos each account posts and from which batch; it says how many units of
 //   that batch are ready (Made or Posted) and, for a day that has come, how many were posted.
-// - Status (27 Oct 2026, Dumitru: "when each idea is made and at what stage it is"): every unit of every account on one
+// - Status (27 Oct 2026, the owner: "when each idea is made and at what stage it is"): every unit of every account on one
 //   list, each with the day it is planned for and its status. The calendar lists a unit on its planned day; a planned
 //   day that has passed with the unit not posted makes it Late.
-// - Posted, with the post's link (Dumitru, 28 Oct 2026): the post goes into Posting → Numbers on its own (toNumbers).
+// - Posted, with the post's link (the owner, 28 Oct 2026): the post goes into Posting → Numbers on its own (toNumbers).
 // Everything saves on its own (public/board.js); without JavaScript a card's Save sends it. Deleting is undone with Undo,
 // not asked twice. Nothing here spends money or calls a model.
 import fs from 'node:fs';
@@ -73,7 +73,7 @@ addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for 
 addColumn('board_units', 'production_id', 'INTEGER');
 addColumn('board_units', 'counted_link', 'TEXT');
 addColumn('board_units', 'post_made', 'INTEGER NOT NULL DEFAULT 0');
-// Alina's content plan (2 Nov 2026), round 16: a filming session per batch (the whole batch is filmed in one go: its day,
+// The editor's content plan (2 Nov 2026), round 16: a filming session per batch (the whole batch is filmed in one go: its day,
 // time, place and who films), and per unit who is on camera, what to prepare, the time it posts and its caption. A batch
 // can hold more than three videos (P4...); a video taken off keeps its row (removed_at), so Undo brings it back.
 addColumn('board_batches', 'film_on', 'TEXT');
@@ -83,12 +83,12 @@ addColumn('board_batches', 'film_by', "TEXT NOT NULL DEFAULT ''");
 for (const c of ['on_camera', 'prep', 'caption']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'post_at', 'TEXT');
 addColumn('board_units', 'removed_at', 'TEXT');
-// The board (9 Nov 2026, Dumitru's review of the Batches redesign): per unit, where it is filmed when that is not the
+// The board (9 Nov 2026, the owner's review of the Batches redesign): per unit, where it is filmed when that is not the
 // batch's place, and what to prepare as a checklist ([{ t, done }]); `prep` keeps the same items as one line.
 addColumn('board_units', 'place', "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'prep_items', 'TEXT');
 // The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty. They are
-// FeedMe's, made before brands (it runs at import, with no brand behind it); a new brand gets its own in PR6.
+// Brand 1's, made before brands (it runs at import, with no brand behind it); a new brand gets its own in PR6.
 if (!one('SELECT 1 FROM board_angles WHERE brand_id = ? LIMIT 1', FEEDME_BRAND_ID)) {
   for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (brand_id, name) VALUES (?, ?)', FEEDME_BRAND_ID, name);
 }
@@ -102,7 +102,7 @@ export const LEVELS = {
 };
 export const LEVEL_KEYS = Object.keys(LEVELS);
 
-// Why a unit is made (its type) and the form it ships in (its format), as Dumitru set them on 27 Oct 2026. One type can
+// Why a unit is made (its type) and the form it ships in (its format), as the owner set them on 27 Oct 2026. One type can
 // ship in many formats and one format can carry many types; the type is chosen first, then the format that serves it.
 export const TYPES = [
   ['educational', 'Educational', 'answers a question or solves a problem: a how-to, a tutorial, an FAQ'],
@@ -121,7 +121,7 @@ export const FORMATS = [
 ];
 const FORMAT_KEYS = new Set(FORMATS.flatMap(([, list]) => list.map(([k]) => k)));
 export const typeLabel = k => TYPES.find(([t]) => t === k)?.[1] || '';
-// The rough mix one of Dumitru's sources gives for social media: a reference to compare with, not a rule.
+// The rough mix one of the owner's sources gives for social media: a reference to compare with, not a rule.
 export const MIX_GUIDE = [['educational', '35–40%'], ['entertainment', '20–25%'], ['promotional', '10–15%']];
 // The type each of the levels' own tactics usually serves, so a new unit starts with one; a new unit ships as a short
 // video, what the accounts post. Both are only a start: anyone changes them, and a type chosen by hand stays.
@@ -141,7 +141,7 @@ const READY = new Set(['made', 'posted']);
 export const UNITS = [1, 2, 3]; // a new batch's videos
 export const UNITS_MAX = 12;
 export const UNITS_NEW = 6; // the most a new batch starts with; more are added one by one
-// What a caption does at each level (Alina's content plan, 2 Nov 2026): a hint under the field, never a rule.
+// What a caption does at each level (the editor's content plan, 2 Nov 2026): a hint under the field, never a rule.
 // The BOFU hint names the biggest sign-up voucher of the brand, in its own money; a brand without vouchers names none.
 export const CAPTION_HINT = (ctx = brandCtx()) => {
   const top = ctx.capabilities.vouchers ? Math.max(0, ...ctx.offer.vouchers.amounts) : 0;
@@ -160,11 +160,13 @@ const sets = o => Object.keys(o).map(k => `${k} = ?`).join(', ');
 const cleanLetter = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX.letter);
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
 const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(new Date(`${v}T12:00:00`).getTime());
-const users = () => all('SELECT id, name FROM users ORDER BY id');
+// The people of this brand (live members), for the board's owner pick: never another brand's.
+const users = () => all(`SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.brand_id = ? AND m.removed_at IS NULL AND u.disabled_at IS NULL ORDER BY u.id`, B());
 
 // ---------------------------------------------------------------- the accounts, as the board shows them
 // The accounts of Posting → Accounts, in their order. Each says what kind it is: a character's account when it carries
-// the name of one of our characters (Fred May, Frank Mey), else its plan's starter, else how it is posted.
+// the full name of one of our characters, else its plan's starter, else how it is posted.
 export function accounts() {
   const cast = characters.list();
   return social.list().map(a => {
@@ -388,7 +390,7 @@ export function restoreUnit(id, n) {
   return b;
 }
 
-// A video dropped on a video of another batch joins that batch (12 Nov 2026, Dumitru's ask): it takes the next number
+// A video dropped on a video of another batch joins that batch (12 Nov 2026, the owner's ask): it takes the next number
 // there and keeps everything it had (script, files, day, its post in Numbers). Only within one account. A batch left
 // with no video is deleted, so Undo (unjoin) brings both back as they were.
 export function joinUnit(fromId, n, toId) {
@@ -415,7 +417,7 @@ export function unjoinUnit(m) {
 }
 
 // ---------------------------------------------------------------- moving a batch to another day (the calendar)
-// kind 'film': its filming day; kind 'post': its videos planned for `from` and not posted yet (Alina's drag). Returns what
+// kind 'film': its filming day; kind 'post': its videos planned for `from` and not posted yet (the editor's drag). Returns what
 // moved, so moveBack (Undo) puts exactly those back: { kind, batch, from, to, units: [n] }.
 export function moveBatch(id, kind, from, to) {
   const b = get(id);
@@ -546,7 +548,7 @@ export function saveOf(ref) {
 }
 
 // ---------------------------------------------------------------- Posted, with its link: the post in Numbers
-// "Posted" on the board puts the post in Posting → Numbers, with no step more for Alina (Dumitru, 28 Oct 2026). Once a
+// "Posted" on the board puts the post in Posting → Numbers, with no step more for the editor (the owner, 28 Oct 2026). Once a
 // unit is Posted and its final content is the link of a TikTok or Instagram post, the post comes in the way one added on
 // Numbers does (lib/results-log.js addPost): on the batch's account and the unit's posted day, from the Radar save its
 // reference points at, named by its code and the batch's subject. Its numbers are typed (or pulled) like any post's, and

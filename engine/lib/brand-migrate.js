@@ -59,7 +59,12 @@ CREATE TABLE IF NOT EXISTS brand_settings (
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id INTEGER NOT NULL REFERENCES users(id), brand_id INTEGER NOT NULL REFERENCES brands(id), key TEXT NOT NULL,
   value TEXT, PRIMARY KEY (user_id, brand_id, key)
-);`);
+);
+CREATE TABLE IF NOT EXISTS audit_events (
+  id INTEGER PRIMARY KEY, brand_id INTEGER REFERENCES brands(id), user_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL, target TEXT, detail TEXT, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_events_brand_at ON audit_events (brand_id, at);`);
   db.prepare(`INSERT OR IGNORE INTO brands (id, slug, name, timezone) VALUES (?, 'feedme', 'FeedMe', 'Europe/Amsterdam')`).run(B1);
 }
 
@@ -257,6 +262,30 @@ function copySettings(db) {
   return { brand, person };
 }
 
+// ---------------------------------------------------------------- PR4: admins by role become platform admins, once
+// With passwords gone (PR4), the admin pages follow users.platform_admin. Every user whose old users.role is 'admin' and
+// is not a platform admin yet gets it, once: the settings row ADMIN_GRANT_KEY records when and whom, and its being there
+// stops a second run (a later change by hand stands). scripts/platform-admin-rollback.js reads it to take exactly that
+// back. Nothing else in the row changes; password_hash keeps its data. Run by lib/auth.js after it adds the column.
+// Returns the ids given it now.
+export const ADMIN_GRANT_KEY = 'pr4_platform_admin_grant';
+export function grantPlatformAdmins(db, { now = new Date() } = {}) {
+  const cols = tableExists(db, 'users') ? db.prepare('PRAGMA table_info(users)').all().map(c => c.name) : [];
+  if (!cols.includes('platform_admin') || !cols.includes('role')) return [];
+  db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
+  if (db.prepare('SELECT 1 FROM settings WHERE key = ?').get(ADMIN_GRANT_KEY)) return [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (db.prepare('SELECT 1 FROM settings WHERE key = ?').get(ADMIN_GRANT_KEY)) { db.exec('COMMIT'); return []; }   // another process was first
+    const ids = db.prepare(`SELECT id FROM users WHERE role = 'admin' AND platform_admin = 0 ORDER BY id`).all().map(r => Number(r.id));
+    const give = db.prepare('UPDATE users SET platform_admin = 1 WHERE id = ?');
+    for (const id of ids) give.run(id);
+    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(ADMIN_GRANT_KEY, JSON.stringify({ at: now.toISOString(), ids }));
+    db.exec('COMMIT');
+    return ids;
+  } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+}
+
 // ---------------------------------------------------------------- step 7: the check
 // For every brand table: whether it has brand_id, and its rows without one. Tables this database lacks are listed apart.
 export function check(db) {
@@ -313,6 +342,21 @@ export function renameOwnSource(db, { dryRun = false } = {}) {
   return { rows, changed: ids.reduce((n, id) => n + Number(rename.run(id, old).changes), 0) };
 }
 
+// Taste kinds renamed in PR5 (lib/taste.js KINDS), old -> new. Every start moves the reasons still stored under an old
+// kind, in one transaction; once none is left it changes nothing. scripts/taste-kinds-rollback.js turns them back.
+// The ledger keeps the old name on events written before (learning_events refuses updates).
+export const OLD_KINDS = { feedme_rewrite: 'brand_rewrite' };
+export function renameTasteKinds(db, pairs = OLD_KINDS) {
+  if (!tableExists(db, 'taste_reasons')) return 0;
+  const move = db.prepare('UPDATE taste_reasons SET kind = ? WHERE kind = ? /* every brand */');
+  db.exec('BEGIN');
+  try {
+    const n = Object.entries(pairs).reduce((sum, [from, to]) => sum + Number(move.run(to, from).changes), 0);
+    db.exec('COMMIT');
+    return n;
+  } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+}
+
 // backupDir: where the copy goes (data/backups). log: a function for the lines, console.log by default.
 // rebuilds: the key rebuilds to make (REBUILDS; a test hands its own). quiet: no closing count when nothing changed
 // (lib/db.js, which runs it in every script that opens the database). kitFieldsVersion: KIT_FIELDS_VERSION (a test raises it).
@@ -361,6 +405,8 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
     const renamed = renameOwnSource(db);
     if (renamed.changed) log(`downloads: ${renamed.changed} row${renamed.changed === 1 ? '' : 's'} with the brand's own data now read source 'own'`);
   }
+  const kinds = renameTasteKinds(db);
+  if (kinds) log(`taste: ${kinds} reason${kinds === 1 ? '' : 's'} moved to the renamed kind`);
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);
   const c = check(db);

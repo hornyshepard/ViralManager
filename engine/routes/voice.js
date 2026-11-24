@@ -1,5 +1,5 @@
 // The voice of a generated video (lib/voice.js): the shot list's voice lines, a voice picked from a short list (none by
-// default), and what was made. The choice changes the estimate; Dumitru still approves the spend with "Generate".
+// default), and what was made. The choice changes the estimate; the owner still approves the spend with "Generate".
 import { Router } from 'express';
 import { json } from '../lib/db.js';
 import { html, raw } from '../lib/html.js';

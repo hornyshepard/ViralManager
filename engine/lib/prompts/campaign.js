@@ -13,7 +13,7 @@ import { brandCtx } from '../brand-kit-store.js';
 import { currencyName } from '../market.js';
 import { RULEBOOK } from './brand.js';
 
-// The confirmed offer facts (Dumitru, 4-5 Oct 2026): the only deals and features a campaign states as facts. The voucher
+// The confirmed offer facts (the owner, 4-5 Oct 2026): the only deals and features a campaign states as facts. The voucher
 // sentence only when the brand has vouchers; then the brand's verified features, in stored order.
 export const offerFacts = (ctx = brandCtx()) => {
   const v = ctx.offer.vouchers;

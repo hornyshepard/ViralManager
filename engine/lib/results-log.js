@@ -8,7 +8,7 @@
 //   marked as posted the usual way (posted.markPosted), with its content format.
 // - each recent post's views, likes, comments, shares and saves at about 24 h (posted.typeNumbers): the posts that are
 //   due come first (posts, stateOf);
-// - the FeedMe app's downloads and vouchers used that day (lib/downloads.js).
+// - the brand app's downloads and vouchers used that day (lib/downloads.js).
 // From there the numbers reach what reads them: the prompts' team choices and the Brand brain (lib/decisions.js), the
 // precedents' evidence, and Now's next step (lib/next.js, due). Nothing here calls TikTok, Instagram or Claude.
 import { one, all, run, tx, today } from './db.js';

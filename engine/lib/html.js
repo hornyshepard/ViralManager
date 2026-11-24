@@ -9,7 +9,7 @@ import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
 import { pageSpace, pageRoute, pageType, TYPES, TAB_OF, CUSTOMIZABLE } from './space-pages.js';
 import { status as vettoStatus } from './status.js';
-import { brandChoices, NOT_BRAND_SOURCE } from './brand-request.js';
+import { brandChoices, NOT_BRAND_SOURCE, atLeast } from './brand-request.js';
 import { faceOf } from './brandbook.js';
 import { brandCtx } from './brand-kit-store.js';
 
@@ -125,9 +125,9 @@ export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : 
 const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], ['lens', '/radar', 'Lens', 'Lens'],
   ['studio', '/ideas', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
   ['atlas', '/to-post/accounts', 'Atlas', 'Atlas']];
-// The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, Dumitru: "the beautiful menu on hover").
+// The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, the owner: "the beautiful menu on hover").
 // With a mouse, hovering a place shows its pages in one container that morphs from place to place; beside the rows,
-// each row has its own ceramic tile in grey (Dumitru's patterns, engine/scripts/tiles-gray.py), crossfading as the
+// each row has its own ceramic tile in grey (the owner's patterns, engine/scripts/tiles-gray.py), crossfading as the
 // pointer moves, under the live glow (data-glow, public/fx/glow.js). Only a shortcut: a click on a place opens its page,
 // its pages are also its tabs, and under 1024 px (the bottom bar) there is none. Now is one page, so it has no preview.
 // Words from the pages' own leads and tabs.
@@ -184,7 +184,7 @@ function previews(path, v) {
     <div class="d-media" data-glow aria-hidden="true">${rows.map(([href], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${tileOf(href)}"${art(href)}></i>`)}</div></div>`)}</div>`;
 }
 const HAS_PREVIEW = new Set(['core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
-// "+ Create": the ways something new starts. Drop footage is Alina's own clips, straight to editing (#91). "Put a
+// "+ Create": the ways something new starts. Drop footage is the editor's own clips, straight to editing (#91). "Put a
 // character in" is one of our AI characters in a video or a photo (routes/characters.js, 11 Oct 2026): an action, so it
 // lives here and not as a sixth place; the characters themselves are a tab of Brand brain.
 const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Instagram link'],
@@ -193,10 +193,11 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
   ['/radar/download', 'download', 'Download a video', 'Without the watermark']];
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
-// The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
-const ACCOUNT_LINKS = [['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
-const SETTINGS_LINKS = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
-  ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
+// The account icon (the owner, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
+const ACCOUNT_LINKS = [['/account', 'Your account'], ['/radar/shortcut', 'iOS Shortcut']];
+const SETTINGS_LINKS = (owner, platformAdmin) => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
+  ...(owner ? [['/settings/members', 'Members'], ['/design', 'Design system']] : []), ...(platformAdmin ? [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
+const ROLE_NAMES = { viewer: 'Viewer', editor: 'Editor', owner: 'Owner' };
 // The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own pages (Now and the
 // welcome); its other pages (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
 export const placeOf = path => {
@@ -264,7 +265,7 @@ export const LENS_TABS = RADAR_TABS;
 export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
 export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
-// Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
+// Core: who we are. The brain itself and our characters.
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
@@ -297,7 +298,7 @@ export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
   hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, atlas: ATLAS_TABS,
 }[space] || (space === 'signal' ? signalTabs() : space === 'stage' ? stageTabs() : []))];
 const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
-// The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
+// The hub's pages that are not tabs sit under the account icon: Account (sign-in, iOS Shortcut) or Settings.
 const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };
 
 // Where a page sits in the frame: its space, the lit tab, and whether it is the base page, a tab page or an adjacent page.
@@ -327,8 +328,10 @@ export const spaceBaseHead = ({ space, line = '', fact = '' }) => html`<section 
   <div class="r16-head-l"><span class="r16-label">vetto · ${SPACE_NAMES[space]}</span><h1 class="r16-title" data-alive="title">${SPACE_NAMES[space]}</h1></div>
   ${line || fact ? html`<p class="r16-line">${line ? html`<b>${line}</b>` : ''}${line && fact ? html`<br>` : ''}${fact}</p>` : ''}</section>`;
 
-function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
-  const admin = user?.role === 'admin';
+// role: the person's role on this brand (req.membership.role). Owners see the brand's settings, a platform admin also
+// the pages about every brand and this machine.
+function frameBar(f, user, { banner = [], path = '', brand = null, role = null } = {}) {
+  const admin = atLeast(role, 'owner');
   const customize = CUSTOMIZABLE.has(f.type);
   const here = href => (path === href ? raw('aria-current="page"') : '');
   return html`<header class="header r16-top" id="header"><div class="topbar">
@@ -342,9 +345,9 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
       ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}Customize</button>` : ''}
       <details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, settings, log out" title="${user.name}: account, settings, log out">${icon('user')}</summary>
         <div class="menu-pop r16-me-pop" id="r16-me" role="menu">
-          <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
+          <p class="r16-me-who"><b>${user.name}</b><small>${user.platform_admin ? 'Platform admin' : ROLE_NAMES[role] || 'Member'}</small></p>
           ${brandSwitch(user, brand)}<p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
-          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin, Boolean(user.platform_admin)).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
           <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
@@ -550,7 +553,7 @@ ${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas clas
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
-${user ? frameBar(f, user, { banner, path, brand: req.brand }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
+${user ? frameBar(f, user, { banner, path, brand: req.brand, role: req.membership?.role }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
 <main id="main" tabindex="-1">${body}</main>
 ${user ? vettoPill(vettoStatus()) : ''}
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
@@ -602,7 +605,7 @@ export const undoToast = ({ text, action, fields = {}, seconds = 6 }) => html`<d
   <form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="quiet">Undo</button></form></div>`;
 
 // ---------------------------------------------------------------- our characters (lib/characters.js), as the pages show them
-// Fred May and Frank Mey sound alike, so a name never stands alone: it comes with the face and the look (PS2 / Real).
+// Two characters' names can sound alike, so a name never stands alone: it comes with the face and the look (PS2 / Real).
 // face(): the face in a circle, from /characters/<id>/face (a small copy of the approved face picture). size: 20, 24,
 // 28, 40 (default), 56. alt: '' when the name is next to it, which it should always be.
 export const lookShort = look => (look === 'ps2' ? 'PS2' : 'Real');
@@ -658,7 +661,7 @@ export const notFound = req => page(req, 'Not found', html`<div class="empty"><p
   <p>The link may be old, or the item was deleted.</p><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a></div>`, { bare: !req.user, type: 'L' });
 
 // 403, 404, 413 and 500 in the app's own frame, in plain words, with a way back. The server's own sentence is kept when
-// it says something ("Only Dumitru (brand) can do this."); its technical part goes under Details.
+// it says something ("Only the owner (brand) can do this."); its technical part goes under Details.
 const ERRORS = {
   403: ['Not for this account', 'This account cannot open this page or do this.'],
   404: ['Not found', 'This page does not exist. The link may be old, or the item was deleted.'],
@@ -691,7 +694,7 @@ export function appErrors(req, res, next) {
   next();
 }
 
-// A confirmation leaves by itself after about 4 s, numbers or not ("#18 is for Alina.", "Saved: 14 Oct, 23 downloads.").
+// A confirmation leaves by itself after about 4 s, numbers or not ("#18 is for <name>.", "Saved: 14 Oct, 23 downloads.").
 // It stays until it is closed only when it asks for something next ("Check the rules…", "Next: generate…", "Link the
 // post below.") or is too long to read in 4 s (more than 12 words). Errors always stay, in the page.
 const ASKS = /(?:^|[.!?:]\s+)(?:Check|Lock|Link|Send|Refresh|Open|Pick|Tap|Paste|Set|Add|Choose|Copy|Write|Try|Approve|Tick)\b|\bNext:/;

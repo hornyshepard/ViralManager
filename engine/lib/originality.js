@@ -1,4 +1,4 @@
-// "Everyone's doing it" (Marino and Dumitru, 8 Oct 2026): a free check, from local data only, of how original a remix or
+// "Everyone's doing it" (the head creative and the owner, 8 Oct 2026): a free check, from local data only, of how original a remix or
 // a plan is. No Claude call, nothing paid. It is a precedent to read, never a block: Use and Make it stay.
 // - How close it is to its original: the same hook, the same words on screen, the same scenes ("only the logo changed").
 // - How many brands already use the trend's format: other saves in the Radar (same shape in the labels, or the same words

@@ -9,7 +9,8 @@ import { brandFileForRead } from '../lib/brand-files.js';
 import { one, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import { requireRole } from '../lib/brand-request.js';
 import * as production from '../lib/production.js';
 import * as carousel from '../lib/carousel.js';
 import * as drafts from '../lib/cover-drafts.js';
@@ -114,7 +115,7 @@ export const checkChip = p => {
 
 // ---------------------------------------------------------------- actions
 const carouselOf = id => { const p = production.get(id); return p?.kind === 'carousel' ? p : null; };
-const paid = [requireUser, requireAdmin, requireOwnLogin];
+const paid = [requireUser, requireRole('owner'), requireOwnLogin];
 
 carouselCovers.post('/productions/:id/covers/draft', ...paid, (req, res) => {
   const id = Number(req.params.id);

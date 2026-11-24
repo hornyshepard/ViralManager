@@ -1,4 +1,4 @@
-// Audience context: the "creative strategist" Marino asked for (head creative, 8 Oct 2026; Dumitru: "da, începe").
+// Audience context: the "creative strategist" Marino asked for (head creative, 8 Oct 2026; the owner: "da, începe").
 // A context maker for an audience far from you: who they are, what they watch, hear and scroll, their words and what is
 // cringe to them, food in their life, and the Radar saves that caught them. With it, an idea is built for someone.
 //
@@ -28,7 +28,7 @@ export const FIELDS = [
 const LABEL = new Map(FIELDS.map(([k, l]) => [l.toLowerCase(), k]));
 const FIELD_LINE = /^([A-Za-z]+):\s*(.*)$/;
 
-// "Meme account" → "meme"; "FeedMe" → "feedme"; "@meme.feed" → "memefeed".
+// "Meme account" → "meme"; "Brand One" → "brandone"; "@meme.feed" → "memefeed".
 export const keyOf = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 // A sheet's who, from its section: { kind: 'account' | 'person', name, key }, or null for another entry.
 export function whoOf(section) {

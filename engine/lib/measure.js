@@ -22,7 +22,7 @@ export function week({ now = new Date() } = {}) {
   const from = daysAgo(7, now), until = daysAgo(1, now);
   const rows = [];
 
-  // the day's downloads, typed from App Store Connect or FeedMe's data (lib/downloads.js)
+  // the day's downloads, typed from App Store Connect or the brand's own data (lib/downloads.js)
   const dlDays = safe(() => one('SELECT COUNT(*) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), from, until).n, 0);
   rows.push({ key: 'downloads', label: 'Downloads typed', got: dlDays, of: 7, value: `${dlDays} of 7 days`,
     state: dlDays === 7 ? 'green' : dlDays >= 4 ? 'orange' : 'red',

@@ -477,7 +477,7 @@ export function analyse(ads, { defaults = {}, valuePerConversion = null, cds = n
       conversionsIgnored: !CONVERTING.has(ad.objective) && t.conversions > 0,
       stopped: lastSpend && end && daysBetween(lastSpend, end) > MIN.stopped ? { last: lastSpend } : null };
   });
-  // An account is an ad account on one platform: FeedMe on TikTok and FeedMe on Meta are two.
+  // An account is an ad account on one platform: one brand on TikTok and on Meta is two.
   const accounts = [...Map.groupBy(scored, x => `${x.ad.platform}:${x.ad.account || ''}`)].map(([key, list]) => ({
     key, platform: list[0].ad.platform, name: list[0].ad.account || 'No account name', ads: list,
     ccr: ccr(list.map(x => ({ pattern: x.ad.pattern, spend: x.t.spend, cdv: x.cdv.value }))),

@@ -3,6 +3,7 @@
 // card's words, run through the real hub.js with stand-in templates. Demo mode and a stubbed painter: nothing is paid.
 import './as-feedme.js';
 import { test, before, beforeEach, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +37,7 @@ const person = (name, role) => {
   return id;
 };
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = (await loginAs(base, uid));
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const post = async (who, url, form) => {
@@ -48,6 +49,7 @@ const dataOf = async who => (await (await fetch(`${base}/r16/data.json`, { heade
 const makeSet = async () => { for (let i = 0; i < 3; i++) save(); const r = await withTestBrand(() => daily.build(new Date())); await r.done; return r.setId; };
 
 before(async () => {
+  addPeople();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;

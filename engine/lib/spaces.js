@@ -6,7 +6,7 @@
 //
 // Read-only on purpose: nothing here writes, and nothing in the database is renamed, moved or added. Every table has a
 // home space (TABLE_SPACE, tested: a new table cannot appear without one), every page has a space (PAGES, tested the
-// same way), and a record's "now" space comes from columns that already exist. Dumitru's answers of 1 Nov: concepts are
+// same way), and a record's "now" space comes from columns that already exist. The owner's answers of 1 Nov: concepts are
 // Studio (Q4), the umbrella is called "Hub" (Q7), "To post" is Studio until a post is linked (Q6).
 //
 //   spaceOf(table, row) → { home, now }   home never changes; now is the furthest space its idea has reached
@@ -31,7 +31,7 @@ export const SPACES = {
 // machine's own logs (generations is the log of every Claude call, whatever it was for).
 const BY_SPACE = {
   hub: ['users', 'login_codes', 'sessions', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
-    'brands', 'memberships', 'invitations', 'brand_settings', 'user_settings', 'daily_sets', 'daily_options'],
+    'brands', 'memberships', 'invitations', 'brand_settings', 'user_settings', 'audit_events', 'daily_sets', 'daily_options'],
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'overrides', 'learning_events',
     'learning_snapshots', 'learning_proposals', 'learning_prompts'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports',

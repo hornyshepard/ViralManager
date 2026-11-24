@@ -6,7 +6,7 @@ import { brandCtx } from '../brand-kit-store.js';
 import { money, languageName } from '../market.js';
 
 const joinOr = xs => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}` : xs.join(''));
-// Who decides: "Dumitru or Alina" asks for something, "Tess" asks. No names: "the team".
+// Who decides: never "<name> or <name>" asks for something, nor "<name>" asks. No names: "the team".
 export function approversPhrase(ctx) {
   const names = (ctx.people?.approvers || []).filter(Boolean);
   if (!names.length) return { names: 'the team', verb: 'asks' };
@@ -15,7 +15,7 @@ export function approversPhrase(ctx) {
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 export const teamOf = ctx => { const n = Number(ctx.people?.team_size); return `a team of ${n >= 1 && n <= 10 ? WORDS[n] : n >= 1 ? n : 'one'}`; };
 export const outputLanguage = ctx => languageName(ctx.market.language);
-// The sign-up vouchers as the brand's money: "€5, €10 or €15".
+// The sign-up vouchers as the brand's money: "$5, $10 or $15".
 export const voucherList = ctx => joinOr(ctx.offer.vouchers.amounts.map(v => money(v, ctx.market)));
 
 // The system prompt for the current brand (brand 1's is the one it always had, word for word). Throws NoBrand outside one.
@@ -54,7 +54,7 @@ export const BRANDING_HINT = (ctx = brandCtx()) => ({ human: `no ${ctx.core.name
 export const BRANDING_DEFAULT = 'light';
 export const brandingOf = v => (Object.hasOwn(BRANDING, String(v ?? '')) ? String(v) : BRANDING_DEFAULT);
 // Whether a prompt gets the brand look (the brand brain's colours and typeface) as a starting point: a branded piece, or a
-// campaign ad unless the team made it human (the 90/10 rule, Dumitru, 7 Oct 2026: most pieces look hand-made, in the
+// campaign ad unless the team made it human (the 90/10 rule, the owner, 7 Oct 2026: most pieces look hand-made, in the
 // platforms' own fonts).
 export const wantsBrandLook = (branding, { campaign = false } = {}) => (campaign ? brandingOf(branding) !== 'human' : brandingOf(branding) === 'branded');
 // The same for a production: an ad video belongs to an ad set, so it is a campaign ad.

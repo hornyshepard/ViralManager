@@ -5,6 +5,7 @@
 // Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -119,7 +120,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -318,11 +319,11 @@ test('"Make it more FeedMe" on an adaptation: one Claude call on request, with t
   const was = adaptations()[n];
   const card = (page, k) => page.slice(page.indexOf(`id="adaptation-${k}"`), page.indexOf('</article>', page.indexOf(`id="adaptation-${k}"`)));
   let page = (await get(`/radar/${itemId}`)).text;
-  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-feedme" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
-  assert.doesNotMatch(card(page, 4), /more-feedme/, 'not on one only FeedMe could post');
+  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-brand" class="row small more-brand"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
+  assert.doesNotMatch(card(page, 4), /more-brand/, 'not on one only FeedMe could post');
   answers.rewrite = [{ n: 1, text: 'feed me pls, the chat gave up', anchor: 'the name play', anchor_words: 'feed me pls', changed: 'the name play' }];
   const before = calls.length;
-  const r = await post(`/radar/${itemId}/adaptations/${n}/more-feedme`, {}, 2);
+  const r = await post(`/radar/${itemId}/adaptations/${n}/more-brand`, {}, 2);
   assert.match(msg(r), /A more FeedMe hook is in\. Undo brings the original back\./);
   assert.equal(new URL(r.headers.get('location'), base).hash, '#adaptation-5');
   assert.deepEqual(calls.slice(before).map(c => c.task), ['rewrite'], 'one call, and no swap test after it');
@@ -341,16 +342,16 @@ test('"Make it more FeedMe" on an adaptation: one Claude call on request, with t
   assert.ok(!Number.isNaN(Date.parse(at)));
   page = (await get(`/radar/${itemId}`)).text;
   assert.match(card(page, 5), /<b>How branded:<\/b> not checked<span class="meta">made more FeedMe on request, before: "hook 2 the chat says anything" · the name play<\/span>/);
-  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-feedme/undo" class="row small more-feedme"><button class="link">Undo</button>`));
-  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-feedme`)), /already made more FeedMe: undo it first/);
+  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-brand/undo" class="row small more-brand"><button class="link">Undo</button>`));
+  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-brand`)), /already made more FeedMe: undo it first/);
   assert.equal(calls.length, before + 1, 'refused before any call');
 
-  const u = await post(`/radar/${itemId}/adaptations/${n}/more-feedme/undo`);
+  const u = await post(`/radar/${itemId}/adaptations/${n}/more-brand/undo`);
   assert.match(msg(u), /The original hook is back/);
   const { swap_rewrite: gone, ...restored } = adaptations()[n];
   assert.equal(gone, null);
   assert.deepEqual(restored, was, 'hook, first beat, anchor and verdict as they were');
-  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-feedme/undo`)), /nothing to undo/);
+  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-brand/undo`)), /nothing to undo/);
 });
 
 test('a failed reading says why; restarts mark the jobs interrupted; a new analysis keeps the parts\' adaptations', async () => {
@@ -395,7 +396,7 @@ test('the Radar page shows the beats, pacing, sound, film list and how branded i
   assert.match(gen, /<span class="pill">MOFU<\/span><span class="pill">organic<\/span>/);
   assert.match(gen, /<b>Risk:<\/b> without the swipe/);
   assert.match(gen, /<b>How branded:<\/b> <span class="pill ">only FeedMe<\/span> "swipe"/);
-  assert.doesNotMatch(gen, /more-feedme/, 'no button on one only FeedMe could post');
+  assert.doesNotMatch(gen, /more-brand/, 'no button on one only FeedMe could post');
   assert.ok(gen.indexOf(`/adaptations/3/develop`) < gen.indexOf('/productions/upload'), 'a generated one: the shot list first');
   assert.match(gen, /<option value="8" selected>8 s<\/option>/, 'the shot list length follows the pacing target');
   const film = card(5);
@@ -464,7 +465,7 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   const c = callsOf('chat').at(-1);
   assert.match(c.prompt, /^You help the FeedMe team adapt a TikTok video they saved\. FeedMe is a food delivery app\./);
   assert.equal(c.images, 1);
-  assert.match(c.prompt, /\[Dumitru\] make it with our office lunch footage, BOFU, €10 voucher, deadpan$/m);
+  assert.match(c.prompt, /\[Owner One\] make it with our office lunch footage, BOFU, €10 voucher, deadpan$/m);
   // The team decides (5 Oct 2026): the chat is its editor; a risk is named in one sentence, nothing is refused.
   assert.match(c.prompt, /You are the team's editor\. Do exactly what the team writes, literally\. The last message wins over earlier messages, over earlier plans and over everything above\./);
   assert.match(c.prompt, /Never refuse, never swap in another idea, route, person or picture, and never bring back something the team turned down\. When what they ask has a legal or platform risk, do it anyway and name the risk in ONE short sentence of the reply\./);
@@ -487,7 +488,7 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   assert.deepEqual(answer.needs, [{ kind: 'film', item: '10 s of the office lunch table from above, phone vertical' },
     { kind: 'confirm', item: 'the €10 voucher conditions' }, { kind: 'confirm', item: 'a logo file' }], 'an unknown kind is a fact to confirm; an empty one is dropped');
   let page = (await get(`/radar/${itemId}`)).text;
-  assert.match(page, /<li class="msg user"><span class="meta">Dumitru · /);
+  assert.match(page, /<li class="msg user"><span class="meta">Owner One · /);
   assert.match(page, /A deadpan BOFU cut on your lunch footage/);
   assert.match(page, /<h4>What I need from you<\/h4><ul class="plain needs">/);
   assert.match(page, /<details class="plan" open><summary><b>The plan: Office lunch spiral<\/b>/);
@@ -499,7 +500,7 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   await until(() => item().chat_status === 'done' && adapt.messages(itemId).length === 4);
   const c2 = callsOf('chat').at(-1).prompt;
   assert.match(c2, /\[Claude\] A deadpan BOFU cut[\s\S]*\(its plan: "Office lunch spiral"/);
-  assert.match(c2, /\[Alina\] shorter, and no voice$/m);
+  assert.match(c2, /\[Editor Two\] shorter, and no voice$/m);
   page = (await get(`/radar/${itemId}`)).text;
   assert.equal((page.match(/Save as adaptation/g) || []).length, 1, 'only an answer with a plan can be saved');
 

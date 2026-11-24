@@ -320,7 +320,7 @@ const cleanNeeds = v => arr(v, 10).filter(x => x && typeof x === 'object')
 // The adaptation chat is the team's editor (Dumitru, 5 Oct 2026: "make our work easier"). It does what the team writes,
 // literally, the last message first, and names a legal or platform risk in one sentence (PR #32). The brand notes are
 // there for what the team leaves to it; the playbook and the analysis's "keep" and "avoid" are not in this prompt, so
-// they cannot outweigh the request. BLOB still appears only when the team asks for it (Dumitru's own rule).
+// they cannot outweigh the request. The mascot still appears only when the team asks for it (the owner's own rule).
 // `material` is the team's files ({ ref, kind, name, meta }, lib/material.js forClaude), described in `materialLines`;
 // `grid` is { t } when the last image is a frame of the original with a 10% grid, for exact boxes.
 const mascotName = ctx => ctx.identity.mascot?.name || '';

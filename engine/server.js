@@ -3,9 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { ROOT, config, modes, redirectUri, DATA_DIR } from './lib/config.js';
-import { db, one } from './lib/db.js';
+import { db } from './lib/db.js';
 import { migrateBrands } from './lib/brand-migrate.js';
-import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
+import { sessionMiddleware } from './lib/auth.js';
+import { oldRoutes } from './lib/old-routes.js';
 import { sealStoredTokens } from './lib/tiktok.js';
 import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
@@ -31,6 +32,7 @@ import { adsLibrary } from './routes/library.js';
 import { adMaking } from './routes/ad-video.js';
 import { vetto } from './routes/vetto.js';
 import { admin } from './routes/admin.js';
+import { membersRouter } from './routes/members.js';
 import { batchRouter } from './routes/batch.js';
 import { charactersRouter } from './routes/characters.js';
 import { brandFilesRouter } from './routes/brand-files.js';
@@ -94,13 +96,14 @@ export function createApp() {
   app.get('/health', (req, res) => res.json(health.status()));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
+  app.use(oldRoutes); // 307 from the renamed "more brand" addresses, for one release (lib/old-routes.js)
   app.use(sessionMiddleware);
   // the brand of the request: /b/<slug>/… checked against the person, old addresses sent there (lib/brand-request.js)
   app.use(brandMiddleware(notFound));
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, membersRouter, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
@@ -119,17 +122,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   // Express 5 hands a listen error (such as a busy port) to this callback: say so instead of claiming to run.
   app.listen(config.port, config.host, err => {
     if (err) {
-      console.error(`\nFeedMe Engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
+      console.error(`\nVetto engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
       process.exit(1);
     }
     const lan = Object.values(os.networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
-    console.log(`\nFeedMe Engine is running:`);
+    console.log(`\nVetto engine is running:`);
     console.log(`  local:        http://localhost:${config.port}`);
     if (lan && !config.host) console.log(`  on Wi-Fi:     http://${lan}:${config.port}`);
     console.log(`  public URL:   ${config.baseUrl}`);
     console.log(`  TikTok: ${modes.tiktok} · Claude: ${modes.claude}`);
     if (modes.tiktok === 'real') console.log(`  Redirect URI to register in TikTok: ${redirectUri()}`);
-    if (!sharedPasswordOn() && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1')) console.log('  WARNING: nobody can log in: set APP_PASSWORD in .env, or run npm run password -- Dumitru');
     try { const m = sealStoredTokens(); if (m) console.log(`  ${m}`); } catch (e) { console.log(`  TikTok tokens: ${e.message}`); }
     console.log('');
     jobs.recoverInterrupted();

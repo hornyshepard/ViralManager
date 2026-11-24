@@ -5,6 +5,7 @@
 // failed step deletes the half-made campaign.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -51,7 +52,6 @@ const { run } = await import('../lib/db.js');
 const ads = await import('../lib/ads.js');
 const launch = await import('../lib/ad-launch.js');
 const { cleanAds } = await import('../lib/claude.js');
-const { setPassword } = await import('../lib/auth.js');
 
 const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, why, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'test', ?, 'done')`,
   JSON.stringify({ format_name: 'Swipe walk', adaptations: [{ title: 'Walk', hook: 'one swipe', beats: 'walk', why: 'pain' }] })).lastInsertRowid);
@@ -71,13 +71,11 @@ const MIH = '7677533817220186113';
 
 let server, base;
 const cookies = {};
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
 before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  await setPassword(1, 'test-password-only');
   cookies.admin = await login(1);
   cookies.other = await login(2);
 });

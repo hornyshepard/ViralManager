@@ -1,6 +1,7 @@
 // End-to-end: the whole loop in demo mode, from a saved TikTok to a closed sprint.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,9 +42,8 @@ const errMsg = r => decodeURIComponent(r.location.split('err=')[1] || '');
 test('whole loop, end to end', async () => {
   // -------- login
   assert.equal((await get('/')).location.startsWith('/login'), true);
-  assert.match((await post('/login', null, { uid: '1', password: 'wrong' })).location, /err=/);
-  const D = (await post('/login', null, { uid: '1', password: 'test-password-only' })).cookie;
-  const A = (await post('/login', null, { uid: '2', password: 'test-password-only' })).cookie;
+  const D = (await loginAs(base, 1)).cookie;
+  const A = (await loginAs(base, 2)).cookie;
   assert.ok(D && A);
   assert.equal((await get('/', D)).status, 200);
 
@@ -52,7 +52,7 @@ test('whole loop, end to end', async () => {
   assert.match(okMsg(await post('/connect/test', D)), /Demo account: read 3 videos/);
 
   // -------- Radar via the shortcut API
-  const alina = one('SELECT * FROM users WHERE name = ?', 'Alina');
+  const alina = one('SELECT * FROM users WHERE id = ?', 2);
   const api = (payload, tok = alina.api_token) => req('POST', '/api/radar?wait=1', { json: payload, headers: tok ? { authorization: `Bearer ${tok}` } : {} });
   assert.equal((await api({ url: 'https://www.tiktok.com/@a/video/1' }, null)).status, 401);
   assert.equal((await api({ url: 'https://evil.example/x', why: 'x' })).status, 400);

@@ -1,13 +1,13 @@
-// Remixes (Marino, head creative, and Dumitru, 8 Oct 2026: "da, începe"): Vetto never adapts a saved trend 1:1. It
+// Remixes (Marino, head creative, and the owner, 8 Oct 2026: "da, începe"): Vetto never adapts a saved trend 1:1. It
 // writes three remixes, each on its own axis, and the team picks one.
-// - The brand: the trend's structure plus FeedMe's angle and story (the brand brain's notes).
+// - The brand: the trend's structure plus the brand's angle and story (the brand brain's notes).
 // - An odd mix: the trend's structure plus a reference from far away (another sector, culture, meme; or another save).
 // - The audience: from the audience's context (vetto-brand's lib/audience.js contextFor, once it exists; until then the
 //   ICP in the brand notes and the accounts' "For whom").
 // Each says what it keeps from the trend, what is new, for whom and why now. "Use" sends it to the adaptation chat as the
 // team's message (lib/adapt.js say), and the plan Claude writes for it saves itself; "Make it" stays as it is. "Try
 // again" writes three new ones from a note of the team's. One Claude call per set, cost shown.
-// Every new save gets its first set by itself (D2, Dumitru 8 Oct 2026: "3 remixuri automat", about $0.05, instead of an
+// Every new save gets its first set by itself (D2, the owner 8 Oct 2026: "3 remixuri automat", about $0.05, instead of an
 // automatic plan at about $0.07): auto() runs once its analysis is done. The plan still comes only with Use.
 import { db, one, all, run, tx, json, brandText, addColumn } from './db.js';
 import { B } from './brand-context.js';

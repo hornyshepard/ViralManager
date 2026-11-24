@@ -36,7 +36,7 @@ const fitText = (v, max) => {
 };
 const pickCase = (v, list) => list.find(x => x.toLowerCase() === str(v, 60).trim().toLowerCase().replace(/[.!]+$/, '')) || null;
 // The brand's currency as the copy writes it: the symbol, then (after a number) the symbol, the ISO code or the name
-// ("5 EUR", "5 euros", "10 US dollars"). For a euro brand this is the pattern the ad checks always had.
+// ("5 USD", "5 dollars", "10 euros"). For brand 1 this is the pattern the ad checks always had.
 const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function currencyParts(ctx) {
   const m = ctx.market;

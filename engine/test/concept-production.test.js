@@ -4,6 +4,7 @@
 // Claude runs in demo mode; Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,9 +47,8 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   // Approving a spend needs Dumitru's own password; Alina keeps the shared one.
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -83,7 +83,7 @@ test('a concept gets "Make the video" once it passes Gate 1', async () => {
 
   const page = (await get(`/concepts/${cid}`, 2)).text;
   assert.match(page, new RegExp(`<form method="post" action="/concepts/${cid}/produce"`));
-  assert.match(page, /<input type="checkbox" name="mascot" value="1" > with BLOB \(only with Dumitru's or Alina's yes\)/, 'BLOB is never ticked for you');
+  assert.match(page, /<input type="checkbox" name="mascot" value="1" > with BLOB \(only with the team's yes\)/, 'BLOB is never ticked for you');
   assert.match(page, /<option value="15" selected>15 s<\/option>/, 'the length of the script already written');
   assert.match(page, /<select name="branding"><option value="human"[^>]*>Human, no brand<\/option><option value="light"[^>]*selected>Light<\/option><option value="branded"[^>]*>Branded<\/option><\/select>/, 'branding is picked per piece, light unless a person picks another');
   assert.match(page, />Make the video<\/button>/);

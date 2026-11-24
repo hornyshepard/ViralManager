@@ -1,5 +1,5 @@
 // vetto-brand: how the brand enters every prompt (the brand brain as precedents, the playbook, the anchor and the
-// branding level), and the brand's own prompts: the swap test, "Make it more FeedMe", account profiles and
+// branding level), and the brand's own prompts: the swap test, "Make it more <brand>", account profiles and
 // comparisons, and the brand brain's suggested updates.
 import { config, modes } from '../config.js';
 import * as swaptest from '../swaptest.js';
@@ -13,12 +13,12 @@ import { str, arr, TEAM_CHOICES, BRANDING_DEFAULT, brandingOf } from './shared.j
 // than those without: they copied its example lines, and its notes outweighed the rulebook. So the rulebook comes first
 // and wins, and the playbook gives methods only. The swap test's judge keeps its own wording, so its verdicts stay
 // comparable across tests.
-// Branding is a choice per piece (Dumitru, 5 Oct 2026: "Not all content needs to be branded. Not everything has to be
-// unique."): a piece may carry a FeedMe anchor, or be a relatable, human piece with little or no brand. The team decides.
-// No rules for content, only precedents (Dumitru, 7 Oct 2026): the team always tests and tries, and Vetto builds
+// Branding is a choice per piece (the owner, 5 Oct 2026: "Not all content needs to be branded. Not everything has to be
+// unique."): a piece may carry a brand anchor, or be a relatable, human piece with little or no brand. The team decides.
+// No rules for content, only precedents (the owner, 7 Oct 2026): the team always tests and tries, and Vetto builds
 // precedents from what was tried and how it went. A precedent can be followed, adapted or broken; breaking one is an
 // experiment, not a mistake. So each entry carries its strength (lib/db.js brandText), and only the team's own guardrail
-// on BLOB and the logo is fixed. The brand brain still comes before the playbook and the notes.
+// on the mascot and the logo is fixed. The brand brain still comes before the playbook and the notes.
 export const RULEBOOK = (ctx = brandCtx()) => `${ctx.core.name} brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: ${(mascotOf(ctx)?.name || '') ? `${(mascotOf(ctx)?.name || '')} and the logo appear` : 'the logo appears'} only when the team ticked or asked for them. The brand brain comes before the notes below:`;
 export const PLAYBOOK = "Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.";
 export const ANCHOR_SPEC = (ctx = brandCtx()) => `anchor (what only ${ctx.core.name} has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; ${(mascotOf(ctx)?.name || '') ? `${(mascotOf(ctx)?.name || '')}, the mascot, and the logo` : 'the logo'} only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
@@ -28,8 +28,8 @@ export const cleanAnchor = x => ({ anchor: str(x?.anchor, 160).trim(), anchor_wo
 // An anchor that says there is none ("none: a human piece") is no anchor.
 const noAnchor = a => !a.anchor || /^none\b/i.test(a.anchor);
 // The anchor in the piece itself, for the shot list and the words over an upload, at the piece's branding level.
-// Found on 5 Oct 2026: production #7 had nothing FeedMe in the frame. That is fine for a human piece and wrong for a
-// branded one, so the team picks. BLOB is a code only when a person ticked it.
+// Found on 5 Oct 2026: production #7 had nothing of the brand in the frame. That is fine for a human piece and wrong for a
+// branded one, so the team picks. The mascot is a code only when a person ticked it.
 export const BRAND_CODES = (ctx = brandCtx()) => ctx.identity.codes;
 export function anchorRule(anchor, { mascot = false, branding = BRANDING_DEFAULT, ctx = brandCtx() } = {}) {
   const a = cleanAnchor(anchor);
@@ -92,9 +92,9 @@ anchor (for "ours": the exact words that only ${name} could say).`, { maxTokens:
   return out;
 }
 
-// ---------------------------------------------------------------- "Make it more FeedMe"
-// The swap test measures; it never rewrites by itself (Dumitru, 5 Oct 2026). When the team asks for a piece to be more
-// FeedMe, its hook or line goes back once, with the words the judge quoted when there are any, to be rebuilt on a FeedMe
+// ---------------------------------------------------------------- "Make it more <brand>"
+// The swap test measures; it never rewrites by itself (the owner, 5 Oct 2026). When the team asks for a piece to be more
+// on brand, its hook or line goes back once, with the words the judge quoted when there are any, to be rebuilt on a brand
 // anchor (system/CONTENT-BRAIN.md, layer 6). The idea, the job and the length stay; the caller keeps the original for
 // "Undo". Items are { kind, text, family, format, words, who }.
 const DEMO_REWRITE = x => ({ text: `[demo] swipe: ${String(x.text).replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 2).join(' ')}`, anchor: '[demo] the swipe', anchor_words: '[demo] swipe', changed: '[demo] Built on the swipe.' });
@@ -167,7 +167,7 @@ never_do (what they never try: white space ${name} could own).`, { model: config
   };
 }
 
-// Two to four profiles side by side: what they share, where they split, what only one does, what FeedMe takes.
+// Two to four profiles side by side: what they share, where they split, what only one does, what the brand takes.
 export async function compareBrands(profiles, brand, ctx = brandCtx()) {
   const name = ctx.core.name;
   const keys = new Set(profiles.map(p => p.key));

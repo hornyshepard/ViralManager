@@ -3,6 +3,7 @@
 // payload; only an admin decides, once, and only the brand's own proposals.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +29,7 @@ const person = (name, role) => {
   return id;
 };
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = (await loginAs(base, uid));
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const decide = async (who, id, decision) => {
@@ -41,6 +42,7 @@ let k = 0;
 const proposal = (extra = {}) => withTestBrand(() => store.addProposal({ kind: 'precedent', title: `Lesson ${++k}`, body: 'Keep hooks short.', evidence: { n: 6 }, dedupeKey: `t:${k}`, ...extra }));
 
 before(async () => {
+  addPeople();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;

@@ -1,4 +1,4 @@
-// Studio · Batches, the board (9 Nov 2026): Dumitru's redesign of Batches (the prototype he reviewed on 6-9 Nov),
+// Studio · Batches, the board (9 Nov 2026): the owner's redesign of Batches (the prototype they reviewed on 6-9 Nov),
 // drawn from GET /batches/api into a shadow root of #vb-board (its styles: batches-board.css). Every video is a card on
 // Idea · Scripted · Made · Posted, or on a day of the week. A new batch takes two short steps. A card opens a sheet that
 // shows only what its stage needs; tapping a stage moves the card there. A post link is checked against the account and

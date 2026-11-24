@@ -22,7 +22,7 @@ import * as secrets from './secrets.js';
 import './publish.js'; // makes the publications table on every start, until the send routes import it themselves
 import './checkpoints.js'; // makes the result_checkpoints table on every start (the scheduler loads it only at the 6-hour pull)
 import { tokensInClear } from './tiktok.js';
-import { sharedPasswordOn } from './auth.js';
+import { mailConfigured } from './mail.js';
 import * as kb from './knowledge.js';
 import * as picker from './kb-pick.js';
 import { LIBRARY_FILE } from './winning.js';
@@ -34,12 +34,10 @@ export const ENV = [
   ['ENGINE_SECRET_KEY', 'server', 'Encrypts the TikTok tokens in the database: 32 bytes in base64 (openssl rand -base64 32).'],
   ['ENGINE_HOST', 'server', 'The address the app listens on: 127.0.0.1 on a server, so only Caddy reaches it. Empty: every interface.'],
   ['SESSION_SECRET', 'server', 'Signs the login cookie. Without it, a random one is kept in data/.session-secret.'],
-  ['EMAIL_API_KEY', 'server', 'Sends the sign-in codes (Resend, sending-only key). Without it the code is only written to the log.'],
+  ['EMAIL_API_KEY', 'server', 'Sends the sign-in codes and invitations (Resend, sending-only key). Without it no code goes out: sign in by Access, and an invitation link shows once to the person who made it. Codes are never logged.'],
   ['EMAIL_FROM', 'optional', 'The sender of the sign-in codes (Vetto <login@mail.vetto.world>).'],
   ['ACCESS_AUD', 'optional', 'The Cloudflare Access application\'s audience tag: a valid Access header signs the person in. Empty: the bridge is off.'],
   ['ACCESS_TEAM_DOMAIN', 'optional', 'The Access team address (https://flumeai.cloudflareaccess.com), whose keys sign the Access header.'],
-  ['APP_PASSWORD', 'optional', 'The team\'s shared password, only for someone without a password of their own.'],
-  ['ENGINE_SHARED_PASSWORD', 'optional', '"off" ends the shared password, once everyone has their own.'],
   ['ANTHROPIC_API_KEY', 'keys', 'Claude. Without it, Claude runs in demo mode.'],
   ['OPENROUTER_API_KEY', 'keys', 'Sends the text calls through OpenRouter instead of the Anthropic API, on OPENROUTER_MODEL. Also makes the carousel and cover pictures.'],
   ['ENGINE_IMAGE_MODEL', 'optional', 'The OpenRouter model that makes the pictures (black-forest-labs/flux-3-image-klein).'],
@@ -196,7 +194,7 @@ function sheets() {
 
 function hypit() {
   const r = production.readiness();
-  const provider = fs.existsSync(path.join(production.HYPIT_DIR, 'node_modules', '@feedme', 'provider-cloudflare'));
+  const provider = fs.existsSync(path.join(production.HYPIT_DIR, 'node_modules', '@vetto', 'provider-cloudflare'));
   return [
     item(r.hypit ? 'ok' : 'warn', 'Hypit CLI', r.hypit ? 'found' : 'missing', 'npm install --global @hypit/hypit@0.2.17'),
     item(r.profile ? 'ok' : 'warn', 'Runtime profile', r.profile ? 'production/hypit/hypit.runtime.json' : 'missing', 'Copy hypit.runtime.example.json to hypit.runtime.json and set the account id.'),
@@ -231,15 +229,10 @@ async function chromeVersion(items) {
 }
 
 function security() {
-  const users = all('SELECT name, password_hash IS NOT NULL AS own, password_set_at FROM users ORDER BY id');
-  const without = users.filter(u => !u.own).map(u => u.name);
-  const shared = sharedPasswordOn();
-  const items = users.map(u => item(u.own ? 'ok' : shared ? 'warn' : 'bad', `Login: ${u.name}`,
-    u.own ? `own password since ${u.password_set_at}` : shared ? 'no own password yet (the shared one still works)' : 'no own password, and the shared one is off: cannot log in',
-    u.own ? '' : 'Dumitru sets it on the Users page, or: npm run password -- <name>'));
-  items.push(item(!shared ? 'ok' : without.length ? 'info' : 'warn', 'Shared password',
-    shared ? 'on' : !config.sharedPassword ? 'off (ENGINE_SHARED_PASSWORD=off)' : 'off (APP_PASSWORD is not set)',
-    shared && !without.length ? 'Everyone has their own password: set ENGINE_SHARED_PASSWORD=off and restart.' : ''));
+  // Sign-in is an email code or Access (PR4): no passwords to list.
+  const mail = mailConfigured();
+  const items = [item(mail ? 'ok' : 'warn', 'Email sign-in', mail ? 'set: codes and invitations go out by email'
+    : 'not set: sign in by Access; invitation links show once to the person who made them', mail ? '' : 'EMAIL_API_KEY (and EMAIL_FROM)')];
   const key = secrets.keyStatus();
   const clear = tokensInClear();
   items.push(item(key === 'set' ? 'ok' : key === 'invalid' || secrets.postingOn() ? 'bad' : 'warn', 'TikTok tokens', key === 'set'

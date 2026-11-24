@@ -1,4 +1,4 @@
-/* The alive parts (PLAN-ALIVE.md, 2 Nov 2026). One loader for the moving parts Dumitru chose in the round 15
+/* The alive parts (PLAN-ALIVE.md, 2 Nov 2026). One loader for the moving parts the owner chose in the round 15
    prototype: the ReactDrops components (public/vendor/reactdrops, see engine/vendor-src/reactdrops/README.md) and GSAP
    for the space switch (public/vendor/gsap). Nothing uses it yet; each rebrand stage adds its parts.
    - A page asks with VettoAlive.mount(el, name, props, html). The bundle (724 KB) loads only then, after the page is

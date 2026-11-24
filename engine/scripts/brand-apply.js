@@ -3,11 +3,11 @@
 // then makes a new rulebook version, as db.snapshotBrand does. It takes a backup first.
 //
 // Run from the engine folder:
-//   node scripts/brand-apply.js --db <file> --brand feedme --approve 4,11,25 [--from <proposal.json|.md>] [--by Dumitru] [--dry-run] [--force]
+//   node scripts/brand-apply.js --db <file> --brand <slug> --approve 4,11,25 [--from <proposal.json|.md>] [--by <name>] [--dry-run] [--force]
 //
 // --db       the database to change. Required, so the live one (data/engine.db) is never changed by accident.
 // --brand    the brand's slug, whose rulebook it changes. Required.
-// --approve  the row ids Dumitru approved, or "all". They get status "ok". The other proposed rows get "to confirm".
+// --approve  the row ids the owner approved, or "all". They get status "ok". The other proposed rows get "to confirm".
 //            A row that is already "ok" or "fixed" changes only when it is approved, and it keeps its status.
 // --from     the proposal file. Default: ../system/BRAND-BRAIN-PROPOSAL.json.
 // --by       the user the new version is saved under (users.name). Default: none, as a migration does.

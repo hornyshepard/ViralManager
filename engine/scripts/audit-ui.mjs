@@ -61,7 +61,7 @@ if (COOKIE) { const [name, ...v] = COOKIE.split('='); await send('Network.setCoo
 const rows = [];
 console.log(`${BASE}: targets under 44 px matter on a touch screen (the phone widths); on a laptop they are for information.`);
 for (const w of WIDTHS) {
-  const phone = w < 768; // a phone: touch, so (pointer: coarse) and (hover: none) hold, as on Alina's iPhone
+  const phone = w < 768; // a phone: touch, so (pointer: coarse) and (hover: none) hold, as on an editor's iPhone
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: phone ? 812 : 900, deviceScaleFactor: phone ? 2 : 1, mobile: phone });
   await send('Emulation.setTouchEmulationEnabled', phone ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
   for (const p of PAGES) {

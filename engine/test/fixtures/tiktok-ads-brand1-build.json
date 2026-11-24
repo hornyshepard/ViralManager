@@ -47,7 +47,7 @@
     },
     "approver": {
       "role": "admin",
-      "name": "Dumitru",
+      "name": "Owner One",
       "login": "own password"
     },
     "requests": [
@@ -410,7 +410,7 @@
     },
     "approver": {
       "role": "admin",
-      "name": "Dumitru",
+      "name": "Owner One",
       "login": "own password"
     },
     "requests": [
@@ -772,7 +772,7 @@
     },
     "approver": {
       "role": "admin",
-      "name": "Dumitru",
+      "name": "Owner One",
       "login": "own password"
     },
     "requests": [

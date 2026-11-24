@@ -3,6 +3,7 @@
 // money and none of brand 1's words. Claude runs in demo mode; nothing is paid.
 import './as-feedme.js';
 import { test, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -112,7 +113,7 @@ test('the static page of Test Brand: no mascot box, no face box, its own name an
   await new Promise(r => server.once('listening', r));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const res = await fetch(`${base}/b/testbrand/productions/${id}`, { headers: { cookie } });
     const body = await res.text();

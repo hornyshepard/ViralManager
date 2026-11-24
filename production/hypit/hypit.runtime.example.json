@@ -7,9 +7,9 @@
     }
   },
   "endpoints": {
-    "cloudflare.feedme": {
-      "use": "@feedme/provider-cloudflare",
-      "pool": "cloudflare-feedme",
+    "cloudflare.vetto": {
+      "use": "@vetto/provider-cloudflare",
+      "pool": "cloudflare-vetto",
       "config": {
         "accountId": "ACCOUNT_ID",
         "apiToken": {
@@ -27,8 +27,8 @@
     }
   },
   "bindings": {
-    "@hypit/nano-banana@1#nano-banana-pro": "cloudflare.feedme",
-    "@hypit/seedance@1#seedance-2-mini": "cloudflare.feedme",
-    "@hypit/fishaudio-speech@1#voice-design-1": "cloudflare.feedme"
+    "@hypit/nano-banana@1#nano-banana-pro": "cloudflare.vetto",
+    "@hypit/seedance@1#seedance-2-mini": "cloudflare.vetto",
+    "@hypit/fishaudio-speech@1#voice-design-1": "cloudflare.vetto"
   }
 }

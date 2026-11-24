@@ -2,7 +2,8 @@
 // checks on every request that the person may open it. Runs right after the session (server.js), before any page.
 //   /b/<slug>/<rest>   the brand by its slug. Not signed in: to the sign-in page. A brand that does not exist, is
 //                      archived, or that this person is not in: 404, the same answer, so a brand's existence never
-//                      shows. Staff (users.platform_admin) open every live brand. The rest of the request sees <rest>
+//                      shows. A platform admin (users.platform_admin) opens every live brand as 'admin'. A viewer's
+//                      writes (any method but GET, HEAD, OPTIONS) end with 403 here. The rest of the request sees <rest>
 //                      (req.url), runs inside withBrand (lib/brand-context.js) with req.brand and req.membership set,
 //                      and the brand becomes the person's last-used one (users.last_brand_id, sessions.brand_id).
 //   an old address     a page opened in the browser (GET, Sec-Fetch-Mode: navigate) goes to /b/<last brand>/<same path>.
@@ -36,14 +37,39 @@ export const brandBySlug = slug => (SLUG.test(String(slug)) ? one(`SELECT id, sl
 export const brandById = id => one(`SELECT id, slug, name FROM brands WHERE id = ? AND ${live}`, Number(id)) || null;
 const isStaff = user => Boolean(user?.platform_admin);
 
-// The person's role in a live brand: their membership's role, 'staff' for Vetto staff without one, or null.
+// ---------------------------------------------------------------- roles
+// viewer reads, editor makes, owner decides money, people and the brand; a platform admin (users.platform_admin, not a
+// role on any brand) counts above the owner on every live brand.
+export const RANK = { viewer: 1, editor: 2, owner: 3, admin: 4 };
+export const atLeast = (role, min) => (RANK[role] || 0) >= RANK[min];
+// Money (spend approvals, paid tools, budgets) stays with the owner: the views that show a money button ask this.
+export const canSpend = req => atLeast(req.membership?.role, 'owner');
+
+// The person's role in a live brand: 'admin' for a platform admin, else their membership's role, or null.
 export function roleIn(user, brandId) {
   if (!user || !brandId) return null;
+  if (isStaff(user)) return brandById(brandId) ? 'admin' : null;
   const m = one(`SELECT m.role FROM memberships m JOIN brands b ON b.id = m.brand_id
     WHERE m.user_id = ? AND m.brand_id = ? AND m.removed_at IS NULL AND b.${live}`, user.id, Number(brandId));
-  if (m) return m.role;
-  return isStaff(user) && brandById(brandId) ? 'staff' : null;
+  return m?.role || null;
 }
+
+// The guard of a route: at least this role on the request's brand (req.membership, set below).
+export const requireRole = min => (req, res, next) => {
+  if (!req.user) return res.status(401).send('Sign in first.');
+  if (!atLeast(req.membership?.role, min)) return res.status(403).send(`This needs the ${min} role on this brand.`);
+  next();
+};
+export function requirePlatformAdmin(req, res, next) {
+  if (!req.user) return res.status(401).send('Sign in first.');
+  if (!isStaff(req.user)) return res.status(403).send('Only a platform admin can do this.');
+  next();
+}
+
+// A viewer reads only: any other method on a brand page ends here, before the route, so no route can forget it.
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const VIEWER_NO = 'Viewers can look but not change things.';
+const viewerWrites = (req, role, p) => role === 'viewer' && !READS.has(req.method) && isBrandPath(p);
 
 // The brands a person can open, for the switcher: their memberships, or every live brand for staff.
 export function brandChoices(user) {
@@ -123,6 +149,7 @@ export function brandMiddleware(notFound) {
       const brand = brandBySlug(decodeURIComponentSafe(m[1]));
       const role = brand && roleIn(req.user, brand.id);
       if (!role) return res.status(404).send(notFound(req));
+      if (viewerWrites(req, role, m[2] || '/')) return res.status(403).send(VIEWER_NO);
       req.url = `${m[2] || '/'}${m[3] || ''}`;
       req.brandPrefix = `/b/${brand.slug}`;
       req.brand = brand;
@@ -143,8 +170,10 @@ export function brandMiddleware(notFound) {
     const brand = lastBrand(req.user, req.session);
     if (!brand) return next();   // a person with no brand yet: the onboarding and the account pages
     if (isBrandPath(req.path) && wantsPage(req)) return res.redirect(`/b/${brand.slug}${req.originalUrl}`);
+    const role = roleIn(req.user, brand.id);
+    if (viewerWrites(req, role, req.path)) return res.status(403).send(VIEWER_NO);
     req.brand = brand;
-    req.membership = { role: roleIn(req.user, brand.id) };
+    req.membership = { role };
     remember(req, brand);
     return withBrand(brand, next);
   };

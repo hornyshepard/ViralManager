@@ -2,6 +2,7 @@
 // task, and the admin form that sets the caps for this brand only. Nothing is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +18,7 @@ const spend = await import('../lib/spend.js');
 
 let server, base, admin, editor;
 const form = body => ({ method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
-const login = async uid => (await fetch(`${base}/login`, form(`uid=${uid}&password=test-password-only`))).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).cookie;
 const get = async (u, cookie = admin) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
 const post = (body, cookie = admin) => fetch(`${base}/stage/spend`, { ...form(body), headers: { ...form(body).headers, cookie, accept: 'text/html' } });
 const reset = () => {
@@ -30,13 +31,13 @@ const built = usd => run(`INSERT INTO spent_builds (brand_id, production_id, usd
 const scanned = usd => run(`INSERT INTO trend_scans (brand_id, term, cost_usd, ok, created_at) VALUES (1, 'desk setup', ?, 1, unixepoch())`, usd);
 
 before(async () => {
+  addPeople();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   admin = await login(1);
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Eddie', 'editor', 'tok-eddie-spend', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', 'm-eddie-spend')`, uid);
-  await (await import('../lib/auth.js')).setPassword(uid, 'test-password-only');
   editor = await login(uid);
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });

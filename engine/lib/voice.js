@@ -4,9 +4,9 @@
 // maps Hypit's Voice Design request to it. One small Hypit build makes the voice first, line by line; the engine
 // exports each line, reads where its words fall, and places the lines on the video's time without overlap. The video
 // build then lays the voice over the shots (the clips' own sound goes quieter under it) and writes the captions:
-// a few words at a time, the word being said in FeedMe pink.
+// a few words at a time, the word being said in the brand's colour.
 // Where the words fall: the Provider asks Cloudflare for word timings and writes them into the audio file's comment
-// tag ("feedme-words:" and JSON). Cloudflare documents the request field but not the answer, so without them the words
+// tag ("vetto-words:" and JSON). Cloudflare documents the request field but not the answer, so without them the words
 // are spread over the speech this laptop hears in the file (ffmpeg), by their length. The page says which it was.
 // The real voice route is not confirmed by a paid call yet, so it stays off until ENGINE_VOICE=on. The one-cent test that
 // confirms it is written down in production/hypit/README.md ("Voice").
@@ -31,7 +31,7 @@ export const VOICES = [
   { id: 'Dennis', note: 'a middle-aged man, smooth, calm and friendly' },
 ];
 export const voiceOf = id => VOICES.find(v => v.id === id) || null;
-// The Runtime Profile binding that sends Hypit's Voice Design request to the FeedMe Provider.
+// The Runtime Profile binding that sends Hypit's Voice Design request to the brand's Provider.
 export const BINDING = '@hypit/fishaudio-speech@1#voice-design-1';
 
 export const enabled = () => /^(1|on|true|yes)$/i.test(String(process.env.ENGINE_VOICE || '').trim());
@@ -87,7 +87,7 @@ async function probeAudio(file) {
 }
 
 // The words the Provider wrote into the file: [{ w, s, e }] in seconds, or null.
-export const WORDS_TAG = 'feedme-words:';
+export const WORDS_TAG = 'vetto-words:';
 export function taggedWords(comment) {
   const at = String(comment || '').indexOf(WORDS_TAG);
   if (at < 0) return null;

@@ -8,7 +8,7 @@
 //   2. the BRAND onboarding, only for an owner whose current brand has brands.onboarded_at NULL: logo and name, headline,
 //      niche, audience (each written, or from files: only the files' names and sizes are kept for now), then what Vetto
 //      will start from, with Edit and Veto per row. Saved to brands (name, onboarded_at) and brand_settings (link, logo,
-//      headline, niche, audience). FeedMe (brand 1) was made before onboarding existed: it is marked onboarded here.
+//      headline, niche, audience). Brand 1 was made before onboarding existed: it is marked onboarded here.
 //   3. the tour on the Hub (public/fx/tour.js), offered once per person and brand after the onboarding, replayable from
 //      the account menu. Kept in user_settings (user, brand, 'tour'): { offered, finished }.
 // Existing people were onboarded before this existed: the column is filled for them once, when it is added.
@@ -24,7 +24,7 @@ if (!userCols().includes('onboarded_at')) {
   db.exec('UPDATE users SET onboarded_at = CURRENT_TIMESTAMP');
 }
 for (const [c, type] of [['photo', 'TEXT'], ['work', 'TEXT']]) if (!userCols().includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${type}`);
-// FeedMe existed before brand onboarding: the team never sees it for FeedMe
+// Brand 1 existed before brand onboarding: the team never sees it for brand 1
 run('UPDATE brands SET onboarded_at = COALESCE(created_at, CURRENT_TIMESTAMP) WHERE id = ? AND onboarded_at IS NULL', FEEDME_BRAND_ID);
 
 // ---------------------------------------------------------------- what the steps say
