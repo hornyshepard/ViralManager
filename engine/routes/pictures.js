@@ -1,6 +1,6 @@
 // The "Generate the picture" box of a static's picture slot and of a carousel slide (lib/pictures.js), and what its
 // buttons send. It sits inside the piece's own form, so typed words are saved with the click; its buttons post the form
-// to the piece's generate route, which only Dumitru can use, logged in with his own password.
+// to the piece's generate route, which only the owner can use, signed in as themself.
 import { html, raw } from '../lib/html.js';
 import { BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
@@ -8,6 +8,7 @@ import * as pictures from '../lib/pictures.js';
 import { mascotOf } from '../lib/shots.js';
 import { label } from '../lib/brandbook.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
+import { canSpend } from '../lib/brand-request.js';
 
 const usd = x => `$${Number(x).toFixed(2)}`;
 const brandingSelect = (name, value) => html`<label>Branding <select name="${name}">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT()[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
@@ -28,8 +29,8 @@ const coloursNote = (p, ctx = brandCtx()) => {
 function blocker(req) {
   const ready = pictures.readiness();
   if (!ready.ok) return html`<p class="small bad-text">${ready.reason}</p>`;
-  if (req.user.role !== 'admin') return html`<p class="small muted">Dumitru approves the spend and starts it.</p>`;
-  if (req.session?.via !== 'own') return html`<p class="small muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`;
+  if (!canSpend(req)) return html`<p class="small muted">The owner approves the spend and starts it.</p>`;
+  if (req.session?.via !== 'own') return html`<p class="small muted">Approving a spend needs your own sign-in: <a href="/login">sign in with your email code</a>.</p>`;
   return null;
 }
 

@@ -1,6 +1,7 @@
 // Studio per brand (multi-brand plan, PR1d): productions, footage, the Claude log and the spend rows belong to one
 // brand. A second brand never lists, opens or deletes FeedMe's pieces or footage, and what it makes is its own.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +28,7 @@ before(async () => {
   T = Number(run(`INSERT INTO brands (slug, name, onboarded_at) VALUES ('testbrand', 'Test Brand', CURRENT_TIMESTAMP)`).lastInsertRowid);
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Ola', 'admin', 'tok-ola', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, 'owner', 'm-ola')`, uid, T);
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   cookie = r.headers.get('set-cookie').split(';')[0];
   fm.piece = Number(run(`INSERT INTO productions (brand_id, kind, title, status) VALUES (?, 'video', 'FeedMe Only Piece', 'draft')`, F).lastInsertRowid);
   fm.clip = Number(run(`INSERT INTO footage (brand_id, batch, file, name, kind) VALUES (?, 'b1', 'feedme-only.mp4', 'FeedMe Only Clip', 'video')`, F).lastInsertRowid);

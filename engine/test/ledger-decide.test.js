@@ -1,6 +1,7 @@
 // Ledger capture, decide actions (Task 4): taste, hooks, store page, proposals, precedents write keep/veto/why/undo rows.
 import './as-feedme.js';
 import { test } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -151,7 +152,7 @@ const { createApp } = await import('../server.js');
 const server = createApp().listen(0);
 await new Promise(r => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+const login = await loginAs(base, 1);
 const cookie = login.headers.get('set-cookie').split(';')[0];
 const post = (u, body = {}) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
 test.after(() => server.close());

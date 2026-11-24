@@ -5,6 +5,7 @@
 // Claude is simulated (real mode, fixed answers), so the prompts can be read. Nothing is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,8 +64,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    cookies[uid] = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+    cookies[uid] = (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
   }
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });

@@ -1,5 +1,6 @@
 // Instagram in the Radar: links, duplicates, and the screen-recording path. The live download (yt-dlp, no login)
 // needs the network, so it is off here (ENGINE_INSTAGRAM_DOWNLOAD=off); its error messages are tested below.
+import { loginAs } from './people.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,6 +12,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-ig-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_INSTAGRAM_DOWNLOAD: 'off' });
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { toolStatus, downloadError } = await import('../lib/videopack.js');
 const { detect, parseCount } = await import('../lib/platforms.js');
 
@@ -48,7 +50,7 @@ test('Instagram download errors read as Instagram, not TikTok', () => {
 });
 
 test('Instagram save → waits for a recording → recording is measured, analyzed and deleted', async () => {
-  const D = (await send('POST', '/login', form({ uid: '1', password: 'test-password-only' }))).cookie;
+  const D = (await loginAs(base, 1)).cookie;
   const alina = one('SELECT * FROM users WHERE name = ?', 'Alina');
   const api = payload => send('POST', '/api/radar?wait=1', { body: JSON.stringify(payload), headers: { 'content-type': 'application/json', authorization: `Bearer ${alina.api_token}` } });
 

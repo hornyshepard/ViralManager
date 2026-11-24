@@ -2,6 +2,7 @@
 // checker's line hidden until the pick, the finals button, the flag chip, who may spend. The painter is stubbed; no network.
 import './as-feedme.js';
 import { test, before, after, beforeEach } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -28,14 +29,13 @@ const post = (u, body, c = admin) => fetch(`${base}${u}`, { method: 'POST', redi
 const flashOf = r => decodeURIComponent(/[?&](?:ok|err)=([^&#]*)/.exec(r.headers.get('location') || '')?.[1] || '');
 
 before(async () => {
+  addPeople();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  // The admin's own login (a cookie of the older kind, via own, needs a password on the user); the editor uses the shared one.
-  await auth.setPassword(1, 'a-long-test-password-1');
-  const body = Buffer.from(JSON.stringify({ uid: 1, via: 'own', sv: one('SELECT session_version FROM users WHERE id = 1').session_version, exp: Date.now() + 3600e3 })).toString('base64url');
-  admin = `fm_session=${body}.${crypto.createHmac('sha256', config.sessionSecret).update(body).digest('base64url')}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+  // The owner (user 1) signs in by email code, the way a person does; user 2 is the editor.
+  admin = (await loginAs(base, 1)).cookie;
+  const r = (await loginAs(base, 2));
   editor = r.headers.get('set-cookie').split(';')[0];
 });
 after(() => { images.setPainter(null); server.close(); fs.rmSync(dir, { recursive: true, force: true }); });

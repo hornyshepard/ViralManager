@@ -3,6 +3,7 @@
 // groups on fewer than 5 saves with numbers at the end under "Too few saves to tell", the Table twin with n, one number
 // format (1.0M, <0.01%), the four Radar tabs. Built on a scratch database with planted numbers. Nothing is paid.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +28,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+  const r = await loginAs(base, 2);
   cookie = r.headers.get('set-cookie').split(';')[0];
   // 6 curiosity saves (enough for a bar), 5 identity, 2 specificity with a huge outlier (too few to tell)
   for (let n = 1; n <= 6; n++) save(n, 'curiosity', 2.1, 0.0031, 1033700);

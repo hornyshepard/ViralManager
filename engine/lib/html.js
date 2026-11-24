@@ -9,7 +9,7 @@ import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
 import { pageSpace, pageRoute, pageType, TYPES, TAB_OF, CUSTOMIZABLE } from './space-pages.js';
 import { status as vettoStatus } from './status.js';
-import { brandChoices, NOT_BRAND_SOURCE } from './brand-request.js';
+import { brandChoices, NOT_BRAND_SOURCE, atLeast } from './brand-request.js';
 import { faceOf } from './brandbook.js';
 import { brandCtx } from './brand-kit-store.js';
 
@@ -194,9 +194,10 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
 // The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
-const ACCOUNT_LINKS = [['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
-const SETTINGS_LINKS = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
-  ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
+const ACCOUNT_LINKS = [['/account', 'Your account'], ['/radar/shortcut', 'iOS Shortcut']];
+const SETTINGS_LINKS = (owner, platformAdmin) => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
+  ...(owner ? [['/settings/members', 'Members'], ['/design', 'Design system']] : []), ...(platformAdmin ? [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
+const ROLE_NAMES = { viewer: 'Viewer', editor: 'Editor', owner: 'Owner' };
 // The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own pages (Now and the
 // welcome); its other pages (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
 export const placeOf = path => {
@@ -297,7 +298,7 @@ export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
   hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, atlas: ATLAS_TABS,
 }[space] || (space === 'signal' ? signalTabs() : space === 'stage' ? stageTabs() : []))];
 const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
-// The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
+// The hub's pages that are not tabs sit under the account icon: Account (sign-in, iOS Shortcut) or Settings.
 const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };
 
 // Where a page sits in the frame: its space, the lit tab, and whether it is the base page, a tab page or an adjacent page.
@@ -327,8 +328,10 @@ export const spaceBaseHead = ({ space, line = '', fact = '' }) => html`<section 
   <div class="r16-head-l"><span class="r16-label">vetto · ${SPACE_NAMES[space]}</span><h1 class="r16-title" data-alive="title">${SPACE_NAMES[space]}</h1></div>
   ${line || fact ? html`<p class="r16-line">${line ? html`<b>${line}</b>` : ''}${line && fact ? html`<br>` : ''}${fact}</p>` : ''}</section>`;
 
-function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
-  const admin = user?.role === 'admin';
+// role: the person's role on this brand (req.membership.role). Owners see the brand's settings, a platform admin also
+// the pages about every brand and this machine.
+function frameBar(f, user, { banner = [], path = '', brand = null, role = null } = {}) {
+  const admin = atLeast(role, 'owner');
   const customize = CUSTOMIZABLE.has(f.type);
   const here = href => (path === href ? raw('aria-current="page"') : '');
   return html`<header class="header r16-top" id="header"><div class="topbar">
@@ -342,9 +345,9 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
       ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}Customize</button>` : ''}
       <details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, settings, log out" title="${user.name}: account, settings, log out">${icon('user')}</summary>
         <div class="menu-pop r16-me-pop" id="r16-me" role="menu">
-          <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
+          <p class="r16-me-who"><b>${user.name}</b><small>${user.platform_admin ? 'Platform admin' : ROLE_NAMES[role] || 'Member'}</small></p>
           ${brandSwitch(user, brand)}<p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
-          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin, Boolean(user.platform_admin)).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
           <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
@@ -550,7 +553,7 @@ ${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas clas
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
-${user ? frameBar(f, user, { banner, path, brand: req.brand }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
+${user ? frameBar(f, user, { banner, path, brand: req.brand, role: req.membership?.role }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
 <main id="main" tabindex="-1">${body}</main>
 ${user ? vettoPill(vettoStatus()) : ''}
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>

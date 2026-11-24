@@ -6,6 +6,7 @@
 // Claude runs in demo mode; nothing is paid. The Chrome tests are skipped where Chrome or ffmpeg is missing.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -76,7 +77,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const r = await loginAs(base, 1);
   cookie = r.headers.get('set-cookie').split(';')[0];
   run(`UPDATE brand_rules SET rule = ? WHERE section = 'Offer: what only FeedMe does'`, 'Swipe real dishes near you\nSurprise me picks for you\nOrder together in one go');
   run(`INSERT INTO radar_items (brand_id, id, url, platform, why, analysis, analysis_status) VALUES (1, 77, 'https://www.tiktok.com/@maker/video/7', 'tiktok', 'w', ?, 'done')`,
@@ -322,7 +323,7 @@ test('a static from typed words: an AI picture without its tick warns, Draw anyw
   assert.equal(o.user_id, 1, 'Dumitru drew it anyway');
   assert.match(o.note, /no AI person as a customer/);
   assert.ok(o.created_at);
-  assert.match(await (await get(`/productions/${id}`)).text(), /Last drawn past its warnings by Dumitru, /);
+  assert.match(await (await get(`/productions/${id}`)).text(), /Last drawn past its warnings by Owner One, /);
 
   const draw = async mascot => {
     const res = await post(`/productions/${id}/static`, form({ layouts_sent: '1', layout: ['minimal'], size: ['1:1'], ai_main: '1', no_ai_customer: '1',

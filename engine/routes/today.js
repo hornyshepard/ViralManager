@@ -4,7 +4,8 @@
 //   POST /today/build                  → admin only, "Make today's set now": builds today's set. The spend cap is checked
 //        inside build; its refusal is shown as it is. The cover rounds go on in the background.
 import { Router } from 'express';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser } from '../lib/auth.js';
+import { requireRole } from '../lib/brand-request.js';
 import { membershipOf } from '../lib/onboarding.js';
 import * as daily from '../lib/daily-set.js';
 
@@ -22,7 +23,7 @@ todayRouter.post('/today/pick', requireUser, (req, res) => {
   }
 });
 
-todayRouter.post('/today/build', requireUser, requireAdmin, async (req, res, next) => {
+todayRouter.post('/today/build', requireUser, requireRole('owner'), async (req, res, next) => {
   try {
     const r = await daily.build(new Date(), { userId: req.user.id });
     // No new options: the set was there already (said so), or it failed (the card says why).

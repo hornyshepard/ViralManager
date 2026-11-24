@@ -4,6 +4,7 @@
 // Names and text are display only: the database keeps every word.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 
 const db = await import('../lib/db.js');
@@ -18,7 +19,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -142,7 +143,7 @@ test('Alina reads: no fields, no Edit, no menus; an empty entry stays out; Dumit
   const alina = (await get('/brand?g=look', 2)).text;
   assert.doesNotMatch(alina, /<textarea|<select|bb-edit-btn|name="status"|Add a precedent/);
   assert.match(alina, /<span class="pill">(Experiment|Strong precedent|Open)<\/span>/);
-  assert.match(alina, /Dumitru edits this page\./);
+  assert.match(alina, /The owner edits this page\./);
   assert.ok(!alina.includes(`id="rule-${empty}"`), 'an entry with nothing written stays out for her');
   const dumitru = (await get('/brand?g=look')).text;
   assert.match(entry(dumitru, empty), /<h3>Sound<\/h3>[\s\S]*Nothing written yet\./);

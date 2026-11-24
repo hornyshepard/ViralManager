@@ -2,6 +2,7 @@
 // (lib/measure.js) and the Signal dashboard's numbers going into the engine (POST /signal/numbers.json).
 import './as-feedme.js';
 import { test, before, after, beforeEach } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,7 +22,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+  const r = await loginAs(base, 2);
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -194,7 +195,7 @@ test('a brand without tracked links or downloads: no Links or Downloads tab, and
   const T = await withTestBrand(() => B());
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'admin', 'tok-tess-links', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'owner', 'm-tess-links');
-  const tess = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+  const tess = (await loginAs(base, uid)).cookie;
   const get = u => fetch(`${base}/b/testbrand${u}`, { redirect: 'manual', headers: { cookie: tess } });
   const tabsOf = async () => /<nav class="r16-tabs"[^>]*>([\s\S]*?)<\/nav>/.exec(await (await get('/signal')).text())?.[1] || '';
   run(`INSERT INTO tracked_links (brand_id, code, kind) VALUES (?, 'tb_abc', 'bio')`, T);

@@ -4,6 +4,7 @@
 // POST /productions/:id/look, which saves a choice and renders again here, free. Nothing is paid: Hypit is a fake runner.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-fontkit-'));
 Object.assign(process.env, {
   ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: '',
+  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), ANTHROPIC_API_KEY: '',
   TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0', CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '',
 });
 fs.mkdirSync(path.join(dir, 'hypit'), { recursive: true });
@@ -45,8 +46,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const r = await loginAs(base, 1);
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
 after(() => { server?.close(); fs.rmSync(dir, { recursive: true, force: true }); });

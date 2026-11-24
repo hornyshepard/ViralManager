@@ -3,6 +3,7 @@
 // the last-used brand, the switcher only for more than one brand, Location headers keep the prefix, and every public
 // route finds its brand from the object it serves, never from a default.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,13 +15,14 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const { createApp } = await import('../server.js');
 const { db, one, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { withBrand, currentBrand, B, NoBrand } = await import('../lib/brand-context.js');
 const br = await import('../lib/brand-request.js');
 
 let server, base, T;
 const users = {};
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return r.headers.get('set-cookie').split(';')[0];
 };
 const NAV = { 'sec-fetch-mode': 'navigate', accept: 'text/html' };

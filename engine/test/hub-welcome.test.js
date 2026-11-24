@@ -4,6 +4,7 @@
 // second visit, and a sign-in that asks for no page lands here. Nothing is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { addPeople, codeSignIn, PEOPLE } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,9 +24,8 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
-  landed = r.headers.get('location');
-  cookie = r.headers.getSetCookie().find(c => !c.startsWith('vetto_hello')).split(';')[0];
+  addPeople();
+  ({ cookie, location: landed } = await codeSignIn(base, PEOPLE.owner.email));
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -36,10 +36,9 @@ const chips = t => [...t.matchAll(/<a class="hw-chip" href="([^"]+)" data-space=
   .map(([, href, space, img, words]) => ({ href, space, img, words }));
 
 test('a sign-in that asks for no page lands on the welcome; one that asks keeps its page', async () => {
-  // the test password is the team's shared one, so the sign-in first asks for an own password, then goes on to `next`
-  assert.equal(landed, '/account?next=%2Fhub');
-  const asked = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only&next=%2Fradar' });
-  assert.equal(asked.headers.get('location'), '/account?next=%2Fradar');
+  assert.equal(landed, '/hub');
+  const asked = await codeSignIn(base, PEOPLE.editor.email, { next: '/radar' });
+  assert.equal(asked.location, '/radar');
   assert.match(await (await fetch(`${base}/login`)).text(), /name="next" value="\/hub"/);
   const out = await fetch(`${base}/hub`, { redirect: 'manual' });
   assert.equal(out.status, 302);
@@ -52,7 +51,7 @@ test('first visit: the greeting, honest zeros, the chips into each space, no "Si
   assert.match(t, /<body class="app" data-space="hub" data-frame="threshold"/, 'the hub space, with the bar');
   assert.match(t, /<header class="header r16-top"/);
   assert.match(t, /<a class="lockup" href="\/">vetto<span>Hub<\/span><\/a>/, 'the hub in the bar');
-  assert.match(t, /<h1 id="hw-hello">Good (morning|afternoon|evening), Dumitru\.<\/h1>/);
+  assert.match(t, /<h1 id="hw-hello">Good (morning|afternoon|evening), Owner\.<\/h1>/);
   const h = new Date().getHours();
   assert.match(t, new RegExp(`Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, `));
   assert.doesNotMatch(t, /class="hw-when"/, 'nothing to be "since" on a first visit');

@@ -1,6 +1,7 @@
 // A brand's own logo and fonts (PR3 Task 14): an owner or editor uploads them on the brand book, they land in the brand's
 // own folder, the kit names them, and the logo's address is /brand/files/<file>. Only the brand's own folder is served.
 import { test, before, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,7 +19,7 @@ const book = await import('../lib/brandbook.js');
 const { FEEDME_BRAND_ID } = await import('../lib/brand.js');
 
 let server, base, T, O, owner, viewer;
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).cookie;
 const upload = (cookie, slug, kind, name, body = '<svg xmlns="http://www.w3.org/2000/svg"/>') => {
   const form = new FormData();
   form.append('file', new Blob([body]), name);
@@ -27,6 +28,7 @@ const upload = (cookie, slug, kind, name, body = '<svg xmlns="http://www.w3.org/
 const get = (cookie, slug, file) => fetch(`${base}/b/${slug}/brand/files/${file}`, { redirect: 'manual', headers: { cookie } });
 
 before(async () => {
+  addPeople();
   T = await withTestBrand(async () => (await import('../lib/brand-context.js')).B());
   O = Number(run(`INSERT INTO brands (slug, name, timezone, onboarded_at) VALUES ('otherbrand', 'Other Brand', 'UTC', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run(`UPDATE brands SET onboarded_at = CURRENT_TIMESTAMP WHERE id = ?`, T);

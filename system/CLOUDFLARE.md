@@ -83,9 +83,11 @@ Roll back the Worker code with `npx wrangler rollback [--env staging]`. A rollba
 A third copy, `vetto-engine-dev` (`--env dev`), is the testbed for the learning loop and the second brand (an AI-news TikTok account). It is deployed by hand from the long-lived `dev` branch, never by CI; fixes go back to main as pull requests.
 
 - Address: `https://vetto-engine-dev.jetskibay.workers.dev`, behind its own Access application (Toyesh only). No email key: sign-in is Access only.
-- Data: its own bucket `vetto-dev` and its own R2 token. The database starts empty; brand 1 exists (the code seeds it) but is not used.
+- Data: its own bucket `vetto-dev` and its own R2 token. The database starts empty: brand 1 exists (the code seeds its rulebook) but is not used, and there are no people (PR4: no person is made by code).
 - Secrets: `SESSION_SECRET` and `ENGINE_SECRET_KEY` are generated and piped into `wrangler secret put --env dev`, never printed. The R2 keys, the model key and the TikTok keys are pasted by Toyesh.
 - Paid video is off (`ENGINE_PRODUCE_MONTHLY_USD=0`). Nothing in dev touches staging or production data.
+- The first admin (PR4): set the secret `PLATFORM_ADMINS` (the admin's email; several are separated by commas) with `npx wrangler secret put PLATFORM_ADMINS --env dev`, and `ACCESS_AUD` for the dev Access application. The first sign-in through Access with a listed email makes that user, a platform admin with no brand; a later one finds the user. An Access email that is not listed and not a user makes nobody: the page says an invitation is needed. On a copy with no Access, `node scripts/bootstrap-admin.js --email <e> --db <file> --dry-run`, then `--apply`, does the same by hand.
+- Without email, an invitation link is shown once to the person who invites, on the Members page. The invited person still needs a join code by email, so on dev they cannot finish joining until email is set up (a known gap of PR4).
 
 ```sh
 cd cloudflare
@@ -117,7 +119,6 @@ Manual steps (not done by code):
 Secrets are set per environment, never written in a file of the repository. Each command asks for the value:
 
 ```sh
-npx wrangler secret put APP_PASSWORD --env staging
 npx wrangler secret put TIKTOK_BIZ_APP_ID --env staging
 npx wrangler secret put TIKTOK_BIZ_APP_SECRET --env staging
 npx wrangler secret put TIKTOK_REQUEST_STATS --env staging   # optional flag: 1
@@ -125,13 +126,12 @@ npx wrangler secret put TIKTOK_REQUEST_STATS --env staging   # optional flag: 1
 
 The engine reads every plain value of the Worker (vars and secrets) as an environment variable.
 
-A running container keeps the values it started with. After a `wrangler secret put` (or a changed var), the next page load restarts it with the new values, if the engine is idle; that load takes about 10 seconds. Cloudflare keeps the engine's Durable Object on the Worker version it started with, so the object never sees the new values itself: the Worker sends when its version was made, an object on an older version is reset, and the fresh object starts the container again if the values changed (`cloudflare/src/engine-fetch.js`). A deploy that changes only the Worker's code resets the object the same way, but keeps the container. Uploads and forms never trigger it, and a busy engine is checked again at the next page load. Check the login page after a password change: it says "Nobody can log in yet" while the engine has no `APP_PASSWORD`.
+A running container keeps the values it started with. After a `wrangler secret put` (or a changed var), the next page load restarts it with the new values, if the engine is idle; that load takes about 10 seconds. Cloudflare keeps the engine's Durable Object on the Worker version it started with, so the object never sees the new values itself: the Worker sends when its version was made, an object on an older version is reset, and the fresh object starts the container again if the values changed (`cloudflare/src/engine-fetch.js`). A deploy that changes only the Worker's code resets the object the same way, but keeps the container. Uploads and forms never trigger it, and a busy engine is checked again at the next page load.
 
 | Name | Staging | Production | What it is |
 |---|---|---|---|
 | `SESSION_SECRET` | yes | yes | Signs the login cookie. Random, 32 bytes. |
 | `ENGINE_SECRET_KEY` | yes | yes, a new one | Encrypts the TikTok tokens in the database. The Mac never had one (its `engine.env`, 28 Oct 2026), so its tokens are in clear and still read with any key; new ones are sealed. If the Mac gets a key before the cut-over, production must use that same key. |
-| `APP_PASSWORD` | yes | until each person has their own | The team's shared password. |
 | `ANTHROPIC_API_KEY` | own staging key | own production key | Claude. Without it, demo mode. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | later | yes | Paid images and videos through Hypit. |
 | `REPLICATE_API_KEY` | later | yes | Character swap (Kling). |
@@ -204,7 +204,7 @@ npx wrangler secret put EMAIL_API_KEY --env staging   # a sending-only Resend ke
 npx wrangler secret put EMAIL_API_KEY                 # production, later
 ```
 
-Without `EMAIL_API_KEY` no email goes out: the code is written to the engine's log (Workers logs), and shown on the page only on a copy at `localhost`, never on staging or production. DNS for `mail.vetto.world` (SPF, DKIM, return path, and DMARC on `_dmarc.vetto.world`, starting at `p=none`) comes from the Resend dashboard and goes into Cloudflare DNS.
+Without `EMAIL_API_KEY` no email goes out and no code is written to any log (PR4): the code is shown on the page only on a copy at `localhost`, never on staging or production, where the page says to use the Access sign-in. DNS for `mail.vetto.world` (SPF, DKIM, return path, and DMARC on `_dmarc.vetto.world`, starting at `p=none`) comes from the Resend dashboard and goes into Cloudflare DNS.
 
 ## Still to do
 

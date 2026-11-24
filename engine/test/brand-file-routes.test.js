@@ -2,6 +2,7 @@
 // brands/<id>/uploads, and every route that serves a file gives 404 for another brand's file or a name with a path in it.
 // Each task of the PR3 brand files plan appends its own tests here. Hypit is a fake runner; nothing is paid.
 import { test, before, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,13 +36,14 @@ production.setRunner({
 
 let server, base, T;
 const cookies = {};
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).cookie;
 // The status of a GET as a member of `brand` ('feedme' or 'testbrand'), through its /b/<slug> prefix.
 async function getAs(brand, url) { return (await fetch(`${base}/b/${brand}${url}`, { redirect: 'manual', headers: { cookie: cookies[brand] } })).status; }
 const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 25)); } };
 const ids = {};
 
 before(async () => {
+  addPeople();
   T = await withTestBrand(async () => (await import('../lib/brand-context.js')).B());
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));

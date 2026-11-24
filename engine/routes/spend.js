@@ -3,7 +3,8 @@
 // the caps here; they are this brand's own. The level is always said in words, never by colour alone.
 import { Router } from 'express';
 import { html, page, pageHead, flash } from '../lib/html.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser } from '../lib/auth.js';
+import { requireRole, canSpend } from '../lib/brand-request.js';
 import { all } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as spend from '../lib/spend.js';
@@ -28,7 +29,7 @@ const byTask = () => {
 
 function render(req, res, { bad = null, values = null, code = 200 } = {}) {
   const s = spend.status(), { month: m, limits: l } = s;
-  const admin = req.user?.role === 'admin';
+  const admin = canSpend(req);
   const v = values || { cap: shown(l.cap), warn: Math.round(l.warnShare * 1000) / 10, trend: shown(l.subcaps.trend) };
   const tasks = byTask();
   res.status(code).send(page(req, 'Spend', html`
@@ -69,7 +70,7 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
 
 spendRouter.get('/stage/spend', requireUser, (req, res) => render(req, res));
 
-spendRouter.post('/stage/spend', requireUser, requireAdmin, (req, res) => {
+spendRouter.post('/stage/spend', requireUser, requireRole('owner'), (req, res) => {
   const b = req.body || {};
   try {
     spend.setLimits(B(), { cap: usdOrNone(b.cap), warnShare: percent(b.warn_percent), subcaps: { trend: usdOrNone(b.trend_cap) } });

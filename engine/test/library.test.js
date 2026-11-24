@@ -3,6 +3,7 @@
 // The library is a small fixture with made-up brands, never real Spyglass data. Claude runs in demo mode: nothing is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -64,7 +65,7 @@ const bareId = Number(run(`INSERT INTO radar_items (brand_id, url, why) VALUES (
 
 let server, base, admin, editor;
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return r.headers.get('set-cookie').split(';')[0];
 };
 before(async () => {
@@ -109,7 +110,7 @@ test('with no library, the page says what it is and how to fill it', async () =>
   assert.match(text, /<a href="\/lens"\s*>Overview<\/a><a href="\/radar"\s*>Saves<\/a><a href="\/radar\/trends"\s*>Trends<\/a><a href="\/radar\/patterns"\s*>Patterns<\/a><a href="\/radar\/tensions"\s*>Feelings<\/a><a href="\/radar\/brands"\s*>Accounts<\/a><a href="\/library" class="on" aria-current="page">Ads library<\/a>/);
   // Anyone else is told who imports it.
   const ed = (await get('/library', editor)).text;
-  assert.match(ed, /Ask Dumitru to import it on this page\./);
+  assert.match(ed, /Ask the owner to import it on this page\./);
   assert.doesNotMatch(ed, /action="\/library\/import"/);
   // The unit page has a place for pins, with the way to the library.
   const unit = (await get(`/units/${unitId}`)).text;

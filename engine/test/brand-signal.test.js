@@ -2,6 +2,7 @@
 // drops and the rest belong to one brand. A second brand never lists FeedMe's, connecting its own TikTok leaves FeedMe's
 // login alone, and a public link counts its taps for the brand it belongs to.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,7 +27,7 @@ before(async () => {
   T = Number(run(`INSERT INTO brands (slug, name, onboarded_at) VALUES ('testbrand', 'Test Brand', CURRENT_TIMESTAMP)`).lastInsertRowid);
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Ola', 'admin', 'tok-ola', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, 'owner', 'm-ola')`, uid, T);
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   cookie = r.headers.get('set-cookie').split(';')[0];
   fm.link = Number(run(`INSERT INTO tracked_links (brand_id, code, label, kind, target) VALUES (?, 'fmonly', 'FeedMe only link', 'other', 'https://example.com/feedme')`, F).lastInsertRowid);
   run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (?, 'FeedMe Only Account', 'tiktok', 'feedmeonly')`, F);

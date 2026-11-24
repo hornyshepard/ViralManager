@@ -1,4 +1,4 @@
-// Transactional email: login codes now, invitations later (stage S6). One function, send(), through Resend's HTTPS API
+// Transactional email: login codes and invitations (stage S6). One function, send(), through Resend's HTTPS API
 // (PLAN-CONTURI-BRANDURI.md section 4; decision of 3 Nov 2026: Resend, from mail.vetto.world). Switching provider changes
 // this file only.
 //
@@ -41,4 +41,20 @@ export function codeEmail(code) {
 <p>Your Vetto code is</p><p style="font-size:32px;letter-spacing:6px;margin:8px 0 16px"><b>${code}</b></p>
 <p>It works for 10 minutes. If you did not ask for it, ignore this email: nobody can sign in without the code.</p></div>`;
   return { subject: `${code} is your Vetto code`, text, html };
+}
+
+// The invitation email: who invited, to which brand, in which role, the link and how long it works. The link is the
+// invitation's only copy of its token; nothing else in the email is secret.
+const ROLE_WORDS = { owner: 'an owner', editor: 'an editor', viewer: 'a viewer' };
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export function inviteEmail({ brandName, inviterName, role, link, days }) {
+  const who = inviterName || 'Someone on the team';
+  const as = ROLE_WORDS[role] || 'a member';
+  const text = `${who} invited you to work on ${brandName} in Vetto, as ${as}.\n\nJoin with this link: ${link}\n\nIt works for ${days} days and once. If you did not expect it, ignore this email: nobody joins without a code sent to this address.\n`;
+  const html = `<div style="font-family:Helvetica Neue,Helvetica,Arial,sans-serif;color:#1c1a1b;font-size:16px;line-height:1.5">
+<p>${escHtml(who)} invited you to work on <b>${escHtml(brandName)}</b> in Vetto, as ${as}.</p>
+<p><a href="${escHtml(link)}" style="display:inline-block;padding:10px 18px;background:#1c1a1b;color:#fff;border-radius:8px;text-decoration:none">Join ${escHtml(brandName)}</a></p>
+<p style="font-size:14px;color:#555">Or open this link: ${escHtml(link)}</p>
+<p style="font-size:14px;color:#555">It works for ${days} days and once. If you did not expect it, ignore this email: nobody joins without a code sent to this address.</p></div>`;
+  return { subject: `${who} invited you to ${brandName} on Vetto`, text, html };
 }

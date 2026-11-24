@@ -3,6 +3,7 @@
 // no brand 1 word, the pages it has no capability for are not there, the ad launch says what the kit lacks, and it has
 // no characters.
 import { test, before, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,10 +37,11 @@ const KIT = {
 };
 
 let server, base, cookie, A, unit;
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).cookie;
 const get = async u => { const r = await fetch(`${base}/b/${AINEWS.slug}${u}`, { redirect: 'manual', headers: { cookie } }); return { status: r.status, text: await r.text() }; };
 
 before(async () => {
+  addPeople();
   A = Number(run('INSERT INTO brands (slug, name, timezone, onboarded_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)', AINEWS.slug, AINEWS.name, AINEWS.timezone).lastInsertRowid);
   importKit(db, A, KIT, { mode: 'missing' });
   run(`INSERT INTO brand_rules (brand_id, position, section, rule) VALUES (?, 0, 'Voice', ?)`, A, 'Short, plain and exact. Say what changed and why it matters.');

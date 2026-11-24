@@ -1,15 +1,16 @@
 import crypto from 'node:crypto';
-import { promisify } from 'node:util';
 import { config } from './config.js';
-import { db, one, all, run, addColumn } from './db.js';
+import { db, one, all, run, addColumn, token } from './db.js';
 import { accessEmail, HEADER as ACCESS_HEADER } from './access.js';
+import { grantPlatformAdmins } from './brand-migrate.js';
 
 // Cookies are per host, not per port: a second copy of the app on localhost needs its own name, or the two log each other out.
 const COOKIE = process.env.ENGINE_SESSION_COOKIE || 'fm_session';
 const MAX_AGE = 14 * 24 * 3600;
 
-// Each person's own password (scrypt with a salt of its own). A session remembers how it was opened ('own' or 'shared')
-// and the user's session version: setting a new password raises the version, which ends that person's other sessions.
+// Sign-in is an email code or Cloudflare Access (PR4): there are no passwords. password_hash and password_set_at stay in
+// the table with their data, never read, so going back to the code before PR4 still works (owner's answer 3; the PR
+// notes). session_version still ends every session of a person ("Log out everywhere").
 addColumn('users', 'password_hash', 'TEXT');
 addColumn('users', 'password_set_at', 'TEXT');
 addColumn('users', 'session_version', 'INTEGER NOT NULL DEFAULT 0');
@@ -25,11 +26,14 @@ addColumn('users', 'created_at', 'TEXT');
 addColumn('users', 'last_login_at', 'TEXT');
 addColumn('users', 'disabled_at', 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email COLLATE NOCASE)');
+// Once: every admin by the old users.role becomes a platform admin, so nobody who ran a database loses the admin pages
+// with the passwords (scripts/platform-admin-rollback.js takes exactly that back).
+for (const id of grantPlatformAdmins(db)) console.log(`[auth] user ${id} (an admin by role) is now a platform admin`);
 
 // One-time login codes. Never the code itself: an HMAC-SHA256 of email + code with SESSION_SECRET. purpose is 'login'
 // now, 'join:<invitation id>' from stage S6. Times are milliseconds since 1970, compared in code.
-// Sessions: the cookie holds the signed id (sid); the row says who, how (via: code, access, password, shared) and until
-// when. brand_id stays NULL until stage S3 fills it.
+// Sessions: the cookie holds the signed id (sid); the row says who, how (via: code or access; password and shared rows
+// from before PR4 stay in the table and no longer sign in) and until when. brand_id stays NULL until stage S3 fills it.
 db.exec(`
 CREATE TABLE IF NOT EXISTS login_codes (
   id INTEGER PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL, purpose TEXT NOT NULL DEFAULT 'login',
@@ -77,14 +81,14 @@ export const getSession = req => unseal(readCookies(req)[COOKIE]);
 // top-level link back from tiktok.com and must carry the cookie. Lax still keeps it off cross-site form posts.
 const flags = () => `Path=/; HttpOnly; SameSite=Lax${config.baseUrl.startsWith('https://') ? '; Secure' : ''}`;
 
-// Writes the session cookie. Since stage S2 it holds { sid } (and, for a moment, the TikTok OAuth state). A cookie
-// written before ({ uid, via, sv }, no row) is still read until it expires, so nobody is logged out by the deploy.
+// Writes the session cookie: { sid } (and, for a moment, the TikTok OAuth state). A cookie from before stage S2
+// ({ uid, via, sv }, no row) is no longer read: that person signs in again.
 export function setSession(req, res, data) {
   res.append('Set-Cookie', `${COOKIE}=${seal({ ...data, exp: Date.now() + MAX_AGE * 1000 })}; ${flags()}; Max-Age=${MAX_AGE}`);
 }
 
-// What a cookie written again must keep: the session id, or an old cookie's own fields (the TikTok OAuth round trip).
-export const sessionCookie = s => (s?.sid ? { sid: s.sid } : { uid: s?.uid, via: s?.via, sv: s?.sv });
+// What a cookie written again must keep: the session id (the TikTok OAuth round trip).
+export const sessionCookie = s => (s?.sid ? { sid: s.sid } : {});
 
 export function clearSession(res) {
   res.append('Set-Cookie', `${COOKIE}=; ${flags()}; Max-Age=0`);
@@ -107,9 +111,9 @@ const markOut = res => res.append('Set-Cookie', `${OUT}=1; ${flags()}`);
 const clearOut = res => res.append('Set-Cookie', `${OUT}=; ${flags()}; Max-Age=0`);
 
 // ---------------------------------------------------------------- sessions (table)
-// 'code', 'access' and 'password' are the person's own login, so the rest of the app sees them as via 'own'
-// (requireOwnLogin: approving a spend); 'shared' stays 'shared'. The real way is req.session.method.
-const OWN = new Set(['code', 'access', 'password']);
+// 'code' and 'access' are the person's own login, seen by the rest of the app as via 'own' (requireOwnLogin: approving
+// a spend). A row of any other way (password, shared: before PR4) is not a session any more. The way is req.session.method.
+const OWN = new Set(['code', 'access']);
 const SEEN_EVERY = 5 * 60 * 1000;
 
 export function openSession(req, res, user, via) {
@@ -138,7 +142,7 @@ export const liveSessions = userId => all(`SELECT id, via, created_at, last_seen
 function fromTable(sid) {
   const now = Date.now();
   const s = one('SELECT * FROM sessions WHERE id = ? AND revoked_at IS NULL AND expires_at > ?', String(sid), now);
-  if (!s) return null;
+  if (!s || !OWN.has(s.via)) return null;
   if (now - s.last_seen_at > SEEN_EVERY) run('UPDATE sessions SET last_seen_at = ? WHERE id = ?', now, s.id);
   return s;
 }
@@ -150,82 +154,43 @@ export function logout(req, res) {
   markOut(res);
 }
 
-// ---------------------------------------------------------------- passwords
-// scrypt N=2^15, r=8, p=1: about 32 MB and a few tens of milliseconds per check. The parameters are stored with the
-// hash, so they can be raised later without breaking the old ones.
-const scrypt = promisify(crypto.scrypt);
-const PARAMS = { N: 2 ** 15, r: 8, p: 1 };
-const KEYLEN = 64;
-export const PASSWORD_MIN = 10;
+// Never on a request: the password columns stay in the row, unread, and the Shortcut token is read only where the
+// person is shown it (ownToken), so no page or answer can carry it by passing req.user along.
+const safeUser = user => { const { password_hash, password_set_at, api_token, ...safe } = user; return safe; };
 
-export function passwordProblem(pw) {
-  const s = String(pw ?? '');
-  if (s.length < PASSWORD_MIN) return `A password needs at least ${PASSWORD_MIN} characters.`;
-  if (s.length > 200) return 'A password can have at most 200 characters.';
-  return null;
+// The person's own Shortcut token (users.api_token), for the pages that show it to them.
+export const ownToken = user => (user?.id ? one('SELECT api_token FROM users WHERE id = ?', user.id)?.api_token : null) || '';
+
+// The first platform admin (PR4; no person is made by code). An email listed in PLATFORM_ADMINS (config.platformAdmins)
+// that no user has yet, disabled ones included, becomes a user: named after the part before the @ (they can tell the
+// admin page another), its email counted as checked (Access checked it), platform admin, no brand. Null when the email is
+// not listed or a user already has it, so it happens once per email. Called with an email Access vouched for, and by
+// scripts/bootstrap-admin.js.
+export function bootstrapAdmin(email, { now = Date.now() } = {}) {
+  const e = normEmail(email);
+  if (!e || !okEmail(e) || !config.platformAdmins.includes(e)) return null;
+  const at = new Date(now).toISOString().replace('T', ' ').slice(0, 19);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (one('SELECT id FROM users WHERE email = ? COLLATE NOCASE', e)) { db.exec('ROLLBACK'); return null; }
+    const id = Number(run(`INSERT INTO users (name, role, api_token, email, email_verified_at, platform_admin, created_at) VALUES (?, 'member', ?, ?, ?, 1, ?)`,
+      e.split('@')[0], token(), e, at, at).lastInsertRowid);
+    db.exec('COMMIT');
+    console.log(`[auth] user ${id} is the first platform admin (listed in PLATFORM_ADMINS, came in through Access)`);
+    return one('SELECT * FROM users WHERE id = ?', id);
+  } catch (err) { if (db.isTransaction) db.exec('ROLLBACK'); throw err; }
 }
 
-export async function hashPassword(pw) {
-  const salt = crypto.randomBytes(16);
-  const hash = await scrypt(String(pw), salt, KEYLEN, { ...PARAMS, maxmem: 64 * 1024 * 1024 });
-  return `scrypt:${Math.log2(PARAMS.N)}:${PARAMS.r}:${PARAMS.p}:${salt.toString('base64url')}:${hash.toString('base64url')}`;
-}
-
-export async function verifyPassword(pw, stored) {
-  const [kind, logN, r, p, salt, hash] = String(stored || '').split(':');
-  if (kind !== 'scrypt' || !salt || !hash) return false;
-  const want = Buffer.from(hash, 'base64url');
-  const got = await scrypt(String(pw), Buffer.from(salt, 'base64url'), want.length,
-    { N: 2 ** Number(logN), r: Number(r), p: Number(p), maxmem: 256 * 1024 * 1024 }).catch(() => null);
-  return Boolean(got) && got.length === want.length && crypto.timingSafeEqual(got, want);
-}
-
-// Sets a person's own password and ends their other sessions (rows and old cookies). Returns the new session version.
-export async function setPassword(userId, pw) {
-  const problem = passwordProblem(pw);
-  if (problem) throw new Error(problem);
-  run(`UPDATE users SET password_hash = ?, password_set_at = CURRENT_TIMESTAMP WHERE id = ?`, await hashPassword(pw), Number(userId));
-  revokeAllSessions(userId);
-  return one('SELECT session_version FROM users WHERE id = ?', Number(userId))?.session_version ?? 0;
-}
-
-// The shared password works only while it is on and set, and only for someone who has no password of their own.
-export const sharedPasswordOn = () => config.sharedPassword && Boolean(config.appPassword);
-const sharedFor = user => sharedPasswordOn() && !user.password_hash;
-
-export function checkPassword(given) {
-  if (!config.appPassword) return false;
-  const a = Buffer.from(String(given));
-  const b = Buffer.from(config.appPassword);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-// How a password login opens: 'own', 'shared' or null (refused). A disabled person never logs in.
-export async function verifyLogin(user, given) {
-  if (!user || user.disabled_at) return null;
-  if (user.password_hash) return (await verifyPassword(given, user.password_hash)) ? 'own' : null;
-  return sharedFor(user) && checkPassword(given) ? 'shared' : null;
-}
-
-// An old cookie (before stage S2): { uid, via, sv }. Still read until it expires; nothing writes one any more.
-export const sessionFor = (user, via) => ({ uid: user.id, via, sv: user.session_version || 0 });
-
-// A cookie from before own passwords has no "via": it was opened with the shared password.
-function stillValid(s, user) {
-  if ((s.sv || 0) !== (user.session_version || 0)) return false;
-  return (s.via || 'shared') === 'own' ? Boolean(user.password_hash) : sharedFor(user);
-}
-
-const safeUser = user => { const { password_hash, ...safe } = user; return { ...safe, hasPassword: Boolean(password_hash) }; };
-
-// The person Access vouches for on this request (a live user), or null. Used by the middleware and the sign-in page.
+// The person Access vouches for on this request (a live user, or the first platform admin made now), or null. Used by
+// the middleware and the sign-in page. An Access email that is neither makes nobody.
 export async function accessUser(req) {
   if (!req.headers[ACCESS_HEADER]) return null;
-  return liveUserByEmail(await accessEmail(req));
+  const email = await accessEmail(req);
+  return liveUserByEmail(email) || bootstrapAdmin(email);
 }
 
-// Attaches req.user and req.session on every request. In order: a session row (the cookie's sid); an old cookie; the
-// Access bridge (a valid Cf-Access-Jwt-Assertion whose email is a live user opens a session, via 'access'), unless the
+// Attaches req.user and req.session on every request. In order: a session row (the cookie's sid, opened by a code or
+// Access); the Access bridge (a valid Cf-Access-Jwt-Assertion whose email is a live user opens a session, via 'access'), unless the
 // person logged out in this browser.
 export async function sessionMiddleware(req, res, next) {
   try {
@@ -236,12 +201,9 @@ export async function sessionMiddleware(req, res, next) {
       const row = fromTable(c.sid);
       const user = row ? one('SELECT * FROM users WHERE id = ? AND disabled_at IS NULL', row.user_id) : null;
       if (user) {
-        req.session = { ...c, sid: row.id, uid: user.id, bid: row.brand_id, method: row.via, via: OWN.has(row.via) ? 'own' : 'shared' };
+        req.session = { ...c, sid: row.id, uid: user.id, bid: row.brand_id, method: row.via, via: 'own' };
         req.user = safeUser(user);
       }
-    } else if (c.uid) {
-      const user = one('SELECT * FROM users WHERE id = ? AND disabled_at IS NULL', c.uid);
-      if (user && stillValid(c, user)) { req.session = { ...c, method: c.via === 'own' ? 'password' : 'shared' }; req.user = safeUser(user); }
     }
     if (!req.user && !signedOut(req)) {
       const user = await accessUser(req);
@@ -260,15 +222,11 @@ export function requireUser(req, res, next) {
   res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
 }
 
-export function requireAdmin(req, res, next) {
-  if (req.user?.role === 'admin') return next();
-  res.status(403).send('Only Dumitru (brand) can do this.');
-}
-
-// Spending and managing people need the person's own login (email code, Access or own password), not the shared password.
+// Spending and managing people need the person's own login (email code or Access). Every session is one now; the guard
+// stays on the paid and people routes so a session of any new kind has to earn it.
 export function requireOwnLogin(req, res, next) {
   if (req.user && req.session.via === 'own') return next();
-  res.status(403).send('Sign in with your own email code (or your own password) to do this, not the team\'s shared password.');
+  res.status(403).send('Sign in with your own email code to do this.');
 }
 
 export function bearerUser(req) {

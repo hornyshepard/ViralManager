@@ -5,6 +5,9 @@ import { DATA_DIR } from './config.js';
 import { createAccountTables, migrateBrands, scopeNewTables } from './brand-migrate.js';
 import { B } from './brand-context.js';
 import { FEEDME_BRAND_ID, SCOPED_TABLES } from './brand.js';
+import { CAUTIONS, SEED_RULES, BRAND_SECTIONS_ADDED } from '../scripts/brand1-kit.js';
+
+export { CAUTIONS, BRAND_SECTIONS_ADDED };
 
 // Litestream (system/CLOUDFLARE.md, "Data") briefly locks the database while it syncs: a query waits up to 5 s for it.
 export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'), { timeout: 5000 });
@@ -184,7 +187,7 @@ for (const c of ['angle', 'message_link', 'rules_used']) addColumn('campaign_lin
 addColumn('campaign_lines', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");
 // The swap test (claude.swapTest): could another brand post it unchanged? NULL means not checked.
 for (const t of ['concepts', 'campaign_lines']) addColumn(t, 'swap_test', 'TEXT');
-// Brand first (system/CONTENT-BRAIN.md): what only FeedMe has that the piece is built on, and the one rewrite after a failed swap test.
+// Brand first (system/CONTENT-BRAIN.md): what only the brand has that the piece is built on, and the one rewrite after a failed swap test.
 for (const t of ['concepts', 'campaign_lines']) for (const c of ['anchor', 'anchor_words', 'swap_rewrite']) addColumn(t, c, 'TEXT');
 
 // A production's own TikTok post is measured too (lib/posted.js): its snapshots carry production_id and no variant_id.
@@ -229,62 +232,22 @@ export function tx(fn) {
 }
 
 // Brands (lib/brand-migrate.js): an older database gets brand_id on every table it has now, with a copy first, before
-// the seed below reads FeedMe's rulebook by brand. server.js runs it again once every module has made its tables.
+// the seed below reads brand 1's rulebook by brand. server.js runs it again once every module has made its tables.
 migrateBrands(db, { backupDir: path.join(DATA_DIR, 'backups'), quiet: true });
 
 // ---------------------------------------------------------------- seed
-if (!one('SELECT id FROM users LIMIT 1')) {
-  run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Dumitru', 'admin', token());
-  run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Alina', 'editor', token());
-}
-
-// The team decides and always has a veto (Dumitru, 5 Oct 2026): the machine warns, it never forbids. Three rows were
-// seeded as fixed red lines, went into every prompt, and on 4 Oct made the adaptation chat refuse a clip the team asked
-// for. They are cautions now: [the seed's red line, the caution that replaces it].
-export const CAUTIONS = [
-  ['No footage or audio from other creators. We keep the mechanism and remake it original.',
-    'Reusing another creator\'s footage or audio: check the rights first. The team decides.'],
-  ['We never present an AI-generated person as a real customer.',
-    'An AI-generated person shown as a real customer can mislead viewers. The team decides.'],
-  ['Realistic AI content gets the TikTok AI label.',
-    'TikTok asks for its AI label on realistic AI content. The team decides.'],
-];
-const SEED_RULES = [
-  ['Trait 1', 'We are ___, not ___.', '', '', 'to fill'],
-  ['Trait 2', 'We are ___, not ___.', '', '', 'to fill'],
-  ['Trait 3', 'We are ___, not ___.', '', '', 'to fill'],
-  ['Voice', 'How we talk: length, language, slang, emoji.', '', '', 'to fill'],
-  ['Humour', 'What we laugh at: situations, ourselves, chaos?', '', '', 'to fill'],
-  ['Territories', 'What we are allowed to talk about (see the Radar list).', '', '', 'to fill'],
-  ['Code: mascot', 'The recurring character. When it shows up and how it reacts.', '', '', 'to confirm'],
-  ['Code: colours', 'Cream #FCF1D4, ink #16100C, pink #FF2F89 (from the FeedMe brand book; the whole palette is on the Brand book tab).', '', '', 'ok'],
-  ['Code: typeface', 'Lilita One for headlines, Onest for text (from the FeedMe brand book; see the Brand book tab).', '', '', 'ok'],
-  ['Code: slogan', '"Stop scrolling. Just eat."', '', '', 'to confirm'],
-  ['Code: recurring format', '1–2 named formats that come back every week.', '', '', 'to create'],
-  ...[0, 1, 2].map(i => ['Caution', CAUTIONS[i][1], '', '', 'to confirm']),
-  ['Red line', 'We laugh at situations, not at people.', '', '', 'to confirm'],
-  ['Final test', 'Would you send this to your group chat without feeling used by a brand?', '', '', 'fixed'],
-];
-// FeedMe's rulebook, as it was seeded before brands. A new brand starts from its own (PR6, brand creation).
+// No person is made here (PR4): the first platform admin comes in through Access (lib/auth.js bootstrapAdmin).
+// Brand 1's rulebook (scripts/brand1-kit.js SEED_RULES), as it was seeded before brands. A new brand starts from its own (PR6, brand creation).
 if (!one('SELECT id FROM brand_rules WHERE brand_id = ? LIMIT 1', FEEDME_BRAND_ID)) {
   SEED_RULES.forEach((r, i) => run(
     'INSERT INTO brand_rules (brand_id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)', FEEDME_BRAND_ID, i, ...r));
   snapshotBrand(null, FEEDME_BRAND_ID);
 }
 
-// The Offer and Audience sections (system/CONTENT-BRAIN.md, layer 1), added once
+// The Offer and Audience sections (system/CONTENT-BRAIN.md, layer 1; BRAND_SECTIONS_ADDED in scripts/brand1-kit.js), added once
 // to any rulebook that lacks them. They start empty, with a guide shown in the field: an empty section never reaches a prompt.
 addColumn('brand_rules', 'guide', 'TEXT');
-export const BRAND_SECTIONS_ADDED = [
-  ['Offer: what only FeedMe does', 'The features only FeedMe has, each one checked in the app today. Ads claim nothing that is not here or in the verified features.'],
-  ['Offer: proof', 'What shows it works, with real numbers when we have them. Leave it empty rather than guess.'],
-  ['Offer: objections', 'What people say before they try it, each with our answer. One per line: objection → answer.'],
-  ['Offer: deals and call to action', 'The live vouchers, sign-up bonus or deals, with their conditions, and the exact call-to-action wording. Empty means no deals in any ad.'],
-  ['Audience: false beliefs', 'What our people believe that keeps them stuck, in their words.'],
-  ['Audience: myths', 'What the market says that we disagree with.'],
-  ['Audience: the common enemy', 'What we stand against, in concrete terms: what dull delivery apps make people do.'],
-];
-// Both run once at start on FeedMe's rulebook, the only one made before 5 Oct 2026.
+// Both run once at start on brand 1's rulebook, the only one made before 5 Oct 2026.
 export function tidyRulebook(brand = FEEDME_BRAND_ID) {
   const have = new Set(all('SELECT section FROM brand_rules WHERE brand_id = ?', brand).map(r => r.section));
   const missing = BRAND_SECTIONS_ADDED.filter(([section]) => !have.has(section));
@@ -321,7 +284,7 @@ export function snapshotBrand(userId, brand = B()) {
 export const brandVersion = () => one('SELECT MAX(id) AS v FROM brand_versions WHERE brand_id = ?', B()).v;
 
 // Sections with no text yet (a new Offer or Audience section) stay out of the prompts and out of "rules used".
-// The brand brain holds precedents, not rules (Dumitru, 7 Oct 2026), so each row reaches a prompt with its strength
+// The brand brain holds precedents, not rules (the team, 7 Oct 2026), so each row reaches a prompt with its strength
 // (lib/precedents.js): [strong precedent] (ok, fixed), [experiment] (to confirm), [open] (to fill, to create) or
 // [didn't work] (did not work: tried, then dropped). A row still holding the seed's blank ("We are ___, not ___.") says
 // nothing yet and stays out. The colours and the typeface go only into prompts for a piece that wears the brand look,

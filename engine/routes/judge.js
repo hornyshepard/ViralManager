@@ -3,7 +3,8 @@
 // (one text call per post per model), so only an admin with their own login starts one; the spend cap speaks for itself.
 import { Router } from 'express';
 import { html, raw, page, pageHead, flash, working, localTime, errorText } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import { requireRole } from '../lib/brand-request.js';
 import { modes } from '../lib/config.js';
 import { json } from '../lib/db.js';
 import * as judge from '../lib/judge-run.js';
@@ -24,7 +25,7 @@ function resultTable(r) {
   <p class="small muted">${res.source === 'radar' ? 'Radar saves, against their outperformance: plays ÷ followers (at least 1,000). ' : ''}${res.winner ? `The winner has the best ${target}; within 0.05 of the best, the cheapest wins.` : 'No winner: no model could be ranked.'} This test cost ${usd(res.cost_usd)}.</p>`;
 }
 
-judgeRouter.get('/studio/judge', requireUser, requireAdmin, (req, res) => {
+judgeRouter.get('/studio/judge', requireUser, requireRole('owner'), (req, res) => {
   const models = judge.CANDIDATES();
   const own = judge.postsFor({ source: 'own' }).length;
   const saves = judge.postsFor({ source: 'radar' }).length;
@@ -62,7 +63,7 @@ judgeRouter.get('/studio/judge', requireUser, requireAdmin, (req, res) => {
   { refresh: running ? 4 : 0 }));
 });
 
-judgeRouter.post('/studio/judge', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
+judgeRouter.post('/studio/judge', requireUser, requireRole('owner'), requireOwnLogin, (req, res) => {
   const models = [].concat(req.body.models || []);
   try { judge.launch(judge.start({ models, userId: req.user.id, source: String(req.body.source || judge.defaultSource()) })); back(res, 'ok', 'The test is running.'); }
   catch (e) { back(res, 'err', e.message); }

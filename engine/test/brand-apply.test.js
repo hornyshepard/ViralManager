@@ -15,6 +15,7 @@ const ENGINE = path.resolve(HERE, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-apply-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 const { one, all, run, snapshotBrand, brandVersion } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const ba = await import('../scripts/brand-apply.js');
 
 const DB = path.join(dir, 'engine.db');

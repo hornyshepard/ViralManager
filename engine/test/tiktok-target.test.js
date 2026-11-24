@@ -1,6 +1,7 @@
 // The views-per-month target (routes/tiktok.js, POST /tiktok/target.json): owners and editors set it, a viewer is
 // refused, a bad number is a 400 with a sentence and changes nothing, no target is null, and brands stay apart.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,11 +13,12 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_SECRET_KEY: crypto.ran
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const store = await import('../lib/tiktok-store.js');
 
 let server, base, brand2, owner1, editor1, viewer1, owner2;
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const person = (name, brandId, role) => {

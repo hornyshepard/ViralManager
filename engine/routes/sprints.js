@@ -11,7 +11,8 @@ import { nameOf } from '../lib/brandbook.js';
 import { currencySymbol } from '../lib/market.js';
 import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, signalTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
 import { sprintNext } from '../lib/next.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser } from '../lib/auth.js';
+import { requireRole, atLeast } from '../lib/brand-request.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
 import * as playbook from '../lib/playbook.js';
 import * as swaptest from '../lib/swaptest.js';
@@ -76,9 +77,9 @@ sprints.get('/sprints', requireUser, (req, res) => {
   res.send(page(req, 'Sprints', html`
     ${flash(req)}
     ${pageHead({ title: 'Sprints', lead: 'A sprint tests one Core Message: ideas, two gates, a test, a decision.',
-      actions: req.user.role === 'admin' ? html`<a class="button primary" href="/sprints/new">New sprint</a>` : '' })}
+      actions: atLeast(req.membership?.role, 'owner') ? html`<a class="button primary" href="/sprints/new">New sprint</a>` : '' })}
     ${tabs(LEARN_TABS, req.path)}
-    <div class="cards">${list.map(s => { const n = sprintNext(s, req.user.role === 'admin'); return html`<a class="card item" href="/sprints/${s.id}">
+    <div class="cards">${list.map(s => { const n = sprintNext(s, atLeast(req.membership?.role, 'owner')); return html`<a class="card item" href="/sprints/${s.id}">
       <div class="row between"><b>Sprint ${s.number}</b>${statusPill(s.status)}</div>
       <p class="clip">"${s.core_message}"</p>
       <p class="small muted">${s.nc} concepts · ${s.nv} variants in test</p>
@@ -86,7 +87,7 @@ sprints.get('/sprints', requireUser, (req, res) => {
     ${list.length ? '' : html`<p class="muted">No sprint yet. Start one from <a href="/radar/tensions">Tensions</a> or directly.</p>`}`));
 });
 
-sprints.get('/sprints/new', requireUser, requireAdmin, (req, res) => {
+sprints.get('/sprints/new', requireUser, requireRole('owner'), (req, res) => {
   const ctx = brandCtx();
   const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ? AND brand_id = ?', Number(req.query.tension), B()) : null;
   // Start from a tension when there is one: pick it here instead of going back to the Radar.
@@ -113,7 +114,7 @@ sprints.get('/sprints/new', requireUser, requireAdmin, (req, res) => {
     </section>`));
 });
 
-sprints.post('/sprints', requireUser, requireAdmin, (req, res) => {
+sprints.post('/sprints', requireUser, requireRole('owner'), (req, res) => {
   const b = req.body;
   const angles = String(b.angles || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 6);
   const id = tx(() => {
@@ -139,7 +140,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
   const rules = currentRules(s.id);
   const versions = one('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND brand_id = ?', s.id, B()).n;
   const concepts = all(`SELECT c.*, (SELECT score FROM gate_votes g WHERE g.concept_id = c.id AND g.brand_id = c.brand_id AND g.gate = 1) AS g1 FROM concepts c WHERE sprint_id = ? AND c.brand_id = ? ORDER BY c.id DESC`, s.id, B());
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   const locked = Boolean(rules.locked_at);
   const pending = s.concepts_status === 'pending';
   const lines = all('SELECT * FROM campaign_lines WHERE sprint_id = ? AND brand_id = ? ORDER BY id DESC', s.id, B());
@@ -241,7 +242,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     ${sprintSection(s, admin)}`, { refresh: pending || linesPending ? 4 : 0 }));
 });
 
-sprints.post('/sprints/:id/rules', requireUser, requireAdmin, (req, res) => {
+sprints.post('/sprints/:id/rules', requireUser, requireRole('owner'), (req, res) => {
   const s = getSprint(req.params.id);
   const cur = currentRules(s.id);
   const b = req.body;
@@ -270,7 +271,7 @@ function lockRules(req, res, s) {
   back(res, `/sprints/${s.id}`, `Rules v${cur.version} are locked. Next: generate the concepts.`);
 }
 
-sprints.post('/sprints/:id/lock', requireUser, requireAdmin, (req, res) => lockRules(req, res, getSprint(req.params.id)));
+sprints.post('/sprints/:id/lock', requireUser, requireRole('owner'), (req, res) => lockRules(req, res, getSprint(req.params.id)));
 
 sprints.post('/sprints/:id/generate', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
@@ -385,7 +386,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
       ${made ? productionLine(made) : ''}
       ${made && !canMake ? html`<p class="small"><a href="/productions/${made.id}">Open the production</a></p>` : ''}
       ${made ? html`<p class="small"><a href="/units/c${c.id}">Its content unit</a>: every piece made from this concept, its variants and the showcase.</p>` : ''}
-      ${canMake ? html`<p class="small muted">Claude writes the shot list from this concept in one call. Its page then shows the estimate, and Dumitru approves the spend before anything is generated.${shotlist.mascotOf(ctx) ? ` ${shotlist.mascotOf(ctx).name} is in it only when you tick it.` : ''}</p>` : ''}
+      ${canMake ? html`<p class="small muted">Claude writes the shot list from this concept in one call. Its page then shows the estimate, and the owner approves the spend before anything is generated.${shotlist.mascotOf(ctx) ? ` ${shotlist.mascotOf(ctx).name} is in it only when you tick it.` : ''}</p>` : ''}
       ${c.status === 'brand_ok' ? html`<p class="small muted">Make it before the panel round opens: the panel then votes on the video. While the video is being made, the concept waits for it.</p>` : ''}
     </section>` : ''}
     ${votes.length ? html`<section class="card"><h2>Votes</h2>
@@ -432,7 +433,7 @@ sprints.post('/concepts/:id/script', requireUser, (req, res) => {
 });
 
 // "Make the video" (lib/concept-production.js): a production with its own shot list, written in the background. Its page
-// takes over from there, as for a Radar adaptation: the estimate, Dumitru's approval and the build.
+// takes over from there, as for a Radar adaptation: the estimate, the owner's approval and the build.
 sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
@@ -738,7 +739,7 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
   const decisions = all('SELECT d.*, u.name, v.label FROM decisions d LEFT JOIN users u ON u.id = d.decided_by LEFT JOIN variants v ON v.id = d.variant_id AND v.brand_id = d.brand_id WHERE d.sprint_id = ? AND d.brand_id = ? ORDER BY d.id', s.id, B());
   const spend = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id AND k.brand_id = a.brand_id WHERE k.sprint_id = ? AND a.brand_id = ?`, s.id, B()).e
     + ev.rows.reduce((t, x) => t + (x.metrics.spend || 0), 0);
-  const admin = req.user.role === 'admin';
+  const admin = atLeast(req.membership?.role, 'owner');
   const verdictCls = { winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[ev.status] || 'muted';
   res.send(page(req, `Lab · sprint ${s.number}`, html`
     ${flash(req)}
@@ -778,7 +779,7 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
         <label class="span2">Why (one sentence) <input name="note" maxlength="500" required></label>
         ${ev.provisional ? html`<label class="check span2"><input type="checkbox" name="early" value="1"> Decide before the decision date (${ev.decide_on}). Needed for anything but Kill: early winners are the ones most often wrong.</label>` : ''}
         <button class="primary">Record the decision</button></form>` : ''}
-      ${!admin ? html`<p class="muted">Dumitru confirms the decision.</p>` : ''}
+      ${!admin ? html`<p class="muted">The owner confirms the decision.</p>` : ''}
     </section>
     <section class="card" id="close"><h2>Close the sprint</h2>
       ${s.status === 'closed' ? html`<p><b>What we learned:</b> ${s.learning}</p>`
@@ -796,7 +797,7 @@ sprints.post('/sprints/:id/pull', requireUser, async (req, res) => {
   } catch (e) { back(res, `/sprints/${req.params.id}/lab`, e.message, true); }
 });
 
-sprints.post('/sprints/:id/decide', requireUser, requireAdmin, (req, res) => {
+sprints.post('/sprints/:id/decide', requireUser, requireRole('owner'), (req, res) => {
   const s = getSprint(req.params.id);
   const outcome = OUTCOMES.includes(req.body.outcome) ? req.body.outcome : null;
   if (!outcome) return back(res, `/sprints/${s.id}/lab`, 'Choose a decision', true);
@@ -819,7 +820,7 @@ sprints.post('/sprints/:id/decide', requireUser, requireAdmin, (req, res) => {
   back(res, `/sprints/${s.id}/lab`, 'Decision saved');
 });
 
-sprints.post('/sprints/:id/close', requireUser, requireAdmin, (req, res) => {
+sprints.post('/sprints/:id/close', requireUser, requireRole('owner'), (req, res) => {
   const s = getSprint(req.params.id);
   const learning = String(req.body.learning || '').trim();
   if (!learning) return back(res, `/sprints/${s.id}/lab`, 'Write what you learned', true);

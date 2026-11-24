@@ -9,7 +9,8 @@ import multer from 'multer';
 import { config } from '../lib/config.js';
 import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, bearerUser } from '../lib/auth.js';
+import { requireUser, bearerUser, ownToken } from '../lib/auth.js';
+import { atLeast } from '../lib/brand-request.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as footage from '../lib/footage.js';
@@ -77,7 +78,7 @@ function shortcutHelp(req) {
     <ol class="small">
       <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>Media</b> and <b>Images</b>. Name it <b>Vetto Footage</b>.</li>
       <li><b>Repeat with Each</b> item in <b>Shortcut Input</b>.</li>
-      <li>Inside it, <b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>Form</b>: a <b>File</b> field <code>file</code> = Repeated Item.</li>
+      <li>Inside it, <b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${ownToken(req.user)}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>Form</b>: a <b>File</b> field <code>file</code> = Repeated Item.</li>
       <li>After <b>End Repeat</b>: <b>Show Notification</b> "Sent to Vetto".</li>
     </ol>
     <p class="small">Then, in Photos: select the clips → Share → <b>Vetto Footage</b>. Clips sent within ${footage.SEND_GAP_MIN} minutes are one send.</p>
@@ -98,21 +99,21 @@ footageRouter.get('/footage', requireUser, (req, res) => {
         <p class="small muted">Up to ${footage.FILES_MAX} clips, ${footage.FILE_MAX_MB} MB each. On mobile data, send 2-3 at a time.</p>
       </form>
     </section>`;
-  // Dumitru edits: the clips first, each with its piece. The others send: the form first, then what waits, in short.
-  const editor = req.user.role === 'admin' || req.query.all === '1';
+  // The owner edits: the clips first, each with its piece. The others send: the form first, then what waits, in short.
+  const editor = atLeast(req.membership?.role, 'owner') || req.query.all === '1';
   const toEdit = editor ? html`<section id="waiting">
       <h2>To edit${n ? html` <span class="count">${n}</span>` : ''}</h2>
       ${waiting.length ? waiting.map(s => html`<section class="card unit" id="send-${s.batch}">${sendHead(s)}
         <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)
       : html`<div class="card empty"><p><b>Nothing to edit.</b></p><p>Clips sent from the phone show up here.</p></div>`}
     </section>`
-    : html`<section class="card" id="waiting"><div class="card-head"><h2>Waiting for Dumitru${n ? html` <span class="count">${n}</span>` : ''}</h2></div>
+    : html`<section class="card" id="waiting"><div class="card-head"><h2>Waiting for the owner${n ? html` <span class="count">${n}</span>` : ''}</h2></div>
       ${waiting.length ? html`<ul class="jobs">${waiting.map(s => html`<li id="send-${s.batch}"><a href="/footage?all=1#send-${s.batch}">${plural(s.clips.length, 'clip')} from ${s.sender}</a>
         <span class="meta">${localTime(s.at)}${s.note ? ` · ${s.note}` : ''} · ${s.clips.map(f => footage.describe(f).split(' · ')[0]).join(', ')}</span></li>`)}</ul>`
       : html`<p class="muted">Nothing waits: every clip sent is edited or set aside.</p>`}</section>`;
   res.send(page(req, 'Footage', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
-    ${pageHead({ back: ['/radar', 'Radar'], title: 'Footage', lead: 'Raw clips from the phone. Dumitru edits them and picks the account of each piece. Sending is free: no save, no Claude.' })}
+    ${pageHead({ back: ['/radar', 'Radar'], title: 'Footage', lead: 'Raw clips from the phone. The owner edits them and picks the account of each piece. Sending is free: no save, no Claude.' })}
     ${editor ? html`${toEdit}${sendCard}` : html`${sendCard}${toEdit}`}
     ${editor && done.length ? html`<section id="done"><h2>Done in the last 14 days</h2>${done.map(s => html`<section class="card unit">${sendHead(s)}
         <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)}</section>` : ''}
@@ -124,7 +125,7 @@ footageRouter.post('/footage', requireUser, receive('files'), async (req, res) =
   try {
     const rows = await take(req);
     const ids = footage.add(rows, { userId: req.user.id, note: req.body?.note, via: 'web' });
-    back(res, `Sent ${plural(ids.length, 'clip')}. ${req.user.role === 'admin' ? 'They wait below.' : 'Dumitru sees them on Home.'}`, false, 'waiting');
+    back(res, `Sent ${plural(ids.length, 'clip')}. ${atLeast(req.membership?.role, 'owner') ? 'They wait below.' : 'The owner sees them on Home.'}`, false, 'waiting');
   } catch (e) { dropFiles(req); back(res, e.message, true, 'send'); }
 });
 

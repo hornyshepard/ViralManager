@@ -1,5 +1,6 @@
 // The four hook killers (creative/4-create/create-hook-killers.md) and the copy checks that came with them.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,7 +64,7 @@ test('Claude audits each hook, and an iteration starts from what the audit flagg
 });
 
 test('the audit stays hidden until the Gate 1 vote, then shows the quoted words', async () => {
-  const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const login = await loginAs(base, 1);
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const get = async u => (await fetch(base + u, { headers: { cookie } })).text();
   const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 1, 'cm')`).lastInsertRowid);

@@ -2,6 +2,7 @@
 // suggestions (scripts/audience-context.js), then read on the page and, once used, by contextFor().
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +24,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
   MEME = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, ct) VALUES (1, 'Meme', 'tiktok', 'meme')`).lastInsertRowid);
@@ -93,7 +94,7 @@ test('in Review: a sheet reads as it will on the page, under its plain name and 
   assert.match(c, /<span class="k">No<\/span><span><ins>Hungry\? FeedMe has you covered! 🍔 #food #delivery<\/ins> <span class="pill">Marketing voice/);
   const alina = (await get('/brand?g=who', 2)).text;
   assert.doesNotMatch(alina, /Context: Meme account/, 'not on her page while it waits');
-  assert.match(alina, /7 suggestions wait for Dumitru|\d+ suggestions wait for Dumitru/);
+  assert.match(alina, /7 suggestions wait for the owner|\d+ suggestions wait for the owner/);
 });
 
 test('Use: the sheet is an experiment in "Who we talk to", its first three fields on view, its saves linked; then in the prompt', async () => {

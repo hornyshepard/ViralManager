@@ -2,6 +2,7 @@
 // picture and caption alone; Spearman's rho with the real views says which one orders them best. Fetch is stubbed.
 import './as-feedme.js';
 import { test, before, after, beforeEach } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -36,12 +37,11 @@ const { createApp } = await import('../server.js');
 
 let server, base, admin;
 before(async () => {
+  addPeople();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  await auth.setPassword(1, 'a-long-test-password-1');
-  const body = Buffer.from(JSON.stringify({ uid: 1, via: 'own', sv: one('SELECT session_version FROM users WHERE id = 1').session_version, exp: Date.now() + 3600e3 })).toString('base64url');
-  admin = `fm_session=${body}.${crypto.createHmac('sha256', config.sessionSecret).update(body).digest('base64url')}`;
+  admin = (await loginAs(base, 1)).cookie; // the owner of brand 1, by email code
 });
 after(() => { globalThis.fetch = realFetch; server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 

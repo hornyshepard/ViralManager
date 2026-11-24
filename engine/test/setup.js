@@ -53,7 +53,7 @@ for (const k of Object.keys(process.env)) {
   if (KEEP.has(k)) continue;
   if (/^(ENGINE_|CLAUDE_|ANTHROPIC_|OPENROUTER_|CLOUDFLARE_|TIKTOK_)/.test(k)) delete process.env[k];
 }
-for (const k of ['APP_PASSWORD', 'SESSION_SECRET', 'PUBLIC_BASE_URL', 'PORT', 'WHISPER_MODEL']) delete process.env[k];
+for (const k of ['SESSION_SECRET', 'PUBLIC_BASE_URL', 'PORT', 'WHISPER_MODEL']) delete process.env[k];
 
 export const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-test-setup-'));
 Object.assign(process.env, {
@@ -71,7 +71,6 @@ Object.assign(process.env, {
   ENGINE_CREATOR_BASELINE: 'off',
   ENGINE_TUNNEL: 'off',
   ENGINE_ALLOW_SLEEP: '1',
-  APP_PASSWORD: 'test-password-only',
   PUBLIC_BASE_URL: 'http://localhost:0',
   ANTHROPIC_API_KEY: '',
   OPENROUTER_API_KEY: '',

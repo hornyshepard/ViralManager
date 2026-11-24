@@ -3,6 +3,7 @@
 // account: nothing leaves the machine.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs, addPeople } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +30,7 @@ const id = { };
 async function login(name, role) {
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES (?, 'editor', ?, CURRENT_TIMESTAMP)`, name, `tok-${crypto.randomUUID()}`).lastInsertRowid);
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, ?, ?)', uid, role, `m-${crypto.randomUUID()}`);
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = (await loginAs(base, uid));
   return r.headers.get('set-cookie').split(';')[0];
 }
 const get = async (u, who = 'owner') => {
@@ -44,6 +45,7 @@ const post = async (u, form, who = 'owner') => {
 };
 
 before(async () => {
+  addPeople();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -104,7 +106,7 @@ test('viewer: the button is disabled and a send is refused', async () => {
   assert.match(r.text, /Only an owner or an editor can send a post to TikTok\./);
   assert.match(r.text, /<button class="primary" disabled>/);
   const s = await post(`/productions/${id.c}/send`, { ...consent, consent: '1' }, 'viewer');
-  assert.match(s.err, /owner or an editor/);
+  assert.equal(s.status, 403, 'a viewer writes nothing (lib/brand-request.js)');
 });
 
 test('a send of another brand, or none, is a 404', async () => {

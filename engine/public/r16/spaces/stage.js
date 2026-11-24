@@ -1,6 +1,6 @@
 // Stage, round 16 (2 Nov 2026): how do we make it bigger. A campaign starts ONLY from a posted piece the team marks by
 // hand as "it worked" (engine/lib/campaigns.js: Vetto detects no winner, people decide), runs the 8 steps of the room
-// with two gates that wait for a yes from Dumitru or Alina, then fills four channels; the merch channel becomes a drop
+// with two gates that wait for a yes from an owner or an editor, then fills four channels; the merch channel becomes a drop
 // (engine/lib/drops.js: a reservation page unlocked by a code from the brand's app, no money taken).
 // Data: VETTO_DATA (today: 3 posted, 0 measured, 0 marked, 0 campaigns, 0 drops, 0 reservations, 1 ad suggestion) plus
 // what the team does on this page, kept in ctx.state (localStorage vetto-r16-state-stage). Nothing is invented: zero is
@@ -17,7 +17,7 @@
     ['objective', 'Objective', 0.06, 0, 'The business problem, one KPI, the budget and the dates.'],
     ['insight', 'Insight', 0.06, 0, 'The human truth behind the winner.'],
     ['strategy', 'Strategy', 0.06, 0, 'Who it is for, one single benefit, the effect we want.'],
-    ['brief', 'Brief', 0.08, 1, 'One page. Dumitru or Alina approves it.'],
+    ['brief', 'Brief', 0.08, 1, 'One page. An owner or an editor approves it.'],
     ['idea', 'Campaign idea', 0.3, 2, 'Many ideas, a critic, then 3 routes. The team picks one.'],
     ['channels', 'Channels', 0.12, 0, 'Each slot: role, message, format, KPI, cost, owner.'],
     ['measurement', 'Measurement', 0.08, 0, 'A KPI per slot, tracked links, the calendar, the debrief.'],
@@ -134,7 +134,7 @@
         ...(f.waiting.length ? [['speaking', `${f.waiting[0].name}: Gate ${STEPS[f.waiting[0].done].gate} waits for a yes`]] : [])]; },
     suggest: ['How do we start a campaign?', 'What waits for a yes?', 'Is there a drop?'],
     ask: [[/start|campaign|worked|winner/i, 'Start from a post that worked', 'Mark a posted piece “it worked”, then start a campaign from it.', { label: 'Show the posts', block: 'worked' }],
-      [/yes|gate|wait|approve/i, 'Waiting for a yes', 'Gate 1 is the brief, Gate 2 the campaign idea. Dumitru or Alina approves.', { label: 'Show it', block: 'gates' }],
+      [/yes|gate|wait|approve/i, 'Waiting for a yes', 'Gate 1 is the brief, Gate 2 the campaign idea. An owner or an editor approves.', { label: 'Show it', block: 'gates' }],
       [/drop|merch|reserv|print/i, 'Drops', `A reservation page for merch, unlocked by a code from the ${BN} app.`, { label: 'Open Drops', tab: 'Drops' }],
       [/channel|ads|paid|static|organic/i, 'Channels', 'Paid ads, organic series, banners and statics, merch.', { label: 'Show them', block: 'channels' }]],
 
@@ -152,7 +152,7 @@
       gates: { title: 'Waiting for a yes', sub: (ctx) => { const f = facts(ctx), n = f.waiting.length; return n ? `${num(n)} ${n === 1 ? 'gate' : 'gates'}` : f.unknown ? 'Not in the snapshot' : 'Zero'; }, w: 3, h: 6,
         render: (ctx) => { const f = facts(ctx);
           if (!f.waiting.length && f.unknown) return T.empty({ bold: `${num(f.unknown)} ${f.unknown === 1 ? 'campaign is' : 'campaigns are'} in the engine.`, line: 'This snapshot does not say which step they are at, so it cannot say which gate waits.' });
-          if (!f.waiting.length) return T.empty({ bold: 'Nothing waits for a yes.', line: 'Gate 1 (the brief) and Gate 2 (the campaign idea) land here. Dumitru or Alina approves; the other can reopen it.' });
+          if (!f.waiting.length) return T.empty({ bold: 'Nothing waits for a yes.', line: 'Gate 1 (the brief) and Gate 2 (the campaign idea) land here. An owner or an editor approves; someone else on the team can reopen it.' });
           return `<ol class="stage-gates">${f.waiting.map((c) => { const s = STEPS[c.done];
             return `<li><span class="stage-gate">Gate ${s.gate}</span><span class="b-grow"><b>${esc(s.label)}</b><small>${esc(c.name)}</small></span><button class="stage-link" data-stage-open="${esc(c.id)}">Open</button></li>`; }).join('')}</ol>`; },
         mount: (el, ctx) => { el.querySelectorAll('[data-stage-open]').forEach((b) => (b.onclick = () => { st(ctx).sel = b.dataset.stageOpen; ctx.save(); ctx.rerender(); setTimeout(() => ctx.go('room'), 60); })); } },
@@ -196,7 +196,7 @@
             return `<div class="stage-st ${k}" style="--i:${i}"><em>0${i + 1}</em><b>${esc(s.label)}</b><small>${esc(s.lead)}</small>${s.gate ? `<span class="stage-gate">Gate ${s.gate}</span><br>` : ''}<i>${k === 'done' ? `${svg('keep')}Approved` : k === 'now' ? (s.gate ? 'Waits for a yes' : 'Now') : 'Later'}</i></div>`; }).join('');
           const prev = c.done ? STEPS[c.done - 1] : null;
           const act = !now ? `<p>All 8 steps approved. The channels are ready to make.</p>`
-            : now.gate ? `${T.pill('Veto the ' + now.label.toLowerCase(), { ic: 'veto', attrs: 'data-stage-veto' })}${T.pill(`Yes, approve Gate ${now.gate}`, { solid: true, ic: 'keep', attrs: 'data-stage-ok' })}<p>Dumitru or Alina approves; the other can reopen it. Vetto writes it on a click, about ${now.usd.toFixed(2)} USD.</p>`
+            : now.gate ? `${T.pill('Veto the ' + now.label.toLowerCase(), { ic: 'veto', attrs: 'data-stage-veto' })}${T.pill(`Yes, approve Gate ${now.gate}`, { solid: true, ic: 'keep', attrs: 'data-stage-ok' })}<p>An owner or an editor approves; someone else on the team can reopen it. Vetto writes it on a click, about ${now.usd.toFixed(2)} USD.</p>`
             : `${T.pill(`Approve ${now.label.toLowerCase()}`, { solid: true, ic: 'keep', attrs: 'data-stage-ok' })}<p>Vetto writes it on a click, about ${now.usd.toFixed(2)} USD. People edit it, then approve.</p>`;
           return `<div class="stage-roomwrap">${f.camps.length > 1 ? `<div class="stage-camps">${f.camps.map((x) => `<button data-stage-sel="${esc(x.id)}" class="${x.id === c.id ? 'on' : ''}">${esc(x.name)}<em>${num(x.done)}/8</em></button>`).join('')}</div>` : ''}
             <div class="stage-room">${cells}</div><div class="stage-do">${act}${prev ? `<button class="stage-link" data-stage-reopen>Reopen ${esc(prev.label.toLowerCase())}</button>` : ''}</div></div>`; },

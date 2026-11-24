@@ -13,6 +13,7 @@ process.env.ENGINE_DATA_DIR = dir;
 
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const inv = await import('../lib/invitations.js');
 const auth = await import('../lib/auth.js');
 

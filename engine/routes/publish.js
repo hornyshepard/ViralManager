@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { json } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
+import { requireRole } from '../lib/brand-request.js';
 import * as publish from '../lib/publish.js';
 import * as ailabel from '../lib/ailabel.js';
 import { accountPicker } from './posting.js';
@@ -90,7 +91,7 @@ async function render(req, res, body = null) {
 
 publishRouter.get('/productions/:id/send', requireUser, (req, res) => render(req, res));
 
-publishRouter.post('/productions/:id/send', requireUser, async (req, res) => {
+publishRouter.post('/productions/:id/send', requireUser, requireRole('editor'), async (req, res) => {
   const here = `/productions/${Number(req.params.id)}/send`;
   try {
     await publish.sendCarousel(req.params.id, { userId: req.user?.id ?? null, role: roleOf(req), accountId: req.body?.account || null, body: req.body || {} });
@@ -112,7 +113,7 @@ publishRouter.post('/publications/:id/status', requireUser, async (req, res) => 
   } catch (e) { back(res, `/productions/${pid}/send`, e.message, true); }
 });
 
-publishRouter.post('/publications/:id/abandon', requireUser, (req, res) => {
+publishRouter.post('/publications/:id/abandon', requireUser, requireRole('editor'), (req, res) => {
   const pid = productionOf(req.params.id);
   if (!pid) return res.status(404).send('This send does not exist.');
   try {

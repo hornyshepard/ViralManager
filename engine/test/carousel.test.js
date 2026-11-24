@@ -3,6 +3,7 @@
 // a wide picture on black), the zip, the sound, the Radar and unit pages, and that deleting takes the files.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,7 +56,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const r = await loginAs(base, 1);
   cookie = r.headers.get('set-cookie').split(';')[0];
   const pack = { version: 1, kind: 'photo', slides: 3, slides_total: 3, sheets: { kind: 'slides', hook: 'sheet.jpg', timeline: [], stamps: [] }, stats: { music: 'original sound · Maker' } };
   const analysis = { format_name: 'Mystery Dump Carousel', adaptations: [{ title: 'Plain idea', hook: 'h', beats: 'b', why: 'w' },
