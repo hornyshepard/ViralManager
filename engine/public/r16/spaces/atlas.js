@@ -101,11 +101,13 @@
     @keyframes atlasLine { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: none; } }
     /* accounts */
     .atlas-accs { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; flex: 1; }
-    .atlas-acc { display: flex; flex-direction: column; padding: 16px 18px; border-radius: 14px; border: 1.5px solid transparent; background: rgba(255,255,255,.6); text-align: left; transition: background 200ms var(--ease), border-color 200ms var(--ease); }
+    /* a card is a button: the app's buttons centre what they hold, a card keeps it to the left and full width */
+    .atlas-acc { display: flex; flex-direction: column; align-items: stretch; min-width: 0; white-space: normal; padding: 16px 18px; border-radius: 14px; border: 1.5px solid transparent; background: rgba(255,255,255,.6); text-align: left; transition: background 200ms var(--ease), border-color 200ms var(--ease); }
     .atlas-acc:hover { background: #fff; }
     .atlas-acc.on { background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, var(--spec)) border-box; }
     .atlas-acc > small { color: var(--mute); font: 400 13px var(--sans); }
-    .atlas-acc h4 { margin: 6px 0 12px; font: 300 32px/1.02 var(--display); letter-spacing: -.02em; }
+    /* the name wraps inside its card: six accounts side by side leave a narrow column, and a name can be long */
+    .atlas-acc h4 { margin: 6px 0 12px; font: var(--t-28); letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
     .atlas-acc ul { list-style: none; margin: 0; padding: 0; } .atlas-acc li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid rgba(28,26,27,.08); font: 400 14px var(--sans); }
     .atlas-acc li span { color: var(--mute); } .atlas-acc li b { font-weight: 500; }
     .atlas-tally { display: grid; gap: 6px; margin-top: auto; padding-top: 14px; }
