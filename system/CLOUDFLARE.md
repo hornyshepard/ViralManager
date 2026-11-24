@@ -181,6 +181,17 @@ Both environments are set up (28 Oct 2026), all in the account's Zero Trust, Acc
 
 Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `curl -X POST .../api/radar` must answer `Invalid token` from the engine.
 
+### New people on staging (24 Nov 2026)
+
+Dumitru chose to open staging to anyone with an email, so new people can be invited and tested without editing the policy for each one. Access still asks every visitor for its one-time code; the engine then decides who gets in: only people with an account, an invitation (`/join/<token>`) or a request waiting (`/login?step=ask`). Production keeps `vetto-team`.
+
+In Zero Trust (about two minutes):
+1. Access → Policies → Add a policy: name `vetto-anyone-with-email`, action Allow, include the selector **Everyone**, session 24 hours. With One-time PIN as the only login method, "Everyone" means anyone who can read a code sent to their email.
+2. Access → Applications → `vetto-engine-staging` → Policies: add `vetto-anyone-with-email`, remove `vetto-team` from this application only. Do not touch `vetto-engine` (production).
+3. Check: open `https://staging.vetto.world` in a private window with an email outside the team. Access sends a code; after it, Vetto shows its sign-in page with "ask for access", not the app.
+
+To close it again, put `vetto-team` back on `vetto-engine-staging` and remove the new policy.
+
 ### One login: the engine reads Access's email (stage S2, 3 Nov 2026)
 
 Access adds a signed header, `Cf-Access-Jwt-Assertion`, to every request it lets through. The Worker passes every header on to the container unchanged (`cloudflare/src/engine-fetch.js`, `forwarded()`; a test checks it). The engine (`engine/lib/access.js`) checks the signature against `https://flumeai.cloudflareaccess.com/cdn-cgi/access/certs` (kept an hour), the audience tag, the issuer and the expiry. If the email belongs to a person in `users` who is not disabled, it opens its own session (`via = access`) at once: the Access code is the only login. After "Log out" the header alone does not sign the person in again; the sign-in page offers "Continue as …".
