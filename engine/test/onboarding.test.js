@@ -102,7 +102,7 @@ test('the account onboarding checks what it saves, then the Hub offers the tour 
   assert.deepEqual(onb.tourState(id, 1), { offered: true, finished: true, known: true });
 });
 
-test('the owner of a new brand: account, then brand; what is vetoed is not kept, files are names and sizes', async () => {
+test('the owner of a new brand: account, then brand, with the ten questions; only what each question allows is kept', async () => {
   const id = person('Olga', fresh, 'owner'), olga = await login(id);
   assert.equal(onb.due({ id }), 'account');
   const r1 = await post('/onboarding/account', olga, { name: 'Olga', work: ['core', 'studio'] });
@@ -114,35 +114,68 @@ test('the owner of a new brand: account, then brand; what is vetoed is not kept,
   const data = JSON.parse(/<script type="application\/json" id="onb-data">([\s\S]*?)<\/script>/.exec(page)[1]);
   assert.equal(data.kind, 'brand');
   assert.equal(data.name, 'Sample brand', 'the name the brand was made with, to keep or change');
+  // the ten questions go to the page, each with why it is asked; "Not sure" kinds of answers stand alone
+  assert.equal(data.questions.length, 10);
+  assert.deepEqual(data.questions.map(q => q.key), ['sell', 'payer', 'for', 'why', 'stage', 'goals', 'have', 'channels', 'make', 'time']);
+  assert.ok(data.questions.every(q => q.q && q.why && q.short && (q.options.length || q.text)), 'a question, why it is asked, options or words');
+  assert.deepEqual(data.questions.find(q => q.key === 'channels').options.map(([k]) => k), ['tiktok', 'instagram', 'linkedin', 'unsure'], 'not only TikTok');
+  assert.deepEqual(data.answers, {});
 
   assert.equal((await post('/onboarding/brand', olga, { name: '' })).status, 400, 'a brand needs a name');
-  assert.equal((await post('/onboarding/brand', olga, { name: 'Bloom', link: 'not a link' })).status, 400);
+  assert.equal((await post('/onboarding/brand', olga, { name: 'Bloom', answers: { have: { pick: ['website'], text: 'not a link' } } })).status, 400, 'the website is a web address');
+  const tooMany = await post('/onboarding/brand', olga, { name: 'Bloom', answers: { goals: { pick: ['aware', 'customers', 'launch'] } } });
+  assert.equal(tooMany.status, 400);
+  assert.match((await tooMany.json()).error, /Pick up to 2/);
   assert.equal((await post('/onboarding/brand', olga, { name: 'Bloom', logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status, 400, 'a logo is a small PNG, JPEG or WebP');
   assert.equal(one('SELECT onboarded_at FROM brands WHERE id = ?', fresh).onboarded_at, null);
 
   const r2 = await post('/onboarding/brand', olga, {
-    name: 'Bloom', link: 'bloom.example', logo: PNG,
-    headline: { mode: 'write', text: '  Flowers by the hour  ' },
-    niche: { mode: 'write', text: 'Wrong niche' },
-    audience: { mode: 'files', files: [{ name: 'deck.pdf', size: 52000, data: 'ignored' }, { name: '' }] },
-    vetoed: ['niche', 'name'],
+    name: 'Bloom', logo: PNG,
+    answers: {
+      sell: { pick: ['product', 'made-up'], text: '  Flowers by the hour  ' },
+      payer: { pick: ['people'] },
+      for: { text: 'People who forget\r\nbirthdays' },
+      why: { pick: ['quality', 'unsure'], text: 'They are fresh' },
+      goals: { pick: ['customers', 'regular'] },
+      have: { pick: ['website', 'social'], text: 'bloom.example' },
+      channels: { pick: ['instagram', 'linkedin'] },
+      make: { pick: [], text: 'words where none are asked' },
+      nope: { pick: ['x'] },
+    },
   });
   assert.equal(r2.status, 200);
   assert.equal((await r2.json()).next, '/');
   const b = one('SELECT name, slug, onboarded_at FROM brands WHERE id = ?', fresh);
-  assert.equal(b.name, 'Bloom', 'the name cannot be vetoed');
+  assert.equal(b.name, 'Bloom');
   assert.equal(b.slug, 'sample', 'the address stays');
   assert.ok(b.onboarded_at);
   const setting = k => onb.brandSetting(fresh, k);
-  assert.equal(setting('link'), 'bloom.example');
   assert.equal(setting('logo'), PNG);
-  assert.deepEqual(JSON.parse(setting('headline')), { mode: 'write', text: 'Flowers by the hour', files: [] });
-  assert.equal(setting('niche'), null, 'a vetoed part is not kept');
-  assert.deepEqual(JSON.parse(setting('audience')), { mode: 'files', text: '', files: [{ name: 'deck.pdf', size: 52000 }] }, 'only the name and size of a file');
+  assert.equal(setting('link'), 'bloom.example', 'the website named in question 7');
+  assert.deepEqual(JSON.parse(setting('answers')), {
+    sell: { pick: ['product'], text: 'Flowers by the hour' },
+    payer: { pick: ['people'], text: '' },
+    for: { pick: [], text: 'People who forget\nbirthdays' },
+    why: { pick: ['unsure'], text: 'They are fresh' },
+    goals: { pick: ['customers', 'regular'], text: '' },
+    have: { pick: ['website', 'social'], text: 'bloom.example' },
+    channels: { pick: ['instagram', 'linkedin'], text: '' },
+  }, 'an unknown option or question is dropped, "Not sure yet" stands alone, a skipped question is not kept');
+  assert.equal(setting('headline'), null, 'the old headline, niche and audience steps are gone');
   assert.equal(onb.due({ id }), null);
   assert.equal((await get('/', olga)).status, 200, 'then the Hub');
   assert.equal((await (await get('/onboarding/tour.json', olga, {})).json()).offer, true, 'with the tour offered');
   assert.equal(one('SELECT name FROM brands WHERE id = 1').name, 'FeedMe', 'another brand is untouched');
+});
+
+test('every question can be skipped: a brand with only its name is set up', async () => {
+  const other = Number(run(`INSERT INTO brands (slug, name) VALUES ('quiet', 'Quiet')`).lastInsertRowid);
+  const id = person('Quinn', other, 'owner'), quinn = await login(id);
+  await post('/onboarding/account', quinn, { name: 'Quinn', work: ['studio'] });
+  const r = await post('/onboarding/brand', quinn, { name: 'Quiet', answers: { have: { pick: ['nothing'], text: 'ignored: no website picked' } } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(onb.brandSetting(other, 'answers')), { have: { pick: ['nothing'], text: '' } });
+  assert.equal(onb.brandSetting(other, 'link'), null);
 });
 
 test('editors and viewers of a brand that is not set up never get the brand onboarding', async () => {
