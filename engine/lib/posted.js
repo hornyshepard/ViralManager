@@ -35,8 +35,10 @@ export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 export const NUMBERS = { views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares', saves: 'Saves' };
 // The public numbers of a TikTok post made outside Vetto, read from a stats file (lib/stats-import.js).
 export const IMPORTED = 'import:tiktok';
-// A platform's numbers: TikTok's pulled, typed and imported ones; Instagram's are only typed.
-const sourcesOf = platform => (platform === 'instagram' ? ['typed:instagram'] : ['tiktok', 'typed:tiktok', IMPORTED]);
+// The same for an Instagram post: its likes and comments as the public page shows them (no views without a login).
+export const IMPORTED_INSTAGRAM = 'import:instagram';
+// A platform's numbers: TikTok's pulled, typed and imported ones; Instagram's typed and imported ones.
+const sourcesOf = platform => (platform === 'instagram' ? ['typed:instagram', IMPORTED_INSTAGRAM] : ['tiktok', 'typed:tiktok', IMPORTED]);
 
 const POST_ID = /tiktok\.com\/.*\/(?:video|photo)\/(\d+)/i;
 const SHORT = /^https:\/\/(vm|vt)\.tiktok\.com\//i;

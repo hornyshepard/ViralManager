@@ -21,6 +21,7 @@ import * as accountNumbers from '../lib/account-numbers.js';
 import * as plans from '../lib/account-plans.js';
 import { howItPosts } from './account-plans.js';
 import * as log from '../lib/results-log.js';
+import * as statsImport from '../lib/stats-import.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const posting = Router();
@@ -690,27 +691,57 @@ const accountFields = (a = {}) => html`
   <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. hongry"></label>
   <label class="check span2"><input type="hidden" name="provisional" value="0"><input type="checkbox" name="provisional" value="1" ${a.provisional ? raw('checked') : ''}> The name is provisional: not chosen yet</label>`;
 
-posting.get('/to-post/accounts', requireUser, (req, res) => {
+// The account files in the repository (creative/accounts/, lib/stats-import.js): what importing them would add, said
+// per account, with one Import button. The same file twice adds nothing, so the card goes quiet once they are in.
+const fmtCount = n => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en'));
+async function filesCard() {
+  const files = statsImport.accountFiles();
+  if (!files.length) return '';
+  const p = await statsImport.plan(files, { names: statsImport.NAMES });
+  const todo = p.posts.filter(x => x.action !== 'same');
+  const followers = p.followers.filter(x => x.action !== 'same');
+  const days = [...new Set(p.files.map(f => f.taken.day))].sort();
+  const per = [...new Map(todo.map(x => [x.key, x.account])).values()].map(a => {
+    const mine = todo.filter(x => x.key === a.key);
+    return html`<li><b>${a.name}</b> (@${a.handle}${a.platform === 'instagram' ? ', Instagram' : ''})${a.isNew ? html` <span class="pill">new account</span>` : ''}:
+      ${mine.filter(x => x.action === 'new').length} new posts, ${mine.filter(x => x.action !== 'new').length} newer numbers</li>`;
+  });
+  return html`<section class="card" id="files"><h2>Numbers from the account files</h2>
+    <p class="small muted">${p.files.length} files read from the public posts, ${days.length > 1 ? `${days[0]} to ${days.at(-1)}` : days[0]}. TikTok gives views, likes, saves, comments and shares; Instagram only likes and comments without a login.</p>
+    ${p.problems.length ? html`<p><b>Nothing can come in until these are fixed:</b></p><ul>${p.problems.map(x => html`<li>${x}</li>`)}</ul>`
+      : todo.length || followers.length ? html`<ul>${per}</ul>${followers.length ? html`<p class="small">Followers: ${followers.map(x => `${x.account.name} ${fmtCount(x.followers)} on ${x.day}`).join(' · ')}</p>` : ''}
+        <form method="post" action="/to-post/accounts/import"><button class="primary">Import</button></form>
+        <p class="small muted">Each post comes in as a piece made outside Vetto, on its account, with its numbers on the day they were read. A new account is provisional: rename it above.</p>`
+      : html`<p class="small">Everything in the files is in.</p>`}
+  </section>`;
+}
+
+posting.get('/to-post/accounts', requireUser, async (req, res) => {
   const rows = social.list({ archived: true });
   const apis = tiktok.accounts();
   const todayBy = posted.postedTodayBy();
+  const totals = accountNumbers.totals();
+  const files = await filesCard().catch(e => html`<section class="card" id="files"><h2>Numbers from the account files</h2><p>${e.message}</p></section>`);
   const apiSelect = a => html`<label class="span2">TikTok connection <select name="tiktok_account_id"><option value="">None: posted by hand</option>
     ${apis.map(x => html`<option value="${x.id}" ${x.id === a.tiktok_account_id ? raw('selected') : ''}>${accounts.label(x)}</option>`)}</select></label>`;
   res.send(page(req, 'Accounts', html`${flash(req)}
     ${pageHead({ title: 'Accounts', lead: 'The accounts the pieces are posted on. An account needs no TikTok connection: its posts are marked on Posting and their numbers typed. A TikTok account connected on the TikTok page can be linked here, so its drafts go there and its numbers are pulled.' })}
     ${tabs(ATLAS_TABS, req.path)}
     <section class="card" id="accounts"><h2>Accounts</h2>
-      ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Account</th><th>Where</th><th class="num">Today</th><th>ct</th><th></th></tr></thead><tbody>
-        ${rows.map(a => html`<tr id="account-${a.id}" class="${a.archived_at ? 'muted' : ''}"><td><b>${a.name}</b>${a.provisional ? html` <span class="pill">provisional</span>` : ''}<span class="meta">${a.handle ? `@${a.handle}` : 'no handle yet'}</span></td>
+      ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Account</th><th>Where</th><th class="num">Today</th><th class="num">Posts</th><th class="num">Views</th><th class="num">Likes</th><th class="num">Followers</th><th>ct</th><th></th></tr></thead><tbody>
+        ${rows.map(a => { const t = totals.get(a.id) || {}; return html`<tr id="account-${a.id}" class="${a.archived_at ? 'muted' : ''}"><td><b>${a.name}</b>${a.provisional ? html` <span class="pill">provisional</span>` : ''}<span class="meta">${a.handle ? `@${a.handle}` : 'no handle yet'}</span></td>
           <td>${a.archived_at ? 'archived' : social.howText(a)}</td>
           <td class="num">${todayBy.get(a.id) || 0}${a.daily_target ? ` / ${a.daily_target}` : ''}</td>
+          <td class="num">${t.posts || 0}</td><td class="num">${fmtCount(t.views)}</td><td class="num">${fmtCount(t.likes)}</td>
+          <td class="num">${fmtCount(t.followers)}${t.followersDay ? html`<span class="meta">${t.followersDay}</span>` : ''}</td>
           <td>${a.ct ? html`<code>${a.ct}</code>` : '–'}</td>
           <td>${a.archived_at ? '' : html`<a class="small" href="#how-${a.id}">How it posts</a>`}<details><summary class="small">Change</summary>
               <form method="post" action="/to-post/accounts/${a.id}" class="grid-form">${accountFields(a)}${a.platform === 'tiktok' ? apiSelect(a) : ''}
                 <div class="form-actions span2"><button class="primary">Save</button></div></form></details>
-            <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`)}
+            <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`; })}
       </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts of the test below (FMPT2, Fred Mey (PS2), Frank May (Real), Hongry Royalty), or run <code>node scripts/add-test-accounts.js --dry-run</code>.</p></div>`}
     </section>
+    ${files}
     <section class="card" id="add"><h2>Add an account</h2>
       <form method="post" action="/to-post/accounts" class="grid-form">
         ${accountFields()}
@@ -727,6 +758,14 @@ posting.post('/to-post/accounts', requireUser, (req, res) => {
     const id = social.add(req.body || {}, req.user.id);
     back(res, `/to-post/accounts#account-${id}`, `${social.get(id).name} is added.`);
   } catch (e) { back(res, '/to-post/accounts#add', e.message, true); }
+});
+
+posting.post('/to-post/accounts/import', requireUser, async (req, res) => {
+  try {
+    const p = await statsImport.plan(statsImport.accountFiles(), { names: statsImport.NAMES });
+    const r = statsImport.apply(p, { userId: req.user.id });
+    back(res, '/to-post/accounts#accounts', `Imported: ${r.pieces} new posts, ${r.snapshots + r.updated} numbers, ${r.followers} followers counts${r.accounts ? `, ${r.accounts} new accounts (provisional)` : ''}.`);
+  } catch (e) { back(res, '/to-post/accounts#files', e.message, true); }
 });
 
 posting.post('/to-post/accounts/:id', requireUser, (req, res) => {

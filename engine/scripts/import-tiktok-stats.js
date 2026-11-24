@@ -1,4 +1,4 @@
-// Brings in the TikTok posts made outside Vetto, with their numbers (lib/stats-import.js). Each row of a stats file
+// Brings in the TikTok and Instagram posts made outside Vetto, with their numbers (lib/stats-import.js). Each row of a stats file
 // becomes a finished piece and its post, on its account, and its numbers a snapshot read on the file's day. A comparison
 // file gives each account's followers on that day. The key is the video id in the post's link, so a post is never added
 // twice: a newer file adds new numbers to it, the same file again adds nothing.
@@ -11,6 +11,9 @@
 //   ... --taken "2026-10-19 10:52"   when the numbers were read; by default the day in the file's name, at noon
 // --brand names the brand the posts come into, by its slug. --accounts names the file whose "names" ({handle: name})
 // name a new account for a handle. Both are required.
+// The 2 Nov files: the same for the 5 TikTok accounts, followers from each profile page; the Instagram ones
+// (creative/accounts/instagram/<account>/) from each public post page: likes, comments, the day and the caption.
+//   node scripts/import-tiktok-stats.js --brand <slug> --accounts <file.json> ../creative/accounts/*/stats-2026-11-02.csv ../creative/accounts/instagram/*/stats-2026-11-02.csv ../creative/accounts/comparison-2026-11-02.csv
 // How the October files were made, for the daily refresh to come: yt-dlp 2026.08.19 read each public post with
 // --write-info-json, next to its video in creative/accounts/<account>/; a row is one .info.json: view_count, like_count,
 // save_count, comment_count, repost_count (shares), duration (seconds), description (caption) and track (sound).
@@ -80,9 +83,9 @@ p.problems.unshift(...missing);
 console.log(`Database: ${path.join(DATA_DIR, 'engine.db')}`);
 for (const f of p.files) console.log(`  ${f.name}: ${f.kind === 'posts' ? plural(f.rows, 'post') : plural(f.rows, 'account')}, read ${when(f.taken.at)}`);
 for (const a of p.accounts) {
-  const mine = p.posts.filter(x => x.handle === a.handle);
+  const mine = p.posts.filter(x => x.key === a.key);
   const how = a.problem ? `problem: ${a.problem}` : a.isNew ? 'new account, provisional' : `account #${a.account.id}${a.learnsHandle ? ', learns the handle' : ''}`;
-  console.log(`\n${a.name || '?'} (@${a.handle}): ${how} · ${plural(mine.length, 'post')}`);
+  console.log(`\n${a.name || '?'} (@${a.handle}${a.platform === 'instagram' ? ', Instagram' : ''}): ${how} · ${plural(mine.length, 'post')}`);
   for (const x of mine) {
     const n = x.numbers;
     console.log(`  ${ACTION[x.action].padEnd(11)} ${x.id}  ${when(x.postedAt).padEnd(14)} ${String(x.seconds ?? '–').padStart(3)} s  ${fmt(n.views).padStart(6)} views ${fmt(n.likes).padStart(4)} likes ${fmt(n.saves).padStart(3)} saves ${fmt(n.comments).padStart(3)} comments ${fmt(n.shares).padStart(3)} shares  ${x.photo ? '[photo] ' : ''}"${cut(x.caption, 50)}"${x.note ? `  (${x.note})` : ''}`);
@@ -95,7 +98,7 @@ if (p.skipped.length) console.log(`Skipped: ${p.skipped.join('; ')}.`);
 
 const by = k => p.posts.filter(x => x.action === k).length;
 const posts = new Set(p.posts.map(x => x.id)).size;
-const accounts = new Set(p.posts.map(x => x.handle)).size;
+const accounts = new Set(p.posts.map(x => x.key)).size;
 console.log(`\n${plural(p.posts.length, 'row')}: ${plural(posts, 'post')} on ${plural(accounts, 'account')}. ${plural(by('new'), 'new post')} (a piece made outside Vetto, its post and its numbers), ${plural(by('numbers'), 'new snapshot')} on posts already in, ${by('update')} to update, ${by('same')} already in.`);
 const added = p.accounts.filter(a => a.isNew).length;
 if (added) console.log(`${plural(added, 'new account')}, provisional: rename them on Posting → Accounts, or put a handle on an account that is there with --account handle=name.`);
