@@ -183,6 +183,47 @@ test('What\'s off?: the reasons tapped and the words typed come in as one line; 
   assert.equal(taste.compose(['A', 'A', ' B '], 'x'.repeat(300)).length, taste.REASON_MAX);
 });
 
+test('What Vetto learned: the reasons it reads, by reason; Forget stops reading one (the nos stay), Bring back undoes it', async () => {
+  fresh();
+  for (const w of ['Hook A', 'Hook B', 'Hook C']) taste.record({ kind: 'hook', userId: 1, what: w, reason: 'Too salesy' });
+  taste.record({ kind: 'variant', userId: 1, what: 'Variant D', reason: 'too salesy ' });
+  taste.record({ kind: 'variant', userId: 1, what: 'Variant E', reason: 'Looks AI' });
+  taste.record({ kind: 'variant', userId: 1, what: 'Variant F' });
+  const list = taste.learned();
+  assert.deepEqual(list.map(s => [s.reason, s.n]), [['too salesy', 4], ['Looks AI', 1]], 'the same words, case and spaces aside; a bare no is not a reason');
+  assert.deepEqual(list[0].items, ['Variant D', 'Hook C', 'Hook B'], 'the newest few');
+
+  const page = await get('/brand?g=shows');
+  assert.match(page, /<section class="bb-learning lr" id="learned">\s*<h3>What Vetto learned<\/h3>/);
+  assert.match(page, /<b>too salesy<\/b><small>From 4 nos · [^<]+ · like Variant D · Hook C · Hook B<\/small>/);
+
+  const r = await post('/brand/learned/forget', { reason: 'too salesy' });
+  assert.match(decodeURIComponent(r.headers.get('location')), /Forgotten\. Vetto stops reading it; the 4 nos stay\./);
+  assert.deepEqual(taste.learned().map(s => s.reason), ['Looks AI']);
+  assert.deepEqual(taste.forgotten().map(s => [s.reason, s.n]), [['too salesy', 4]]);
+  assert.doesNotMatch(taste.text({ limit: 10 }), /salesy/i, 'out of the prompts');
+  assert.ok(!taste.chips({ limit: 10 }).some(c => /salesy/i.test(c.reason)), 'out of the chips');
+  assert.ok(!taste.stacks().some(s => /salesy/i.test(s.reason)), 'out of the stacks');
+  assert.equal(one(`SELECT COUNT(*) AS n FROM taste_reasons WHERE reason LIKE '%salesy%'`).n, 4, 'the nos stay');
+  assert.match(await get('/brand?g=shows'), /<summary>Forgotten \(1\)<\/summary>[\s\S]*<s>too salesy<\/s>/);
+
+  // a no with several reasons (What's off?, piece 2a): each reason counts on its own, and forgetting one keeps the others
+  await post('/brand/learned/remember', { reason: 'too salesy' });
+  taste.record({ kind: 'hook', userId: 1, what: 'Hook G', reason: 'Too salesy, Weak opening: Café owners hate being sold to' });
+  assert.deepEqual(taste.units('Too salesy, Weak opening: Café owners hate being sold to'), ['Too salesy', 'Weak opening', 'Café owners hate being sold to']);
+  assert.deepEqual(taste.units('too formal, too long'), ['too formal, too long'], 'words typed before 2a stay one reason, commas and all');
+  assert.equal(taste.learned().find(s => s.key === 'too salesy').n, 5);
+  assert.ok(taste.learned().some(s => s.reason === 'Weak opening') && taste.learned().some(s => s.reason === 'Café owners hate being sold to'));
+  taste.forget('too salesy');
+  const text = taste.text({ limit: 10 });
+  assert.doesNotMatch(text, /salesy/i);
+  assert.match(text, /"Hook G" \(a hook from the hook matrix\): Weak opening: Café owners hate being sold to/, 'the rest of that no is still read');
+  await post('/brand/learned/remember', { reason: 'too salesy' });
+  assert.equal(taste.learned()[0].reason, 'Too salesy', 'its newest spelling names it');
+  assert.match(taste.text({ limit: 10 }), /salesy/i, 'read again');
+  assert.equal(taste.forget('no such reason'), 0);
+});
+
 test('the why in the background (a chip, JSON) and a back address that is not ours', async () => {
   fresh();
   const id = taste.record({ kind: 'radar_save', refId: 1, userId: 2, what: 'A save' });
