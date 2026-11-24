@@ -1,6 +1,6 @@
-// The frame (lib/html.js; rebrand stage 0a, round 16, 2 Nov 2026): the corner drawing opens the hub and the six spaces,
-// the lockup, the space's own tabs with Overview first, one Customize on page types A–E, the account icon (Account,
-// Settings, Log out). The head only on a space's base page; a crumb on an adjacent page. "+ Create" left the bar: each
+// The frame (lib/html.js). Since 24 Nov 2026 it is Veil: no bar; the wordmark and where you are open the map (a native
+// popover) of the five verbs, each with its space's pages, Overview first; one Customize on page types A–E, Search, the
+// account icon (Account, Settings, Log out). The head only on a space's base page; a crumb on an adjacent page. "+ Create" left the bar: each
 // way to start lives on its tab. Search (⌘K) stays as a shortcut and a native dialog; the seven places stay in a bar at
 // the bottom on a phone. Every old address stays. No count on the bar. Nothing is paid.
 import { test, before, after } from 'node:test';
@@ -23,12 +23,14 @@ const login = async uid => {
 };
 const get = async (u, cookie) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
 const header = t => t.match(/<header class="header r16-top[" ][\s\S]*?<\/header>/)[0];
-const topTabs = t => t.match(/<nav class="r16-tabs"[\s\S]*?<\/nav>/)[0];
-const switcher = t => t.match(/<div class="r16-sw"[\s\S]*?<\/nav>/)[0];
+// Veil's map, and in it the list of the page's own space ("Lens tabs"), as the bar's row of tabs was
+const veil = t => (t.match(/<div class="veil" id="veil"[\s\S]*?<p class="veil-hint">/) || [''])[0];
+const LIST_OF = { hub: 'Start', core: 'Core tabs', lens: 'Lens tabs', studio: 'Studio tabs', signal: 'Signal tabs', stage: 'Stage tabs' };
+const topTabs = t => { const sp = (t.match(/data-frame-space="(\w+)"/) || [])[1]; return (t.match(new RegExp(`<nav class="veil-rows" aria-label="${LIST_OF[sp]}">[\\s\\S]*?</nav>`)) || [''])[0]; };
 const tabbar = t => t.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)[0];
 const hrefs = s => [...s.matchAll(/<a [^>]*?href="([^"]+)"/g)].map(m => m[1]);
 const words = s => [...s.matchAll(/<span>([^<]+)<\/span><\/a>/g)].map(m => m[1]);
-const tabWords = s => [...s.matchAll(/>([^<>]+)<\/a>/g)].map(m => m[1]);
+const tabWords = s => [...s.matchAll(/<span class="veil-n">([^<]+)<\/span>/g)].map(m => m[1]);
 const current = s => [...s.matchAll(/<a [^>]*href="([^"]+)"[^>]*aria-current="(?:page|true)"/g)].map(m => m[1]);
 
 before(async () => {
@@ -45,29 +47,42 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const SPACE_HREFS = ['/', '/core', '/lens', '/studio', '/signal', '/stage', '/atlas'];
 const PLACE_HREFS = ['/', '/brand', '/radar', '/ideas', '/to-post/posted', '/campaigns', '/to-post/accounts'];
 const PLACE_WORDS = ['Hub', 'Core', 'Lens', 'Studio', 'Signal', 'Stage', 'Atlas'];
 
-test('the round 16 bar: the corner drawing opens the hub and the six spaces; the lockup; the space\'s own tabs, Overview first', async () => {
+test('Veil: no bar; the wordmark opens the map of the five verbs, each with its pages, Overview first; where you are is lit', async () => {
   for (const cookie of [admin, editor]) {
     const t = await get('/radar/patterns', cookie);
-    // the switcher: a <details>, so it opens without JavaScript; each space a link that plays switch B (data-space)
-    assert.match(header(t), /<details class="r16-switch"><summary class="r16-mono"[^>]*><img src="\/static\/brand\/spaces\/lens\.svg"/);
-    assert.deepEqual(hrefs(switcher(t)), SPACE_HREFS);
-    assert.deepEqual([...switcher(t).matchAll(/data-space="(\w+)"/g)].map(m => m[1]), ['hub', 'core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
-    assert.match(switcher(t), /class="lens here" aria-current="true"/);
-    assert.match(header(t), /<a class="lockup" href="\/lens">vetto<span>Lens<\/span><\/a>/);
+    // at rest: the wordmark and where you are, one button that opens the map (a popover: it opens without JavaScript)
+    assert.match(header(t), /<button type="button" class="veil-corner" id="veil-open" popovertarget="veil"/);
+    assert.match(header(t), /<span class="veil-place"><i class="veil-dot"><\/i>Lens<span class="veil-sep">\/<\/span><b>Patterns<\/b><\/span>/);
+    assert.match(header(t), /data-cmdk aria-label="Search \(⌘K\)"/, 'Search sits next to the account (24 Nov 2026)');
+    const map = veil(t);
+    assert.match(map, /<div class="veil" id="veil" popover aria-label="Map of Vetto">/);
+    assert.deepEqual([...map.matchAll(/<section class="veil-col[^"]*" data-verb="(\w+)"/g)].map(m => m[1]), ['start', 'understand', 'make', 'measure', 'grow']);
+    assert.match(map, /<section class="veil-col cur" data-verb="understand"/, 'the verb you are in');
+    assert.deepEqual([...map.matchAll(/<nav class="veil-rows" aria-label="([^"]+)">/g)].map(m => m[1]), ['Start', 'Lens tabs', 'Core tabs', 'Studio tabs', 'Signal tabs', 'Stage tabs']);
     assert.deepEqual(hrefs(topTabs(t)), ['/lens', '/radar', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
     assert.deepEqual(tabWords(topTabs(t)), ['Overview', 'Saves', 'Trends', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
+    assert.deepEqual(current(map), ['/radar/patterns'], 'one page lit in the whole map');
     // the bottom bar on a phone keeps the seven places, as it was
     assert.deepEqual(hrefs(tabbar(t)), PLACE_HREFS);
     assert.deepEqual(words(tabbar(t)), PLACE_WORDS);
-    // what left the bar: the places row, the previews, + Create, the visible search
-    for (const old of ['class="topnav"', 'class="menu create"', 'search-btn', 'id="dd"', 'class="nav-more"', 'class="sheet"']) {
+    // what left: the bar's verbs and tab row, the space switcher, the places row, the previews, + Create
+    for (const old of ['class="clar-verbs"', 'class="clar-row"', 'class="r16-switch"', 'class="r16-tabs"', 'class="topnav"', 'class="menu create"', 'id="dd"', 'class="nav-more"', 'class="sheet"']) {
       assert.ok(!t.includes(old), `the page no longer has ${old}`);
     }
   }
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'veil.css'), 'utf8');
+  assert.match(css, /html:has\(#veil:popover-open\) main#main/, 'the page blurs behind the map, without JavaScript too');
+  assert.match(await get('/radar', admin), /<script src="\/static\/fx\/veil\.js\?v=\w+" defer><\/script>/);
+  // the figures and the cards: signed-in only
+  const r = await fetch(`${base}/veil.json`, { headers: { cookie: editor } });
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.deepEqual(Object.keys(d.lines), ['start', 'understand', 'make', 'measure', 'grow']);
+  assert.match(d.cards['/radar'].s, /saved from TikTok and Instagram/);
+  assert.notEqual((await fetch(`${base}/veil.json`, { redirect: 'manual' })).status, 200);
   // the short address of each space is its round 16 dashboard (rebrand stage 0b, routes/dashboards.js)
   for (const short of ['/core', '/lens', '/studio', '/signal', '/stage', '/atlas']) {
     const r = await fetch(base + short, { redirect: 'manual', headers: { cookie: admin } });
@@ -76,7 +91,7 @@ test('the round 16 bar: the corner drawing opens the hub and the six spaces; the
   }
   for (const [space, tabs] of [['core', ['/core', '/brand', '/characters']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
     ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests', '/stage/spend']],
-    ['atlas', ['/atlas', '/to-post/accounts', '/connect']]]) {
+  ]) {
     const t = await get(`/${space}`, admin);
     assert.deepEqual(hrefs(topTabs(t)), tabs, space);
   }
@@ -86,14 +101,14 @@ test('the head only on a space\'s base page; a tab page opens on its content; an
   // base page: Overview lit, the head (label, title, line)
   const core = await get('/core', admin);
   assert.match(core, /data-frame="base"[^>]*data-page-type="A"/);
-  assert.match(topTabs(core), /<a href="\/core" class="on" aria-current="page">Overview<\/a>/);
+  assert.deepEqual(current(topTabs(core)), ['/core'], 'Overview lit');
   assert.match(core, /<div id="r16"[^>]*data-space="core"[\s\S]*<section class="head">[\s\S]*vetto · Core/, 'the head, drawn by the dashboard (stage 0b)');
   // a tab page: its tab lit, no head, no crumb, and the page does not draw the tabs a second time
   const radar = await get('/radar', admin);
   assert.match(radar, /data-frame="tab"/);
-  assert.match(topTabs(radar), /<a href="\/radar" class="on" aria-current="page">Saves<\/a>/);
+  assert.deepEqual(current(topTabs(radar)), ['/radar'], 'Saves lit');
   assert.ok(!radar.includes('r16-head') && !radar.includes('r16-crumbs'));
-  assert.ok(!radar.includes('<nav class="tabs" aria-label="Section">'), 'the space\'s tabs are in the bar only');
+  assert.ok(!radar.includes('<nav class="tabs" aria-label="Section">'), 'the space\'s tabs are in the map only');
   // adjacent pages: the crumb Space › Tab › Page, their tab lit (aria-current="true", not the page)
   for (const [u, crumb, lit] of [['/radar/download', ['/lens', '/radar'], '/radar'], ['/characters/put', ['/studio', '/productions'], '/productions'],
     ['/brand/book', ['/core', '/brand'], '/brand']]) {
@@ -145,7 +160,9 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   // The sprint tests left Signal's tabs (Q12): their own two tabs on their pages; Drops is Stage's (in the bar)
   assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
   assert.ok(!topTabs(await get('/learnings', admin)).includes('/sprints'));
-  assert.match(topTabs(await get('/drops', admin)), /<a href="\/campaigns" >Campaigns<\/a><a href="\/drops" class="on" aria-current="page">Drops<\/a>/);
+  const drops = topTabs(await get('/drops', admin));
+  assert.deepEqual(hrefs(drops).slice(0, 3), ['/stage', '/campaigns', '/drops']);
+  assert.deepEqual(current(drops), ['/drops']);
 });
 
 test('each page lights its space at the bottom', async () => {
@@ -176,7 +193,7 @@ test('no count on the bar', async () => {
 
 test('search: a native dialog with the places and the commands; saves and pieces from /search.json', async () => {
   const t = await get('/radar', editor);
-  assert.ok(!header(t).includes('search-btn'), 'no visible Search in the bar: ⌘K stays as a keyboard shortcut');
+  assert.equal((header(t).match(/data-cmdk/g) || []).length, 1, 'one Search button next to the account (24 Nov 2026), and ⌘K');
   const dlg = t.match(/<dialog class="cmdk" id="cmdk"[\s\S]*?<\/dialog>/)[0];
   assert.match(dlg, /role="combobox"/);
   for (const href of [...PLACE_HREFS, '/radar/patterns', '/footage', '/characters/put', '/radar/download', '/radar?add=1', '/to-post/tonight', '/to-post']) assert.ok(hrefs(dlg).includes(href), href);

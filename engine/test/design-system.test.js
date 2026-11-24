@@ -34,7 +34,8 @@ test('Spectrum only on the primary action and the current place in the menu; the
   // (15 Oct 2026): the live glow of the places' preview (public/fx/glow.js), an image in its own slot, whose still
   // picture is a quiet tint over the grey tiles (.d-media::after). Indigo is not counted: it is the focus, the chosen
   // one and a tick.
-  const allowed = /^(button\.primary, \.button\.primary|\.nav-link\.on::after|\.topnav a\[aria-current\]::after|\.tabbar a\[aria-current\]::before|\.d-media::after)$/;
+  // Veil (24 Nov 2026): the line under the verb you are in, in the map, is the menu's current place.
+  const allowed = /^(button\.primary, \.button\.primary|\.veil-w::after|\.nav-link\.on::after|\.topnav a\[aria-current\]::after|\.tabbar a\[aria-current\]::before|\.d-media::after)$/;
   const spectrum = /--v-(spectrum|red|orange|yellow|green|cyan|pink)\b/;
   const files = fs.readdirSync(path.join(ROOT, 'public')).filter(f => f.endsWith('.css') && !['theme.css', 'fonts.css'].includes(f));
   const seen = new Set();

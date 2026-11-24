@@ -1,0 +1,201 @@
+/* Veil, the hidden menu (24 Nov 2026; lib/html.js veilMap, public/veil.css). The map is a native popover, so it opens,
+   closes on Esc and on a click outside without this file. This file adds:
+   - the figures on the rows, the dot where something waits and the line under each verb, from GET /veil.json (lib/veil.js),
+     fetched when the mouse reaches the wordmark or the map opens;
+   - the verb you point at: its pages unfold, the others go pale, a thin ink line slides under it, the word moves its
+     space's way (Understand pulls into focus, Make paints, Measure sends a wave, Grow lifts, Start presses);
+   - the page you point at: a white highlight slides behind it and a card shows its line and a small picture of what is inside;
+   - keys: ← → change verb, ↑ ↓ move, Enter opens, 1–5 jump; typing finds a page; the page softens under the wordmark. */
+(() => {
+  const pop = document.getElementById('veil');
+  if (!pop || typeof pop.showPopover !== 'function') return;
+  const root = document.documentElement;
+  root.classList.add('veil-js');
+  const box = pop.querySelector('.veil-cols');
+  const cols = [...pop.querySelectorAll('.veil-col')];
+  const here = document.querySelector('.veil-top')?.dataset.verb || cols[0]?.dataset.verb;
+  const opener = document.getElementById('veil-open');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const own = u => (typeof window.vettoPath === 'function' ? window.vettoPath(u) : u);
+  const rel = (el, to) => { const a = el.getBoundingClientRect(), b = to.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; };
+
+  // letters, for the wave; the order of each row, for the cascade
+  pop.querySelectorAll('.veil-w').forEach(w => {
+    const t = w.textContent; w.textContent = '';
+    [...t].forEach((c, j) => { const s = document.createElement('span'); s.className = 'ch'; s.style.setProperty('--j', j); s.textContent = c; w.append(s); });
+  });
+
+  const mk = cls => { const el = document.createElement('div'); el.className = cls; box.append(el); return el; };
+  const hl = mk('veil-hl'), ink = mk('veil-ink'), card = mk('veil-card');
+  card.setAttribute('aria-hidden', 'true');
+  const typed = document.createElement('div'); typed.className = 'veil-typed'; typed.setAttribute('aria-live', 'polite'); pop.append(typed);
+
+  // ---------------------------------------------------------------- the numbers
+  let data = null, loading = null;
+  const load = () => loading || (loading = fetch('/veil.json', { headers: { accept: 'application/json' }, credentials: 'same-origin' })
+    .then(r => (r.ok ? r.json() : null)).then(d => { data = d; fill(); }).catch(() => { data = null; }));
+  function fill() {
+    if (!data) return;
+    pop.querySelectorAll('[data-m]').forEach(el => { el.textContent = data.cards?.[el.dataset.m]?.m || ''; });
+    pop.querySelectorAll('.veil-row').forEach(a => a.classList.toggle('flag', Boolean(data.cards?.[a.dataset.href]?.f)));
+    pop.querySelectorAll('[data-line]').forEach(el => { const t = data.lines?.[el.dataset.line]; if (t) el.textContent = t; });
+    const on = pop.querySelector('.veil-row.on'); if (on) showCard(on, true);
+  }
+
+  // ---------------------------------------------------------------- the verb you point at
+  let hotK = null, timer = null;
+  const colOf = k => cols.find(c => c.dataset.verb === k);
+  function hot(k, now) {
+    clearTimeout(timer);
+    const run = () => {
+      const col = colOf(k); if (!col) return;
+      if (hotK !== k) {
+        cols.forEach(c => c.classList.toggle('hot', c === col));
+        hotK = k; slide(null); hideCard();
+        const w = col.querySelector('.veil-w');
+        if (!reduced) { pop.querySelectorAll('.veil-w.mo').forEach(x => x !== w && x.classList.remove('mo')); w.classList.remove('mo'); void w.offsetWidth; w.classList.add('mo'); }
+      }
+      const r = rel(col.querySelector('.veil-w'), box);
+      ink.style.width = `${r.w}px`; ink.style.transform = `translate(${r.x}px, ${r.y + r.h + 8}px)`;
+      ink.classList.toggle('on', k !== here);
+    };
+    now ? run() : (timer = setTimeout(run, 70));   // a short wait, so crossing a column on the way does not flicker
+  }
+  cols.forEach(c => {
+    c.addEventListener('mouseenter', () => hot(c.dataset.verb));
+    c.addEventListener('focusin', () => hot(c.dataset.verb, true));
+  });
+
+  // ---------------------------------------------------------------- the page you point at: highlight and card
+  function slide(a) {
+    if (!a) { hl.classList.remove('on'); pop.querySelectorAll('.veil-row.on').forEach(x => x.classList.remove('on')); return; }
+    const r = rel(a, box), first = !hl.classList.contains('on');
+    hl.style.setProperty('--veil-c', getComputedStyle(a).getPropertyValue('--veil-c'));
+    if (first) hl.classList.add('jump');
+    hl.style.width = `${r.w}px`; hl.style.height = `${r.h}px`; hl.style.transform = `translate(${r.x}px, ${r.y}px)`;
+    if (first) { void hl.offsetWidth; hl.classList.remove('jump'); }
+    hl.classList.add('on');
+    pop.querySelectorAll('.veil-row.on').forEach(x => x !== a && x.classList.remove('on'));
+    a.classList.add('on');
+  }
+  let cardKey = '', cardOff = null;
+  function showCard(a, again) {
+    const c = data?.cards?.[a.dataset.href];
+    if (!c || matchMedia('(max-width: 767px)').matches) { hideCard(); return; }
+    clearTimeout(cardOff);
+    const col = a.closest('.veil-col'), cr = rel(col, box), ar = rel(a, box), W = 320;
+    let x = cr.x + Math.max(cr.w, 176) + 24;
+    if (x + W > box.clientWidth - 16) x = cr.x - W - 24;
+    if (again || cardKey !== a.dataset.href) {
+      cardKey = a.dataset.href;
+      card.style.setProperty('--veil-c', getComputedStyle(a).getPropertyValue('--veil-c'));
+      const verb = col.querySelector('.veil-w').textContent;
+      card.innerHTML = `<div class="veil-cbox"><div class="veil-chd"><i class="veil-dot"></i><span>${esc(verb)}</span>${c.m ? `<span>${esc(c.m)}</span>` : ''}</div>
+        <div class="veil-ctt">${esc(a.querySelector('.veil-n').textContent)}</div><p class="veil-csm">${esc(c.s || '')}</p>
+        <div class="veil-vz">${viz(c.v)}</div><div class="veil-cft"><span>${a.classList.contains('cur') ? 'You are here' : esc(data.asOf ? `As of ${data.asOf}` : '')}</span><span>Open <kbd>Enter</kbd></span></div></div>`;
+    }
+    const h = card.offsetHeight || 240, viewH = pop.clientHeight - box.offsetTop;
+    const y = Math.max(0, Math.min(ar.y - 64, viewH - h - 96));
+    const first = !card.classList.contains('on');
+    if (first) card.classList.add('jump');
+    card.style.transform = `translate(${Math.max(8, x)}px, ${y}px)`;
+    if (first) { void card.offsetWidth; card.classList.remove('jump'); }
+    card.classList.add('on');
+  }
+  function hideCard() { clearTimeout(cardOff); cardOff = setTimeout(() => { card.classList.remove('on'); cardKey = ''; }, 140); }
+  pop.querySelectorAll('.veil-row').forEach(a => {
+    const enter = () => { slide(a); showCard(a); };
+    a.addEventListener('mouseenter', enter); a.addEventListener('focus', enter);
+  });
+  cols.forEach(c => c.querySelectorAll('.veil-rows').forEach(nav => nav.addEventListener('mouseleave', () => { slide(null); hideCard(); })));
+
+  // the small picture of a page, from lib/veil.js: [kind, ...]
+  function viz(v) {
+    if (!Array.isArray(v)) return '';
+    const [kind, a, b, c] = v;
+    const bars = vals => { const max = Math.max(1, ...vals); return `<span class="vz-bars">${vals.map((x, k) => `<i style="--k:${k};height:${Math.round((x / max) * 100)}%"></i>`).join('')}</span>`; };
+    switch (kind) {
+      case 'kpi': return `<div class="vz-kpi"><div class="big">${esc(a)}<small>${esc(b)}</small></div>${Array.isArray(c) && c.some(Boolean) ? bars(c.slice(-12)) : ''}</div>`;
+      case 'bars': return a.some(Boolean) ? bars(a) : '';
+      case 'thumbs': return `<div class="vz-thumbs">${a.map((u, k) => `<img src="${esc(own(u))}" alt="" loading="lazy" decoding="async" style="--k:${k}">`).join('')}</div>`;
+      case 'chips': return `<div class="vz-chips">${a.map((t, k) => `<span style="--k:${k}">${esc(t)}</span>`).join('')}</div>`;
+      case 'list': return `<div class="vz-list">${a.map(([x, y], k) => `<div style="--k:${k}"><span>${esc(x)}</span><span>${esc(y)}</span></div>`).join('')}</div>`;
+      case 'prog': return `<div class="vz-prog">${a.map(([x, p], k) => `<div style="--k:${k};--p:${Math.max(0, Math.min(100, Number(p) || 0))}%"><span>${esc(x)}</span><b>${esc(p)}%</b><em></em></div>`).join('')}</div>`;
+      case 'people': return `<div class="vz-people">${a.map(([u, n, s], k) => `<div style="--k:${k}"><img src="${esc(own(u))}" alt="" loading="lazy" decoding="async"><span>${esc(n)}<small>${esc(s)}</small></span></div>`).join('')}</div>`;
+      case 'text': return `<div class="vz-text">${a.map((t, k) => `<p style="--k:${k}">${esc(t)}</p>`).join('')}</div>`;
+      case 'line': {
+        const vals = a.map(Number).filter(Number.isFinite); if (vals.length < 2) return '';
+        const max = Math.max(1, ...vals), W = 280, H = 84;
+        const pts = vals.map((x, i) => [Math.round((i * W) / (vals.length - 1)), Math.round(H - (x / max) * (H - 8))]);
+        const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' '), e = pts[pts.length - 1];
+        return `<div class="vz-line"><svg viewBox="0 0 280 88" preserveAspectRatio="none" aria-hidden="true"><line class="gd" x1="0" y1="87" x2="280" y2="87"/><path class="ar" d="${d} L280,88 L0,88 Z"/><path class="ln" pathLength="1" d="${d}"/><circle class="ed" cx="${e[0]}" cy="${e[1]}" r="4"/></svg></div>`;
+      }
+    }
+    return '';
+  }
+
+  // ---------------------------------------------------------------- typing finds a page
+  let q = '', first = null;
+  function find() {
+    box.classList.toggle('typing', Boolean(q));
+    first = null; slide(null);
+    cols.forEach(c => {
+      let any = false; const verb = c.querySelector('.veil-w').textContent.toLowerCase();
+      c.querySelectorAll('.veil-row').forEach(a => {
+        const name = a.querySelector('.veil-n').textContent.toLowerCase();
+        const hit = !q || name.includes(q) || verb.startsWith(q);
+        a.classList.toggle('miss', !hit);
+        if (hit) { any = true; if (q && !first) first = a; }
+      });
+      c.classList.toggle('nomatch', Boolean(q) && !any);
+    });
+    if (first) { slide(first); showCard(first); } else hideCard();
+    if (!q) { hotK = null; hot(here, true); }
+    typed.classList.toggle('on', Boolean(q));
+    typed.innerHTML = q ? `<b>${esc(q)}</b><span>${first ? '<kbd>Enter</kbd> opens' : 'Nothing by that name'} · <kbd>Esc</kbd> closes</span>` : '';
+  }
+
+  // ---------------------------------------------------------------- keys
+  pop.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.length === 1 && (/[a-z]/i.test(e.key) || (q && /[0-9 ]/.test(e.key)))) { e.preventDefault(); q = (q + e.key.toLowerCase()).slice(0, 24); find(); return; }
+    if (e.key === 'Backspace' && q) { e.preventDefault(); q = q.slice(0, -1); find(); return; }
+    if (e.key === 'Enter' && q && first) { e.preventDefault(); location.assign(first.href); return; }
+    if (!q && /^[1-5]$/.test(e.key)) { const c = cols[Number(e.key) - 1]; if (c) { hot(c.dataset.verb, true); c.querySelector('.veil-row')?.focus(); } return; }
+    const col = colOf(hotK); if (!col) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const i = cols.indexOf(col), next = cols[(i + (e.key === 'ArrowRight' ? 1 : -1) + cols.length) % cols.length];
+      hot(next.dataset.verb, true); setTimeout(() => next.querySelector('.veil-row')?.focus(), 80);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const f = [...col.querySelectorAll('.veil-verb, .veil-row')], i = f.indexOf(document.activeElement);
+      f[Math.max(0, Math.min(f.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    }
+  });
+
+  // ---------------------------------------------------------------- open and close
+  pop.addEventListener('toggle', e => {
+    if (e.newState === 'open') {
+      root.classList.add('veil-on'); root.classList.remove('veil-peek');
+      q = ''; find(); load();
+      hotK = null; hot(here, true);
+      setTimeout(() => { const c = colOf(here); (c?.querySelector('.veil-row.cur') || c?.querySelector('.veil-row'))?.focus({ preventScroll: true }); }, reduced ? 0 : 420);
+    } else {
+      root.classList.remove('veil-on');
+      q = ''; typed.classList.remove('on'); box.classList.remove('typing'); slide(null); card.classList.remove('on');
+      opener?.focus({ preventScroll: true });
+    }
+  });
+  if (opener) {
+    opener.addEventListener('mouseenter', () => { if (!pop.matches(':popover-open')) root.classList.add('veil-peek'); load(); });
+    opener.addEventListener('mouseleave', () => root.classList.remove('veil-peek'));
+    opener.addEventListener('focus', load, { once: true });
+  }
+  // once the page scrolls, the corner and the buttons get their own glass
+  const scrolled = () => root.classList.toggle('veil-scrolled', scrollY > 8);
+  addEventListener('scroll', scrolled, { passive: true }); scrolled();
+  // the search opens over the map: the map closes first
+  document.addEventListener('click', e => { if (e.target.closest?.('[data-cmdk]') && pop.matches(':popover-open')) pop.hidePopover(); }, true);
+})();

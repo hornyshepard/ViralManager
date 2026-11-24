@@ -3,7 +3,7 @@
 // Every page, by its route. A route not listed takes the space of the longest listed route it starts with
 // (/productions/:id/file/:n is a file of /productions/:id). Hub also holds the public pages and the machine's own paths.
 export const PAGES = {
-  hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/login', '/join/:token', '/account', '/help', '/admin/users', '/admin/people', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy', '/legal/privacy.html',
+  hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/login', '/join/:token', '/account', '/help', '/admin/users', '/admin/people', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy', '/legal/privacy.html',
     '/legal/terms', '/legal/terms.html', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
     '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour',
@@ -67,7 +67,7 @@ export const TYPES = {
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
-  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour',
+  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/onboarding/tour.json', '/onboarding/tour',
   '/publications/:id', '/flows/api/:id'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);

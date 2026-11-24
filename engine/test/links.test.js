@@ -196,11 +196,11 @@ test('a brand without tracked links or downloads: no Links or Downloads tab, and
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'owner', 'm-tess-links');
   const tess = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
   const get = u => fetch(`${base}/b/testbrand${u}`, { redirect: 'manual', headers: { cookie: tess } });
-  const tabsOf = async () => /<nav class="r16-tabs"[^>]*>([\s\S]*?)<\/nav>/.exec(await (await get('/signal')).text())?.[1] || '';
+  const tabsOf = async () => /<nav class="veil-rows" aria-label="Signal tabs">([\s\S]*?)<\/nav>/.exec(await (await get('/signal')).text())?.[1] || '';
   run(`INSERT INTO tracked_links (brand_id, code, kind) VALUES (?, 'tb_abc', 'bio')`, T);
 
-  assert.match(await tabsOf(), /href="\/links"[^>]*>Links</, 'on: the Links tab');
-  assert.match(await tabsOf(), /href="\/downloads"[^>]*>Downloads</);
+  assert.match(await tabsOf(), /href="\/links"[^>]*><span class="veil-n">Links</, 'on: the Links tab');
+  assert.match(await tabsOf(), /href="\/downloads"[^>]*><span class="veil-n">Downloads</);
   assert.equal((await go('tb_abc')).headers.get('location'), 'https://garden.example/l?c=tb_abc');
 
   await withTestBrand(() => saveKitGroup(T, 'capabilities', { ...TESTBRAND_KIT.capabilities, tracked_links: false, downloads: false }));
