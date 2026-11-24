@@ -359,7 +359,7 @@ ideasRouter.post('/ideas/:id/remix', requireUser, remixLimit, (req, res) => {
     spawn(remix.write(remix.start(id, req.user.id, { note: req.body?.note, accountId: account?.id })));
     const titles = before?.status === 'done' ? before.remixes.map(x => x.title).filter(Boolean) : [];
     const note = String(req.body?.note ?? '').trim();
-    const why = titles.length ? taste.record({ kind: 'remix', refId: id, userId: req.user.id, what: titles.join(' / '), reason: note }) : null;
+    const why = titles.length ? taste.record({ kind: 'remix', refId: id, userId: req.user.id, what: titles.join(' / '), reason: note, shown: titles }) : null;
     if (why && !note) return res.redirect(askWhy(`/ideas/${id}?tab=plan#remix`, why));
     backToRemix(res, id);
   } catch (e) { backToRemix(res, id, e.message, true); }

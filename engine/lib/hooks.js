@@ -81,6 +81,8 @@ export function choose(id, cell, verdict, userId = null) {
   const c = m?.result?.cells?.find(x => cellKey(x.segment, x.format) === cell);
   if (!c || !['keep', 'veto'].includes(verdict)) return false;
   const ref = m.id * 100 + c.segment * 10 + c.format, was = m.choices[cell];
+  // the matrix's cells in the order on the page (routes/marketing.js matrix: row by row, who then format)
+  const shown = [...m.result.cells].sort((x, y) => x.segment - y.segment || x.format - y.format).map(x => cellKey(x.segment, x.format));
   // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
   const subject = { type: 'hook_cell', id: ref }, kept = ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
   const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `hook_choices:${ref}:keep:${kept}`, dedupeKey: `hook_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
@@ -93,10 +95,10 @@ export function choose(id, cell, verdict, userId = null) {
   run(`INSERT INTO hook_choices (brand_id, matrix_id, cell, verdict, chosen_by) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(matrix_id, cell) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, B(), m.id, cell, verdict, userId);
   if (was === 'keep') undoKeep();
-  if (verdict === 'veto') taste.record({ kind: 'hook', refId: ref, verdict: 'no', userId, what: c.hear || c.read });
+  if (verdict === 'veto') taste.record({ kind: 'hook', refId: ref, verdict: 'no', userId, what: c.hear || c.read, shown });
   else {
     if (was === 'veto') taste.withdraw('hook', ref);
-    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `hook_choices:${ref}:keep:${kept + 1}`, payload: { what: c.hear || c.read, verdict_label: 'keep', taste_kind: 'hook' } });
+    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `hook_choices:${ref}:keep:${kept + 1}`, payload: { what: c.hear || c.read, verdict_label: 'keep', taste_kind: 'hook', shown } });
   }
   return true;
 }

@@ -224,3 +224,48 @@ test('savePlan records keep on adapt_plan', async () => {
   assert.throws(() => adapt.savePlan(item, mid, 1));
   assert.equal(rows().length, before + 1);
 });
+
+// R16: keep/veto/edit records carry what was shown, in order, the checker's pick, and before/after for edits.
+const tasteRow = id => db.prepare('SELECT * FROM taste_reasons WHERE id = ?').get(id);
+test('a taste record keeps shown order, checker pick and before/after on its row and in its ledger event', () => {
+  const before = rows().length;
+  const no = taste.record({ kind: 'hook', refId: 9001, what: 'B', shown: ['A', 'B', 'C'], checker: 'A', userId: 1 });
+  const ed = taste.record({ kind: 'hook', refId: 9002, verdict: 'edit', what: 'new words', before: 'old words', after: 'new words', userId: 1 });
+  const plain = taste.record({ kind: 'hook', refId: 9003, what: 'plain', userId: 1 });
+  assert.deepEqual([JSON.parse(tasteRow(no).shown_order), tasteRow(no).checker_pick], [['A', 'B', 'C'], 'A']);
+  assert.deepEqual([tasteRow(ed).before_text, tasteRow(ed).after_text], ['old words', 'new words']);
+  assert.deepEqual([tasteRow(plain).shown_order, tasteRow(plain).checker_pick, tasteRow(plain).before_text], [null, null, null]);
+  const r = rows().slice(before);
+  assert.deepEqual(JSON.parse(r[0].payload), { what: 'B', taste_kind: 'hook', shown: ['A', 'B', 'C'], checker: 'A' });
+  assert.deepEqual(JSON.parse(r[1].payload).changes, [{ field: 'text', before: 'old words', after: 'new words' }]);
+  assert.deepEqual(JSON.parse(r[2].payload), { what: 'plain', taste_kind: 'hook' });
+});
+
+test('hook and store keep/veto carry the order the page showed', () => {
+  const grid = [{ segment: 1, format: 0, hear: 'b1' }, { segment: 0, format: 1, hear: 'a2' }, { segment: 0, format: 0, hear: 'a1' }];
+  const mid = Number(run('INSERT INTO hook_matrices (brand_id, brief, status, result) VALUES (?, ?, ?, ?)', B(), 'b', 'done', JSON.stringify({ cells: grid })).lastInsertRowid);
+  const rid = Number(run('INSERT INTO store_reads (brand_id, app_id, country, data) VALUES (?, ?, ?, ?)', B(), '1', 'nl', '{}').lastInsertRowid);
+  const aid = Number(run('INSERT INTO store_audits (brand_id, read_id, status, result) VALUES (?, ?, ?, ?)', B(), rid, 'done',
+    JSON.stringify({ texts: [{ field: 'title', next: 'T' }, { field: 'subtitle', next: 'S' }] })).lastInsertRowid);
+  const before = rows().length;
+  hooks.choose(mid, 'A2', 'keep', 1); hooks.choose(mid, 'B1', 'veto', 1);
+  store.choose(aid, 'subtitle', 'keep', 1); store.choose(aid, 'title', 'veto', 1);
+  const r = rows().slice(before).map(x => JSON.parse(x.payload).shown);
+  assert.deepEqual(r, [['A1', 'A2', 'B1'], ['A1', 'A2', 'B1'], ['title', 'subtitle'], ['title', 'subtitle']]);
+  const veto = db.prepare(`SELECT shown_order FROM taste_reasons WHERE kind = 'hook' AND ref_id = ?`).get(mid * 100 + 10);
+  assert.deepEqual(JSON.parse(veto.shown_order), ['A1', 'A2', 'B1']);
+});
+
+test('a proposal used by an edit records the proposal\'s words before and the saved entry after', () => {
+  const rule = Number(run(`INSERT INTO brand_rules (brand_id, position, section, rule, yes_example) VALUES (?, 99, 'Voice', 'Old rule.', 'old yes')`, B()).lastInsertRowid);
+  const p = proposals.propose({ ruleId: rule, yes: 'proposed yes', source: 'test' });
+  run('UPDATE brand_rules SET yes_example = ? WHERE id = ?', 'their own yes', rule);
+  const before = rows().length;
+  proposals.editedIn(p, 1);
+  proposals.editedIn(p, 1);
+  const r = rows().slice(before);
+  assert.deepEqual(brief(r), ['change/edit'], 'once: a second save of the form records nothing');
+  assert.deepEqual(JSON.parse(r[0].payload).changes, [{ field: 'text', before: 'proposed yes', after: 'their own yes' }]);
+  const t = db.prepare(`SELECT before_text, after_text, verdict FROM taste_reasons WHERE kind = 'brand_proposal' AND ref_id = ?`).get(p);
+  assert.deepEqual({ ...t }, { before_text: 'proposed yes', after_text: 'their own yes', verdict: 'edit' });
+});

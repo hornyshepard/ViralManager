@@ -163,6 +163,55 @@ test('each manual scan has its own key, so a second Scan now the same day is a n
   for (const k of keys) assert.match(k, /^trend:1:2026-11-19:manual:[0-9a-f-]{36}:desk%20setup$/);
 });
 
+// Two connected TikTok accounts of brand 1 (and one disconnected, one of another brand): the scan searches every term
+// for each connected one, each with its own key and row.
+const connect = (brandId, gone = null) => Number(run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, display_name, disconnected_at) VALUES (?, 'demo', ?, 'acct', ?)`,
+  brandId, `open-${Math.random()}`, gone).lastInsertRowid);
+const dropAccounts = () => run('DELETE FROM tiktok_accounts WHERE brand_id IN (1, ?)', BRAND2);
+
+test('the daily scan searches every term once per connected account, each with its own key', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']); dropAccounts();
+  const a1 = connect(1), a2 = connect(1);
+  connect(1, '2026-11-01'); connect(BRAND2);
+  const keys = [];
+  const f = async (url, opts) => { keys.push(opts.headers['Idempotency-Key']); return res(200, {}); };
+  const r = await trends.scan('daily', f, new Date('2026-11-19T10:00:00Z'));
+  assert.equal(r.accounts, 2);
+  assert.equal(r.terms, 4, '2 terms x 2 connected accounts');
+  assert.deepEqual(keys, [a1, a2].flatMap(a => ['desk%20setup', 'cable%20tidy'].map(t => `trend:1:2026-11-19:daily:a${a}:${t}`)));
+  assert.deepEqual(scans().map(x => x.account_id), [a1, a1, a2, a2]);
+  // the same day again: the same keys, so treg replays instead of charging twice
+  const again = [];
+  await trends.scan('daily', async (url, opts) => { again.push(opts.headers['Idempotency-Key']); return res(200, {}); }, new Date('2026-11-19T18:00:00Z'));
+  assert.deepEqual(again, keys);
+  dropAccounts();
+});
+
+test('a manual scan with accounts: one fresh run id shared by its calls, a new one per press', async () => {
+  reset(); setTerms(['desk setup']); dropAccounts();
+  const a1 = connect(1), a2 = connect(1);
+  const keys = [];
+  const f = async (url, opts) => { keys.push(opts.headers['Idempotency-Key']); return res(200, {}); };
+  await trends.scan('manual', f); await trends.scan('manual', f);
+  assert.equal(keys.length, 4);
+  assert.equal(new Set(keys).size, 4);
+  const run1 = keys.slice(0, 2).map(k => k.split(':')[4]), run2 = keys.slice(2).map(k => k.split(':')[4]);
+  assert.equal(run1[0], run1[1]); assert.notEqual(run1[0], run2[0]);
+  assert.match(keys[0], new RegExp(`:a${a1}:desk%20setup$`)); assert.match(keys[1], new RegExp(`:a${a2}:desk%20setup$`));
+  dropAccounts();
+});
+
+test('the trend cap stops a per-account scan between accounts', async () => {
+  reset(); setTerms(['desk setup']); dropAccounts();
+  connect(1); connect(1);
+  setLimits(1, { subcaps: { trend: 0.004 } });
+  const f = fakeFetch({ 'desk setup': { items: [item('1')] } });
+  const r = await trends.scan('manual', f);
+  assert.equal(r.stopped, 'cap');
+  assert.equal(f.calls.length, 1, 'the second account is not searched once the cap is reached');
+  dropAccounts();
+});
+
 test('scan writes one cost event per term', async () => {
   reset(); setTerms(['desk setup', 'cable tidy']);
   const events = () => all(`SELECT subject_id, dedupe_key, payload FROM learning_events WHERE brand_id = 1 AND kind = 'cost' AND action = 'trend_scan' ORDER BY id`);

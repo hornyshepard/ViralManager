@@ -128,8 +128,16 @@ export function setSummary(ruleId, text) {
 export const summaryStale = r => Boolean(r?.summary && r.summary_of && r.summary_of !== textSig(r.rule));
 
 // After "Edit", a person saved the entry's form with the proposal's words in it: the proposal is used, by their edit.
-export function editedIn(id, userId = null) {
-  run(`UPDATE brand_proposals SET status = 'used', decided_how = 'edit', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ? AND status = 'pending'`, userId, Number(id), B());
+// The edit goes to the taste log with before (the proposal's words) and after (what the entry says now). ruleId: the
+// entry saved, when the proposal had none (a new section).
+const PARTS = [['text', 'rule'], ['yes_example', 'yes_example'], ['no_example', 'no_example']];
+export function editedIn(id, userId = null, ruleId = null) {
+  const p = get(id);
+  const done = run(`UPDATE brand_proposals SET status = 'used', decided_how = 'edit', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ? AND status = 'pending'`, userId, Number(id), B()).changes > 0;
+  if (!done || !p) return;
+  const rule = one('SELECT * FROM brand_rules WHERE id = ? AND brand_id = ?', Number(p.rule_id || ruleId) || 0, B());
+  const [from, to] = PARTS.find(([k]) => p[k]) || PARTS[0];
+  taste.record({ kind: 'brand_proposal', refId: p.id, verdict: 'edit', userId, what: proposalWhat(p), before: p[from] || '', after: rule ? rule[to] ?? '' : null });
 }
 
 // ---------------------------------------------------------------- the audit of 5 Oct 2026

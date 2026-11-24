@@ -137,6 +137,7 @@ export function choose(auditId, field, verdict, userId = null) {
   if (!t || !['keep', 'veto'].includes(verdict)) return false;
   const was = a.choices[field];
   const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
+  const shown = a.result.texts.map(x => x.field);   // the proposed texts in the order on the page
   // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
   const subject = { type: 'store_cell', id: ref }, kept = ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
   const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `store_choices:${ref}:keep:${kept}`, dedupeKey: `store_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
@@ -149,10 +150,10 @@ export function choose(auditId, field, verdict, userId = null) {
   run(`INSERT INTO store_choices (brand_id, audit_id, field, verdict, chosen_by) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(audit_id, field) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, B(), a.id, field, verdict, userId);
   if (was === 'keep') undoKeep();
-  if (verdict === 'veto') taste.record({ kind: 'store_text', refId: ref, verdict: 'no', userId, what: `${STORE_FIELDS[field]}: ${t.next}` });
+  if (verdict === 'veto') taste.record({ kind: 'store_text', refId: ref, verdict: 'no', userId, what: `${STORE_FIELDS[field]}: ${t.next}`, shown });
   else {
     if (was === 'veto') taste.withdraw('store_text', ref);
-    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `store_choices:${ref}:keep:${kept + 1}`, payload: { what: `${STORE_FIELDS[field]}: ${t.next}`, verdict_label: 'keep', taste_kind: 'store_text' } });
+    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `store_choices:${ref}:keep:${kept + 1}`, payload: { what: `${STORE_FIELDS[field]}: ${t.next}`, verdict_label: 'keep', taste_kind: 'store_text', shown } });
   }
   return true;
 }
