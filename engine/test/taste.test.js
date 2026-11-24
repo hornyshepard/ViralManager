@@ -131,7 +131,7 @@ test('the Brand brain\'s "What we\'re learning" shows the nos and their why, wit
   assert.match(page, /No to &quot;Tram guy eats a whole pizza&quot; \(a Radar save\): too generic\./);
 });
 
-test('Dismiss on a Brand brain suggestion: done at once, then "Why? (optional)" with the team\'s chips; the why is saved after', async () => {
+test('Dismiss on a Brand brain suggestion: done at once, then "What\'s off?" with set reasons and the team\'s own; the why is saved after', async () => {
   fresh();
   taste.record({ kind: 'brand_proposal', userId: 1, what: 'older', reason: 'too formal' });
   const rule = one('SELECT id, section FROM brand_rules ORDER BY position LIMIT 1');
@@ -147,8 +147,12 @@ test('Dismiss on a Brand brain suggestion: done at once, then "Why? (optional)" 
 
   const html = await get(where.pathname + where.search);
   assert.match(html, new RegExp(`<div class="why-toast toast"[^>]*data-why="${id}"`));
-  assert.match(html, /Why\? <span class="muted">\(optional\)<\/span>/);
-  assert.match(html, /<button class="chip" name="chip" value="too formal">too formal<\/button>/, 'the team\'s own reason, one tap');
+  assert.match(html, /What's off\? <span class="muted">Optional\. Tap what fits, or say it\.<\/span>/);
+  // the set reasons for something about the brand (lib/taste.js offGroups), then the team's own, then words
+  assert.match(html, /aria-label="Fit"><span class="why-g">Fit<\/span><label class="chip why-tag"><input type="checkbox" name="pick" value="Not us">Not us<\/label>/);
+  assert.match(html, /<input type="checkbox" name="pick" value="Wrong about us">/);
+  assert.match(html, /<input type="checkbox" name="chip" value="too formal">too formal<\/label>/, 'the team\'s own reason, one tap');
+  assert.doesNotMatch(html, /Not good enough/, 'never a bare "not good enough"');
   assert.doesNotMatch(await get(where.pathname + where.search, 2), /why-toast/, 'only the person who said no is asked');
 
   // Without JavaScript: a plain post, back to the page without ?why=, with a confirmation.
@@ -161,6 +165,22 @@ test('Dismiss on a Brand brain suggestion: done at once, then "Why? (optional)" 
   assert.equal(taste.get(id).reason, 'we never end on a question');
   assert.doesNotMatch(await get(where.pathname + where.search), /why-toast/, 'asked once: a why is never overwritten');
   assert.equal(taste.reasonOf('brand_proposal', pid), 'we never end on a question', 'proposals.suggest reads it as the dismissal\'s why');
+});
+
+test('What\'s off?: the reasons tapped and the words typed come in as one line; each kind has its own reasons', async () => {
+  fresh();
+  const id = taste.record({ kind: 'variant', refId: 7, userId: 1, what: 'A variant' });
+  const r = await post(`/taste/${id}`, new URLSearchParams([['pick', 'Too salesy'], ['pick', 'Weak opening'], ['reason', ' Café owners hate being sold to. ']]), 1, { 'X-Vetto-Why': '1' });
+  assert.equal((await r.json()).ok, true);
+  assert.equal(taste.get(id).reason, 'Too salesy, Weak opening: Café owners hate being sold to.');
+  const only = taste.record({ kind: 'radar_save', refId: 8, userId: 1, what: 'A save' });
+  await post(`/taste/${only}`, new URLSearchParams([['pick', 'Seen it before']]), 1, { 'X-Vetto-Why': '1' });
+  assert.equal(taste.get(only).reason, 'Seen it before');
+  assert.deepEqual(taste.offGroups('variant').map(([g]) => g), ['Idea', 'Words', 'Look', 'Facts', 'Fit'], 'a piece');
+  assert.deepEqual(taste.offGroups('radar_save').map(([g]) => g), ['Idea', 'Look', 'Fit'], 'a save');
+  assert.deepEqual(taste.offGroups('brand_proposal').map(([g]) => g), ['Fit', 'Facts'], 'about the brand');
+  assert.equal(taste.compose([], ''), '');
+  assert.equal(taste.compose(['A', 'A', ' B '], 'x'.repeat(300)).length, taste.REASON_MAX);
 });
 
 test('the why in the background (a chip, JSON) and a back address that is not ours', async () => {

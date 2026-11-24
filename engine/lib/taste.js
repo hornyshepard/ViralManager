@@ -16,6 +16,8 @@
 //   text({ limit })  → the same lines as one block for a prompt ("- " each), or ''.
 //   chips({ kind, limit })  → [{ reason, n }]: the team's own most-used reasons for a no, for one-tap chips (this kind's
 //       first).
+//   offGroups(kind)  → [[group, [reason, …]], …]: the set reasons "What's off?" offers for this kind (piece 2a, below).
+//   compose(picked, words)  → one line from the reasons tapped and the words typed: "Too salesy, Weak opening: …".
 // Gate 1 keeps its own reason (gate_votes.reason, routes/gates.js), already in teamChoices' Gate 1 line and the Brand
 // brain: it is not copied here. Demo text ([demo]) never reaches a prompt.
 import { db, one, all, run } from './db.js';
@@ -50,6 +52,23 @@ export const KINDS = {
   hook: 'a hook from the hook matrix',
 };
 const VERB = { no: 'No to', edit: 'Changed', yes: 'Yes to' };
+
+// "What's off?" (the onboarding plan of 24 Nov 2026, piece 2a; his comment of 18 Nov: never a bare "Not good enough",
+// always a way to say what is wrong, by a tap or in words). The set reasons, in groups, by the kind of thing judged: a
+// piece (a video, a picture, a hook, an ad, a text), a save or an idea, or something about the brand (a proposal, a
+// brief, a campaign route). The team's own words stay too: chips() above, and a free line.
+const PIECE = [['Idea', ['Not our topic', 'Seen it before', 'Wrong moment']], ['Words', ['Wrong tone', 'Too salesy', 'Too long', 'Weak opening']],
+  ['Look', ['Looks AI', 'Not our style', 'Low quality']], ['Facts', ['Wrong about us', 'Wrong price or offer']], ['Fit', ['Not for this channel', 'Not our people']]];
+const SAVE = [['Idea', ['Not our topic', 'Seen it before', 'Wrong moment']], ['Look', ['Low quality', 'Not our style']], ['Fit', ['Not our people', 'Not for our channels']]];
+const ABOUT_US = [['Fit', ['Not us', 'Too vague', 'Not now']], ['Facts', ['Wrong about us', 'Wrong price or offer']]];
+const OFF_BY_KIND = { radar_save: SAVE, older_saves: SAVE, remix: SAVE, brand_proposal: ABOUT_US, campaign_brief: ABOUT_US, campaign_route: ABOUT_US, campaign_slot: ABOUT_US };
+export const offGroups = kind => OFF_BY_KIND[slug(kind)] || PIECE;
+// One line from what was tapped and what was typed, within REASON_MAX.
+export function compose(picked = [], words = '') {
+  const tags = [...new Set((Array.isArray(picked) ? picked : [picked]).map(x => String(x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 6);
+  const own = String(words ?? '').replace(/\s+/g, ' ').trim();
+  return line(tags.length && own ? `${tags.join(', ')}: ${own}` : tags.join(', ') || own, REASON_MAX);
+}
 export const kindLabel = k => KINDS[k] || String(k).replace(/_/g, ' ');
 const line = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 const slug = k => String(k ?? '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);

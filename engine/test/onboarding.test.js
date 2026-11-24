@@ -203,11 +203,17 @@ test('what we understood: the answers said back as six plain lines; "Not right" 
   assert.equal((await post('/onboarding/understood', sanne, { answers: { goals: { pick: ['aware', 'brand', 'launch'] } } })).status, 400);
   assert.equal(onb.brandSetting(other, 'understood'), null, 'reading the lines saves nothing');
 
-  const done = await post('/onboarding/brand', sanne, { name: 'Nord', answers, fixes: { why: '  People come for the roast days.  ', look: '', nope: 'dropped' } });
+  const done = await post('/onboarding/brand', sanne, { name: 'Nord', answers, fixes: { why: '  People come for the roast days.  ', look: '', nope: 'dropped',
+    // What's off (piece 2a): what is wrong, by a tap, with or without new words; an unknown reason is dropped
+    sell: { text: '', why: ['Too vague', 'Not good enough'] }, for: { text: 'Cafés first.', why: ['Missing something'] } } });
   assert.equal(done.status, 200);
   const lines = JSON.parse(onb.brandSetting(other, 'understood'));
   assert.deepEqual(lines.find(l => l.key === 'why'), { key: 'why', label: 'Why you', text: 'People come for the roast days.', by: 'you' });
   assert.equal(lines.find(l => l.key === 'look').by, 'vetto', 'an empty correction keeps Vetto\'s line');
+  assert.deepEqual(lines.find(l => l.key === 'sell'), { key: 'sell', label: 'What you sell', text: 'Specialty coffee, roasted every week (a product).', by: 'vetto', why: ['Too vague'] },
+    'what is off stays with Vetto\'s line; never a bare "not good enough"');
+  assert.deepEqual(lines.find(l => l.key === 'for'), { key: 'for', label: 'Who it is for', text: 'Cafés first.', by: 'you', why: ['Missing something'] });
+  assert.deepEqual(onb.LINE_OFF, ['Too vague', 'Not us', 'Wrong about us', 'Missing something']);
   assert.equal(lines.length, 6);
 });
 

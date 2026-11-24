@@ -26,7 +26,7 @@
     el.addEventListener('focusin', hold(true)); el.addEventListener('focusout', hold(false));
     later(4000);
   };
-  // "Why? (optional)" after a no (whyToast() in lib/html.js): it stays until it is answered or closed, and it is sent in
+  // "What's off?" after a no (whyToast() in lib/html.js): it stays until it is answered or closed, and it is sent in
   // the background, so the page does not move. The address loses ?why= at once, so a live update or a reload does not
   // ask again; a live update that brings the same one back is dropped. Without JavaScript the form posts as usual.
   const why = el => {
@@ -41,7 +41,7 @@
       e.preventDefault();
       const data = new FormData(form);
       if (e.submitter?.name) data.set(e.submitter.name, e.submitter.value);
-      if (!String(data.get('chip') || data.get('reason') || '').trim()) { leave(el); return; }
+      if (!data.getAll('pick').length && !data.getAll('chip').length && !String(data.get('reason') || '').trim()) { leave(el); return; }
       form.setAttribute('aria-busy', 'true');
       try {
         const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Vetto-Why': '1' }, body: new URLSearchParams(data) });
