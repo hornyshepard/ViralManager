@@ -5,10 +5,11 @@
 //      users.onboarded_at, users.photo, users.work. A person is not a brand, and user_settings rows need a brand
 //      (brand_id NOT NULL), so a person who has no brand yet (an invited newcomer, stage S6) still has a place for it;
 //      the gate also reads it on every page, and a column is one read with the user row the session already loads.
-//   2. the BRAND onboarding, only for an owner whose current brand has brands.onboarded_at NULL: logo and name, headline,
-//      niche, audience (each written, or from files: only the files' names and sizes are kept for now), then what Vetto
-//      will start from, with Edit and Veto per row. Saved to brands (name, onboarded_at) and brand_settings (link, logo,
-//      headline, niche, audience). FeedMe (brand 1) was made before onboarding existed: it is marked onboarded here.
+//   2. the BRAND onboarding, only for an owner whose current brand has brands.onboarded_at NULL: its name, the logo
+//      (optional), then ten questions, one per screen (QUESTIONS, below; the onboarding plan approved 24 Nov 2026,
+//      vetto-nodes/plan-onboarding.html, piece 1a), then the answers to check, with Edit per row. Saved to brands
+//      (name, onboarded_at) and brand_settings (logo, answers, and link: the website named in question 7). FeedMe
+//      (brand 1) was made before onboarding existed: it is marked onboarded here.
 //   3. the tour on the Hub (public/fx/tour.js), offered once per person and brand after the onboarding, replayable from
 //      the account menu. Kept in user_settings (user, brand, 'tour'): { offered, finished }.
 // Existing people were onboarded before this existed: the column is filled for them once, when it is added.
@@ -43,8 +44,37 @@ export const WORK = [
   ['stage', 'Campaigns for what worked', 'Stage · How do we make it bigger?'],
 ];
 const WORK_KEYS = new Set(WORK.map(([k]) => k));
-export const PARTS = ['headline', 'niche', 'audience'];
-const PART_MAX = { headline: 90, niche: 1200, audience: 1200 };
+
+// The ten questions of the brand onboarding (24 Nov 2026). Not everyone needs a brand, content and growth: the answers
+// say which, so every question can be skipped, and "Not sure" is an answer. Each says why it is asked. A question has
+// options (max: how many can be picked, none = any; exclusive: an option that stands alone, like "Not sure yet"), a
+// text (optional words; when: shown only once that option is picked; link: a web address), or both. feeds: which
+// need it tells Vetto about (brand, content, growth), for the step that comes after the questions.
+export const QUESTIONS = [
+  { key: 'sell', short: 'What you sell', q: 'What do you sell?', why: 'So every piece talks about the right thing.', feeds: ['brand', 'growth'], max: 1,
+    options: [['product', 'A product'], ['service', 'A service'], ['software', 'An app or software'], ['other', 'Something else']],
+    text: { label: 'In one sentence', placeholder: 'For example: specialty coffee, roasted every week', max: 200 } },
+  { key: 'payer', short: 'Who pays', q: 'Who pays you?', why: 'Businesses and people buy differently, and they live on different channels.', feeds: ['growth'], max: 1,
+    options: [['business', 'Businesses'], ['people', 'People'], ['both', 'Both']] },
+  { key: 'for', short: 'Who it is for', q: 'Who is it for, in your words?', why: 'We write for one real person, not for everyone.', feeds: ['brand', 'content'],
+    options: [], text: { label: 'Who they are', placeholder: 'For example: small cafés in the north, and people who brew at home', max: 600, long: true, hint: 'Age, job, city: anything that helps.' } },
+  { key: 'why', short: 'Why you', q: 'Why do people pick you over the alternative?', why: 'This is your positioning. Not sure yet is a fine answer: Vetto helps find it.', feeds: ['brand'],
+    options: [['cheaper', 'Cheaper'], ['quality', 'Better quality'], ['faster', 'Faster'], ['local', 'Local, we know them'], ['only', 'Only one that does it'], ['unsure', 'Not sure yet']],
+    exclusive: ['unsure'], text: { label: 'Or in your words', placeholder: 'What people say when they pick you', max: 300 } },
+  { key: 'stage', short: 'Where you are', q: 'Where are you now?', why: 'A launch and a growing business need different first steps.', feeds: ['growth'], max: 1,
+    options: [['idea', 'An idea'], ['first', 'First customers'], ['growing', 'Growing'], ['known', 'Well known']] },
+  { key: 'goals', short: 'Next 90 days', q: 'What do you want in the next 90 days?', why: 'This picks what Vetto starts with.', feeds: ['brand', 'content', 'growth'], max: 2,
+    options: [['aware', 'More people know us'], ['customers', 'More customers'], ['regular', 'Post regularly'], ['brand', 'A clear brand'], ['launch', 'Launch something']] },
+  { key: 'have', short: 'What you have', q: 'What do you already have?', why: 'We use what you have. Nothing here is required.', feeds: ['brand', 'growth'],
+    options: [['website', 'Website'], ['logo', 'Logo and colours'], ['social', 'Social accounts'], ['ads', 'Ads running'], ['customers', 'Customer list'], ['nothing', 'Nothing yet']],
+    exclusive: ['nothing'], text: { label: 'Your website', placeholder: 'brand.com', max: 200, when: 'website', link: true } },
+  { key: 'channels', short: 'Your channels', q: 'Where are your people?', why: 'The plan only makes pieces for these channels.', feeds: ['content', 'growth'],
+    options: [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['unsure', 'Not sure, help me pick']], exclusive: ['unsure'] },
+  { key: 'make', short: 'What you make', q: 'What can you make yourself?', why: 'Pieces you can finish in minutes, not ones that need a crew.', feeds: ['content'],
+    options: [['film', 'Film myself'], ['photos', 'Take photos'], ['write', 'Write'], ['none', 'Nothing, draft it all']], exclusive: ['none'] },
+  { key: 'time', short: 'Time a week', q: 'How much time a week for this?', why: 'This sets how many pieces a week. You can change it any time.', feeds: ['content'], max: 1,
+    options: [['15m', '15 minutes'], ['hour', 'About an hour'], ['hours', 'A few hours']] },
+];
 
 // ---------------------------------------------------------------- reading
 // The brand a person works in now, and their role there: the session's brand when it names one they are in (stage S3
@@ -80,7 +110,7 @@ export function accountState(user, session = {}) {
   const m = membershipOf(user, session);
   return {
     name: u.name || '', email: u.email || '', photo: u.photo || '', work: parse(u.work, []).filter(k => WORK_KEYS.has(k)),
-    brand: m ? { id: m.brand_id, name: m.name, line: brandSetting(m.brand_id, 'headline') ? parse(brandSetting(m.brand_id, 'headline'), {}).text || '' : '', empty: !m.onboarded_at } : null,
+    brand: m ? { id: m.brand_id, name: m.name, line: parse(brandSetting(m.brand_id, 'answers'), {})?.sell?.text || '', empty: !m.onboarded_at } : null,
     role: m ? m.role : null, roles: ROLE_INFO, work_options: WORK,
   };
 }
@@ -89,8 +119,11 @@ export function accountState(user, session = {}) {
 export function brandState(user, session = {}) {
   const m = membershipOf(user, session);
   if (!m) return null;
-  const parts = Object.fromEntries(PARTS.map(k => [k, parse(brandSetting(m.brand_id, k), null) || { mode: 'write', text: '', files: [] }]));
-  return { id: m.brand_id, name: m.name, link: brandSetting(m.brand_id, 'link') || '', logo: brandSetting(m.brand_id, 'logo') || '', ...parts };
+  const answers = parse(brandSetting(m.brand_id, 'answers'), {}) || {};
+  // a website saved before the questions existed starts question 7
+  const site = brandSetting(m.brand_id, 'link');
+  if (site && !answers.have) answers.have = { pick: ['website'], text: site };
+  return { id: m.brand_id, name: m.name, logo: brandSetting(m.brand_id, 'logo') || '', answers, questions: QUESTIONS };
 }
 
 // ---------------------------------------------------------------- checking what comes in
@@ -106,15 +139,27 @@ function image(v, what) {
   if (s.length > IMAGE_MAX) throw new Error(`${what} is too big. Pick a smaller picture.`);
   return s;
 }
-// A part written or from files. Files: only their names and sizes for now (nothing is uploaded or read yet).
-function part(v, k) {
-  if (!v || typeof v !== 'object') return null;
-  const mode = v.mode === 'files' ? 'files' : 'write';
-  const files = mode === 'files' && Array.isArray(v.files)
-    ? v.files.slice(0, 20).map(f => ({ name: clean(f?.name, 160), size: Math.max(0, Math.round(Number(f?.size) || 0)) })).filter(f => f.name)
-    : [];
-  const text = mode === 'write' ? (k === 'headline' ? clean(v.text, PART_MAX[k]) : cleanLong(v.text, PART_MAX[k])) : '';
-  return text || files.length ? { mode, text, files } : null;
+// The answers to the ten questions: { key: { pick: [values], text } }, only what each question allows. A question left
+// out, or with nothing picked and nothing written, was skipped and is not kept.
+export function answers(v) {
+  const out = {};
+  const src = v && typeof v === 'object' ? v : {};
+  for (const q of QUESTIONS) {
+    const a = src[q.key];
+    if (!a || typeof a !== 'object') continue;
+    const allowed = new Set(q.options.map(([k]) => k));
+    let pick = [...new Set((Array.isArray(a.pick) ? a.pick : []).map(String))].filter(k => allowed.has(k));
+    const alone = pick.find(k => (q.exclusive || []).includes(k));
+    if (alone) pick = [alone];
+    if (q.max && pick.length > q.max) throw new Error(`${q.q} Pick up to ${q.max}.`);
+    let text = '';
+    if (q.text && (!q.text.when || pick.includes(q.text.when))) {
+      text = q.text.long ? cleanLong(a.text, q.text.max) : clean(a.text, q.text.max);
+      if (text && q.text.link) text = link(text);
+    }
+    if (pick.length || text) out[q.key] = { pick, text };
+  }
+  return out;
 }
 function link(v) {
   const s = clean(v, 200);
@@ -139,19 +184,15 @@ export function saveAccount(user, body = {}, session = {}) {
   return '/';
 }
 
-// The brand onboarding: the owner's current brand. vetoed: the parts Vetto must not start from (not saved; the name
-// cannot be vetoed). Returns where to go next.
+// The brand onboarding: the owner's current brand, its name, its logo and the answers to the questions. Returns where
+// to go next.
 export function saveBrand(user, body = {}, session = {}) {
   const m = membershipOf(user, session);
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
   const name = clean(body.name, 60);
   if (!name) throw new Error('The brand needs a name.');
-  const vetoed = new Set(Array.isArray(body.vetoed) ? body.vetoed.map(String).filter(k => k !== 'name') : []);
-  const values = {
-    link: vetoed.has('link') ? '' : link(body.link),
-    logo: vetoed.has('logo') ? '' : image(body.logo, 'The logo'),
-    ...Object.fromEntries(PARTS.map(k => [k, vetoed.has(k) ? null : part(body[k], k)])),
-  };
+  const a = answers(body.answers);
+  const values = { logo: image(body.logo, 'The logo'), answers: Object.keys(a).length ? a : null, link: a.have?.text || '' };
   const put = db.prepare('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value');
   const drop = db.prepare('DELETE FROM brand_settings WHERE brand_id = ? AND key = ?');
   db.exec('BEGIN');
