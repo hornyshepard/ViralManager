@@ -71,7 +71,7 @@ function browser(ip = `198.51.100.${Math.floor(Math.random() * 200) + 2}`) {
   return { jar, ip, get: (u, o) => go('GET', u, o), post: (u, form, o) => go('POST', u, { ...o, form }) };
 }
 const errOf = r => decodeURIComponent((/[?&]err=([^&]*)/.exec(r.location) || [])[1] || '');
-const signedIn = async b => (await b.get('/hub')).status === 200;
+const signedIn = async b => (await b.get('/hub?welcome')).status === 200;
 const devCode = t => (/so the code is here: <b>(\d{6})<\/b>/.exec(t) || [])[1];
 
 // Asks for a code and returns it (shown on the page: a copy on localhost without email).
@@ -233,7 +233,7 @@ test('log out ends this session; "Log out everywhere" ends every one, old cookie
   const body = Buffer.from(JSON.stringify({ uid: 1, via: 'shared', sv: one('SELECT session_version FROM users WHERE id = 1').session_version, exp: realNow() + 3600e3 })).toString('base64url');
   legacy.jar.set('fm_session', `${body}.${crypto.createHmac('sha256', config.sessionSecret).update(body).digest('base64url')}`);
   assert.ok(await signedIn(one1) && await signedIn(two) && await signedIn(legacy), 'an old cookie is still accepted');
-  assert.match((await one1.get('/hub')).text, /action="\/logout\/everywhere"/, 'in the account menu');
+  assert.match((await one1.get('/hub?welcome')).text, /action="\/logout\/everywhere"/, 'in the account menu');
 
   const sid = auth.getSession({ headers: { cookie: `fm_session=${two.jar.get('fm_session')}` } }).sid;
   assert.equal((await two.post('/logout', {})).location, '/login?out=1');
@@ -316,26 +316,26 @@ test('Access JWT: a valid one gives its email; a bad signature, a wrong audience
 test('the bridge: a valid Access header of a live user opens a session (via access); after Log out it waits for "Continue"', async () => {
   const b = browser();
   const h = { headers: { 'cf-access-jwt-assertion': jwt({ email: 'alina@example.test' }) } };
-  assert.equal((await b.get('/hub', h)).status, 200, 'one login: the Access code');
+  assert.equal((await b.get('/hub?welcome', h)).status, 200, 'one login: the Access code');
   assert.equal(one('SELECT via FROM sessions WHERE user_id = 2 ORDER BY rowid DESC LIMIT 1').via, 'access');
   assert.ok(b.jar.get('fm_session'));
-  assert.equal((await b.get('/hub')).status, 200, 'the session goes on without the header');
+  assert.equal((await b.get('/hub?welcome')).status, 200, 'the session goes on without the header');
 
   await b.post('/logout', {}, h);
-  assert.equal((await b.get('/hub', h)).status, 302, 'after Log out the header alone does not sign in again');
+  assert.equal((await b.get('/hub?welcome', h)).status, 302, 'after Log out the header alone does not sign in again');
   const page = (await b.get('/login', h)).text;
   assert.match(page, /Continue as alina@example.test/);
   assert.match((await b.get('/login')).text, /Email me a code/);
   assert.ok(!(await b.get('/login')).text.includes('Continue as'), 'without the header, no one is named');
   await b.post('/login/access', { next: '/radar' }, h);
-  assert.equal((await b.get('/hub')).status, 200);
+  assert.equal((await b.get('/hub?welcome')).status, 200);
 
   for (const [token, what] of [[jwt({ email: 'nobody@example.test' }), 'an email that is no user'], [jwt({ email: 'alina@example.test', aud: 'x' }), 'a wrong audience'],
     [jwt({ email: 'alina@example.test', exp: 1 }), 'an expired token']]) {
-    assert.equal((await browser().get('/hub', { headers: { 'cf-access-jwt-assertion': token } })).status, 302, what);
+    assert.equal((await browser().get('/hub?welcome', { headers: { 'cf-access-jwt-assertion': token } })).status, 302, what);
   }
   run(`UPDATE users SET disabled_at = CURRENT_TIMESTAMP WHERE id = 2`);
-  try { assert.equal((await browser().get('/hub', h)).status, 302, 'a disabled person'); }
+  try { assert.equal((await browser().get('/hub?welcome', h)).status, 302, 'a disabled person'); }
   finally { run('UPDATE users SET disabled_at = NULL WHERE id = 2'); }
 });
 

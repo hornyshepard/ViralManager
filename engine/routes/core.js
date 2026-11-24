@@ -415,6 +415,8 @@ const chip = (space, href, words) => html`<a class="hw-chip" href="${href}" data
 const counted = (n, word, words, none) => (n === 0 ? none : n === 1 ? `1 ${word}` : `${fmt(n)} ${words}`);
 
 core.get('/hub', requireUser, async (req, res) => {
+  // The clear map (vetto-clar, 16 Nov 2026): the way in is Start (/light). The old welcome stays at /hub?welcome.
+  if (!('welcome' in req.query)) return res.redirect('/light');
   const now = new Date();
   const key = seenKey(req.user.id);
   const last = one('SELECT value FROM settings WHERE key = ?', key)?.value;

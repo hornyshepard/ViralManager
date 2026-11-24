@@ -51,14 +51,14 @@ test('a 404 and a 403 from a route reach the browser in the app frame, in plain 
   const missing = await page('/units/999999', admin);
   assert.equal(missing.status, 404);
   const m = await missing.text();
-  assert.match(m, /<header class="header r16-top"/, 'the app around it');
+  assert.match(m, /<header class="header r16-top[" ]/, 'the app around it');
   assert.match(m, /<h1>Not found<\/h1>/);
   assert.match(m, /href="\/">Back to Home/);
   const denied = await page('/admin/users', editor);
   assert.equal(denied.status, 403);
   const d = await denied.text();
   assert.match(d, /<h1>Not for this account<\/h1>/);
-  assert.match(d, /<header class="header r16-top"/);
+  assert.match(d, /<header class="header r16-top[" ]/);
   // A script asking for something else still gets the short answer.
   const api = await page('/units/999999', admin, '*/*');
   assert.equal(api.status, 404);
