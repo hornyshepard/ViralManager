@@ -22,7 +22,7 @@ const login = async uid => {
   return r.headers.get('set-cookie').split(';')[0];
 };
 const get = async (u, cookie) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
-const header = t => t.match(/<header class="header r16-top"[\s\S]*?<\/header>/)[0];
+const header = t => t.match(/<header class="header r16-top[" ][\s\S]*?<\/header>/)[0];
 const topTabs = t => t.match(/<nav class="r16-tabs"[\s\S]*?<\/nav>/)[0];
 const switcher = t => t.match(/<div class="r16-sw"[\s\S]*?<\/nav>/)[0];
 const tabbar = t => t.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)[0];
@@ -137,10 +137,11 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   const me = t => header(t).match(/<details class="menu r16-me">([\s\S]*?)<\/details>/)[1];
   const a = me(await get('/radar', admin));
   assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Dumitru/);
-  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/admin/users', '/admin/doctor', '/?tour=1']);
+  // the clear map (16 Nov 2026) has no place for Atlas in the bar: the map of the brand moved to the account menu
+  assert.deepEqual(hrefs(a), ['/atlas', '/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/admin/users', '/admin/doctor', '/?tour=1']);
   assert.match(a, /<p class="menu-h">Account<\/p>[\s\S]*<p class="menu-h">Settings<\/p>[\s\S]*<form method="post" action="\/logout"><button class="link">Log out<\/button><\/form>/);
   const e = me(await get('/radar', editor));
-  assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
+  assert.deepEqual(hrefs(e), ['/atlas', '/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
   // The sprint tests left Signal's tabs (Q12): their own two tabs on their pages; Drops is Stage's (in the bar)
   assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
   assert.ok(!topTabs(await get('/learnings', admin)).includes('/sprints'));

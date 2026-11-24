@@ -48,9 +48,9 @@ test('a sign-in that asks for no page lands on the welcome; one that asks keeps 
 
 test('first visit: the greeting, honest zeros, the chips into each space, no "Since"', async () => {
   run('DELETE FROM settings WHERE key = ?', 'last_seen:1');
-  const t = await get('/hub');
+  const t = await get('/hub?welcome');
   assert.match(t, /<body class="app" data-space="hub" data-frame="threshold"/, 'the hub space, with the bar');
-  assert.match(t, /<header class="header r16-top"/);
+  assert.match(t, /<header class="header r16-top[" ]/);
   assert.match(t, /<a class="lockup" href="\/">vetto<span>Hub<\/span><\/a>/, 'the hub in the bar');
   assert.match(t, /<h1 id="hw-hello">Good (morning|afternoon|evening), Dumitru\.<\/h1>/);
   const h = new Date().getHours();
@@ -83,13 +83,13 @@ test('second visit: "Since" the last one, and the real counts', async () => {
 
   const saves = (await contentFlow()).toAdapt.length;
   assert.ok(saves > 0, 'the save waits for a direction');
-  const t = await get('/hub');
+  const t = await get('/hub?welcome');
   assert.match(t, /<p class="hw-when">Since [A-Z][a-z]+day \d{1,2} [A-Z][a-z]{2}<\/p>/);
   assert.equal(plain(sentence(t)), `Radar holds ${saves === 1 ? '1 save' : `${saves} saves`} waiting for a direction, 2 scripts are ready to make, and 1 proposal waits for your veto. 2 posts are measured.`);
   assert.deepEqual(chips(t).map(c => c.space), ['lens', 'studio', 'core', 'signal']);
 
   // the visit just made is the next "Since"
-  assert.match(await get('/hub'), /<p class="hw-when">Since \d\d:\d\d today<\/p>/);
+  assert.match(await get('/hub?welcome'), /<p class="hw-when">Since \d\d:\d\d today<\/p>/);
 });
 
 test('the opening logo plays on the welcome; the page draws nothing that moves at rest', () => {

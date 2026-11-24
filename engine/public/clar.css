@@ -1,0 +1,46 @@
+/* Vetto, clearer (16 Nov 2026 proposal, vetto-clar artifact "Vetto mai clar"). Loaded after style.css, so it wins.
+   1. One map: the menu names what you do (Start, Understand, Make, Measure, Grow); the space's name sits small under it;
+      the row under the bar holds the tabs of where you are. The drawing that switched spaces goes.
+   2. One visual language: paper, white cards on a hairline, ink. No tinted page, no glass cards, no gradient titles,
+      no chromatic buttons. Colour stays in the work (the pictures, the charts) and in indigo for what is chosen. */
+
+/* ---------------------------------------------------------------- 1. the map */
+.clar-top .r16-switch, .clar-top .lockup:not(.clar-lockup), .clar-top .r16-tabs { display: none; }
+.clar-top .topbar { gap: var(--g3); padding-left: var(--g3); }
+.clar-lockup { flex: none; font: var(--t-lockup); color: var(--ink); text-decoration: none; }
+.clar-verbs { display: flex; gap: var(--g-half); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.clar-verbs a { display: grid; align-content: center; gap: 0; min-height: 48px; padding: 0 var(--g2); border-radius: var(--r-sm); color: var(--muted); text-decoration: none; white-space: nowrap; }
+.clar-verbs a b { font: var(--t-16); font-weight: 500; color: inherit; }
+.clar-verbs a small { font: var(--t-12); color: var(--muted); }
+.clar-verbs a.on { color: var(--ink); border-bottom: 2px solid var(--selected); border-radius: 0; }
+.clar-row { display: flex; align-items: center; gap: var(--g-half); padding: 0 var(--g3) var(--g1); overflow-x: auto; scrollbar-width: none; }
+.clar-row a { display: inline-flex; align-items: center; height: 44px; padding: 0 var(--g2); border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap; }
+.clar-row a.on { color: var(--ink); font-weight: 500; background: var(--white); box-shadow: var(--ring-inset-strong); }
+.clar-half { display: inline-flex; gap: var(--g-half); padding-right: var(--g2); margin-right: var(--g1); border-right: 1px solid var(--line); }
+.clar-half a.on { box-shadow: var(--ring-selected); }
+@media (hover: hover) and (pointer: fine) {
+  .clar-verbs a:hover, .clar-row a:hover { color: var(--ink); }
+}
+
+/* ---------------------------------------------------------------- 2. one visual language */
+body.app, body.app[data-space] { background: var(--paper) !important; }
+body.app .field { display: none !important; }
+.clar-top.r16-top { background: var(--glass); }
+main h1, .r16-title { background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--ink) !important; }
+.r16-fig.glass, .r16-b, .r16-b.b-card { background: var(--white) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: var(--card-ring) !important; }
+.r16-chromed { background: var(--white) !important; color: var(--ink) !important; box-shadow: var(--ring-inset-strong) !important; }
+.r16-chromed canvas, canvas.chromatic-surface { display: none !important; }
+body[data-space] :is(button.primary, .button.primary) { background: var(--white) !important; color: var(--ink) !important; box-shadow: var(--ring-selected) !important; }
+.b-chips span.on { background: var(--white) !important; color: var(--ink) !important; box-shadow: var(--ring-inset-strong) !important; }
+
+/* ---------------------------------------------------------------- 3. Start inside the app (Vetto light, without its own bar) */
+.fl-shell > .fl-bar { display: none; }
+.fl-shell.fl-in-app { min-height: 0; }
+.fl-shell.fl-in-app:has(#fl) { height: calc(100dvh - var(--clar-bar, 150px)); }
+main:has(.fl-in-app) .r16-crumb-only, body:has(.fl-in-app) #r16-arrange { display: none !important; }
+/* the space's title still draws itself once, then inks in ink, not in a gradient */
+#r16-title svg text, .r16-title svg text { fill: var(--ink) !important; }
+/* the big "today" card: no moving gradient behind working words; the words in ink on white */
+.r16-fluid, .al-bg.r16-fluid { display: none !important; }
+.r16-hero-top { background: var(--white) !important; color: var(--ink) !important; }
+.r16-hero-top :is(h2, h3, p, span, b, a, small, strong) { color: var(--ink) !important; -webkit-text-fill-color: currentColor !important; text-shadow: none !important; }
