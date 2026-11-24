@@ -118,7 +118,10 @@ test('the owner of a new brand: account, then brand, with the ten questions; onl
   assert.equal(data.questions.length, 10);
   assert.deepEqual(data.questions.map(q => q.key), ['sell', 'payer', 'for', 'why', 'stage', 'goals', 'have', 'channels', 'make', 'time']);
   assert.ok(data.questions.every(q => q.q && q.why && q.short && (q.options.length || q.text)), 'a question, why it is asked, options or words');
-  assert.deepEqual(data.questions.find(q => q.key === 'channels').options.map(([k]) => k), ['tiktok', 'instagram', 'linkedin', 'unsure'], 'not only TikTok');
+  assert.deepEqual(data.questions.find(q => q.key === 'channels').options.map(([k]) => k), ['tiktok', 'instagram', 'linkedin', 'elsewhere', 'unsure'], 'not only TikTok');
+  // his rule: a person can always pick or write; only the time a week is a scale with no words of its own
+  assert.deepEqual(data.questions.filter(q => !q.text).map(q => q.key), ['time']);
+  assert.deepEqual(data.questions.find(q => q.key === 'for').text.adds, ['Age', 'Job', 'City']);
   assert.deepEqual(data.answers, {});
 
   assert.equal((await post('/onboarding/brand', olga, { name: '' })).status, 400, 'a brand needs a name');
@@ -139,7 +142,8 @@ test('the owner of a new brand: account, then brand, with the ten questions; onl
       goals: { pick: ['customers', 'regular'] },
       have: { pick: ['website', 'social'], text: 'bloom.example' },
       channels: { pick: ['instagram', 'linkedin'] },
-      make: { pick: [], text: 'words where none are asked' },
+      make: { pick: ['photos'], text: 'words with no "Something else" picked are not kept' },
+      stage: { pick: ['other'], text: '  Back after a break  ' },
       nope: { pick: ['x'] },
     },
   });
@@ -160,7 +164,9 @@ test('the owner of a new brand: account, then brand, with the ten questions; onl
     goals: { pick: ['customers', 'regular'], text: '' },
     have: { pick: ['website', 'social'], text: 'bloom.example' },
     channels: { pick: ['instagram', 'linkedin'], text: '' },
-  }, 'an unknown option or question is dropped, "Not sure yet" stands alone, a skipped question is not kept');
+    stage: { pick: ['other'], text: 'Back after a break' },
+    make: { pick: ['photos'], text: '' },
+  }, 'an unknown option or question is dropped, "Not sure yet" stands alone, words count only with "Something else", a skipped question is not kept');
   assert.equal(setting('headline'), null, 'the old headline, niche and audience steps are gone');
   assert.equal(onb.due({ id }), null);
   assert.equal((await get('/', olga)).status, 200, 'then the Hub');

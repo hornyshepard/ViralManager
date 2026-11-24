@@ -48,30 +48,37 @@ const WORK_KEYS = new Set(WORK.map(([k]) => k));
 // The ten questions of the brand onboarding (24 Nov 2026). Not everyone needs a brand, content and growth: the answers
 // say which, so every question can be skipped, and "Not sure" is an answer. Each says why it is asked. A question has
 // options (max: how many can be picked, none = any; exclusive: an option that stands alone, like "Not sure yet"), a
-// text (optional words; when: shown only once that option is picked; link: a web address), or both. feeds: which
-// need it tells Vetto about (brand, content, growth), for the step that comes after the questions.
+// text (optional words; when: shown only once that option is picked; link: a web address; adds: words a tap puts in
+// the field, to start a line), or both. His rule (18 Nov 2026): a person can always pick or write, so a question with
+// options has "Something else" with words of its own, except the time a week, which is a scale (piece 1b).
+// feeds: which need it tells Vetto about (brand, content, growth), for the step that comes after the questions.
 export const QUESTIONS = [
   { key: 'sell', short: 'What you sell', q: 'What do you sell?', why: 'So every piece talks about the right thing.', feeds: ['brand', 'growth'], max: 1,
     options: [['product', 'A product'], ['service', 'A service'], ['software', 'An app or software'], ['other', 'Something else']],
     text: { label: 'In one sentence', placeholder: 'For example: specialty coffee, roasted every week', max: 200 } },
   { key: 'payer', short: 'Who pays', q: 'Who pays you?', why: 'Businesses and people buy differently, and they live on different channels.', feeds: ['growth'], max: 1,
-    options: [['business', 'Businesses'], ['people', 'People'], ['both', 'Both']] },
-  { key: 'for', short: 'Who it is for', q: 'Who is it for, in your words?', why: 'We write for one real person, not for everyone.', feeds: ['brand', 'content'],
-    options: [], text: { label: 'Who they are', placeholder: 'For example: small cafés in the north, and people who brew at home', max: 600, long: true, hint: 'Age, job, city: anything that helps.' } },
-  { key: 'why', short: 'Why you', q: 'Why do people pick you over the alternative?', why: 'This is your positioning. Not sure yet is a fine answer: Vetto helps find it.', feeds: ['brand'],
+    options: [['business', 'Businesses'], ['people', 'People'], ['both', 'Both'], ['other', 'Something else']],
+    text: { label: 'In your words', placeholder: 'Who pays you', max: 120, when: 'other' } },
+  { key: 'for', short: 'Who it is for', q: 'Who is it for, in your words?', why: 'We write for one real person, not for “everyone”.', feeds: ['brand', 'content'],
+    options: [], text: { label: 'Who they are', placeholder: 'For example: small cafés in the north, and people who brew at home', max: 600, long: true, hint: 'Anything that helps. Tap one to start a line.', adds: ['Age', 'Job', 'City'] } },
+  { key: 'why', short: 'Why you', q: 'Why do people pick you over the alternative?', why: 'This is your positioning. “Not sure yet” is a fine answer: Vetto helps find it.', feeds: ['brand'],
     options: [['cheaper', 'Cheaper'], ['quality', 'Better quality'], ['faster', 'Faster'], ['local', 'Local, we know them'], ['only', 'Only one that does it'], ['unsure', 'Not sure yet']],
     exclusive: ['unsure'], text: { label: 'Or in your words', placeholder: 'What people say when they pick you', max: 300 } },
   { key: 'stage', short: 'Where you are', q: 'Where are you now?', why: 'A launch and a growing business need different first steps.', feeds: ['growth'], max: 1,
-    options: [['idea', 'An idea'], ['first', 'First customers'], ['growing', 'Growing'], ['known', 'Well known']] },
+    options: [['idea', 'An idea'], ['first', 'First customers'], ['growing', 'Growing'], ['known', 'Well known'], ['other', 'Something else']],
+    text: { label: 'In your words', placeholder: 'Where you are now', max: 120, when: 'other' } },
   { key: 'goals', short: 'Next 90 days', q: 'What do you want in the next 90 days?', why: 'This picks what Vetto starts with.', feeds: ['brand', 'content', 'growth'], max: 2,
-    options: [['aware', 'More people know us'], ['customers', 'More customers'], ['regular', 'Post regularly'], ['brand', 'A clear brand'], ['launch', 'Launch something']] },
+    options: [['aware', 'More people know us'], ['customers', 'More customers'], ['regular', 'Post regularly'], ['brand', 'A clear brand'], ['launch', 'Launch something'], ['other', 'Something else']],
+    text: { label: 'In your words', placeholder: 'What you want', max: 160, when: 'other' } },
   { key: 'have', short: 'What you have', q: 'What do you already have?', why: 'We use what you have. Nothing here is required.', feeds: ['brand', 'growth'],
     options: [['website', 'Website'], ['logo', 'Logo and colours'], ['social', 'Social accounts'], ['ads', 'Ads running'], ['customers', 'Customer list'], ['nothing', 'Nothing yet']],
     exclusive: ['nothing'], text: { label: 'Your website', placeholder: 'brand.com', max: 200, when: 'website', link: true } },
   { key: 'channels', short: 'Your channels', q: 'Where are your people?', why: 'The plan only makes pieces for these channels.', feeds: ['content', 'growth'],
-    options: [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['unsure', 'Not sure, help me pick']], exclusive: ['unsure'] },
+    options: [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['elsewhere', 'Somewhere else'], ['unsure', 'Not sure, help me pick']], exclusive: ['unsure'],
+    text: { label: 'Where', placeholder: 'For example: YouTube, a newsletter, a forum', max: 120, when: 'elsewhere' } },
   { key: 'make', short: 'What you make', q: 'What can you make yourself?', why: 'Pieces you can finish in minutes, not ones that need a crew.', feeds: ['content'],
-    options: [['film', 'Film myself'], ['photos', 'Take photos'], ['write', 'Write'], ['none', 'Nothing, draft it all']], exclusive: ['none'] },
+    options: [['film', 'Film myself'], ['photos', 'Take photos'], ['write', 'Write'], ['other', 'Something else'], ['none', 'Nothing, draft it all']], exclusive: ['none'],
+    text: { label: 'In your words', placeholder: 'What you can make', max: 120, when: 'other' } },
   { key: 'time', short: 'Time a week', q: 'How much time a week for this?', why: 'This sets how many pieces a week. You can change it any time.', feeds: ['content'], max: 1,
     options: [['15m', '15 minutes'], ['hour', 'About an hour'], ['hours', 'A few hours']] },
 ];

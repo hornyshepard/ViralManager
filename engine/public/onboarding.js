@@ -143,8 +143,9 @@
       const on = pick.includes(v), soft = (q.exclusive || []).includes(v) ? ' is-soft' : '';
       return one ? `<button type="button" class="onb-opt${soft}" role="radio" data-v="${esc(v)}" aria-checked="${on}" tabindex="${on || (!pick.length && v === q.options[0][0]) ? 0 : -1}">${esc(l)}</button>`
         : `<button type="button" class="onb-opt${soft}" data-v="${esc(v)}" aria-pressed="${on}">${esc(l)}</button>`; }).join('')}</div>` : '';
-    const t = q.text, words = t ? `<div data-q-text ${textShown(q, a) ? '' : 'hidden'}>${field(t.label, t.long ? textarea({ name: 'text', value: a.text || '', placeholder: t.placeholder, rows: 3, max: t.max })
-      : input({ name: 'text', value: a.text || '', placeholder: t.placeholder, max: t.max, spell: !t.link }), t.hint || '', { aside: q.options.length ? 'Optional' : '' })}</div>` : '';
+    const t = q.text, adds = t && t.adds ? `<div class="onb-adds">${t.adds.map((w) => `<button type="button" class="onb-add" data-add="${esc(w)}">+ ${esc(w.toLowerCase())}</button>`).join('')}</div>` : '';
+    const words = t ? `<div data-q-text ${textShown(q, a) ? '' : 'hidden'}>${field(t.label, (t.long ? textarea({ name: 'text', value: a.text || '', placeholder: t.placeholder, rows: 3, max: t.max })
+      : input({ name: 'text', value: a.text || '', placeholder: t.placeholder, max: t.max, spell: !t.link })) + adds, t.hint || '', { aside: q.options.length ? 'Optional' : '' })}</div>` : '';
     return `${back('Back', `data-go="${prev}"`)}${rail(step)}<p class="onb-eyebrow">Question ${i + 1} of ${QS.length}</p>
       <h1 id="${lb}">${esc(q.q)}</h1><p class="onb-line">Why we ask: ${esc(q.why)}</p>
       <form class="onb-form" id="onb-f" novalidate>${q.max > 1 ? `<span class="onb-label">Up to ${q.max}</span>` : ''}${opts}${words}
@@ -207,6 +208,8 @@
       else if (ex.includes(v)) pick = [v];
       else { pick = pick.filter((x) => !ex.includes(x)); if (q.max && pick.length >= q.max) { say(`Up to ${q.max}. Unpick one first.`); return; } pick.push(v); }
       say(''); save({ pick }); paint(pick);
+      // a field that has just appeared ("Something else", "Website") is where the words go next
+      if (t && q.text.when === v && pick.includes(v)) setTimeout(() => t.focus({ preventScroll: true }), 30);
     };
     $$('.onb-opt', f).forEach((b) => (b.onclick = () => toggle(b.dataset.v)));
     const group = $('[role=radiogroup]', f);
@@ -215,6 +218,9 @@
         const to = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1 }[e.key]; if (to === undefined) return; e.preventDefault();
         const b = items[(to + items.length) % items.length]; b.focus(); toggle(b.dataset.v); }; }
     if (t) t.oninput = () => save({ text: t.value });
+    // "+ age", "+ job", "+ city": a new line that starts with the word, the cursor after it
+    $$('[data-add]', f).forEach((b) => (b.onclick = () => { const v = t.value.replace(/\s+$/, '');
+      t.value = `${v}${v ? '\n' : ''}${b.dataset.add}: `; save({ text: t.value }); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }));
     f.onsubmit = (e) => { e.preventDefault(); go(next); };
     const first = q.options.length ? $('.onb-opt[aria-checked="true"], .onb-opt[aria-pressed="true"], .onb-opt', f) : t;
     if (first) setTimeout(() => first.focus({ preventScroll: true }), 60);
