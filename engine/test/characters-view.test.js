@@ -52,15 +52,17 @@ test('a name never alone: the face and the look go with it', () => {
 
 test('/characters: a tab of Brand brain, two cards, the face in its small size', async () => {
   const t = (await get('/characters')).text;
-  assert.match(t, /<nav class="r16-tabs" aria-label="Core tabs"><a href="\/core" >Overview<\/a><a href="\/brand" >Brain<\/a><a href="\/characters" class="on" aria-current="page">Characters<\/a><\/nav>/);
-  assert.match(t, /<a class="lockup" href="\/core">vetto<span>Core<\/span><\/a>/, 'Core is the space');
+  const core = t.match(/<nav class="veil-rows" aria-label="Core tabs">([\s\S]*?)<\/nav>/)[1];
+  assert.deepEqual([...core.matchAll(/<span class="veil-n">([^<]+)<\/span>/g)].map(m => m[1]), ['Overview', 'Brain', 'Characters']);
+  assert.match(core, /<a class="veil-row cur" href="\/characters"[^>]*aria-current="page">/);
+  assert.match(t, /data-frame-space="core"/, 'Core is the space');
   assert.match(t, /<ul class="chars">/);
   assert.match(t, /href="\/characters\/put\?character=fred-may">[\s\S]*?Make something with him/);
   assert.match(t, /Nobody Yet[\s\S]*?See his pictures/, 'without an approved picture: his pictures, not the flow');
   assert.equal(primaries(t), 0, 'two equal actions, no Spectrum');
   assert.equal((await get('/characters/fred-may/face?w=96')).type, 'image/jpeg');
   assert.equal((await get('/characters/someone/face')).status, 404);
-  assert.match((await get('/brand')).text, /<a href="\/brand" class="on" aria-current="page">Brain<\/a><a href="\/characters" >Characters<\/a>/);
+  assert.match((await get('/brand')).text, /<a class="veil-row cur" href="\/brand"[^>]*aria-current="page"><span class="veil-n">Brain<\/span>[\s\S]*?<a class="veil-row" href="\/characters"/);
 });
 
 test('one sheet: the one primary starts the flow with him; outfit, never changes, the full words closed', async () => {

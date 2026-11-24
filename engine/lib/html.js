@@ -29,7 +29,7 @@ const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
 const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js',
-  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js', 'signin.css', 'fx/signin.js', 'fx/signin-glass.js', 'fx/glass.js', 'fx/onboarding-glass.js', 'clar.css'].map(f => path.join(ROOT, 'public', f));
+  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js', 'signin.css', 'fx/signin.js', 'fx/signin-glass.js', 'fx/glass.js', 'fx/onboarding-glass.js', 'clar.css', 'veil.css', 'fx/veil.js'].map(f => path.join(ROOT, 'public', f));
 export const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -340,36 +340,75 @@ const VERBS = [
   ['grow', 'Grow', '/stage', ['stage'], 'Stage'],
 ];
 const verbOf = space => VERBS.find(v => v[3].includes(space)) || VERBS[0];
-// The row under the menu: the tabs of where you are. Start has two (the line and today's overview); Understand first
-// says which half you are in (the audience or the brand), then that space's tabs.
-function clarRow(f, path) {
-  const v = verbOf(f.space);
-  const tabLink = ([href, label], on) => html`<a href="${href}" ${on ? raw(`class="on" aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${label}</a>`;
-  if (v[0] === 'start') {
-    const list = [['/light', 'What to make'], ['/', 'Today']];
-    const on = path === '/' ? '/' : f.space === 'hub' && !path.startsWith('/flows') && path !== '/light' ? '' : '/light';
-    return html`<nav class="clar-row" aria-label="Start">${list.map(t => tabLink(t, t[0] === on))}</nav>`;
-  }
-  const halves = v[0] === 'understand' ? html`<span class="clar-half">${[['lens', 'Audience'], ['core', 'Brand']].map(([k, label]) => html`<a href="${spaceBase(k)}" ${k === f.space ? raw('class="on" aria-current="true"') : ''}>${label}</a>`)}</span>` : '';
-  return html`<nav class="clar-row" aria-label="${SPACE_NAMES[f.space]} tabs">${halves}${spaceTabs(f.space).map(t => tabLink(t, f.tab && f.tab[0] === t[0]))}</nav>`;
+// Index (24 Nov 2026; from the "Vetto Hidden Nav" study, version E, after a first try with A · Veil): no bar. The page
+// keeps the wordmark and where you are ("Grow / Overview ›": the page's name unfolds its sibling pages, for a switch inside
+// the space), then Demo, Customize, Search and the account. A click on the wordmark opens the map, a native popover, so
+// it opens, closes on Esc and on a click outside without JavaScript: the five verbs stacked like a book's index, and the
+// pages of each. public/fx/veil.js glides the pages beside the verb you point at, draws the line between them, shows a
+// card for the page under the pointer and adds the keys and typing; public/veil.css draws it and blurs the page.
+const ARROW = raw('<svg class="veil-arr" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 6h8M6.5 2.5 10 6l-3.5 3.5"/></svg>');
+const VEIL_CHEV = raw('<svg class="veil-chev" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M2 3.5 5 6.5 8 3.5"/></svg>');
+const verbSpace = k => (k === 'start' ? 'hub' : VERBS.find(v => v[0] === k)[3][0]);
+// The pages of a verb, as one or two lists: [space or null, label of the list, rows]. Understand holds Lens and Core.
+function veilGroups(k) {
+  const off = offPages();
+  const keep = list => list.filter(([href]) => !off.has(href));
+  if (k === 'start') return [[null, 'Start', [['/light', 'What to make'], ['/', 'Today']]]];
+  if (k === 'understand') return ['lens', 'core'].map(sp => [sp, `${SPACE_NAMES[sp]} tabs`, keep(spaceTabs(sp))]);
+  const sp = verbSpace(k);
+  return [[null, `${SPACE_NAMES[sp]} tabs`, keep(spaceTabs(sp))]];
+}
+const veilHere = (f, path, href, k) => {
+  if (k === 'start') return f.space === 'hub' && (path === href || (href === '/light' && path !== '/'));
+  return Boolean(f.tab && f.tab[0] === href);
+};
+function veilMap(f, path) {
+  const verb = verbOf(f.space)[0];
+  let j = 0;
+  // data-space: a link into another space plays the space switch (public/fx/portal.js), as the old menu's did
+  const row = (k, href, label, sp) => {
+    const on = veilHere(f, path, href, k);
+    return html`<a class="veil-row${on ? ' cur' : ''}" href="${href}" data-href="${href}" data-space="${sp}" style="--j:${j++}"${on ? raw(` aria-current="${path === href ? 'page' : 'true'}"`) : ''}><span class="veil-n">${label}</span>${on ? html`<small class="veil-here">here</small>` : ''}<span class="veil-m" data-m="${href}"></span>${ARROW}</a>`;
+  };
+  return html`<div class="veil" id="veil" popover aria-label="Map of Vetto">
+    <div class="veil-head"><button type="button" class="veil-corner" popovertarget="veil" popovertargetaction="hide" aria-label="Close the map"><span class="veil-wm">${raw(WORDMARK)}</span><kbd>Esc</kbd></button></div>
+    <div class="veil-body" id="veil-body">
+      <svg class="veil-wire" aria-hidden="true" focusable="false"><path pathLength="1"/></svg>
+      <nav class="veil-stack" aria-label="Verbs">${VERBS.map(([k, label, href], i) => html`<a class="veil-verb${k === verb ? ' cur' : ''}" href="${href}" data-space="${verbSpace(k)}" data-verb="${k}" style="--i:${i}"><span class="veil-w">${label}</span><i class="veil-dot"></i></a>`)}</nav>
+      <div class="veil-side">${VERBS.map(([k, label, , , sub], i) => { j = 0; return html`<section class="veil-col${k === verb ? ' cur' : ''}" data-verb="${k}" style="--i:${i}">
+        <p class="veil-rh"><i class="veil-dot"></i><b>${label}</b><span class="veil-line" data-line="${k}">${sub || 'Where it starts'}</span></p>
+        ${veilGroups(k).map(([group, name, rows]) => html`${group ? html`<p class="veil-group" data-group="${group}" style="--j:${j++}"><i class="veil-dot"></i>${SPACE_NAMES[group]}</p>` : ''}<nav class="veil-rows" aria-label="${name}">${rows.map(([rhref, rlabel]) => row(k, rhref, rlabel, group || verbSpace(k)))}</nav>`)}</section>`; })}</div>
+      <div class="veil-third"></div>
+    </div>
+    <p class="veil-hint"><span>Point at a word</span><span class="veil-js">or just type</span><span class="veil-js"><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
+  </div>`;
+}
+// The other pages of where you are, next to its name in the corner: they unfold under the pointer, or on focus (Tab).
+function veilSiblings(f, path, label) {
+  const v = verbOf(f.space)[0];
+  const groups = veilGroups(v);
+  const list = v === 'understand' ? (groups.find(([g]) => g === f.space) || groups[0])[2] : groups[0][2];
+  const others = list.filter(([href]) => !veilHere(f, path, href, v));
+  if (!label || !others.length) return '';
+  const sp = v === 'understand' ? f.space : verbSpace(v);
+  return html`<div class="veil-sibs" id="veil-sibs"><button type="button" class="veil-curtab" aria-expanded="false" aria-controls="veil-sib-list">${label}${VEIL_CHEV}</button><span class="veil-sib-list" id="veil-sib-list">${others.map(([href, l], i) => html`<a class="veil-s" href="${href}" data-space="${sp}" style="--j:${i}">${l}</a>`)}</span><i class="veil-sl" aria-hidden="true"></i></div>`;
 }
 
 function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
   const admin = user?.role === 'admin';
   const customize = CUSTOMIZABLE.has(f.type);
   const here = href => (path === href ? raw('aria-current="page"') : '');
-  const verb = verbOf(f.space)[0];
-  return html`<header class="header r16-top clar-top" id="header"><div class="topbar">
-    <a class="lockup clar-lockup" href="/light">vetto</a>
-    <nav class="clar-verbs" aria-label="Main">${VERBS.map(([k, label, href, , sub]) => html`<a href="${href}" data-verb="${k}" ${k === verb ? raw('class="on" aria-current="true"') : ''}><b>${label}</b>${sub ? html`<small>${sub}</small>` : ''}</a>`)}</nav>
-    <details class="r16-switch"><summary class="r16-mono" aria-label="Switch space. You are in ${SPACE_NAMES[f.space]}" title="Switch space"><img src="${spaceDrawing(f.space)}" alt="" width="34" height="34"></summary>
-      <div class="r16-sw" role="dialog" aria-label="Spaces"><b>Where do you want to work?</b><nav>${SPACE_ORDER.map(k => html`<a href="${spaceBase(k)}" data-space="${k}" class="${k}${k === f.space ? ' here' : ''}" ${k === f.space ? raw('aria-current="true"') : ''}>
-        <img src="${spaceDrawing(k)}" alt="" width="40" height="40"><span><b>vetto<em>${SPACE_NAMES[k]}</em></b><small>${k === 'hub' ? 'Everything in one place.' : SPACE_Q[k]}</small>${k === f.space ? html`<i>You are here</i>` : ''}</span></a>`)}</nav></div></details>
-    <a class="lockup" href="${spaceBase(f.space)}">vetto<span>${SPACE_NAMES[f.space]}</span></a>
-    <nav class="r16-tabs" aria-label="${SPACE_NAMES[f.space]} tabs">${spaceTabs(f.space).map(([href, label]) => html`<a href="${href}" ${f.tab && f.tab[0] === href ? raw(`class="on" aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${label}</a>`)}</nav>
+  const v = verbOf(f.space);
+  const tabLabel = v[0] === 'start' ? (path === '/' ? 'Today' : 'What to make') : f.tab ? f.tab[1] : '';
+  const where = v[0] === 'understand' ? SPACE_NAMES[f.space] : v[1];
+  return html`<header class="header r16-top veil-top" id="header" data-verb="${v[0]}"><div class="topbar">
+    <div class="veil-lefty"><button type="button" class="veil-corner" id="veil-open" popovertarget="veil" aria-label="Open the map of Vetto. You are in ${where}${tabLabel ? `, ${tabLabel}` : ''}">
+      <span class="veil-wm">${raw(WORDMARK)}</span><span class="veil-place"><i class="veil-dot"></i>${where}${tabLabel ? html`<span class="veil-sep">/</span>` : ''}</span></button>
+      ${veilSiblings(f, path, tabLabel) || (tabLabel ? html`<b class="veil-tabname">${tabLabel}</b>` : '')}</div>
     <div class="r16-acts">
-      ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
-      ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}Customize</button>` : ''}
+      ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><span class="veil-blabel">Demo</span></a>` : ''}
+      ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}<span class="veil-blabel">Customize</span></button>` : ''}
+      <button type="button" class="r16-tb icon veil-search" data-cmdk aria-label="Search (⌘K)" title="Search ⌘K">${icon('search')}<span class="veil-slabel">Search <kbd>⌘K</kbd></span></button>
       <details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, settings, log out" title="${user.name}: account, settings, log out">${icon('user')}</summary>
         <div class="menu-pop r16-me-pop" id="r16-me" role="menu">
           <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
@@ -378,7 +417,7 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
           <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
           <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
-    </div></div>${clarRow(f, path)}</header>`;
+    </div></div></header>${veilMap(f, path)}`;
 }
 // The brand switcher (D6): only for a person who can open more than one brand. Each brand opens on its own Hub.
 function brandSwitch(user, brand) {
@@ -560,6 +599,7 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/clar.css?v=${ASSET_V}">
+<link rel="stylesheet" href="/static/veil.css?v=${ASSET_V}">
 ${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
 <script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>
 <script type="module" src="/static/fx/signin-glass.js?v=${ASSET_V}"></script>`) : ''}
@@ -606,6 +646,7 @@ ${user && !bare && !start ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}
 <script src="/static/fx/lens.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/status.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/frame.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/veil.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/tour.js?v=${ASSET_V}" defer></script>`) : ''}
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);

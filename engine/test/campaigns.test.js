@@ -57,7 +57,7 @@ test('a campaign starts only from a post the team says worked; a pasted post and
   const page = await get('/campaigns');
   assert.match(page, /No campaign yet\./);
   assert.match(page, /<a class="button primary" href="\/campaigns\/new">New campaign<\/a>/, 'one primary: New campaign');
-  assert.match(page, /<a href="\/campaigns" class="on" aria-current="page">Campaigns<\/a>/, 'a page of Posting, with its tabs');
+  assert.match(page, /<a class="veil-row cur" href="\/campaigns"[^>]*aria-current="page"><span class="veil-n">Campaigns<\/span>/, 'a page of Stage, lit in its list');
 
   link = tiktokLink('hongryroyalty', 40);
   const form = { piece: 'link', url: link, hook: 'nobody picks dinner in this flat', format: 'POV', views: '12,400', likes: '900', comments: '40', shares: '210', saves: '80',

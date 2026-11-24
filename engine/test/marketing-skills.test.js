@@ -197,7 +197,7 @@ test('the four pages: each in its space\'s tabs, honest when empty, and the form
     const r = await get(u);
     assert.equal(r.status, 200, u);
     assert.match(r.text, new RegExp(`<h1[^>]*>${words}</h1>`), u);
-    assert.match(r.text, new RegExp(`href="${u}"[^>]*aria-current="page"[^>]*>${tab}<|href="${u}" class="on" aria-current="page">${tab}<`), `${u} lights its tab`);
+    assert.match(r.text, new RegExp(`href="${u}"[^>]*aria-current="page"[^>]*>${tab}<|href="${u}"[^>]*aria-current="page"><span class="veil-n">${tab}<`), `${u} lights its tab`);
   }
   assert.match((await get('/stage/store')).text, /Audit it with the aso skill · free in demo mode/);
   assert.match((await get('/studio/hooks')).text, /Write the hooks · free in demo mode/);

@@ -13,6 +13,7 @@ import { html, raw, page } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { one, run } from '../lib/db.js';
 import { liveData } from '../lib/r16-data.js';
+import { veilData } from '../lib/veil.js';
 import { membershipOf } from '../lib/onboarding.js';
 
 export const dashboards = Router();
@@ -73,4 +74,10 @@ dashboards.put('/r16/layout/:space', requireUser, (req, res) => {
   if (layout === null) run('DELETE FROM settings WHERE key = ?', layoutKey(req.user, space));
   else run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', layoutKey(req.user, space), text);
   res.json({ ok: true });
+});
+
+// Veil, the hidden menu (lib/veil.js): the figure on each page row, the line under each verb, the card under the pointer.
+dashboards.get('/veil.json', requireUser, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(veilData(liveData({ user: req.user, brandId: membershipOf(req.user, req.session)?.brand_id ?? null })));
 });

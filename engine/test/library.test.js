@@ -105,8 +105,10 @@ test('with no library, the page says what it is and how to fill it', async () =>
   assert.match(text, /<form method="post" action="\/library\/import" enctype="multipart\/form-data"/);
   assert.doesNotMatch(text, /class="card ex"/);
   // In Lens (decided 28 Oct; rebrand stage 3), the last of its tabs.
-  assert.match(text, /<a class="lockup" href="\/lens">vetto<span>Lens<\/span><\/a>/);
-  assert.match(text, /<a href="\/lens"\s*>Overview<\/a><a href="\/radar"\s*>Saves<\/a><a href="\/radar\/trends"\s*>Trends<\/a><a href="\/radar\/patterns"\s*>Patterns<\/a><a href="\/radar\/tensions"\s*>Feelings<\/a><a href="\/radar\/brands"\s*>Accounts<\/a><a href="\/library" class="on" aria-current="page">Ads library<\/a>/);
+  assert.match(text, /data-frame-space="lens"/);
+  const lens = text.match(/<nav class="veil-rows" aria-label="Lens tabs">([\s\S]*?)<\/nav>/)[1];
+  assert.deepEqual([...lens.matchAll(/<span class="veil-n">([^<]+)<\/span>/g)].map(m => m[1]), ['Overview', 'Saves', 'Trends', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
+  assert.match(lens, /<a class="veil-row cur" href="\/library"[^>]*aria-current="page">/);
   // Anyone else is told who imports it.
   const ed = (await get('/library', editor)).text;
   assert.match(ed, /Ask Dumitru to import it on this page\./);

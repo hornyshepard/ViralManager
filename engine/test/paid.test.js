@@ -39,7 +39,8 @@ const upload = async (name, text, platform = '') => {
   return decodeURIComponent(r.headers.get('location') || '');
 };
 const rows = () => one('SELECT COUNT(*) AS n FROM paid_ad_days').n;
-const tabsOf = h => /<nav class="r16-tabs"[^>]*>([\s\S]*?)<\/nav>/.exec(h)?.[1] || '';
+// the pages of every space in Veil's map (lib/html.js veilMap)
+const tabsOf = h => /<div class="veil" id="veil"[\s\S]*?<p class="veil-hint">/.exec(h)?.[0] || '';
 
 test('off by default: the Ideas tabs, the ⌘K list and the places stay as they were; only the account menu leads here', async () => {
   assert.equal(paid.isOn(), false);
@@ -51,7 +52,7 @@ test('off by default: the Ideas tabs, the ⌘K list and the places stay as they 
   assert.match(h, /Paid measurement is off/);
   assert.match(h, /<button class="primary">Turn on<\/button>/);
   assert.match(h, /never launches, pauses or spends/);
-  assert.doesNotMatch(h, /<a class="lockup" href="\/studio">/, 'off, /paid is not a page of Studio');
+  assert.doesNotMatch(h, /data-frame-space="studio"/, 'off, /paid is not a page of Studio');
   // Off, nothing can be written.
   assert.match(await upload('paid-sample.csv', SAMPLE), /err=Paid measurement is off/);
   assert.match(await post('/paid/choice', { ad: 'tiktok:sample-tt-05', queue: 'scale', verdict: 'accepted' }), /err=Paid measurement is off/);
@@ -64,10 +65,10 @@ test('on with no numbers: the tab appears, and the page says what to import', as
   assert.equal(paid.isOn(), true);
   assert.equal(paid.setting().by, 1);
   // Paid ads is a tab of Signal (rebrand stage 3): did it work, paid
-  for (const u of ['/to-post/posted', '/downloads', '/paid']) assert.match(tabsOf(await get(u)), /href="\/paid"[^>]*>Paid ads</, u);
+  for (const u of ['/to-post/posted', '/downloads', '/paid']) assert.match(tabsOf(await get(u)), /href="\/paid"[^>]*><span class="veil-n">Paid ads</, u);
   assert.match(await get('/'), /Signal · Paid ads/);
   const h = await get('/paid');
-  assert.match(h, /<a class="lockup" href="\/signal">/, 'on, /paid is a page of Signal');
+  assert.match(h, /data-frame-space="signal"/, 'on, /paid is a page of Signal');
   assert.match(h, /No paid numbers yet/);
   assert.match(h, /ad id, the day, impressions, clicks and spend/);
   assert.match(h, /<details class="card" id="import" open>/);

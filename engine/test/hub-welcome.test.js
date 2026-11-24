@@ -51,7 +51,7 @@ test('first visit: the greeting, honest zeros, the chips into each space, no "Si
   const t = await get('/hub?welcome');
   assert.match(t, /<body class="app" data-space="hub" data-frame="threshold"/, 'the hub space, with the bar');
   assert.match(t, /<header class="header r16-top[" ]/);
-  assert.match(t, /<a class="lockup" href="\/">vetto<span>Hub<\/span><\/a>/, 'the hub in the bar');
+  assert.match(t, /<header class="header r16-top veil-top" id="header" data-verb="start">/, 'the hub under Start, in the corner');
   assert.match(t, /<h1 id="hw-hello">Good (morning|afternoon|evening), Dumitru\.<\/h1>/);
   const h = new Date().getHours();
   assert.match(t, new RegExp(`Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, `));

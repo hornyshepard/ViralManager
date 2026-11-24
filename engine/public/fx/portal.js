@@ -165,7 +165,7 @@
   const warm = () => { if (A.still()) return; A.gsap().catch(() => {}); hazeglow().catch(() => {}); ink().catch(() => {}); };
   document.querySelector('.r16-switch')?.addEventListener('toggle', (e) => { if (e.target.open) warm(); });
   // the pointer on its way to a space in the menu does the same, once
-  document.addEventListener('pointerover', (e) => { if (e.target.closest?.('.clar-verbs, .clar-half, .r16-sw')) warm(); }, { once: false, passive: true });
+  document.addEventListener('pointerover', (e) => { if (e.target.closest?.('.clar-verbs, .clar-half, .r16-sw, .veil-cols')) warm(); }, { once: false, passive: true });
 
   // the opening logo: once, on the welcome (/hub), right after sign-in
   const hello = /(?:^|;\s*)vetto_hello=1/.test(document.cookie);

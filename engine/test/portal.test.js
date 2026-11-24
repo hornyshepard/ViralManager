@@ -39,7 +39,6 @@ test('the page knows its space, each menu link its own, and the two scripts load
   assert.match(t, /<body class="app" data-space="lens" /);
   for (const [space, href] of [['hub', '/'], ['core', '/brand'], ['lens', '/radar'], ['studio', '/ideas'], ['signal', '/to-post/posted'], ['stage', '/campaigns'], ['atlas', '/to-post/accounts']]) {
     const short = space === 'hub' ? '/' : `/${space}`;
-    assert.match(t, new RegExp(`<a href="${short.replace(/\//g, '\\/')}" data-space="${space}"`), `${space} in the switcher`);
     assert.match(t, new RegExp(`<a href="${href.replace(/\//g, '\\/')}" data-space="${space}"`), `${space} at the bottom`);
   }
   assert.match(t, /<script src="\/static\/fx\/alive\.js\?v=\w+" defer><\/script>\n<script src="\/static\/fx\/portal\.js\?v=\w+" defer><\/script>/);
