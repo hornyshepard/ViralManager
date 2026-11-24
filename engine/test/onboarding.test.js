@@ -168,10 +168,47 @@ test('the owner of a new brand: account, then brand, with the ten questions; onl
     make: { pick: ['photos'], text: '' },
   }, 'an unknown option or question is dropped, "Not sure yet" stands alone, words count only with "Something else", a skipped question is not kept');
   assert.equal(setting('headline'), null, 'the old headline, niche and audience steps are gone');
+  // what we understood (piece 1c): the six lines Vetto starts from, in Vetto's words where nobody said "Not right"
+  const lines = JSON.parse(setting('understood'));
+  assert.deepEqual(lines.map(l => [l.key, l.by]), [['sell', 'vetto'], ['for', 'vetto'], ['why', 'vetto'], ['now', 'vetto'], ['where', 'vetto'], ['look', 'vetto']]);
+  assert.equal(lines[0].text, 'Flowers by the hour (a product).');
+  assert.equal(lines[2].text, 'Not sure yet. Vetto helps you find it. In your words: “They are fresh”.');
+  assert.match(lines[5].text, /^No logo or colours yet\. .*does not design one\.$/, 'Vetto never offers to make an identity');
   assert.equal(onb.due({ id }), null);
   assert.equal((await get('/', olga)).status, 200, 'then the Hub');
   assert.equal((await (await get('/onboarding/tour.json', olga, {})).json()).offer, true, 'with the tour offered');
   assert.equal(one('SELECT name FROM brands WHERE id = 1').name, 'FeedMe', 'another brand is untouched');
+});
+
+test('what we understood: the answers said back as six plain lines; "Not right" keeps the person\'s own words', async () => {
+  const other = Number(run(`INSERT INTO brands (slug, name) VALUES ('nord', 'Nord')`).lastInsertRowid);
+  const id = person('Sanne', other, 'owner'), sanne = await login(id);
+  await post('/onboarding/account', sanne, { name: 'Sanne', work: ['studio'] });
+  const answers = { sell: { pick: ['product'], text: 'Specialty coffee, roasted every week' }, payer: { pick: ['both'] }, for: { text: 'small cafés in the north\nhome brewers' },
+    why: { pick: ['quality', 'local'] }, stage: { pick: ['growing'] }, goals: { pick: ['customers', 'regular'] }, have: { pick: ['website', 'logo'], text: 'nord.example' },
+    channels: { pick: ['instagram', 'linkedin', 'elsewhere'], text: 'a newsletter' }, make: { pick: ['photos'] }, time: { pick: ['hour'] } };
+  const r = await post('/onboarding/understood', sanne, { answers });
+  assert.equal(r.status, 200);
+  const { rows } = await r.json();
+  assert.deepEqual(rows.map(x => [x.label, x.text]), [
+    ['What you sell', 'Specialty coffee, roasted every week (a product).'],
+    ['Who it is for', 'Small cafés in the north; home brewers. Businesses and people pay you.'],
+    ['Why you', 'People pick you for better quality and being local and knowing them.'],
+    ['Where you are', 'You are growing. In 90 days you want more customers and to post regularly.'],
+    ['Where and how', 'Instagram, LinkedIn and a newsletter. You take photos. About an hour a week.'],
+    ['Your look', 'Your logo and colours, as they are. Vetto uses them and does not redesign them.'],
+  ]);
+  assert.deepEqual(rows.map(x => x.step), ['sell', 'for', 'why', 'stage', 'channels', 'have'], 'each line knows the question it comes from');
+  assert.ok((await (await post('/onboarding/understood', sanne, {})).json()).rows.every(x => x.text === ''), 'no answers: nothing yet, never made up');
+  assert.equal((await post('/onboarding/understood', sanne, { answers: { goals: { pick: ['aware', 'brand', 'launch'] } } })).status, 400);
+  assert.equal(onb.brandSetting(other, 'understood'), null, 'reading the lines saves nothing');
+
+  const done = await post('/onboarding/brand', sanne, { name: 'Nord', answers, fixes: { why: '  People come for the roast days.  ', look: '', nope: 'dropped' } });
+  assert.equal(done.status, 200);
+  const lines = JSON.parse(onb.brandSetting(other, 'understood'));
+  assert.deepEqual(lines.find(l => l.key === 'why'), { key: 'why', label: 'Why you', text: 'People come for the roast days.', by: 'you' });
+  assert.equal(lines.find(l => l.key === 'look').by, 'vetto', 'an empty correction keeps Vetto\'s line');
+  assert.equal(lines.length, 6);
 });
 
 test('every question can be skipped: a brand with only its name is set up', async () => {
