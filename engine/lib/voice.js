@@ -17,6 +17,7 @@ import { execFile } from 'node:child_process';
 import { bin } from './videopack.js';
 import { run, json } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 
 export const MODEL = 'inworld/tts-2';
 // Published on the model page, checked 5 Oct 2026: $0.000025 per character of text.
@@ -57,13 +58,17 @@ export const wordsOf = text => clean(text).split(' ').filter(Boolean);
 // method/notes/failures/failure-mispronounced-name.md). Only the text sent to the voice model changes, word by word;
 // the captions keep the written words, and `measure` joins the spoken words' times back to them. Method test 18 checks
 // the spelling on a real voice: change it here.
-export const PRONOUNCE = { feedme: 'Feed Me', plz: 'please', feedmeplzthanks: 'feed me please thanks', 'feedmeplzthanks.com': 'feed me please thanks dot com' };
-export function spokenWord(w) {
+const pronounced = new WeakMap();
+export const PRONOUNCE = (ctx = brandCtx()) => {
+  if (!pronounced.has(ctx)) pronounced.set(ctx, Object.fromEntries((ctx.identity.pronounce || []).map(p => [p.word.toLowerCase(), p.say])));
+  return pronounced.get(ctx);
+};
+export function spokenWord(w, ctx = brandCtx()) {
   const m = /^([^\p{L}\p{N}]*)([\p{L}\p{N}.]*?)((?:['’]s)?)([^\p{L}\p{N}]*)$/u.exec(String(w));
-  const say = m && PRONOUNCE[m[2].toLowerCase()];
+  const say = m && PRONOUNCE(ctx)[m[2].toLowerCase()];
   return say ? `${m[1]}${say}${m[3]}${m[4]}` : String(w);
 }
-export const spokenText = text => wordsOf(text).map(spokenWord).join(' ');
+export const spokenText = (text, ctx = brandCtx()) => wordsOf(text).map(w => spokenWord(w, ctx)).join(' ');
 
 // Same lines in the same voice: the voice already made is used again (a new way of saying a word makes it again).
 export const keyOf = (voiceId, lines) => crypto.createHash('sha1').update(JSON.stringify([voiceId, lines.map(l => spokenText(l.text))])).digest('hex').slice(0, 16);

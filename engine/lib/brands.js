@@ -90,7 +90,7 @@ export async function study(handleOrUrl, count, userId) {
   const pending = [];
   for (const vid of ids) {
     if (one('SELECT id FROM radar_items WHERE brand_id = ? AND (video_id = ? OR url LIKE ?)', B(), vid, `%/video/${vid}%`)) continue;
-    const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, why, signal, saved_by, author_url) VALUES (?, ?, 'tiktok', ?, ?, 'study', ?, ?)`,
+    const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, why, signal, saved_by, author_url, source) VALUES (?, ?, 'tiktok', ?, ?, 'study', ?, ?, 'study')`,
       B(), `https://www.tiktok.com/@${handle}/video/${vid}`, vid, `Account study: @${handle}`, userId, `https://www.tiktok.com/@${handle}`);
     pending.push(jobs.spawn(jobs.analyzeRadar(Number(r.lastInsertRowid))));
     added++;

@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { bin, photoPostId } from './videopack.js';
 import * as clean from './clean.js';
 import { db, one, all, run, json } from './db.js';
@@ -102,11 +102,14 @@ export function attach(itemId, messageId, userId, rows) {
 }
 
 export const forItem = itemId => all('SELECT * FROM adapt_files WHERE radar_item_id = ? AND brand_id = ? ORDER BY n', itemId, B()).map(f => ({ ...f, ref: ref(f.n), meta: json(f.meta, {}) }));
+// A brand upload (lib/brand-files.js): upFile to read (brand 1 falls back to the old folder during the one-week window), newFile to write.
+const upFile = name => brandFileForRead('uploads', path.basename(String(name)));
+const newFile = name => brandFile('uploads', name);
 export const fileOf = (itemId, name) => one('SELECT * FROM adapt_files WHERE radar_item_id = ? AND brand_id = ? AND file = ?', itemId, B(), path.basename(String(name)));
 
 // Deleting a save removes its material.
 export function removeFor(itemId) {
-  for (const f of all('SELECT file FROM adapt_files WHERE radar_item_id = ? AND brand_id = ?', itemId, B())) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f.file)), { force: true });
+  for (const f of all('SELECT file FROM adapt_files WHERE radar_item_id = ? AND brand_id = ?', itemId, B())) fs.rmSync(newFile(path.basename(f.file)), { force: true });
   run('DELETE FROM adapt_files WHERE radar_item_id = ? AND brand_id = ?', itemId, B());
 }
 
@@ -126,7 +129,7 @@ export async function forClaude(itemId, offset = 0) {
     let seen = '';
     if (f.kind !== 'audio') {
       try {
-        images.push(...await pictureFor(path.join(UPLOAD_DIR, path.basename(f.file)), f.kind, f.meta.duration || 1));
+        images.push(...await pictureFor(upFile(f.file), f.kind, f.meta.duration || 1));
         seen = f.kind === 'photo' ? ` (attached image ${offset + images.length})` : ` (attached image ${offset + images.length}: six frames of it)`;
       } catch { seen = ' (could not be shown)'; }
     }
@@ -163,7 +166,7 @@ export function layersFor(itemId, ad, duration, { still = false } = {}) {
       continue;
     }
     const f = files.get(m.ref);
-    if (!f || !fs.existsSync(path.join(UPLOAD_DIR, path.basename(f.file)))) { console.log('[material]', itemId, m.ref, 'is missing: left out'); continue; }
+    if (!f || !fs.existsSync(upFile(f.file))) { console.log('[material]', itemId, m.ref, 'is missing: left out'); continue; }
     const length = f.meta.duration || null;
     const from = f.kind === 'photo' ? 0 : Math.max(0, Math.min(Number(m.from_s) || 0, Math.max(0, (length || 0) - 0.5)));
     // A sound keeps its own timing on a still picture too.
@@ -188,11 +191,11 @@ export function copyInto(layers, assetsDir) {
       execFileSync(bin('ffmpeg') || 'ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${ffmpegColor(l.bg)}:s=64x64`, '-frames:v', '1', path.join(assetsDir, name)], { timeout: 30000 });
       if (l.kind === 'text') return { ...l, bgSrc: `../assets/${name}` };
       const file = `layer-${i + 1}${path.extname(l.file)}`;
-      fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(assetsDir, file));
+      fs.copyFileSync(upFile(l.file), path.join(assetsDir, file));
       return { ...l, bgSrc: `../assets/${name}`, src: `../assets/${file}` };
     }
     const name = `layer-${i + 1}${path.extname(l.file)}`;
-    fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(assetsDir, name));
+    fs.copyFileSync(upFile(l.file), path.join(assetsDir, name));
     return { ...l, src: `../assets/${name}` };
   });
 }

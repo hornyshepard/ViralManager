@@ -10,6 +10,8 @@
   const skip = new RegExp(meta.dataset.skip);
   const fix = u => (typeof u === 'string' && u[0] === '/' && u[1] !== '/' && !skip.test(u) ? prefix + u : u);
   window.vettoPath = fix;
+  // this page's own address without the prefix (/b/<slug>/core → /core), for scripts that ask which page they are on
+  window.vettoHere = () => (location.pathname.startsWith(prefix) ? location.pathname.slice(prefix.length) || '/' : location.pathname);
 
   const own = u => { try { const x = new URL(u, location.href); return x.origin === location.origin ? x.pathname + x.search + x.hash : null; } catch { return null; } };
   const fetch0 = window.fetch;

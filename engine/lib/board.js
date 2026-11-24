@@ -20,8 +20,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, one, all, run, json, today, tx, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { money } from './market.js';
 import { FEEDME_BRAND_ID } from './brand.js';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import * as social from './social-accounts.js';
 import * as characters from './characters.js';
 import * as plans from './account-plans.js';
@@ -140,7 +142,12 @@ export const UNITS = [1, 2, 3]; // a new batch's videos
 export const UNITS_MAX = 12;
 export const UNITS_NEW = 6; // the most a new batch starts with; more are added one by one
 // What a caption does at each level (Alina's content plan, 2 Nov 2026): a hint under the field, never a rule.
-export const CAPTION_HINT = { TOFU: 'TOFU: a short hook, no link.', MOFU: 'MOFU: ask for a follow or a save.', BOFU: 'BOFU: the download link, and 15 € off the first order.' };
+// The BOFU hint names the biggest sign-up voucher of the brand, in its own money; a brand without vouchers names none.
+export const CAPTION_HINT = (ctx = brandCtx()) => {
+  const top = ctx.capabilities.vouchers ? Math.max(0, ...ctx.offer.vouchers.amounts) : 0;
+  return { TOFU: 'TOFU: a short hook, no link.', MOFU: 'MOFU: ask for a follow or a save.',
+    BOFU: `BOFU: the download link${top ? `, and ${money(top, ctx.market)} off the first order` : ''}.` };
+};
 export const SLOTS = { ref: 'reference', final: 'final file' };
 const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000, caption: 2200, onCamera: 200, prep: 300, place: 120, by: 60, prepItem: 80, prepItems: 20 };
 export const VIDEOS_MAX = 20;
@@ -514,7 +521,7 @@ export function setFile(batchId, slot, f) {
   run(`UPDATE board_units SET ${col} = ? WHERE batch_id = ? AND n = ? AND brand_id = ?`, val ? JSON.stringify(val) : null, b.id, s.n, B());
   // the old file goes, unless a copy of the batch still shows it
   if (old?.file && !one('SELECT 1 FROM board_units WHERE brand_id = ? AND (ref_file LIKE ? OR final_file LIKE ?)', B(), `%"${old.file}"%`, `%"${old.file}"%`)) {
-    fs.rmSync(path.join(UPLOAD_DIR, old.file), { force: true });
+    fs.rmSync(brandFile('uploads', path.basename(old.file)), { force: true });
   }
   return val;
 }
@@ -523,7 +530,7 @@ export function filePath(name) {
   const n = path.basename(String(name || ''));
   if (!/^board-[\w-]+\.\w+$/.test(n)) return null;
   if (!one('SELECT 1 FROM board_units WHERE brand_id = ? AND (ref_file LIKE ? OR final_file LIKE ?)', B(), `%"${n}"%`, `%"${n}"%`)) return null;
-  const p = path.join(UPLOAD_DIR, n);
+  const p = brandFileForRead('uploads', n);
   return fs.existsSync(p) ? p : null;
 }
 

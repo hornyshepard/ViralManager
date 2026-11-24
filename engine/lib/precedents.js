@@ -1,7 +1,7 @@
 // Precedents, not rules (Dumitru, 7 Oct 2026; production plan, step 1.1). For content and marketing the team keeps no
 // rules, only precedents: what it tried, on which pieces, how it went, and how strong that makes it. A precedent can be
 // followed, adapted or broken; breaking one is an experiment, not a mistake. Fixed are only the team's own guardrails
-// (money with a yes, BLOB and the logo with a tick, technical safety), and those are not precedents.
+// (money with a yes, the mascot and the logo with a tick, technical safety), and those are not precedents.
 //
 // One shape, two homes:
 // - the brand brain's entries (brand_rules, edited on /brand) stay where they are. Each row reads as a precedent here
@@ -17,9 +17,11 @@
 //   second call.
 // A new precedent starts as an experiment. Vetto never changes a strength by itself: a person sets it on the Brand brain.
 import { db, one, all, run, tx, json, strengthOf, brandVersion } from './db.js';
-import { B } from './brand-context.js';
+import { B, currentBrand } from './brand-context.js';
+import { mascotOf } from './shots.js';
 import { itemsOfProduction, styleOf } from './textcheck.js';
 import { BRANDING } from './claude.js';
+import * as ledger from './ledger.js';
 
 // A precedent is unique per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`
@@ -71,7 +73,8 @@ export const KINDS = {
   content_format: { label: 'Content format', under: 'Code: recurring format' },
   territory: { label: 'Territory', under: 'Territories' },
   humour: { label: 'Humour', under: 'Humour' },
-  mascot: { label: 'BLOB', under: 'Code: mascot' },
+  // Labelled with the brand's mascot's name (its kit); 'Mascot' outside a brand or for a brand without one.
+  mascot: { get label() { return (currentBrand() && mascotOf()?.name) || 'Mascot'; }, under: 'Code: mascot' },
   // A small experiment from the content method (method/TESTS.md, lib/methodtests.js): its value is the test's id ("T08").
   // `own`: it has its own group on the Brand brain (Tests), not a line in "What our pieces show".
   method_test: { label: 'Method test', own: true },
@@ -357,6 +360,7 @@ export function setStrength(id, strength, userId = null) {
   if (!p) throw new Error('This precedent does not exist.');
   if (p.strength === strength) return false;
   run('UPDATE precedents SET strength = ?, set_by = ?, set_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', strength, userId, p.id, B());
+  ledger.record({ userId }, { kind: 'decide', action: 'approve', subject: { type: 'precedent', id: p.id }, payload: { what: p.description || p.value, from: p.strength, to: strength, taste_kind: p.kind } });
   return true;
 }
 

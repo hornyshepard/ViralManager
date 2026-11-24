@@ -8,9 +8,10 @@
 import fs from 'node:fs';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { multerDest } from '../lib/brand-files.js';
 import { html, raw, page, pageHead, flash, chip, info, icon } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
 
@@ -30,7 +31,7 @@ const sizeText = n => (!n ? '' : n < 1048576 ? `${Math.max(1, Math.round(n / 102
 
 // ---------------------------------------------------------------- uploads: a reference or the final content
 const upload = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, f, cb) => cb(null, board.fileName(f.mimetype)) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, f, cb) => cb(null, board.fileName(f.mimetype)) }),
   limits: { fileSize: board.FILE_MAX_MB * 1024 * 1024, files: 6, fields: 400 },
   fileFilter: (req, f, cb) => {
     if (!f.originalname) return cb(null, false); // a file field left empty
@@ -90,7 +91,7 @@ function boardData(req) {
     levels: Object.fromEntries(board.LEVEL_KEYS.map(k => [k, { letter: board.LEVELS[k].letter, feel: board.LEVELS[k].feel, tactics: board.LEVELS[k].tactics }])),
     tactics: board.tactics(), angles: board.angles(), ownAngles: board.ownAngles(),
     types: board.TYPES.map(([k, label]) => [k, label]), formats: board.FORMATS.flatMap(([, list]) => list.map(([k, label]) => [k, label])),
-    statuses: board.STATUSES, captionHint: board.CAPTION_HINT, unitsNew: board.UNITS_NEW, unitsMax: board.UNITS_MAX, fileMaxMb: board.FILE_MAX_MB, accept: board.ACCEPT,
+    statuses: board.STATUSES, captionHint: board.CAPTION_HINT(brandCtx()), unitsNew: board.UNITS_NEW, unitsMax: board.UNITS_MAX, fileMaxMb: board.FILE_MAX_MB, accept: board.ACCEPT,
     batches: accs.flatMap(a => board.list(a.id)).map(clientBatch),
   };
 }
@@ -237,7 +238,7 @@ boardRouter.post('/batches/:id', requireUser, numeric, receive, async (req, res)
         for (const which of ['ref', 'final']) live[`u${u.n}_${which}`] = String(slotLive(b, u, which, why[u.n]));
         live[`u${u.n}_when`] = String(whenView(u, undefined, why[u.n]));
       }
-      return res.json({ ok: true, values: board.values(b), feel: board.LEVELS[b.level].feel, captionHint: board.CAPTION_HINT[b.level] || '', live, angles: board.angles(), tactics: board.tactics(), mix: String(mixView(b.account_id)) });
+      return res.json({ ok: true, values: board.values(b), feel: board.LEVELS[b.level].feel, captionHint: board.CAPTION_HINT(brandCtx())[b.level] || '', live, angles: board.angles(), tactics: board.tactics(), mix: String(mixView(b.account_id)) });
     }
     const added = counted.filter(c => !c.error).map(c => c.code);
     const failed = counted.filter(c => c.error).map(c => `${c.code} is not in Numbers: ${c.error}`);

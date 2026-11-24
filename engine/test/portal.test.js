@@ -53,7 +53,7 @@ test('the drawings and the script: one per space, reduced motion opens the link,
   const js = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'portal.js'), 'utf8');
   assert.match(js, /k === here \|\| A\.still\(\)\) return;/, 'the same space, or reduced motion: the link just opens');
   assert.match(js, /within\(A\.gsap\(\), 1200\)/, 'a slow library never holds the page');
-  assert.match(js, /location\.pathname === '\/hub'/, 'the opening logo plays only on the welcome, where a sign-in lands');
+  assert.match(js, /vettoHere\(\) : location\.pathname\) === '\/hub'/, 'the opening logo plays only on the welcome, where a sign-in lands (under /b/<slug> too)');
   assert.match(js, /vetto_hello=; Path=\/; Max-Age=0/, 'and only once');
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   assert.match(css, /\.portal \{ position: fixed; inset: 0; z-index: var\(--z-portal\);/);

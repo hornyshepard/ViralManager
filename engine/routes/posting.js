@@ -2,11 +2,11 @@
 // optional: without it the page warns and the draft still goes. The page shows whether it was ticked, by whom and when.
 // Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
 // With several TikTok accounts connected, the person picks the one the draft goes to (lib/tiktok-accounts.js).
-// FeedMe's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
+// The brand's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
-import { html, raw, localTime, page, pageHead, flash, copyField, tabs, STUDIO_TABS, signalTabs, ATLAS_TABS } from '../lib/html.js';
+import { html, raw, localTime, page, pageHead, flash, copyField, tabs, STUDIO_TABS, signalTabs, ATLAS_TABS, notFound } from '../lib/html.js';
 import { one, json, tx, today as todayIs } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
 import { ROOT } from '../lib/config.js';
@@ -22,6 +22,7 @@ import * as plans from '../lib/account-plans.js';
 import { howItPosts } from './account-plans.js';
 import * as log from '../lib/results-log.js';
 import * as statsImport from '../lib/stats-import.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -45,7 +46,7 @@ export function accountPicker(userId, prefer = null) {
   return html`<label class="inline">To the TikTok account <select name="account">${list.map(a => html`<option value="${a.id}" ${a.id === pick?.id ? raw('selected') : ''}>${accounts.label(a)}</option>`)}</select></label>`;
 }
 
-// " · to FeedMe · sent by Alina, 5 Oct, 14:02" for a sent draft (a production or a variant row), or ''.
+// " · to the account · sent by Alina, 5 Oct, 14:02" for a sent draft (a production or a variant row), or ''.
 export function sentLine(row) {
   const to = accounts.accountLine(row);
   const by = row?.publish_by ? one('SELECT name FROM users WHERE id = ?', row.publish_by)?.name : null;
@@ -53,7 +54,7 @@ export function sentLine(row) {
 }
 
 // On a production's page, once its video is made.
-export function draftCard(p, user = null) {
+export function draftCard(p, user = null, ctx = brandCtx()) {
   const file = ailabel.draftFile(p);
   if (!file && !p.publish_id) return '';
   const ai = ailabel.isAi(p);
@@ -72,12 +73,12 @@ export function draftCard(p, user = null) {
     ${p.publish_id && acct?.mode === 'demo' && !p.tiktok_video_id && !posted.demoLink(p) ? html`<form method="post" action="/productions/${p.id}/tiktok/simulate#tiktok"><button>Demo: post the draft</button></form>` : ''}
     <p class="small">AI label: ${ailabel.labelText(p, ai)}.</p>
     ${p.publish_error ? html`<p class="bad-text small">${p.publish_error}</p>` : ''}
-    ${file ? postBlock(p, acct) : ''}
+    ${file ? postBlock(p, acct, ctx) : ''}
   </section>`;
 }
 
 // The post on TikTok: its link and its last numbers, or the field to paste the link once it is posted.
-function postBlock(p, acct) {
+function postBlock(p, acct, ctx) {
   const m = p.tiktok_video_id ? posted.latest(p.id) : null;
   const demo = posted.demoLink(p);
   return html`<h3 id="tiktok-post">The post</h3>
@@ -87,7 +88,7 @@ function postBlock(p, acct) {
     : html`<p class="small muted">Connect the account on the <a href="/connect">TikTok</a> page to pull its numbers.</p>`}`
     : html`<p class="small">Once it is posted, paste the post's link here. TikTok gives the video id only after posting; then the engine pulls its views and shares every 6 hours.</p>`}
     <form method="post" action="/productions/${p.id}/tiktok/link#tiktok" class="row">
-      <label class="inline">TikTok post link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/…" value="${p.tiktok_video_id ? '' : demo || ''}"></label>
+      <label class="inline">TikTok post link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@${ctx.core.slug}/video/…" value="${p.tiktok_video_id ? '' : demo || ''}"></label>
       <button ${p.tiktok_video_id ? '' : raw('class="primary"')}>${p.tiktok_video_id ? 'Change the post' : 'Link the post'}</button></form>
     ${demo && !p.tiktok_video_id ? html`<p class="small muted">Demo: the draft is posted on the demo account, at the link above.</p>` : ''}`;
 }
@@ -108,7 +109,7 @@ posting.post('/productions/:id/tiktok/status', requireUser, async (req, res) => 
 posting.post('/productions/:id/tiktok/link', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const r = await posted.link(id, req.body?.url);
+    const r = await posted.link(id, req.body?.url, { userId: req.user.id });
     back(res, `/productions/${id}#tiktok`, r.measured ? 'Linked. The first numbers were pulled.' : 'Linked. Connect the TikTok account to pull its numbers.');
   } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
 });
@@ -157,7 +158,9 @@ export function dayRanges(days) {
 const missingLine = s => html`<p class="small warn-text dl-missing"><span>Missing: ${dayRanges(s.missing)}</span><a class="button" href="/downloads?day=${s.missing[0]}#type">Add</a></p>`;
 
 // The month's downloads in one line, for Numbers: "0 of 1,500 · 24 days left · 63 a day needed", and what is missing.
+// Nothing for a brand with no goal (summary null).
 function downloadsLine(s = downloads.summary()) {
+  if (!s) return '';
   const done = s.left === 0;
   return html`<section class="card n-dl" id="downloads" aria-labelledby="dl-h">
     <div class="n-head"><h2 id="dl-h">Downloads this month</h2><a class="button" href="/downloads">All days</a></div>
@@ -166,8 +169,13 @@ function downloadsLine(s = downloads.summary()) {
   </section>`;
 }
 
-posting.get('/downloads', requireUser, (req, res) => {
+// A brand that does not count downloads (capabilities.downloads) has no /downloads.
+const downloadsOn = (req, res, next) => (brandCtx().capabilities.downloads ? next() : res.status(404).send(notFound(req)));
+
+posting.get('/downloads', requireUser, downloadsOn, (req, res) => {
   const s = downloads.summary();
+  if (!s) return res.status(404).send(notFound(req));
+  const sources = downloads.sourcesOf();
   const pick = DAY.test(String(req.query.day || '')) ? String(req.query.day) : s.today;
   const row = downloads.get(pick);
   const rows = downloads.list();
@@ -179,7 +187,7 @@ posting.get('/downloads', requireUser, (req, res) => {
       <form method="post" action="/downloads" class="grid-form metrics">
         <label>Day <input type="date" name="day" required value="${pick}" max="${s.today}"></label>
         ${Object.entries(downloads.FIELDS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12" ${k === 'downloads' ? raw('required') : ''} value="${val(k)}" placeholder="${k === 'downloads' ? '0' : 'unknown'}"></label>`)}
-        <label>From <select name="source"><option value="">–</option>${Object.entries(downloads.SOURCES).map(([k, label]) => html`<option value="${k}" ${row?.source === k ? raw('selected') : ''}>${label}</option>`)}</select></label>
+        <label>From <select name="source"><option value="">–</option>${Object.entries(sources).map(([k, label]) => html`<option value="${k}" ${row?.source === k ? raw('selected') : ''}>${label}</option>`)}</select></label>
         <label class="span2">Note <input name="note" maxlength="200" value="${val('note')}" placeholder="e.g. first campaign live"></label>
         <div class="form-actions"><button class="primary">Save the day</button></div>
       </form>
@@ -189,14 +197,14 @@ posting.get('/downloads', requireUser, (req, res) => {
       ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Day</th>${Object.values(downloads.FIELDS).map(l => html`<th class="num">${l}</th>`)}<th>From</th><th>Typed by</th><th></th></tr></thead><tbody>
         ${rows.map(r => html`<tr><td><a href="/downloads?day=${r.day}#type">${downloads.dayLabel(r.day)}</a>${r.note ? html`<span class="meta">${r.note}</span>` : ''}</td>
           ${Object.keys(downloads.FIELDS).map(k => html`<td class="num">${r[k] === null ? '–' : n(r[k])}</td>`)}
-          <td>${downloads.SOURCES[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
+          <td>${sources[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
           <td><form method="post" action="/downloads/${r.day}/delete" onsubmit="return confirm('Remove the numbers of this day?')"><button class="link">Remove</button></form></td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">No day typed yet.</p>`}
-    </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, 'From App Store Connect or FeedMe\'s data. The month is judged on them. Today\'s number is typed tonight, at 21:00, with the other numbers.'),
+    </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, `From App Store Connect or ${brandCtx().core.name}'s data. The month is judged on them. Today's number is typed tonight, at 21:00, with the other numbers.`),
     counts: tabCounts(posted.toPost(), posted.recent()) }));
 });
 
-posting.post('/downloads', requireUser, (req, res) => {
+posting.post('/downloads', requireUser, downloadsOn, (req, res) => {
   const day = String(req.body?.day || '');
   try {
     const r = downloads.save(req.body || {}, req.user.id);
@@ -204,7 +212,7 @@ posting.post('/downloads', requireUser, (req, res) => {
   } catch (e) { back(res, `/downloads${DAY.test(day) ? `?day=${day}` : ''}#type`, e.message, true); }
 });
 
-posting.post('/downloads/:day/delete', requireUser, (req, res) => {
+posting.post('/downloads/:day/delete', requireUser, downloadsOn, (req, res) => {
   const ok = DAY.test(req.params.day) && downloads.remove(req.params.day);
   back(res, '/downloads#downloads', ok ? `Removed: ${downloads.dayLabel(req.params.day)}.` : 'That day had no numbers.', !ok);
 });
@@ -304,13 +312,13 @@ function mainAction(x, f, { choices, next = false } = {}) {
   if (f.video) return { kind: 'share', label: `Share${next ? ` to ${social.PLATFORMS[own?.platform || 'tiktok']}` : ''}`, on: social.PLATFORMS[own?.platform || 'tiktok'] };
   return { kind: 'download', label: 'Download' };
 }
-function actionButton(x, f, act, { primary = false } = {}) {
+function actionButton(x, f, act, ctx, { primary = false } = {}) {
   const { p } = x;
   const cls = `button ${primary ? 'primary' : ''}`;
   if (act.kind === 'move') return html`<button type="button" class="${cls}" popovertarget="move-${p.id}">${act.label}</button>`;
   const file = act.kind === 'share' ? f.video : act.kind === 'download' ? f.zip || f.image : null;
   return html`<a class="${cls}" href="#piece-${p.id}" role="button" aria-controls="kit-${p.id}" aria-expanded="false" data-act="${act.kind}" data-piece="${p.id}"
-    ${file ? html`data-file="/productions/${p.id}/file/${file.k}" data-name="feedme-${p.id}${path.extname(file.file || '') || ''}" data-type="${file.mime || ''}"` : ''}
+    ${file ? html`data-file="/productions/${p.id}/file/${file.k}" data-name="${ctx.core.slug}-${p.id}${path.extname(file.file || '') || ''}" data-type="${file.mime || ''}"` : ''}
     ${act.kind === 'download' && file ? html`data-download="/productions/${p.id}/file/${file.k}?download=1"` : ''}>${act.label}${act.kind === 'share' && !primary ? html`<span class="on-touch"> to ${act.on}</span>` : ''}</a>`;
 }
 
@@ -335,7 +343,7 @@ function moreMenu(x, f, acct, choices) {
 
 // Everything a person needs to post the piece, under its row: the caption to copy, what to add in the app, the
 // files, the TikTok draft, and the field for the post's link.
-function kit(x, f, acct, userId, choices) {
+function kit(x, f, acct, userId, choices, ctx) {
   const { p, ai, route, voucher } = x;
   const own = x.account && !x.account.archived_at ? x.account : null;
   const caption = posted.captionOf(p);
@@ -354,7 +362,7 @@ function kit(x, f, acct, userId, choices) {
     ${draftPart(p, f, ai, acct, userId, own)}
     <form method="post" action="/to-post/${p.id}/posted" class="stack">
       ${choices.length ? html`<label>Account <select name="account">${accountOptions(choices, own)}</select></label>` : ''}
-      <label>Posted? Paste the link <input name="url" id="link-${p.id}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
+      <label>Posted? Paste the link <input name="url" id="link-${p.id}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@${ctx.core.slug}/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
       <details><summary class="small">Numbers, for Instagram or a post made by hand (optional)</summary>
         <div class="grid-form metrics">${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}</div></details>
       <div class="form-actions"><button>Mark as posted</button></div>
@@ -362,7 +370,7 @@ function kit(x, f, acct, userId, choices) {
   </div>`;
 }
 
-function queueRow(x, acct, userId, choices) {
+function queueRow(x, acct, userId, choices, ctx) {
   const { p } = x;
   const f = filesOf(p);
   const caption = posted.captionOf(p);
@@ -376,8 +384,8 @@ function queueRow(x, acct, userId, choices) {
       ${caption ? html`<p class="q-cap" title="${caption}">${caption}</p>` : html`<p class="q-cap muted">No caption yet: write one when posting.</p>`}
       ${rowFacts(x, f)}
     </div>
-    <div class="q-acts">${actionButton(x, f, act)}<button type="button" class="q-more" popovertarget="more-${p.id}" aria-label="More for #${p.id}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg></button></div>
-    ${kit(x, f, acct, userId, choices)}
+    <div class="q-acts">${actionButton(x, f, act, ctx)}<button type="button" class="q-more" popovertarget="more-${p.id}" aria-label="More for #${p.id}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg></button></div>
+    ${kit(x, f, acct, userId, choices, ctx)}
     ${moreMenu(x, f, acct, choices)}
     ${choices.length ? moveMenu(p, choices, own) : ''}
   </li>`;
@@ -427,7 +435,7 @@ function nextOf(items, list, paces) {
   }
   return withAccount[0] || items[0] || null;
 }
-function nextCard(x, acct, choices) {
+function nextCard(x, acct, choices, ctx) {
   if (!x) return '';
   const { p, route, ai, voucher } = x;
   const f = filesOf(p);
@@ -441,7 +449,7 @@ function nextCard(x, acct, choices) {
   ai && act.kind !== 'move' ? 'Turn on the AI label.' : '', voucher ? 'A voucher post.' : '',
   p.song_kind === 'tiktok' ? `TikTok sound: ${p.song_title}.` : ''].filter(Boolean).join(' ');
   return html`<section class="card q-next" aria-labelledby="next-h"><div><p class="eyebrow">Next</p><h2 id="next-h">${title}</h2><p class="small muted">${why}</p></div>
-    ${actionButton(x, f, act, { primary: true })}</section>`;
+    ${actionButton(x, f, act, ctx, { primary: true })}</section>`;
 }
 
 // The queue in one group per account (in the order of the Accounts page), then the pieces with no account yet.
@@ -491,6 +499,7 @@ function pacesOf(list, queue) {
 posting.get('/posting', requireUser, (req, res) => res.redirect(`/to-post${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`));
 
 posting.get('/to-post', requireUser, (req, res) => {
+  const ctx = brandCtx();
   const queue = posted.toPost();
   const recent = posted.recent();
   const acct = tiktok.account();
@@ -500,14 +509,14 @@ posting.get('/to-post', requireUser, (req, res) => {
   const shown = pick === 'all' ? queue : queue.filter(x => String(x.account?.id) === pick);
   const picked = pick === 'all' ? null : social.get(pick);
   const none = queue.filter(x => !x.account || x.account.archived_at).length;
-  const row = x => queueRow(x, acct, req.user?.id, choices);
+  const row = x => queueRow(x, acct, req.user?.id, choices, ctx);
   const groups = choices.length ? queueGroups(shown, choices).filter(g => g.items.length) : [{ a: null, items: shown, flat: true }];
   const empty = picked ? html`<div class="card q-empty" role="status"><h3>Nothing waiting for ${picked.name}</h3>
       <p class="muted">${paces.get(picked.id)?.target ? `It aims for ${picked.daily_target} a day. ` : ''}The next piece for it comes from a save with a plan.</p><a class="button" href="/ideas">Open the saves</a></div>`
     : html`<div class="card q-empty" role="status"><h3>Nothing to post</h3><p class="muted">Every finished piece is posted. The next one comes from a save with a plan.</p><a class="button" href="/ideas">Open the saves</a></div>`;
   res.send(postingPage(req, '/to-post', html`
     ${choices.length ? accountStrip('/to-post', pick, choices, paces, all) : html`<div class="stats"><div class="stat"><b>${posted.postedToday()}</b><span>posted today, of the ${AIM} a day</span></div></div>`}
-    ${shown.length ? nextCard(nextOf(shown, choices, paces), acct, choices) : ''}
+    ${shown.length ? nextCard(nextOf(shown, choices, paces), acct, choices, ctx) : ''}
     ${picked ? planCard(picked) : ''}
     ${!shown.length ? empty : html`<div class="q-groups ${picked ? 'solo' : ''}" id="queue"><div class="q-tools"><button type="button" class="button small" data-select aria-pressed="false">Select</button></div>${groups.map(g => html`<section class="q-group" id="account-${g.a ? g.a.id : 'none'}" aria-labelledby="g-${g.a ? g.a.id : 'none'}">
         ${g.flat ? '' : html`<div class="q-group-h">${avatarOf(g.a)}<h2 id="g-${g.a ? g.a.id : 'none'}">${g.a ? nameOf(g.a) : 'No account yet'}</h2>
@@ -662,13 +671,13 @@ posting.post('/to-post/:id/numbers', requireUser, (req, res) => {
 // The link of a post marked without one (or a new link for it).
 posting.post('/to-post/posts/:postId/link', requireUser, async (req, res) => {
   try {
-    const r = await posted.addLink(req.params.postId, req.body?.url);
+    const r = await posted.addLink(req.params.postId, req.body?.url, { userId: req.user.id });
     back(res, '/to-post/posted', `#${r.productionId} has its link${r.account ? ` on ${r.account.name}` : ''}.${r.note ? ` ${r.note}` : ''}${r.measured ? ' The first numbers were pulled.' : ''}`);
   } catch (e) { back(res, '/to-post/posted', e.message, true); }
 });
 
 posting.post('/to-post/posts/:postId/remove', requireUser, (req, res) => {
-  const m = posted.unmark(req.params.postId);
+  const m = posted.unmark(req.params.postId, { userId: req.user.id });
   back(res, m ? `/to-post#piece-${m.production_id}` : '/to-post/posted', m ? `#${m.production_id} is back in the queue.` : 'That post was already removed.', !m);
 });
 
@@ -783,7 +792,7 @@ posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
 // 20 Oct, lib/results-log.js), the Numbers tab of Posting. On top, a post made outside Vetto is added with its link
 // (its own small form). Then the one form: Views, Likes, Comments, Shares and Saves of each post whose numbers are typed
 // (made by hand or outside Vetto, or with no TikTok connection), the ones due at about 24 h first and the others folded;
-// then Followers, Link clicks and Vouchers of each account for the day; then the FeedMe app's downloads and vouchers
+// then Followers, Link clicks and Vouchers of each account for the day; then the app's downloads and vouchers
 // used that day (lib/downloads.js; its other numbers stay as they were). Under it, the month's downloads in one line.
 // Last numbers stay in grey in the fields. An empty field is unknown, never 0, and saves nothing. One number that cannot
 // be read saves nothing at all, and the page keeps what was typed.
@@ -841,6 +850,7 @@ function postCard(x, field) {
 }
 
 function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {}) {
+  const ctx = brandCtx();
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(values.day || '')) ? values.day : todayIs();
   const posts = log.posts();
   const accs = social.list();
@@ -868,9 +878,9 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
           <span class="n-meta">${[a.handle && `@${a.handle}`, a.platform !== 'tiktok' && social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed ${downloads.dayLabel(last.day)}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></span></span>
           ${Object.entries(accountNumbers.FIELDS).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]))}</fieldset>`;
       }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
-      <fieldset class="card n-card n-app"><legend class="sr-only">FeedMe app</legend>
-        <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>FeedMe app</b>
-        <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : 'from App Store Connect or FeedMe\'s data'}</span></span></span>
+      <fieldset class="card n-card n-app"><legend class="sr-only">${ctx.core.name} app</legend>
+        <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>${ctx.core.name} app</b>
+        <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : `from App Store Connect or ${ctx.core.name}'s data`}</span></span></span>
         ${field('app_downloads', 'Downloads', fmt(dlBefore?.downloads), dl?.downloads ?? '', 'today')}
         ${field('app_vouchers', 'Vouchers used', fmt(dlBefore?.vouchers), dl?.vouchers ?? '', 'today')}</fieldset>
       <div class="n-foot"><span class="small muted">Only fill in what you know. Type 0 when it was zero; empty means not known.</span><button class="primary">Save tonight's numbers</button></div>

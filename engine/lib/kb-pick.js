@@ -8,6 +8,10 @@
 // (26 Oct 2026). ENGINE_KB_PICK=all turns the picker on for content too; ENGINE_KB_PICK=off turns it off everywhere.
 import { config, modes } from './config.js';
 import * as trace from './trace.js';
+import { brandCtx } from './brand-kit-store.js';
+import { needKit } from './brand-kit.js';
+import * as openrouter from './claude/openrouter.js';
+import * as spend from './spend.js';
 
 export const MODEL = process.env.ENGINE_KB_PICK_MODEL || 'claude-sonnet-5-5';
 // Where Claude picks: the campaign room by default; content only with ENGINE_KB_PICK=all. Never in demo mode.
@@ -19,24 +23,30 @@ Given a task, pick the notes whose principle, method or case would most improve 
 
 // In the index's order, which only changes when the base does, so the cached catalogue stays valid between tasks.
 export const catalogue = notes => notes.map(n => `${n.id} [${n.skill}] ${n.title} :: ${n.idea}`).join('\n');
-export const userText = ({ query, what, slots, k }) => {
+export const userText = ({ query, what, slots, k, ctx = brandCtx() }) => {
   const mix = slots ? `\nAbout this mix of skills (skip a skill when nothing in it fits): ${Object.entries(slots).map(([s, n]) => `${s} ${n}`).join(', ')}.` : '';
-  return `TASK (FeedMe, a food-delivery app in Amsterdam with swipe-to-choose and group ordering):\n${String(query).slice(0, 4000)}\n\nWhat will be made: ${what}.${mix}\nPick ${k + 3} notes.`;
+  return `TASK (${ctx.core.name}, ${ctx.words.pitch_kb}):\n${String(query).slice(0, 4000)}\n\nWhat will be made: ${what}.${mix}\nPick ${k + 3} notes.`;
 };
 
 // The notes Claude picked, in its order: only notes it was shown, at most k. Throws when the call fails.
-export async function pick(notes, { query, what, slots = null, k = 15, model = MODEL, timeoutMs = 20000 }) {
+export async function pick(notes, { query, what, slots = null, k = 15, model = MODEL, timeoutMs = 20000, ctx = brandCtx() }) {
   if (modes.claude === 'demo') return [];   // no key: nothing picked, the caller uses word matching
-  const user = userText({ query, what, slots, k });
+  needKit(ctx);
+  spend.guard('text');   // SpendCapError at the brand cap, before the call: the caller falls back to word matching
+  const user = userText({ query, what, slots, k, ctx });
   const t0 = Date.now();
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const or = openrouter.on();   // through OpenRouter on its one model (lib/claude/openrouter.js)
+  if (or) model = openrouter.model();
+  const payload = { model, max_tokens: 4000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: user }],
+    system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: `CATALOGUE\n${catalogue(notes)}`, cache_control: { type: 'ephemeral' } }] };
+  const res = await fetch(or ? openrouter.ENDPOINT : 'https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: AbortSignal.timeout(timeoutMs),
-    headers: { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model, max_tokens: 4000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: user }],
-      system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: `CATALOGUE\n${catalogue(notes)}`, cache_control: { type: 'ephemeral' } }] }),
+    headers: or ? openrouter.headers() : { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify(or ? openrouter.body(payload) : payload),
   });
-  const d = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Claude (${model}): ${d.error?.message || `HTTP ${res.status}`}`);
+  let d = await res.json().catch(() => ({}));
+  if (or) d = openrouter.reply(d);
+  if (!res.ok || (or && d.error)) throw new Error(`Claude (${model}): ${d.error?.message || `HTTP ${res.status}`}`);
   const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   // Logged as its own generation (task kb_pick), outside the caller's trace, so its citations stay the caller's.
   await trace.context({ task: 'kb_pick' }, async () => trace.record({ task: 'kb_pick', model, usage: d.usage, ms: Date.now() - t0, stop_reason: d.stop_reason, prompt: user, response: text }));

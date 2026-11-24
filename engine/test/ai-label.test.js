@@ -18,9 +18,9 @@ const ailabel = await import('../lib/ailabel.js');
 const { aiOf } = await import('../lib/ads.js');
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
-const clip = path.join(UPLOAD_DIR, 'prod-test.mp4');
+const clip = path.join(UPLOADS, 'prod-test.mp4');
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', clip]);
 const VIDEO = JSON.stringify([{ kind: 'video', file: 'prod-test.mp4', label: 'Video 9:16', mime: 'video/mp4' }]);
 

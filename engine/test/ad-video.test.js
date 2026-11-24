@@ -79,7 +79,8 @@ const statics = await import('../lib/statics.js');
 const { createApp } = await import('../server.js');
 const { one, all, run, json } = await import('../lib/db.js');
 const { pictureFile } = await import('../lib/videopack.js');
-const { UPLOAD_DIR, modes, config } = await import('../lib/config.js');
+const { modes, config } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 production.setRunner({
   available: () => true,
@@ -111,8 +112,8 @@ const ANALYSIS = { format_name: 'Group chat chaos', format_definition: 'A chat a
   adaptations: [{ title: 'Group order', hook: 'the chat agreed in one swipe', beats: 'chat, swipe, food', why: 'w' }] };
 const unitId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, signal, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@maker/video/9', 'tiktok', 'w', 'save', ?, 'done')`,
   JSON.stringify(ANALYSIS)).lastInsertRowid);
-fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'src-ad-piece.mp4'));
-fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'prod-ad-piece.mp4'));
+fs.copyFileSync(clip, path.join(UPLOADS, 'src-ad-piece.mp4'));
+fs.copyFileSync(clip, path.join(UPLOADS, 'prod-ad-piece.mp4'));
 const pieceId = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, status, upload, upload_kind, upload_meta, duration, outputs, overlay)
   VALUES (1, 'upload', ?, 0, 'Group order', 'done', 'src-ad-piece.mp4', 'video', ?, 2, ?, ?)`, unitId, JSON.stringify({ audio: true, width: 360, height: 640, duration: 2 }),
 JSON.stringify([{ kind: 'video', file: 'prod-ad-piece.mp4', label: 'Video 9:16', mime: 'video/mp4' }]),

@@ -9,6 +9,7 @@
 // it, and the unit page links back.
 import { one, all, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { modes } from './config.js';
 import { detect } from './platforms.js';
 import * as winning from './winning.js';
@@ -26,9 +27,9 @@ export function sourceOf(x) {
   return { platform: 'web', url: x?.media_url || x?.thumbnail_url || `/library?q=${encodeURIComponent(x?.brand || x?.id || '')}#ex-${x?.id}`, video_id: null, media: false };
 }
 
-export const noteOf = x => {
+export const noteOf = (x, ctx = brandCtx()) => {
   const proof = winning.proofText(x);
-  return `Adapted from the ads library: ${x.brand || 'an unknown brand'}. A winning ad${proof ? ` (${proof})` : ''}: adapt it as a FeedMe ad, part by part: style, layout, copy, strategy.`.slice(0, 500);
+  return `Adapted from the ads library: ${x.brand || 'an unknown brand'}. A winning ad${proof ? ` (${proof})` : ''}: adapt it as a ${ctx.core.name} ad, part by part: style, layout, copy, strategy.`.slice(0, 500);
 };
 const captionOf = x => [...new Set([x.title, x.hook].filter(Boolean))].join(' / ').slice(0, 300) || null;
 
@@ -48,8 +49,8 @@ export function adapt(exampleId, { lib = winning.load(), userId = null, analyze 
     if (!same.library_id) run('UPDATE radar_items SET library_id = ? WHERE id = ? AND brand_id = ?', x.id, same.id, B());
     return { id: same.id, duplicate: true };
   }
-  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, video_id, author_name, title, thumbnail_url, why, signal, library_id, saved_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'library', ?, ?)`, B(), src.url, src.platform, src.video_id, x.brand || null, captionOf(x), x.thumbnail_url || null,
+  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, video_id, author_name, title, thumbnail_url, why, signal, library_id, saved_by, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'library', ?, ?, 'library')`, B(), src.url, src.platform, src.video_id, x.brand || null, captionOf(x), x.thumbnail_url || null,
   noteOf(x), x.id, userId).lastInsertRowid);
   jobs.spawn(analyze(id));
   return { id, duplicate: false, media: src.media };

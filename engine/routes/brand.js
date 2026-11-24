@@ -11,7 +11,7 @@
 // click turns it into suggestions.
 // Tests (12 Oct 2026): the content method's small experiments (method/TESTS.md) as proposed precedents, each with its
 // question, what changes, the notes it feeds, its cost and a place to record what came out (lib/methodtests.js).
-// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; FeedMe's own book is the Brand book.
+// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; the brand's own book is the Brand book.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -20,6 +20,7 @@ import { B } from '../lib/brand-context.js';
 import { modes, ROOT } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, tabs, BRAND_TABS } from '../lib/html.js';
 import * as book from '../lib/brandbook.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as proposals from '../lib/proposals.js';
 import * as decisions from '../lib/decisions.js';
@@ -28,6 +29,7 @@ import * as view from '../lib/brandview.js';
 import * as audience from '../lib/audience.js';
 import * as tests from '../lib/methodtests.js';
 import * as taste from '../lib/taste.js';
+import * as ledger from '../lib/ledger.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -189,7 +191,7 @@ function entryEdit(r, ctx, from = null) {
     ${from ? html`<input type="hidden" name="from_proposal" value="${from.id}"><p class="bb-editing">The suggestion's words are in${sum ? ', in the summary' : ''}. Saving uses it.</p>` : ''}
     <div class="bb-fields"><label>Name${name !== r.section ? html` <span class="muted">· shows as ${name}</span>` : ''}<input name="section_${r.id}" value="${r.section}" maxlength="120"></label>
       <label>Strength<select name="status_${r.id}">${strengthOptions(r)}</select></label></div>
-    <label>What it means<textarea name="rule_${r.id}" rows="6" placeholder="${r.guide || 'What it means for FeedMe'}">${v('text', 'rule')}</textarea></label>
+    <label>What it means<textarea name="rule_${r.id}" rows="6" placeholder="${r.guide || `What it means for ${ctx.name}`}">${v('text', 'rule')}</textarea></label>
     <div class="grid2"><label>Yes<textarea name="yes_${r.id}" rows="2" placeholder="A yes example">${v('yes_example', 'yes_example')}</textarea></label>
       <label>No<textarea name="no_${r.id}" rows="2" placeholder="A no example">${v('no_example', 'no_example')}</textarea></label></div>
     <label>Summary for the page <span class="muted">· up to ${proposals.SUMMARY_MAX} words; the AI reads the full text</span>
@@ -352,7 +354,7 @@ brand.get('/brand', requireUser, (req, res) => {
   const groups = view.GROUPS.filter(x => x.id !== 'more' || byGroup.get('more').length);
   const count = id => (id === 'shows' ? o.kinds.filter(k => k.values.length).length : id === 'tests' ? t.tests.length : byGroup.get(id).length);
   const meta = id => (id === 'tests' ? `${count(id)} tests · about ${usd(t.total)}` : `${count(id)} entr${count(id) === 1 ? 'y' : 'ies'}`);
-  const ctx = { admin, byRule, open };
+  const ctx = { admin, byRule, open, name: brandCtx().core.name };
   const v = brandVersion();
 
   const section = gr => html`<section class="bb-group" id="g-${gr.id}" data-group="${gr.id}" aria-labelledby="h-${gr.id}" ${gr.id === g ? '' : raw('hidden')}>
@@ -405,13 +407,16 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
   const long = Object.entries(b).find(([k, v]) => /^summary_\d+$/.test(k) && view.words(v) > proposals.SUMMARY_MAX);
   if (long) return back(res, `A summary has ${proposals.SUMMARY_MAX} words or fewer.`, { bad: true, g: groupOfRule(long[0].slice(8)), at: `#rule-${long[0].slice(8)}` });
   let added = null;
+  const moved = [];   // strength changes, recorded after the tx
   tx(() => {
-    for (const r of all('SELECT id FROM brand_rules WHERE brand_id = ?', B())) {
+    for (const r of all('SELECT id, status, section, rule FROM brand_rules WHERE brand_id = ?', B())) {
       if (b[`section_${r.id}`] === undefined) continue;
       run('UPDATE brand_rules SET section = ?, rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ? AND brand_id = ?',
         String(b[`section_${r.id}`]).slice(0, 120), String(b[`rule_${r.id}`] || '').slice(0, 2000),
         String(b[`yes_${r.id}`] || '').slice(0, 2000), String(b[`no_${r.id}`] || '').slice(0, 2000),
         STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id, B());
+      const to = STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill';
+      if (to !== r.status) moved.push({ id: r.id, from: r.status, to, what: `${String(b[`section_${r.id}`]).slice(0, 120)}: ${String(b[`rule_${r.id}`] || '').slice(0, 2000)}`.slice(0, 300) });
       if (b[`summary_${r.id}`] !== undefined) proposals.setSummary(r.id, b[`summary_${r.id}`]);
       saved.push(r.id);
     }
@@ -430,6 +435,8 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
     // Saved after "Edit": the suggestion is used, through this person's own edit.
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
   });
+  for (const m of moved) ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: m.id },
+    payload: { what: m.what, from: strengthOf(m.from), to: strengthOf(m.to), taste_kind: 'brand_rule' } });
   const one1 = saved.length === 1 ? saved[0] : added;
   if (b.from_proposal && (saved.length || added)) return afterDecided(res, `Saved as version ${snapshotBrand(req.user.id)}`, one1, b.from_proposal, before);
   const g = one1 ? groupOfRule(one1) : groupParam(b.g);
@@ -446,6 +453,8 @@ brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, ne
   if (!STATUSES.includes(req.body.status)) return back(res, 'Choose a strength.', { bad: true, g, at: `#rule-${r.id}` });
   if (req.body.status === r.status) return back(res, 'Saved.', { g, at: `#rule-${r.id}` });
   run('UPDATE brand_rules SET status = ? WHERE id = ? AND brand_id = ?', req.body.status, r.id, B());
+  ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: r.id },
+    payload: { what: `${r.section}: ${r.rule}`.slice(0, 300), from: strengthOf(r.status), to: strengthOf(req.body.status), taste_kind: 'brand_rule' } });
   back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 
@@ -541,47 +550,75 @@ brand.get('/brand/method/:id', requireUser, (req, res, next) => {
 });
 
 // ---------------------------------------------------------------- the brand book (knowledge, not rules)
-const fontUrl = f => `/static/fonts/${f.name}`;
-const SWATCHES = [['cream', 'Cream', 'the ground'], ['ink', 'Ink', 'the structure'], ['pink', 'Pink', 'the impulse: where to go next'], ['paper', 'Paper', 'the lift'],
-  ['butter', 'Butter', 'accent'], ['yellow', 'Yellow', 'accent'], ['mint', 'Mint', 'accent'], ['sky', 'Sky', 'accent'], ['orange', 'Orange', 'accent'],
-  ['lilac', 'Lilac', 'accent'], ['tagRed', 'Tag red', 'accent']];
+const fontUrl = f => f.url;
+// The upload of the brand's own logo and fonts (routes/brand-files.js), for an owner or editor of the brand.
+const UPLOADS = [['logo-face', 'Logo', '.svg,.png,.jpg,.webp'], ['app-icon', 'App icon', '.svg,.png,.jpg,.webp'],
+  ['font-display', 'Display font', '.ttf,.otf,.woff,.woff2'], ['font-reading', 'Reading font', '.ttf,.otf,.woff,.woff2'], ['font-reading-bold', 'Bold reading font', '.ttf,.otf,.woff,.woff2']];
+const uploadCard = req => (['owner', 'editor'].includes(req.membership?.role) ? html`<section class="card"><h2>Upload the logo and fonts</h2>
+  <p class="muted small">One file each, up to 2 MB. A font counts when all three are uploaded.</p>
+  ${UPLOADS.map(([kind, label, accept]) => html`<form method="post" action="/brand/files/${kind}" enctype="multipart/form-data" class="row">
+    <label>${label} <input type="file" name="file" accept="${accept}" required></label>
+    ${kind.startsWith('font-') ? html`<label>Family <input type="text" name="family" maxlength="60" placeholder="Font family name"></label>` : ''}
+    <button class="button small" type="submit">Upload</button></form>`)}</section>` : '');
+// The kit's palette as [name, label, what it is for]: "tagRed" is labelled "Tag red".
+const capital = x => x.replace(/^./, c => c.toUpperCase());
+const swatchesOf = colours => colours.map(c => [c.name, capital(book.label(c.name)), c.note || (c.role === 'accent' ? 'accent' : `the ${c.role}`)]);
+const paletteOf = ctx => Object.fromEntries(book.lookOf(ctx).colours.map(c => [c.name, c.hex]));
+const refOf = (ctx, key) => ctx.book?.pages?.[key] ? `Brand book p. ${ctx.book.pages[key]}. ` : '';
 
 brand.get('/brand/book', requireUser, (req, res) => {
+  const ctx = brandCtx();
+  const NAME = book.nameOf(ctx);
+  if (!book.hasBook(ctx)) {
+    return res.send(page(req, 'Brand book', html`
+      ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: `${ctx.core.name} has no brand book yet.` })}
+      <div class="empty"><p><b>No brand book yet.</b></p><p>When the kit gets one (colours, typefaces, the logo, the name), it shows here.</p></div>
+      ${uploadCard(req)}`));
+  }
+  const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx), LOGO = book.lookOf(ctx).logo, COLOURS = paletteOf(ctx), MASCOT = ctx.identity.mascot;
+  const SAMPLES = ctx.book.type_samples || {}, ownFonts = book.lookOf(ctx).fonts === ctx.look?.fonts;
+  const SWATCHES = swatchesOf(book.lookOf(ctx).colours);
+  const noun = LOGO?.noun || 'logo', groundOf = book.lookOf(ctx).colours.find(c => c.role === 'ground'), ground = groundOf?.hex || book.NEUTRAL_LOOK.colours[0].hex;
+  const ext = FACE && path.extname(FACE.file).slice(1);
+  const iconAlt = LOGO?.alt && (LOGO.alt.endsWith(noun) ? `${LOGO.alt.slice(0, -noun.length)}app icon` : `${LOGO.alt} (app icon)`);
   res.send(page(req, 'Brand book', html`
-    ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: 'FeedMe\'s own book: colours, typefaces, the face. Knowledge, not a precedent: a job takes only what it needs.' })}
-    <style>@font-face{font-family:'Lilita One';src:url('${fontUrl(book.FONTS.display)}') format('truetype');font-weight:400}
-@font-face{font-family:'Onest';src:url('${fontUrl(book.FONTS.reading)}') format('truetype');font-weight:100 900}
+    ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: `${ctx.core.name}'s own book: colours, typefaces, the ${noun}. Knowledge, not a precedent: a job takes only what it needs.` })}
+    <style>@font-face{font-family:'${FONTS.display.family}';src:url('${fontUrl(FONTS.display)}') format('truetype');font-weight:400}
+@font-face{font-family:'${FONTS.reading.family}';src:url('${fontUrl(FONTS.reading)}') format('truetype');font-weight:100 900}
 .kit-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:var(--s3)}
 .kit-swatches figure{margin:0}.kit-swatches i{display:block;height:64px;border-radius:12px;border:1px solid rgba(0,0,0,.08)}
 .kit-swatches figcaption{font-size:var(--fs-sm);margin-top:6px;line-height:1.35}
-.kit-type b{display:block;font-family:'Lilita One',sans-serif;font-weight:400;font-size:44px;line-height:1}
-.kit-type p{font-family:'Onest',sans-serif;font-weight:500;font-size:20px;margin:8px 0 0}
+.kit-type b{display:block;font-family:'${FONTS.display.family}',sans-serif;font-weight:400;font-size:44px;line-height:1}
+.kit-type p{font-family:'${FONTS.reading.family}',sans-serif;font-weight:500;font-size:20px;margin:8px 0 0}
 .kit-face{display:flex;gap:var(--s5);align-items:center;flex-wrap:wrap}
-.kit-face span{display:grid;place-items:center;background:${book.COLOURS.cream};border-radius:16px;padding:18px 22px}
+.kit-face span{display:grid;place-items:center;background:${ground};border-radius:16px;padding:18px 22px}
 .kit-face .icon{width:88px;height:88px;padding:0 16px;border-radius:22px}.kit-face img{display:block;width:100%;max-width:120px}</style>
     <div class="stack">
-      <section class="card"><h2>Colours</h2><p class="muted small">Brand book p. 8-9. A colour does not stand for a cuisine or a craving.</p>
-        <div class="kit-swatches">${SWATCHES.map(([k, label, role]) => html`<figure><i style="background:${book.COLOURS[k]}"></i><figcaption><b>${label}</b> ${book.COLOURS[k]}<br><span class="muted">${role}</span></figcaption></figure>`)}</div></section>
-      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">Brand book p. 10-11. Both are in the platform (public/fonts, SIL Open Font License).</p>
-        <div class="grid2"><div><b>Big appetite.</b><p>${book.TYPE.display}: headlines, the name, totals.</p></div>
-          <div><b style="font-family:'Onest',sans-serif;font-weight:700;font-size:30px">Small talk.</b><p>${book.TYPE.reading}: text, prices, labels.</p></div></div></section>
-      <section class="card"><h2>The face</h2><p class="muted small">Brand book p. 5. The brand's mark and monogram: the free-standing face signs, and as the app icon it sits on a cream square. Use the file; never redraw or generate it.</p>
-        <div class="kit-face"><span><img src="${book.FACE.url}" alt="The Feed Me face"></span><span class="icon"><img src="${book.FACE.url}" alt="The Feed Me app icon"></span>
-          <a class="button" href="${book.FACE.url}" download="feedme-face.svg">Download the SVG</a></div></section>
-      <section class="card"><h2>The name and the mascot</h2>
-        <p>${book.NAME.everyday} every day; <b>${book.NAME.full}</b> in full; ${book.NAME.site}. The tagline: "${book.NAME.tagline}"</p>
-        <p class="muted">The brand book has no mascot. ${book.MASCOT.name} is the team's own, separate from the face. The face and ${book.MASCOT.name} are always optional: each goes into a piece only when a person asks for it or ticks it.</p></section>
-      <section class="card"><h2>What the book says</h2><p class="muted small">${book.SOURCE}. Reference for people, by chapter.</p>
-        ${book.CHAPTERS.map(c => html`<details><summary><b>${c.title}</b> <span class="muted small">p. ${c.pages}</span></summary><p>${c.text}</p></details>`)}
+      <section class="card"><h2>Colours</h2><p class="muted small">${refOf(ctx, 'colours')}${ctx.book.colour_rule || ''}</p>
+        <div class="kit-swatches">${SWATCHES.map(([k, label, role]) => html`<figure><i style="background:${COLOURS[k]}"></i><figcaption><b>${label}</b> ${COLOURS[k]}<br><span class="muted">${role}</span></figcaption></figure>`)}</div></section>
+      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">${refOf(ctx, 'typefaces')}${ownFonts ? (FONTS.display.url.startsWith('/brand/files/') ? 'Both are the brand\'s own uploads.' : 'Both are in the platform (public/fonts, SIL Open Font License).') : ''}</p>
+        <div class="grid2"><div>${SAMPLES.display ? html`<b>${SAMPLES.display}</b>` : ''}<p>${FONTS.display.family}: headlines, the name, totals.</p></div>
+          <div>${SAMPLES.reading ? html`<b style="font-family:'${FONTS.reading.family}',sans-serif;font-weight:700;font-size:30px">${SAMPLES.reading}</b>` : ''}<p>${FONTS.reading.family}: text, prices, labels.</p></div></div></section>
+      ${FACE ? html`<section class="card"><h2>The ${noun}</h2><p class="muted small">${refOf(ctx, 'face')}The brand's mark and monogram: the free-standing ${noun} signs${FACE.appIcon ? `, and as the app icon it sits on a ${groundOf ? `${book.label(groundOf.name)} ` : ''}square` : ''}. Use the file; never redraw or generate it.</p>
+        <div class="kit-face"><span><img src="${FACE.url}" alt="${LOGO.alt}"></span>${FACE.appIcon ? html`<span class="icon"><img src="${FACE.url}" alt="${iconAlt}"></span>` : ''}
+          <a class="button" href="${FACE.url}" download="${ctx.core.slug}-${noun}.${ext}">Download the ${ext.toUpperCase()}</a></div></section>` : ''}
+      <section class="card"><h2>The name${MASCOT.name ? ' and the mascot' : ''}</h2>
+        <p>${NAME.everyday} every day; <b>${NAME.full}</b> in full${NAME.site ? html`; ${NAME.site}` : ''}.${NAME.tagline ? html` The tagline: "${NAME.tagline}"` : ''}</p>
+        ${MASCOT.name ? html`<p class="muted">${MASCOT.in_book ? html`${MASCOT.name} is the brand's mascot, from the brand book` : html`The brand book has no mascot. ${MASCOT.name} is the team's own`}${FACE ? html`, separate from the ${noun}. The ${noun} and ${MASCOT.name} are always optional: each goes` : html`. ${MASCOT.name} is always optional: it goes`} into a piece only when a person asks for it or ticks it.</p>` : ''}</section>
+      <section class="card"><h2>What the book says</h2><p class="muted small">${book.sourceOf(ctx)}. Reference for people, by chapter.</p>
+        ${book.chaptersOf(ctx).map(c => html`<details><summary><b>${c.title}</b> <span class="muted small">p. ${c.pages}</span></summary><p>${c.text}</p></details>`)}
         <p class="small muted">For other tools: <a href="/brand/book.json">/brand/book.json</a></p></section>
+      ${uploadCard(req)}
     </div>`));
 });
 
 brand.get('/brand/book.json', requireUser, (req, res) => {
-  res.json({ source: book.SOURCE, use: 'Knowledge, not rules: take what a job needs (colours, fonts, the face, the name).',
-    colours: book.COLOURS, fonts: Object.fromEntries(Object.entries(book.FONTS).map(([k, f]) => [k, { family: f.family, url: fontUrl(f) }])),
-    face: { url: book.FACE.url, app_icon: book.FACE.appIcon, ink: book.FACE.ink, tongue: book.FACE.tongue, rule: 'optional: only when a person asks for it or ticks it' }, name: book.NAME,
-    mascot: { name: book.MASCOT.name, in_brand_book: book.MASCOT.inBook, separate_from_face: true, rule: 'optional: only when a person asks for it or ticks it' }, chapters: book.CHAPTERS });
+  const ctx = brandCtx();
+  const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx), MASCOT = ctx.identity.mascot;
+  res.json({ source: book.sourceOf(ctx), use: 'Knowledge, not rules: take what a job needs (colours, fonts, the face, the name).',
+    colours: paletteOf(ctx), fonts: Object.fromEntries(Object.entries(FONTS).map(([k, f]) => [k, { family: f.family, url: fontUrl(f) }])),
+    face: FACE ? { url: FACE.url, app_icon: FACE.appIcon, ink: FACE.ink, tongue: FACE.tongue, rule: 'optional: only when a person asks for it or ticks it' } : null, name: book.nameOf(ctx),
+    mascot: MASCOT.name ? { name: MASCOT.name, in_brand_book: MASCOT.in_book, separate_from_face: true, rule: 'optional: only when a person asks for it or ticks it' } : null, chapters: book.chaptersOf(ctx) });
 });
 
 // The precedents as data, for other tools (and agents): the brand brain's entries and what the pieces show, each with

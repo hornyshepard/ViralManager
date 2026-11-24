@@ -68,7 +68,7 @@ const conceptProduction = await import('../lib/concept-production.js');
 const endClip = await import('../lib/end-clip.js');
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { developForm } = await import('../routes/productions.js');
 
 production.setRunner({
@@ -196,7 +196,7 @@ test('the brand look reaches the shot list only for a branded piece; the entries
 
 // ---------------------------------------------------------------- the brand end clip, per video
 test('the end clip box is ticked by default only for a branded piece', async () => {
-  fs.copyFileSync(clipFile, path.join(UPLOAD_DIR, 'endclip-test.mp4'));
+  fs.copyFileSync(clipFile, path.join(UPLOADS, 'endclip-test.mp4'));
   endClip.save('endclip-test.mp4', { duration: 3, width: 360, height: 640, audio: false });
   assert.deepEqual(['human', 'light', 'branded', null].map(b => production.endClipChoice(undefined, b)), [false, false, true, false]);
   assert.equal(production.endClipChoice(false, 'branded'), false, 'a person can untick it');

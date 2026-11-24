@@ -1,14 +1,14 @@
 // AI pictures: one still made by Nano Banana Pro, for a static's picture slot (lib/statics.js) or a carousel slide
 // (lib/carousel.js), so the team can make statics and slides without a shoot. It goes the way the generated videos'
-// first frames go (lib/hypit-source.js): a small Hypit Source, built by Hypit, which sends it to the FeedMe Cloudflare
+// first frames go (lib/hypit-source.js): a small Hypit Source, built by Hypit, which sends it to the brand's Cloudflare
 // Provider (production/hypit/packages/provider-cloudflare). The engine never calls Cloudflare: Hypit holds the token.
 // - The prompt is written here with the realism notes (creative/4-create/create-shot-realism.md): a phone photo, one
 //   natural light, real food at true size, people as original adults never shown as customers, no text at all, and a calm
 //   band where the words go, so they read. The words are typeset afterwards, as always.
 // - Its inputs: what the slot or slide is for, the words that go on it (the band they need), the branding level the
 //   team picks, whether the piece is a campaign ad, the team's short description, and at most one reference: one of the
-//   piece's own pictures or a frame of a finished piece. BLOB's sheet only when a person ticks BLOB for this picture.
-// - FeedMe's colours start in the picture only for a branded piece or a campaign ad (BRAND_LOOK below); a human or light
+//   piece's own pictures or a frame of a finished piece. The mascot's sheet only when a person ticks the mascot for this picture.
+// - The brand's colours start in the picture only for a branded piece or a campaign ad (BRAND_LOOK below); a human or light
 //   picture keeps the place's own colours.
 // - "Change this picture" is Nano Banana Pro's edit: the current picture goes in as the first reference, with a short
 //   instruction, instead of a new picture. It costs the same.
@@ -19,18 +19,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { db, one, all, run } from './db.js';
 import { B } from './brand-context.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
 import * as spend from './spend.js';
+import './images.js';   // image_calls: made with the pictures, counted with them
 import * as statics from './statics.js';
 import * as carousel from './carousel.js';
+import * as ledger from './ledger.js';
 import { brandingOf, wantsBrandLook } from './claude.js';
-import { COLOURS } from './brandbook.js';
-import { MASCOT_LOOK } from './hypit-source.js';
-import { FILLER, POLISH } from './shots.js';
+import { colour, lookOf as kitLook } from './brandbook.js';
+import { brandCtx } from './brand-kit-store.js';
+import { KitError } from './brand-kit.js';
+import { FILLER, POLISH, mascotOf } from './shots.js';
 
 // One row per picture approved: what it was for, its prompt, its Hypit build, and what it cost at published rates.
 // 'queued' waits for its turn in a batch; 'running' is with Hypit; 'done' filled its slot; 'error' did not.
@@ -52,14 +55,16 @@ export function batch(n) {
   return { count: n, usd: total, text: `${n} slide${n === 1 ? '' : 's'} × ${usd(rate())} = ${usd(total)}` };
 }
 
-// This month's pictures, for the cap: approved and not failed counts in full; failed after Hypit started its build may
-// have been charged; failed before it, nothing was sent. One total for the machine (one Cloudflare account pays); the
-// per-brand cap comes in PR6.
-const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
-spend.countAlso(() => one(`SELECT
+// A month's pictures, for the caps: approved and not failed counts in full; failed after Hypit started its build may
+// have been charged; failed before it, nothing was sent. With no arguments, this month for the machine (one Cloudflare
+// account pays); with a month key and a brand, that brand's (lib/spend.js brandMonth).
+spend.countAlso((key, brandId) => {
+  const [when, at] = spend.inMonth('approved_at', key);
+  return one(`SELECT
     COALESCE(SUM(CASE WHEN status IN ('queued', 'running', 'done') THEN usd ELSE 0 END), 0) AS made,
     COALESCE(SUM(CASE WHEN status = 'error' AND build_id IS NOT NULL THEN usd ELSE 0 END), 0) AS charged
-  FROM picture_jobs WHERE ${THIS_MONTH} /* every brand */`));
+  FROM picture_jobs WHERE ${when} AND (? IS NULL OR brand_id = ?) /* every brand */`, ...at, ...spend.brandSql(brandId));
+});
 
 // Jobs live in memory, so a picture still waiting or running when the app stopped is marked here, at start.
 // Hypit may still finish a build that started; its picture is not picked up, so generating again pays again. Every brand.
@@ -68,7 +73,7 @@ run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = 'Interrupte
 
 // ---------------------------------------------------------------- readiness
 // What the machine needs, so the button can say why it is off: Hypit, its Runtime Profile and the Cloudflare key.
-// BLOB also needs its reference sheet.
+// The mascot also needs its reference sheet.
 export function readiness() {
   const r = production.readiness();
   const missing = [!r.hypit && 'the Hypit CLI (npm install --global @hypit/hypit)', !r.profile && 'production/hypit/hypit.runtime.json',
@@ -91,16 +96,26 @@ const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no
 export const NO_TEXT = 'No text anywhere: no words, no letters, no numbers, no logos, no readable labels, no signs, no phone screens, no watermark.';
 const NOT_AD = 'Not studio, not commercial.';
 // How branded the picture looks. The 90/10 starting point (Dumitru, 7 Oct 2026): most pieces look made by a person, so a
-// human or light picture is an everyday phone photo in the colours the place really has, with nothing of FeedMe in it.
-// FeedMe's colours come from the brand book only for a branded piece or a campaign ad (claude.wantsBrandLook, as for
+// human or light picture is an everyday phone photo in the colours the place really has, with nothing of the brand in it.
+// The brand's colours come from the brand book only for a branded piece or a campaign ad (claude.wantsBrandLook, as for
 // the shot list's words), as a starting point: a light campaign ad starts from one quiet touch of pink, a branded piece
 // from the whole palette. The team picks the level per picture. The name and the face are not drawn: they are typeset
 // afterwards, when a person ticks them.
-export const BRAND_LOOK = {
-  native: 'Nothing in it points to a brand: an everyday moment as it is, in the colours the place really has.',
-  light: `At most one quiet touch of FeedMe's bright pink (${COLOURS.pink}) in one prop, such as a napkin or a cup, or none.`,
-  branded: `FeedMe's colours are clearly in the picture: a warm cream (${COLOURS.cream}) and a deep ink brown (${COLOURS.ink}), with bright pink (${COLOURS.pink}) in one or two props, such as a cup, a napkin or a bag. Still no logo and no name.`,
+// Only the level asked for is read (getters), so a palette without one role fails only the level that needs it. The
+// colours are said in the kit's own words (look.colours[].look); a brand without a palette keeps the native look.
+const said = (role, ctx) => {
+  const hex = colour(role, ctx);
+  const all = kitLook(ctx).colours;
+  const c = all.find(x => x.name === role) || all.find(x => x.role === role);
+  return `${c.look || c.name} (${hex})`;
 };
+const NATIVE = 'Nothing in it points to a brand: an everyday moment as it is, in the colours the place really has.';
+const noPalette = ctx => !(ctx?.look?.colours || []).length;
+export const BRAND_LOOK = (ctx = brandCtx()) => ({
+  native: NATIVE,
+  get light() { return noPalette(ctx) ? NATIVE : `At most one quiet touch of ${ctx.core.name}'s ${said('impulse', ctx)} in one prop, such as a napkin or a cup, or none.`; },
+  get branded() { return noPalette(ctx) ? NATIVE : `${ctx.core.name}'s colours are clearly in the picture: a ${said('ground', ctx)} and a ${said('structure', ctx)}, with ${said('impulse', ctx)} in one or two props, such as a cup, a napkin or a bag. Still no logo and no name.`; },
+});
 // Which of the looks above a picture starts from: its branding level, and whether the piece is a campaign ad.
 export function lookOf(branding, { campaign = false } = {}) {
   const level = brandingOf(branding);
@@ -109,12 +124,13 @@ export function lookOf(branding, { campaign = false } = {}) {
 }
 // A campaign ad: a video made for an ad set (lib/ad-video.js), or a static made from an ad suggestion (lib/statics.js).
 export const isCampaign = p => (p?.ad_set_id !== null && p?.ad_set_id !== undefined) || (p?.kind === 'static' && Boolean(statics.designOf(p).ad));
-// What each attached image is for, by its number in the order it is attached.
+// What each attached image is for, by its number in the order it is attached. The mascot's sheet is described by the
+// brand's kit (identity.mascot.sheet_role).
 const ROLES = {
   current: n => `Attached image ${n} is the picture to change.`,
   upload: n => `Attached image ${n} is one of the team's own pictures. Keep its place, light and palette, and the same people, clothes and food.`,
-  frame: n => `Attached image ${n} is a frame of a finished FeedMe video. Keep its place, light and palette, and the same people, clothes and food.`,
-  sheet: n => `Attached image ${n} is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.`,
+  frame: (n, ctx) => `Attached image ${n} is a frame of a finished ${ctx.core.name} video. Keep its place, light and palette, and the same people, clothes and food.`,
+  sheet: (n, ctx, m) => m.sheet_role.replace(/\{n\}/g, n),
 };
 const SHAPE = { '9:16': 'Vertical 9:16', '3:4': 'Vertical 3:4', '4:5': 'Vertical 4:5', '1:1': 'Square 1:1' };
 
@@ -129,18 +145,21 @@ export function roomFor(words, where, extra = '') {
 }
 
 // The whole prompt. `refs` are the attached images' roles in order; `change` makes it an edit of the first one;
-// `campaign` says the piece is a campaign ad, which starts from FeedMe's colours unless the team made it human.
-export function promptFor({ purpose = '', note = '', room = '', branding = null, campaign = false, refs = [], blob = false, change = '', aspect = '4:5' } = {}) {
+// `campaign` says the piece is a campaign ad, which starts from the brand's colours unless the team made it human.
+// `blob` ticks the brand's mascot; a brand without one has none to draw.
+export function promptFor({ purpose = '', note = '', room = '', branding = null, campaign = false, refs = [], blob = false, change = '', aspect = '4:5', ctx = brandCtx() } = {}) {
   const edit = Boolean(String(change || '').trim());
+  const m = blob || refs.includes('sheet') ? mascotOf(ctx) : null;
+  if ((blob || refs.includes('sheet')) && !m) throw new KitError(`brand ${ctx.core.slug} (${ctx.core.id}): kit:identity: mascot.name missing`);
   return [
     `${SHAPE[aspect] || SHAPE['4:5']}. ${PHOTO}`,
     sentence(purpose),
-    ...refs.map((r, k) => ROLES[r](k + 1)),
+    ...refs.map((r, k) => ROLES[r](k + 1, ctx, m)),
     edit ? `Change only this: ${lower(plain(change))}. Keep everything else as it is: the place, the light, the people, the food and the framing.`
       : note ? `It shows this: ${lower(plain(note))}.` : 'It shows an everyday moment with food, at home, at work or out with friends.',
-    blob ? MASCOT_LOOK : '',
+    blob ? m.draw : '',
     room,
-    LIGHT, FOOD, PEOPLE, BRAND_LOOK[lookOf(branding, { campaign })], BLANK, NO_TEXT, NOT_AD,
+    LIGHT, FOOD, PEOPLE, BRAND_LOOK(ctx)[lookOf(branding, { campaign })], BLANK, NO_TEXT, NOT_AD,
   ].filter(Boolean).join('\n');
 }
 
@@ -163,7 +182,7 @@ export function pictureSource({ prompt, aspect = '4:5', refs = [], title = '' })
   <import as="text" from="@hypit/text@1"/>
   <import as="asset" from="@hypit/media@1"/>
   <import as="nano" from="@hypit/nano-banana@1"/>
-  <!-- ${esc(title || 'FeedMe picture')}: one ${aspect} picture with ${refs.length || 'no'} reference${refs.length === 1 ? '' : 's'}. Written by the engine. -->
+  <!-- ${esc(title || `${brandCtx().core.name} picture`)}: one ${aspect} picture with ${refs.length || 'no'} reference${refs.length === 1 ? '' : 's'}. Written by the engine. -->
 ${assets.length ? `${assets.join('\n')}\n` : ''}  <text:Value id="picture-prompt">${esc(prompt)}</text:Value>
   <nano:ProImage id="picture" prompt={picture-prompt} aspect-ratio="${aspect}" resolution="2K" output-format="jpg"${refs.length
     ? `>\n${refs.map((_, i) => `    <nano:Reference image={ref-${i + 1}}/>`).join('\n')}\n  </nano:ProImage>` : '/>'}
@@ -212,7 +231,7 @@ function slideSpec(p, n) {
 // ---------------------------------------------------------------- references
 const sh = (cmd, args) => new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout: 60000 },
   (err, stdout, stderr) => (err ? reject(new Error(`${cmd} failed: ${String(stderr).trim().split('\n').pop()?.slice(0, 160) || err.message}`)) : resolve(stdout))));
-const inUploads = name => path.join(UPLOAD_DIR, path.basename(String(name)));
+const inUploads = name => brandFileForRead('uploads', path.basename(String(name)));
 // The choices for the reference, as { value, label }: the piece's own pictures, then frames of finished pieces.
 export function referenceChoices(p, exclude = null) {
   const own = p.kind === 'static'
@@ -257,7 +276,7 @@ const projectDir = jobId => path.join(production.HYPIT_DIR, 'productions', 'engi
 
 // Approves and starts one or more pictures for a static or a carousel. Each request is { target, note, ref, blob,
 // branding, change }: target is a static's slot name or a slide's index; `change` makes it an edit of the picture
-// there. All are checked first (the slot, readiness, BLOB's sheet, the cap for their total), then written as Hypit
+// there. All are checked first (the slot, readiness, the mascot's sheet, the cap for their total), then written as Hypit
 // projects with their references copied in, so later changes to the piece do not change what was approved.
 // Returns { ids, done } where done settles when all are made.
 export async function start(productionId, requests, { userId = null } = {}) {
@@ -266,7 +285,11 @@ export async function start(productionId, requests, { userId = null } = {}) {
   if (!requests.length) throw new Error('There is no picture to generate.');
   const ready = readiness();
   if (!ready.ok) throw new Error(ready.reason);
-  if (requests.some(r => r.blob) && !ready.sheet) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png, or untick BLOB.');
+  if (requests.some(r => r.blob)) {
+    const m = mascotOf();
+    if (!m) throw new Error('This brand has no mascot: untick it.');
+    if (!ready.sheet) throw new Error(`${m.name}'s reference sheet is missing: copy it to production/hypit/assets/${m.sheet}, or untick ${m.name}.`);
+  }
   const active = activeFor(p.id);
   const specs = requests.map(r => {
     const spec = p.kind === 'static' ? (canStatic(r.target) ? staticSpec(p, r.target) : null) : slideSpec(p, Number(r.target));
@@ -283,6 +306,7 @@ export async function start(productionId, requests, { userId = null } = {}) {
   if (spent + total > production.MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${production.MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and ${specs.length === 1 ? 'this picture needs' : 'these pictures need'} about $${total.toFixed(2)}.`);
   }
+  spend.guard('media', total);   // the brand's own cap (lib/spend.js)
   const ids = [];
   for (const s of specs) {
     const note = String(s.change || s.note || '').trim().slice(0, NOTE_MAX);
@@ -297,11 +321,14 @@ export async function start(productionId, requests, { userId = null } = {}) {
     }
     ids.push(id);
   }
+  // Recorded once every job is prepared: a batch that fails part-way marks its jobs failed and records nothing.
+  ids.forEach((id, i) => ledger.record({ userId }, { kind: 'change', action: 'repaint', subject: { type: 'picture_job', id }, dedupeKey: `picture_jobs:${id}`,
+    payload: { target: specs[i].key, mode: specs[i].change ? 'edit' : 'new', instruction: String(specs[i].change || specs[i].note || '').trim().slice(0, NOTE_MAX), usd: each, production: p.id } }));
   return { ids, done: Promise.all(ids.map(enqueue)) };
 }
 
 // The Hypit project of one picture: its references copied in (the current picture first for an edit, then the
-// reference picked, then BLOB's sheet), the Source and its Run. Saves the prompt and the Run file on the job.
+// reference picked, then the mascot's sheet), the Source and its Run. Saves the prompt and the Run file on the job.
 async function writeProject(p, id, s) {
   const dir = projectDir(id);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -316,8 +343,9 @@ async function writeProject(p, id, s) {
   const picked = await copyReference(p, s.ref, assets, 'reference');
   if (picked) refs.push(picked);
   if (s.blob) {
-    const to = path.join(assets, 'blob-sheet.png');
-    fs.copyFileSync(path.join(production.HYPIT_DIR, 'assets', 'blob-sheet.png'), to);
+    const from = production.sheetPath();
+    const to = path.join(assets, path.basename(from));
+    fs.copyFileSync(from, to);
     refs.push({ file: to, role: 'sheet' });
   }
   const prompt = promptFor({ purpose: s.purpose, note: s.note, room: s.room, branding: s.branding ?? null, campaign: Boolean(s.campaign), refs: refs.map(r => r.role), blob: Boolean(s.blob), change: s.change, aspect: s.aspect });
@@ -357,7 +385,7 @@ async function make(id) {
   if (job?.status !== 'queued') return;
   run(`UPDATE picture_jobs SET status = 'running', stage = 'starting' WHERE id = ? AND brand_id = ?`, id, B());
   const runner = production.currentRunner();
-  const tmp = path.join(UPLOAD_DIR, `aipic-${job.production_id}-${crypto.randomBytes(8).toString('hex')}.part`);
+  const tmp = brandFile('uploads', `aipic-${job.production_id}-${crypto.randomBytes(8).toString('hex')}.part`);
   try {
     const buildId = await runner.build({ runFile: job.run_file, onBuild: b => run('UPDATE picture_jobs SET build_id = ? WHERE id = ? AND brand_id = ?', b, id, B()),
       onProgress: s => stage(id, s) });
@@ -366,13 +394,13 @@ async function make(id) {
     const info = fs.existsSync(tmp) ? imageInfo(fs.readFileSync(tmp)) : null;
     if (!info) throw new Error('Hypit gave no picture back.');
     const name = path.basename(tmp).replace(/\.part$/, info.ext);
-    fs.renameSync(tmp, path.join(UPLOAD_DIR, name));
+    fs.renameSync(tmp, brandFile('uploads', name));
     const pic = { file: name, w: info.w, h: info.h, generated: { model: MODEL, job: id, mode: job.mode, note: job.note || '', at: new Date().toISOString() } };
     const p = production.get(job.production_id);
     try {
       if (p?.kind === 'carousel') carousel.setGenerated(p.id, job.target, pic);
       else statics.setGenerated(job.production_id, job.target, pic);
-    } catch (e) { fs.rmSync(path.join(UPLOAD_DIR, name), { force: true }); throw e; }
+    } catch (e) { fs.rmSync(brandFile('uploads', name), { force: true }); throw e; }
     run(`UPDATE picture_jobs SET status = 'done', stage = NULL, error = NULL, file = ?, build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, name, buildId, id, B());
     fs.rmSync(projectDir(id), { recursive: true, force: true });
   } catch (e) {

@@ -1,4 +1,4 @@
-// The store page (Stage → Store page, 4 Nov 2026): every TikTok viewer who wants FeedMe lands on its App Store page
+// The store page (Stage → Store page, 4 Nov 2026): every TikTok viewer who wants the app lands on its App Store page
 // before a download, and nothing in Vetto looked at it. Two steps, the first free:
 //   read()      → the public page as Apple serves it today: Apple's lookup API (title, description, ratings, version,
 //                 screenshots counted) plus the page itself for what the API leaves out (the subtitle, a preview video).
@@ -6,16 +6,23 @@
 //   audit(id)   → the aso skill (.agents/skills/aso) scores the read on its six parts and proposes texts within Apple's
 //                 limits (lib/prompts/marketing.js). One Claude call, its cost shown before the click and kept after.
 // Every proposed text is kept or vetoed by a person (store_choices; a veto goes to the taste log). Vetto never changes the
-// App Store: a person does, in App Store Connect. iPhone only: FeedMe has no Google Play page (4 Nov 2026).
+// App Store: a person does, in App Store Connect. iPhone only: the brand kit holds no Google Play page.
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { modes } from './config.js';
 import * as skills from './marketing-skills.js';
 import * as taste from './taste.js';
+import * as ledger from './ledger.js';
 import { storeAudit, STORE_FIELDS } from './prompts/marketing.js';
 
-export const APP_ID = process.env.ENGINE_APP_STORE_ID || '6778014184';
-export const COUNTRY = (process.env.ENGINE_APP_STORE_COUNTRY || 'nl').toLowerCase();
+// The brand's App Store page, from its kit (store group): null when the kit turns analytics off or has no app id.
+// lang: the page's language, e.g. 'en-GB'; the lookup API takes it as en_gb.
+export function storeOf(ctx = brandCtx()) {
+  const s = ctx.store || {};
+  if (!ctx.capabilities?.analytics || !s.app_id) return null;
+  return { appId: s.app_id, country: (s.country || 'us').toLowerCase(), lang: s.lang || 'en-US' };
+}
 // The rough cost of one audit: the skill and two references in (about 15,000 tokens), the scores and texts out.
 export const AUDIT_USD = 0.15;
 // An audit still "running" after this is shown as stopped (a restart, a lost answer).
@@ -30,10 +37,16 @@ db.exec(`CREATE TABLE IF NOT EXISTS store_choices (
   audit_id INTEGER NOT NULL REFERENCES store_audits(id), field TEXT NOT NULL, verdict TEXT NOT NULL, chosen_by INTEGER,
   chosen_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (audit_id, field))`);
 
-// lang: the categories and the price in English, whatever the store
-const lookupUrl = (id, country) => `https://itunes.apple.com/lookup?id=${encodeURIComponent(id)}&country=${encodeURIComponent(country)}&lang=en_gb`;
+// lang: the categories and the price in the kit's language, whatever the store
+export function lookupUrl(ctx = brandCtx()) {
+  const { appId, country, lang } = storeOf(ctx);
+  return `https://itunes.apple.com/lookup?id=${encodeURIComponent(appId)}&country=${encodeURIComponent(country)}&lang=${encodeURIComponent(lang.replace('-', '_').toLowerCase())}`;
+}
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
-const pageUrl = (id, country) => `https://apps.apple.com/${encodeURIComponent(country)}/app/id${encodeURIComponent(id)}?l=en-GB`;
+export function pageUrl(ctx = brandCtx()) {
+  const { appId, country, lang } = storeOf(ctx);
+  return `https://apps.apple.com/${encodeURIComponent(country)}/app/id${encodeURIComponent(appId)}?l=${encodeURIComponent(lang)}`;
+}
 const decode = s => String(s).replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
 // What the page adds to the API: the subtitle and whether a preview video plays. Missing → null, never a guess.
@@ -54,27 +67,29 @@ export function listingOf(r, page = {}) {
     screenshots: (r.screenshotUrls || []).length, ipad_screenshots: (r.ipadScreenshotUrls || []).length, preview_video: page.previewVideo ?? null,
     // supportedDevices lists iPads for any iPhone app; iPad screenshots mean a page made for the iPad
     devices: (r.ipadScreenshotUrls || []).length ? 'iPhone and iPad' : 'iPhone',
-    url: r.trackViewUrl || pageUrl(APP_ID, COUNTRY), promo: null, // the promotional text is not in Apple's public answers
+    url: r.trackViewUrl || pageUrl(), promo: null, // the promotional text is not in Apple's public answers
   };
 }
 
 // Reads the page now and keeps it. Throws with a sentence a person can act on.
 export async function read(userId = null, { fetchFn = fetch } = {}) {
+  const at = storeOf();
+  if (!at) throw new Error('This brand has no App Store page in its kit.');
   let r;
   try {
-    const res = await fetchFn(lookupUrl(APP_ID, COUNTRY), { signal: AbortSignal.timeout(15000) });
+    const res = await fetchFn(lookupUrl(), { signal: AbortSignal.timeout(15000) });
     r = (await res.json()).results?.[0];
   } catch (e) { throw new Error(`Apple did not answer (${e.message}). Try again in a minute.`); }
-  if (!r) throw new Error(`Apple has no app ${APP_ID} in the ${COUNTRY.toUpperCase()} store.`);
+  if (!r) throw new Error(`Apple has no app ${at.appId} in the ${at.country.toUpperCase()} store.`);
   // The page, twice at most: the API alone leaves the subtitle and the video unknown.
   let page = {};
   for (let i = 0; i < 2 && !page.subtitle; i++) {
     try {
-      const res = await fetchFn(pageUrl(APP_ID, COUNTRY), { headers: { 'user-agent': BROWSER, 'accept-language': 'en-GB,en;q=0.9' }, signal: AbortSignal.timeout(20000) });
+      const res = await fetchFn(pageUrl(), { headers: { 'user-agent': BROWSER, 'accept-language': `${at.lang},${at.lang.split('-')[0]};q=0.9` }, signal: AbortSignal.timeout(20000) });
       page = fromPage(await res.text());
     } catch (e) { console.log('[store] the App Store page did not load:', e.message); }
   }
-  return Number(run('INSERT INTO store_reads (brand_id, app_id, country, data, read_by) VALUES (?, ?, ?, ?, ?)', B(), APP_ID, COUNTRY, JSON.stringify(listingOf(r, page)), userId).lastInsertRowid);
+  return Number(run('INSERT INTO store_reads (brand_id, app_id, country, data, read_by) VALUES (?, ?, ?, ?, ?)', B(), at.appId, at.country, JSON.stringify(listingOf(r, page)), userId).lastInsertRowid);
 }
 
 export const lastRead = () => { const r = one('SELECT * FROM store_reads WHERE brand_id = ? ORDER BY id DESC LIMIT 1', B()); return r ? { ...r, data: json(r.data, {}) } : null; };
@@ -121,15 +136,23 @@ export function choose(auditId, field, verdict, userId = null) {
   const t = a?.result?.texts?.find(x => x.field === field);
   if (!t || !['keep', 'veto'].includes(verdict)) return false;
   const was = a.choices[field];
+  const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
+  // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
+  const subject = { type: 'store_cell', id: ref }, kept = ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
+  const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `store_choices:${ref}:keep:${kept}`, dedupeKey: `store_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
   if (was === verdict) {
     run('DELETE FROM store_choices WHERE audit_id = ? AND field = ? AND brand_id = ?', a.id, field, B());
-    if (was === 'veto') taste.withdraw('store_text', a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field));
+    if (was === 'veto') taste.withdraw('store_text', ref);
+    else undoKeep();
     return true;
   }
   run(`INSERT INTO store_choices (brand_id, audit_id, field, verdict, chosen_by) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(audit_id, field) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, B(), a.id, field, verdict, userId);
-  const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
+  if (was === 'keep') undoKeep();
   if (verdict === 'veto') taste.record({ kind: 'store_text', refId: ref, verdict: 'no', userId, what: `${STORE_FIELDS[field]}: ${t.next}` });
-  else if (was === 'veto') taste.withdraw('store_text', ref);
+  else {
+    if (was === 'veto') taste.withdraw('store_text', ref);
+    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `store_choices:${ref}:keep:${kept + 1}`, payload: { what: `${STORE_FIELDS[field]}: ${t.next}`, verdict_label: 'keep', taste_kind: 'store_text' } });
+  }
   return true;
 }

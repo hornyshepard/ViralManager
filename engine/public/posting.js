@@ -37,7 +37,7 @@
     if (!files.has(id)) {
       files.set(id, fetch(a.dataset.file, { credentials: 'same-origin' })
         .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
-        .then(b => { const f = new File([b], a.dataset.name || `feedme-${id}.mp4`, { type: a.dataset.type || b.type }); ready.set(id, f); return f; })
+        .then(b => { const f = new File([b], a.dataset.name || `piece-${id}.mp4`, { type: a.dataset.type || b.type }); ready.set(id, f); return f; })
         .catch(e => { files.delete(id); throw e; }));
     }
     return files.get(id);

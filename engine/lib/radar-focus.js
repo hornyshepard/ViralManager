@@ -11,7 +11,8 @@ import { B } from './brand-context.js';
 import * as shelf from './radar-archive.js';
 import * as patterns from './patterns.js';
 import * as anatomy from './anatomy.js';
-import { PACK_DIR, pictureFile, sh, bin } from './videopack.js';
+import * as trends from './trends.js';
+import { packDir, pictureFile, sh, bin } from './videopack.js';
 
 export const RECENT = 30;   // "recent saves": the last 30 the team saved (not archived, not an account study)
 export const FAN_MAX = 6;
@@ -26,14 +27,33 @@ export const coverUrl = i => `/radar/${i.id}/cover`;
 
 export const fan = (list = recent()) => list.filter(hasPicture).slice(0, FAN_MAX);
 
+const tiktokIdOf = i => String(i.url || '').match(/\/(video|photo)\/(\d+)/)?.[2];
+
 // The pick. list: newest first. Returns null when nothing is analysed yet.
-export function pick(list = recent()) {
+// With trend data (trends.scoresFor: outperformance of the save's own TikTok video) the pick ranks by score x look-alikes
+// and says why = 'radar'; without it the most look-alikes wins as before and why = 'lookalikes'.
+export function pick(list = recent(), { scores } = {}) {
   const done = list.filter(i => i.analysis_status === 'done');
   if (!done.length) return null;
   const ids = new Set(done.map(i => i.id));
   // minAgeDays 0: a save's look-alikes count whatever the video's age; duplicates count once
   const g = patterns.group(patterns.rows().filter(r => ids.has(r.id)), DIMENSION, { source: 'save', minAgeDays: 0 });
   const newest = ids => Math.max(...ids);
+  const ids2 = done.map(tiktokIdOf).filter(Boolean);
+  const sc = scores ?? (ids2.length ? trends.scoresFor(ids2) : new Map());
+  const score = i => sc.get(tiktokIdOf(i)) || 0;
+  if (done.some(i => score(i) > 0)) {
+    const groupOf = i => g.groups.find(x => x.items.some(r => r.id === i.id));
+    const rank = i => score(i) * Math.max(1, groupOf(i)?.n || 1);
+    const save = [...done].sort((x, y) => rank(y) - rank(x) || hasPicture(y) - hasPicture(x) || y.id - x.id)[0];
+    const grp = groupOf(save);
+    return {
+      save,
+      seen: grp && grp.n > 1 ? { n: grp.n, of: done.length, dimension: DIMENSION, value: grp.value,
+        meaning: anatomy.DIMENSIONS[DIMENSION].values[grp.value] || '' } : null,
+      why: 'radar',
+    };
+  }
   const best = g.groups.filter(x => x.n > 1)
     .sort((a, b) => b.n - a.n || newest(b.items.map(r => r.id)) - newest(a.items.map(r => r.id)))[0];
   const pool = best ? done.filter(i => best.items.some(r => r.id === i.id)) : done;
@@ -42,6 +62,7 @@ export function pick(list = recent()) {
     save,
     seen: best ? { n: best.n, of: done.length, dimension: DIMENSION, value: best.value,
       meaning: anatomy.DIMENSIONS[DIMENSION].values[best.value] || '' } : null,
+    why: 'lookalikes',
   };
 }
 
@@ -56,10 +77,10 @@ export function why(i) {
 // sheet (the frame the Radar's list shows), cut once with ffmpeg and kept next to the sheet. null: nothing to show.
 export async function coverFile(i) {
   const pic = pictureFile(i.id);
-  if (pic) return path.join(PACK_DIR, String(i.id), pic);
+  if (pic) return path.join(packDir(i.id), pic);
   const p = packOf(i);
   if (!p) return null;
-  const dir = path.join(PACK_DIR, String(p.from_item || i.id)), sheet = path.join(dir, p.sheets.hook);
+  const dir = packDir(p.from_item || i.id), sheet = path.join(dir, p.sheets.hook);
   if (!fs.existsSync(sheet)) return null;
   if (p.kind === 'photo') return sheet;
   const out = path.join(dir, 'cover.jpg');

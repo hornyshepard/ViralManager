@@ -275,7 +275,7 @@ test('/login never lists the people', async () => {
   }
   const t = (await b.get('/login')).text;
   assert.match(t, /<span class="lockup">vetto<\/span>/);
-  assert.match(t, /Artwork to come/);
+  assert.match(t, /<canvas class="si-bg" aria-hidden="true">/, 'the clips behind the fluted glass');
   assert.match(t, /Email me a code/);
   assert.match(t, /href="\/login\?step=other">Other ways to sign in/);
   assert.match((await b.get('/login?step=other')).text, /name="name"[^>]*autocomplete="username"/, 'a typed name, never a list');

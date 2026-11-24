@@ -1,0 +1,6 @@
+- Colours (brand book p. 8-9): cream #FCF1D4 (the ground), ink #16100C (the structure), pink #FF2F89 (the impulse: where to go next), paper #FFFFF6; accents for tags and stickers: butter #F6E7C3, yellow #FFE22D, mint #6ED274, sky #4BC6FA, orange #FF9A38, lilac #C2A3FA, tag red #CD2622.
+- Typefaces (p. 10-11): Lilita One for display (headlines, the name, totals), Onest for reading (text, prices, labels). The platform has both and draws the statics and the video words with them.
+- The face, the brand's mark and monogram (p. 5): one open eye, one wink, a smile and a pink tongue (ink #010101, tongue #FF5087). The original vector is engine/public/feedme/face.svg; as the app icon it sits on a cream square. Use the file; never redraw or generate it.
+- The name (p. 2): Feed Me every day; feedmeplzthanks in full (one word, lowercase, with "plz"); the site feedmeplzthanks.com. The tagline: "Stop scrolling. Just eat."
+- The mascot: the brand book has none. BLOB is the team's mascot, separate from the face (reference sheet production/hypit/assets/blob-sheet.png).
+- Always optional, never required: the face (the logo) and BLOB go into a piece only when a person asks for them or ticks them.

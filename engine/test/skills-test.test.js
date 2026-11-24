@@ -224,6 +224,7 @@ test('the vote is blind, the result shows only when it is closed, and each voter
   assert.match(page, /75\.0%/);
   assert.match(page, /\$0\.050/);
   assert.match(page, /<th class="num">Only FeedMe<\/th>/);
+  assert.match(page, /\(any food app, or any brand\)\. FeedMe's name was hidden/);
   assert.match(page, /66\.7%/);
   // the swap test measures how branded each side writes; it does not judge, so its pills carry no colour
   assert.match(page, /<b>Only FeedMe<\/b> is the swap test, a measure of how branded each side writes, not a goal: branding is a choice per piece, and a human piece with no brand is fine\./);

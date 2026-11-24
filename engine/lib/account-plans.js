@@ -8,13 +8,15 @@
 //   any of them; the change shows next to the piece.
 import { run, json } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import * as social from './social-accounts.js';
 import { BRANDING, brandingOf } from './claude.js';
 import { isLook, look as lookNamed, lookFor, DEFAULT_LOOK } from './text-looks.js';
 
 // The plan card. `per_day` is the account's daily_target.
 export const FIELDS = [
-  { key: 'audience', label: 'For whom', hint: 'Who should watch, and download.', placeholder: 'e.g. students in Amsterdam, 18-24, who order late at night' },
+  // the example: the brand kit's main audience, read when the form is drawn
+  { key: 'audience', label: 'For whom', hint: 'Who should watch, and download.', get placeholder() { return `e.g. ${brandCtx().audience.primary || 'who they are, their age, when they watch'}`; } },
   { key: 'testing', label: 'What we test', hint: 'The one question this account answers.', placeholder: 'e.g. can an account grow with no person on camera?' },
   { key: 'formats', label: 'Formats', hint: 'What it posts, to start.', placeholder: 'e.g. food memes in native fonts, with the AI label' },
   { key: 'per_day', label: 'How often', hint: 'Posts a day: the pace in To post.', number: true },

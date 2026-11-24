@@ -1,6 +1,9 @@
 // Deterministic copy checks from creative/4-create/create-language-qa.md, create-hook-killers.md and create-script-budget.md,
 // plus the shot list from create-shot-list.md. They flag; people decide. Nothing is rewritten automatically.
 import { issues as shotIssues } from './shots.js';
+import { currentBrand } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { currencySymbol } from './market.js';
 
 export const BANNED = [
   'crucial', 'essential', 'leverage', 'unlock', 'elevate', 'journey', 'authentic', 'game-changer', 'game changer',
@@ -42,22 +45,31 @@ export function lint(text, { maxWords = 0, onScreen = false } = {}) {
 // A first-person experience told as proof (creative/4-create/create-ai-voice-facts.md). An AI voice or a generated person
 // has tried nothing, so "I love it" or "I use it every day" reads as a review nobody gave. Story lines ("I'm starving")
 // pass. It warns; people decide.
-export const EXPERIENCE = [
-  ['I love it', /\bi (?:really |just |honestly |absolutely )?(?:love|adore) (?:it|this|that|them|feed ?me|the app)\b/i],
-  ['my favourite', /\bmy (?:new |all-time )?(?:favou?rite|go-to)\b/i],
-  ['obsessed', /\bobsessed\b/i],
-  ['finally got it', /\bfinally (?:got|bought|tried|ordered)\b/i],
-  ['been wanting this', /\bbeen wanting (?:this|it|one|these|that)\b/i],
-  ['I use it every day', /\bi (?:use|order (?:with|on|from)) (?:it|this|feed ?me|the app)\b/i],
-  ['changed my life', /\bchanged my life\b/i],
-  ['I saved so much', /\bi(?:'ve| have)? saved (?:so much|a lot|money|€|\d)/i],
-  ['the best thing I own', /\b(?:best|only|favou?rite|most \w+) thing i(?:'ve)? (?:own|bought|tried)\b/i],
-  ["can't live without", /\bcan'?t live without\b/i],
-];
+// The lines name the brand (its name and everyday name) and its currency sign; outside a brand there is neither, and "saved 5"
+// and "the app" still match.
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const experience = ctx => {
+  const c = ctx ?? (currentBrand() ? brandCtx() : null);
+  const sign = c ? reEsc(currencySymbol(c.market)) : '';
+  const names = c ? [...new Set([c.core.name, c.identity.everyday_name].filter(Boolean).map(n => reEsc(n.toLowerCase())))] : [];
+  const app = [...names, 'the app'].join('|');
+  return [
+    ['I love it', new RegExp(`\\bi (?:really |just |honestly |absolutely )?(?:love|adore) (?:it|this|that|them|${app})\\b`, 'i')],
+    ['my favourite', /\bmy (?:new |all-time )?(?:favou?rite|go-to)\b/i],
+    ['obsessed', /\bobsessed\b/i],
+    ['finally got it', /\bfinally (?:got|bought|tried|ordered)\b/i],
+    ['been wanting this', /\bbeen wanting (?:this|it|one|these|that)\b/i],
+    ['I use it every day', new RegExp(`\\bi (?:use|order (?:with|on|from)) (?:it|this|${app})\\b`, 'i')],
+    ['changed my life', /\bchanged my life\b/i],
+    ['I saved so much', new RegExp(`\\bi(?:'ve| have)? saved (?:so much|a lot|money|${sign ? `${sign}|` : ''}\\d)`, 'i')],
+    ['the best thing I own', /\b(?:best|only|favou?rite|most \w+) thing i(?:'ve)? (?:own|bought|tried)\b/i],
+    ["can't live without", /\bcan'?t live without\b/i],
+  ];
+};
 
-export function experienceClaims(text) {
+export function experienceClaims(text, ctx) {
   const t = String(text || '').replace(/[’‘]/g, "'");
-  return EXPERIENCE.filter(([, re]) => re.test(t)).map(([label]) => `own experience "${label}": an AI voice states facts, not what it tried`);
+  return experience(ctx).filter(([, re]) => re.test(t)).map(([label]) => `own experience "${label}": an AI voice states facts, not what it tried`);
 }
 
 export const LINE_MAX_WORDS = { campaign: 6, end_card: 5, caption_opener: 14 };
