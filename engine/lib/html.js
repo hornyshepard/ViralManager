@@ -269,7 +269,7 @@ export const unitTabs = () => UNIT_TABS;
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
-export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/signal/diagnosis', 'Diagnosis']];
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];
 export function signalTabs() {
   const off = offPages();
   const list = SIGNAL_TABS.filter(([h]) => !off.has(h));
