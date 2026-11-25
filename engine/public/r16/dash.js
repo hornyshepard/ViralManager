@@ -147,10 +147,11 @@
         const top = rows.reduce((m, r, i) => (r[1] > rows[m][1] ? i : m), 0);
         rows.forEach(([l, c], i) => { const w = Math.max(2, (c / tot) * (356 - rows.length * 4)), on = i === top && c > 0; out += `<rect class="growx" ${dl(i, 0.08)} x="${x}" y="22" width="${w}" height="26" rx="3" fill="${on ? A : 'url(#dh)'}" stroke="${on ? A : INK}" stroke-width="1.2" filter="url(#inkf)"/>${t(x, 70, num(c), { hi: on, fill: INK, w: 500, size: 13 })}${w > 30 ? t(x, 86, String(l).length > w / 6 ? String(l).slice(0, Math.max(3, Math.floor(w / 6) - 1)) + '…' : l, {}) : ''}`; x += w + 4; });
         return box(W, H, out); },
-      // a ranking on dotted hairlines, the first in colour. rows [[label, n]]
+      // a ranking on dotted hairlines: every dot in the space's colour, the first full and the rest light (25 Nov 2026:
+      // they were ink, a black accent). rows [[label, n]]
       dots(rows) { const W = 360, H = Math.max(60, 16 + rows.length * 30), max = Math.max(1, ...rows.map((r) => r[1])), x0 = 120, wd = 210;
         return box(W, H, rows.map(([l, c], i) => { const y = 16 + i * 30, on = i === 0 && c > 0, x = x0 + (c / max) * wd;
-          return `${t(0, y + 4, l, { fill: INK, size: 12 })}${L(x0, y, x0 + wd, y, H2, 1, 'stroke-dasharray="1 4"')}<circle class="pop" ${dl(i, 0.07)} cx="${x}" cy="${y}" r="5.5" fill="${on ? A : INK}" stroke="${on ? A : INK}" stroke-width="1.2"/>${t(x + 12, y + 4, num(c), { hi: on, w: 500 })}`; }).join('')); },
+          return `${t(0, y + 4, l, { fill: INK, size: 12 })}${L(x0, y, x0 + wd, y, H2, 1, 'stroke-dasharray="1 4"')}<circle class="pop" ${dl(i, 0.07)} cx="${x}" cy="${y}" r="5.5" fill="${A}" stroke="${A}" stroke-width="1.2"${on ? '' : ' fill-opacity=".3" stroke-opacity=".7"'}/>${t(x + 12, y + 4, num(c), { hi: on, w: 500 })}`; }).join('')); },
       // hatched stages narrowing; the narrowest (the bottleneck) in colour. rows [[label, n]]
       funnel(rows) { const W = 360, H = 10 + rows.length * 52, max = Math.max(1, ...rows.map((r) => r[1])), cx = 220, low = rows.reduce((m, f, i) => (f[1] < rows[m][1] ? i : m), 0);
         let out = `<defs><pattern id="fh" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0V4" stroke="${H1}" stroke-width="1"/></pattern></defs>`;
