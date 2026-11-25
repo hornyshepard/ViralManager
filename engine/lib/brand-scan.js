@@ -13,9 +13,12 @@
 //   free  the website, its pixels (also inside Google Tag Manager), sitemaps, llms.txt, the Wayback history, the App
 //         Store and Google Play, Apple Search Ads (EU), Hacker News, founder names from Wikidata and the site. A few seconds.
 //   paid  Meta, Google and LinkedIn ad libraries, TikTok, Instagram, YouTube, X and LinkedIn numbers, founders' audience,
-//         Reddit, Product Hunt: Scrape Creators (SCRAPECREATORS_API_KEY), about one credit a call, 25-50 a brand. Only
-//         with paid: true, and never more than SCAN_MAX_CREDITS (50) in one scan. Without it, no paid call is tried
-//         (vendor-src/rem/vetto-patch.diff) and those areas come back as unknowns with their manual links.
+//         Reddit, Product Hunt: Scrape Creators' endpoints, about one call each, 25-50 a brand. Through treg (TREG_TOKEN,
+//         25 Nov 2026: one token, priced per call, its dollars in the brand's spend as treg data, like the trend
+//         searches) or straight to Scrape Creators (SCRAPECREATORS_API_KEY), and treg first when both are set: a path
+//         treg does not list goes straight (vendor-src/rem/vetto-patch.diff). Only with paid: true, never more than
+//         SCAN_MAX_CREDITS (50) calls in one scan, and only while the brand's spend cap allows (lib/spend.js guard).
+//         Without it no paid call is tried, and those areas come back as unknowns with their manual links.
 // One scan runs at a time per brand. A scan still running when the engine stops is marked stopped at the next start.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +26,8 @@ import { db, one, all, run, json, addColumn } from './db.js';
 import { DATA_DIR, ROOT, modes } from './config.js';
 import { withBrand } from './brand-context.js';
 import * as scanPrompt from './prompts/scan.js';
+// spend.js imports this file for the table: the cycle is safe, neither calls the other while loading
+import * as spend from './spend.js';
 
 const VENDOR = path.join(ROOT, 'vendor', 'rem');
 // REM reads these when its bundle loads: its analysis rules sit next to the bundle, and the responses it keeps for a
@@ -41,6 +46,10 @@ db.exec('CREATE INDEX IF NOT EXISTS brand_scans_brand ON brand_scans (brand_id, 
 // unseen, model }; written_status: writing, done, error, or empty when nothing was written (no Claude key, nothing found).
 addColumn('brand_scans', 'written', 'TEXT');
 addColumn('brand_scans', 'written_status', 'TEXT');
+// What the paid part cost in USD (treg reports it per call; straight to Scrape Creators it is credits only), and how it
+// went: treg, direct, or both. Counted in the brand's spend as treg data (lib/spend.js).
+addColumn('brand_scans', 'cost_usd', 'REAL');
+addColumn('brand_scans', 'via', 'TEXT');
 
 export const STATUSES = ['running', 'done', 'error', 'stopped'];
 // The parts of a scan, in the order REM runs them (website first: it finds the accounts and apps for the rest).
@@ -49,8 +58,25 @@ export const STAGES = [
   ['paid', 'Ad libraries'], ['social', 'Organic social'], ['founders', 'Founders'], ['community', 'Community'],
 ];
 export const PAID_STAGES = ['paid', 'social', 'founders', 'community'];
-export const maxCredits = () => Math.max(0, Math.min(200, Number(process.env.SCAN_MAX_CREDITS ?? 50) || 0));
-export const paidReady = () => Boolean(process.env.SCRAPECREATORS_API_KEY || process.env.SCRAPE_CREATORS_API_KEY);
+// SCAN_MAX_CREDITS unset or empty: 50. A number outside 0-200 is held inside it.
+export const maxCredits = () => { const v = String(process.env.SCAN_MAX_CREDITS ?? '').trim(); return Math.max(0, Math.min(200, v === '' ? 50 : Number(v) || 0)); };
+const scKey = () => Boolean(process.env.SCRAPECREATORS_API_KEY || process.env.SCRAPE_CREATORS_API_KEY);
+const tregKey = () => process.env.REM_PAID_VIA !== 'direct' && Boolean(process.env.TREG_TOKEN);
+export const paidReady = () => scKey() || tregKey();
+export const paidVia = () => (tregKey() ? 'treg' : scKey() ? 'direct' : null);
+// What a paid scan is planned to cost before it runs, for the spend cap: its calls at a typical treg price. The real
+// cost is what treg reports, kept on the scan.
+export const CALL_USD = 0.002;
+export const plannedUsd = () => (tregKey() ? maxCredits() * CALL_USD : 0);
+// What the paid part costs, in the words the pages show next to its button.
+export const paidNote = () => (tregKey() ? `up to ${maxCredits()} calls through treg, about $${plannedUsd().toFixed(2)}` : `up to ${maxCredits()} Scrape Creators credits`);
+// How a finished scan's paid part reads: "with the paid part through treg, 35 calls, $0.04".
+export function paidLine(s) {
+  if (!s?.paid) return 'free scan';
+  const calls = `${Number(s.credits) || 0} call${Number(s.credits) === 1 ? '' : 's'}`;
+  const how = s.via === 'treg' ? ' through treg' : s.via === 'both' ? ' through treg and Scrape Creators' : '';
+  return `with the paid part${how}, ${calls}${s.costUsd ? `, $${Number(s.costUsd).toFixed(2)}` : ''}`;
+}
 
 // ---------------------------------------------------------------- what a person gives
 // A website, or an App Store / Google Play link. Only public web addresses: REM also refuses local and private ones.
@@ -113,6 +139,7 @@ export async function start(brandId, { link: input, handles: given, paid = false
   const url = link(input);
   const accounts = await handles(given);
   const usePaid = Boolean(paid) && !preview && paidReady();
+  if (usePaid) spend.guard('trend', plannedUsd(), brand);   // SpendCapError past the brand's cap or its treg data cap
   let id, patch;
   if (preview) {
     prune();
@@ -146,7 +173,8 @@ export async function start(brandId, { link: input, handles: given, paid = false
     // done, and in the same write "being written", so a page never shows the scan's own words and then swaps them
     const lines = found({ summary: summary(bundle), paid: usePaid }).lines;
     const writing = canWrite() && lines.length > 0;
-    patch({ status: 'done', bundle: JSON.stringify(bundle), credits: bundle?.credits?.scrapecreators ?? null, ...(writing ? { written_status: 'writing' } : {}) });
+    patch({ status: 'done', bundle: JSON.stringify(bundle), credits: bundle?.credits?.scrapecreators ?? null, cost_usd: bundle?.credits?.usd ?? null,
+      via: bundle?.credits?.via ?? null, ...(writing ? { written_status: 'writing' } : {}) });
     if (writing) await writeUp(bundle, lines, patch);
   }).finally(() => pending.delete(String(id)));
   pending.set(String(id), work);
@@ -184,7 +212,7 @@ function shape(row, { bundle = false } = {}) {
   const b = json(row.bundle);
   return {
     id: row.id, brandId: row.brand_id, input: row.input, handles: json(row.handles, {}), paid: Boolean(row.paid),
-    status: row.status, stages: json(row.stages, {}), credits: row.credits, error: row.error,
+    status: row.status, stages: json(row.stages, {}), credits: row.credits, costUsd: row.cost_usd ?? null, via: row.via || null, error: row.error,
     written: json(row.written), writtenStatus: row.written_status || null,
     startedBy: row.started_by, createdAt: row.created_at, finishedAt: row.finished_at,
     summary: b ? summary(b) : null, ...(bundle ? { bundle: b } : {}),

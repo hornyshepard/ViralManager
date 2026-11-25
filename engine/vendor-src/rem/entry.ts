@@ -7,3 +7,4 @@ export { validateReport } from "rem-src/report/validate.ts";
 export { diffRuns, renderDiff } from "rem-src/report/diff.ts";
 export { loadHarness } from "rem-src/harness.ts";
 export { extractSocials } from "rem-src/sources/html.ts";
+export { ScrapeCreators, scrapeCreatorsFromEnv } from "rem-src/sources/scrapecreators.ts";

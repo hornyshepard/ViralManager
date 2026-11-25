@@ -104,7 +104,7 @@ onboardingRouter.post('/onboarding/scan', requireUser, async (req, res) => {
     if (!link) return res.json({ skip: 'no website' });
     const scan = await scans.start(who.brand, { link, handles: accounts, paid: !who.preview && Boolean(req.body?.paid), userId: req.user.id, preview: who.preview });
     res.json({ scan: { id: scan.id, status: scan.status, handles: scan.handles, paid: scan.paid } });
-  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+  } catch (e) { res.status(e.name === 'SpendCapError' ? 402 : e.status || 400).json({ error: e.message }); }
 });
 onboardingRouter.get('/onboarding/scan/:id.json', requireUser, (req, res) => {
   const who = scanner(req);
@@ -113,7 +113,7 @@ onboardingRouter.get('/onboarding/scan/:id.json', requireUser, (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ scan: { id: s.id, status: s.status, stages: s.stages, paid: s.paid, error: s.error, input: s.input, writtenStatus: s.writtenStatus,
     writtenError: s.written?.error || null }, found: scans.found(s),
-    stages: scans.STAGES, paidReady: !who.preview && scans.paidReady(), maxCredits: scans.maxCredits() });
+    stages: scans.STAGES, paidReady: !who.preview && scans.paidReady(), maxCredits: scans.maxCredits(), paidNote: scans.paidNote() });
 });
 
 // the tour: offered once after an onboarding; the step a person is on stays in their browser (public/fx/tour.js)

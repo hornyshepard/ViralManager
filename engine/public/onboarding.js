@@ -301,7 +301,7 @@
         }
         // what could not be seen from outside; the paid look (ad libraries, account numbers) only when the owner taps it
         if (!f.paidChecked && data.paidReady) {
-          more.innerHTML = `${esc(f.unseenText || `${f.unseen} things could not be checked from outside, like your ads and the numbers of your accounts.`)} ${quiet(`Check them too · up to ${data.maxCredits} credits`, 'data-paid')}`;
+          more.innerHTML = `${esc(f.unseenText || `${f.unseen} things could not be checked from outside, like your ads and the numbers of your accounts.`)} ${quiet(`Check them too · ${data.paidNote || `up to ${data.maxCredits} credits`}`, 'data-paid')}`;
           const pb = $('[data-paid]', more);
           pb.onclick = () => { pb.disabled = true; startScan(true).then(() => { t0 = Date.now(); poll(); }).catch((e) => { pb.disabled = false; say(e.message); }); };
         } else more.textContent = f.unseenText || (f.unseen ? `${f.unseen} things could not be checked from outside. Vetto keeps the list.` : '');
