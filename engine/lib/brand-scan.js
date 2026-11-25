@@ -1,0 +1,160 @@
+// Brand scan: what a brand's own website and social accounts already show about its marketing (paid ads, organic
+// social, SEO and AI search, apps, founders, community, how its homepage changed over time). Decided 25 Nov 2026:
+// the links a brand gives at the onboarding are analysed end to end. The collecting is REM (reverse-engineer-marketing,
+// MIT), bundled in vendor/rem; where it comes from and how to rebuild it: vendor-src/rem/README.md.
+// Piece 1 of 5 (the plan of 25 Nov 2026): the scan itself, kept per brand, with no page yet. Then: the links at the
+// onboarding (piece 2), the summary written with lib/claude.js (3), the full view in Core (4), competitors in Lens (5).
+//
+// What a scan keeps is evidence, never conclusions: each item is an observation (seen at a web address or an API) or a
+// derivation (counted from observations), and what could not be checked is an unknown with a link to check it by hand,
+// never "they don't do it". Conclusions are the writer's job (piece 3), and the brand decides what is right.
+//
+// Two parts:
+//   free  the website, its pixels (also inside Google Tag Manager), sitemaps, llms.txt, the Wayback history, the App
+//         Store and Google Play, Apple Search Ads (EU), Hacker News, founder names from Wikidata and the site. A few seconds.
+//   paid  Meta, Google and LinkedIn ad libraries, TikTok, Instagram, YouTube, X and LinkedIn numbers, founders' audience,
+//         Reddit, Product Hunt: Scrape Creators (SCRAPECREATORS_API_KEY), about one credit a call, 25-50 a brand. Only
+//         with paid: true, and never more than SCAN_MAX_CREDITS (50) in one scan. Without it, no paid call is tried
+//         (vendor-src/rem/vetto-patch.diff) and those areas come back as unknowns with their manual links.
+// One scan runs at a time per brand. A scan still running when the engine stops is marked stopped at the next start.
+import path from 'node:path';
+import { db, one, all, run, json } from './db.js';
+import { DATA_DIR, ROOT } from './config.js';
+import { withBrand } from './brand-context.js';
+
+const VENDOR = path.join(ROOT, 'vendor', 'rem');
+// REM reads these when its bundle loads: its analysis rules sit next to the bundle, and the responses it keeps for a
+// day (so a second scan does not pay twice) go with the engine's data, not into a home folder.
+process.env.REM_HARNESS_DIR ||= path.join(VENDOR, 'harness');
+process.env.REM_CACHE_DIR ||= path.join(DATA_DIR, 'rem-cache');
+let rem = null;
+const load = async () => (rem ??= await import('../vendor/rem/rem.js'));
+
+db.exec(`CREATE TABLE IF NOT EXISTS brand_scans (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), input TEXT NOT NULL, handles TEXT,
+  paid INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'running', stages TEXT, bundle TEXT, credits INTEGER,
+  error TEXT, started_by INTEGER REFERENCES users(id), created_at TEXT DEFAULT CURRENT_TIMESTAMP, finished_at TEXT)`);
+db.exec('CREATE INDEX IF NOT EXISTS brand_scans_brand ON brand_scans (brand_id, id)');
+
+export const STATUSES = ['running', 'done', 'error', 'stopped'];
+// The parts of a scan, in the order REM runs them (website first: it finds the accounts and apps for the rest).
+export const STAGES = [
+  ['website', 'Website & pixels'], ['seo', 'SEO & AI search'], ['history', 'Positioning history'], ['apps', 'Apps & launches'],
+  ['paid', 'Ad libraries'], ['social', 'Organic social'], ['founders', 'Founders'], ['community', 'Community'],
+];
+export const PAID_STAGES = ['paid', 'social', 'founders', 'community'];
+export const maxCredits = () => Math.max(0, Math.min(200, Number(process.env.SCAN_MAX_CREDITS ?? 50) || 0));
+export const paidReady = () => Boolean(process.env.SCRAPECREATORS_API_KEY || process.env.SCRAPE_CREATORS_API_KEY);
+
+// ---------------------------------------------------------------- what a person gives
+// A website, or an App Store / Google Play link. Only public web addresses: REM also refuses local and private ones.
+const LINK = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+([/?#]\S*)?$/i;
+export function link(v) {
+  const s = String(v ?? '').trim();
+  if (!s) throw Object.assign(new Error('Give the brand\'s website, or its App Store or Google Play link.'), { status: 400 });
+  if (s.length > 300 || /\s/.test(s) || !LINK.test(s) || /^(?!https?:)\w+:/i.test(s)) throw Object.assign(new Error('The link does not look like a web address.'), { status: 400 });
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+}
+
+// The brand's own accounts, when a person gives them: links (any order, one per line or in a list) or { platform:
+// '@handle' }. They win over what REM finds on the website. Platforms are REM's (tiktok, instagram, youtube, x, linkedin,
+// facebook, threads); a handle is kept the way REM writes it (YouTube keeps its @, LinkedIn is the company's slug).
+export const PLATFORMS = ['tiktok', 'instagram', 'youtube', 'x', 'linkedin', 'facebook', 'threads'];
+const HANDLE = { tiktok: /^[\w.]{2,30}$/, instagram: /^[\w.]{2,30}$/, youtube: /^(@[\w.-]{2,40}|(channel|c|user)\/[\w.-]{2,40})$/,
+  x: /^\w{2,15}$/, linkedin: /^[\w.%-]{2,80}$/, facebook: /^[\w.]{2,60}$/, threads: /^[\w.]{2,30}$/ };
+export async function handles(v) {
+  if (!v) return {};
+  const { extractSocials } = await load();
+  const out = {};
+  const links = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\s,]+/) : null;
+  if (links) Object.assign(out, extractSocials(links.map(String).filter(Boolean).map(l => (/^https?:\/\//i.test(l) ? l : `https://${l}`))));
+  else for (const [platform, raw] of Object.entries(v)) {
+    if (!PLATFORMS.includes(platform) || !raw) continue;
+    const s = String(raw).trim();
+    const found = /\.\w/.test(s) ? extractSocials([/^https?:\/\//i.test(s) ? s : `https://${s}`])[platform] : null;
+    const h = found || (platform === 'youtube' ? (s.startsWith('@') || s.includes('/') ? s : `@${s}`) : s.replace(/^@/, ''));
+    if (!HANDLE[platform].test(h)) throw Object.assign(new Error(`That does not look like a ${platform === 'x' ? 'X' : platform[0].toUpperCase() + platform.slice(1)} account.`), { status: 400 });
+    out[platform] = h;
+  }
+  return Object.fromEntries(Object.entries(out).filter(([p]) => PLATFORMS.includes(p)));
+}
+
+// ---------------------------------------------------------------- running
+// The collector, swapped in tests (setRunner) so no test reaches the web.
+const realRunner = async (input, opts) => (await load()).reverseEngineer(input, opts);
+let runner = realRunner;
+export const setRunner = fn => { runner = fn || realRunner; };
+
+const pending = new Map(); // scan id → its promise, so a test (or a later piece) can wait for it
+export const settled = id => pending.get(Number(id)) ?? Promise.resolve();
+
+// What a failed scan leaves in brand_scans.error: short, and never a key.
+const short = e => String(e?.message || e || 'The scan failed.').replace(/[A-Za-z0-9_-]{32,}/g, '…').slice(0, 300);
+
+// Starts a scan of a brand and answers at once with its row; the work goes on in the background. A brand with a scan
+// still running gets that one back. paid: true only after a yes (the rule for money); without a key it changes nothing.
+export async function start(brandId, { link: input, handles: given, paid = false, userId = null } = {}) {
+  const brand = Number(brandId);
+  if (!brand) throw new Error('No brand to scan.');
+  const url = link(input);
+  const accounts = await handles(given);
+  const busy = one(`SELECT id FROM brand_scans WHERE brand_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1`, brand);
+  if (busy) return scan(busy.id, brand);
+  const usePaid = Boolean(paid) && paidReady();
+  const id = Number(run(`INSERT INTO brand_scans (brand_id, input, handles, paid, status, stages, started_by) VALUES (?, ?, ?, ?, 'running', '{}', ?)`,
+    brand, url, JSON.stringify(accounts), usePaid ? 1 : 0, userId).lastInsertRowid);
+  const stages = {};
+  const onStage = (stage, state, detail) => {
+    stages[stage] = { state, ...(detail ? { detail: short(detail) } : {}), at: new Date().toISOString() };
+    run('UPDATE brand_scans SET stages = ? WHERE id = ? AND brand_id = ?', JSON.stringify(stages), id, brand);
+  };
+  const work = withBrand(brand, () => runner(url, { handles: accounts, maxCredits: usePaid ? maxCredits() : 0, onStage }))
+    .then(bundle => {
+      run(`UPDATE brand_scans SET status = 'done', bundle = ?, credits = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+        JSON.stringify(bundle), bundle?.credits?.scrapecreators ?? null, id, brand);
+    }, e => {
+      run(`UPDATE brand_scans SET status = 'error', error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, short(e), id, brand);
+    })
+    .finally(() => pending.delete(id));
+  pending.set(id, work);
+  return scan(id, brand);
+}
+
+// After a restart: a scan that was running has stopped. Called once at start (server.js).
+export const recover = () => run(`UPDATE brand_scans /* every brand */ SET status = 'stopped', error = 'Stopped by a restart.', finished_at = CURRENT_TIMESTAMP WHERE status = 'running'`).changes;
+
+// ---------------------------------------------------------------- reading
+// A scan as pages and later pieces read it: the row, its stages, and a short summary. The whole evidence bundle
+// (bundle: true) is large (tens to hundreds of KB): only the Core page and the writer need it.
+function shape(row, { bundle = false } = {}) {
+  if (!row) return null;
+  const b = json(row.bundle);
+  return {
+    id: row.id, brandId: row.brand_id, input: row.input, handles: json(row.handles, {}), paid: Boolean(row.paid),
+    status: row.status, stages: json(row.stages, {}), credits: row.credits, error: row.error,
+    startedBy: row.started_by, createdAt: row.created_at, finishedAt: row.finished_at,
+    summary: b ? summary(b) : null, ...(bundle ? { bundle: b } : {}),
+  };
+}
+export const scan = (id, brandId, opts) => shape(one('SELECT * FROM brand_scans WHERE id = ? AND brand_id = ?', Number(id), Number(brandId)), opts);
+export const latest = (brandId, opts) => shape(one('SELECT * FROM brand_scans WHERE brand_id = ? ORDER BY id DESC LIMIT 1', Number(brandId)), opts);
+export const list = (brandId, limit = 20) => all(`SELECT id, input, paid, status, credits, created_at, finished_at FROM brand_scans
+  WHERE brand_id = ? ORDER BY id DESC LIMIT ?`, Number(brandId), Math.min(100, Number(limit) || 20));
+
+// The few lines a page shows first: who it found, which channels look active and how strong, the accounts and the
+// founders it found, and how much it could not see. Every channel row keeps its evidence ids, so a line can be checked.
+export function summary(b) {
+  const strength = s => Math.max(0, Math.min(3, Number(s) || 0));
+  return {
+    brand: b.brand || b.target?.domain || null,
+    domain: b.target?.domain || null,
+    logo: b.identity?.logo || null,
+    generatedAt: b.generatedAt || null,
+    channels: (b.scorecard || []).map(c => ({ channel: c.channel, status: c.status, strength: strength(c.strength), seen: c.signal || '', evidence: c.evidence || [] })),
+    active: (b.scorecard || []).filter(c => c.status === 'active').map(c => c.channel),
+    accounts: Object.fromEntries(Object.entries(b.discovered?.socials || {}).filter(([p]) => PLATFORMS.includes(p))),
+    founders: (b.identity?.founders || []).slice(0, 3).map(f => ({ name: f.name, role: f.role || null, confidence: f.confidence || null })),
+    counts: { evidence: (b.evidence || []).length, unknowns: (b.unknowns || []).length, content: (b.content || []).length },
+    credits: b.credits?.scrapecreators ?? null,
+  };
+}

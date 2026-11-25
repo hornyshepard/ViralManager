@@ -1,0 +1,21 @@
+diff --git a/src/index.ts b/src/index.ts
+index f51c89a..b3cf571 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -32,6 +32,7 @@ const RUN_LABELS: Record<Area, string[]> = {
+ export interface RunOptions {
+   /** Limit to some areas (website always runs: it discovers handles for the rest). */
+   only?: Area[];
++  /** Scrape Creators credit budget for this run. 0 runs only the free sources: no paid call is tried (Vetto patch). */
+   maxCredits?: number;
+   /** Override discovered handles, e.g. { tiktok: "notionhq" }. */
+   handles?: Ctx["found"]["socials"];
+@@ -63,7 +64,7 @@ export const VERSION = "0.1.0";
+ export async function reverseEngineer(input: string, opts: RunOptions = {}): Promise<EvidenceBundle> {
+   const target = parseTarget(input);
+   const store = new EvidenceStore();
+-  const sc = scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
++  const sc = opts.maxCredits === 0 ? null : scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
+   const log = opts.log ?? (() => {});
+   const ctx: Ctx = { target, store, sc, log, content: [], found: { socials: { ...opts.handles }, people: [], appStoreIds: [], playIds: [], logos: [], founderHints: [] } };
+   const want = (a: Area) => !opts.only?.length || opts.only.includes(a);
