@@ -2,6 +2,8 @@
 // block (git db1c4cf) and now are run under node against the same brand 1 data with stubbed browser globals; every
 // block render, status, ask and section output is compared byte for byte. Skips when the old commit is not in the clone.
 // (An /i regex written with different letter case counts as equal.) Allowed differences (PO decision 4): r5charts topic labels (territory `short`), onboarding placeholders (not run here).
+// And each brand's own goal (25 Nov 2026): Signal's new goal block (goalset, on the Downloads tab) and the asks that no
+// longer match "1,500" (a brand's goal is its own number).
 import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,7 +51,15 @@ function run(src, D, file) {
     out.ask = JSON.stringify((def.ask || []).map(a => [String(a[0]).toLowerCase(), ...a.slice(1)]));
     out.suggest = JSON.stringify(def.suggest); out.sections = JSON.stringify(def.sections); out.tabs = JSON.stringify(def.tabs);
   }
-  return JSON.stringify(out, (_, v) => (v instanceof RegExp ? String(v).toLowerCase() : v));
+  return JSON.stringify(allowed(out), (_, v) => (v instanceof RegExp ? String(v).toLowerCase() : v));
+}
+// The brand goal's differences, taken out of both sides: the goalset block, its place in the tabs and sections, "1,?500|" in an ask.
+function allowed(out) {
+  for (const k of Object.keys(out)) if (k.startsWith('block goalset ')) delete out[k];
+  const drop = x => (Array.isArray(x) ? x.filter(v => v !== 'goalset').map(drop) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, drop(v)])) : x);
+  for (const k of ['tabs', 'sections']) if (out[k]) out[k] = JSON.stringify(drop(JSON.parse(out[k])));
+  if (out.ask) out.ask = out.ask.replace(/1,\?500\|/g, '');
+  return out;
 }
 
 const old = oldSrc('spaces/core.js');

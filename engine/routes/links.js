@@ -3,6 +3,7 @@
 //   GET  /links             Signal → Links: every link, its address to copy, its clicks and its App Store downloads
 //   POST /links             a new link; /links/bio makes the bio link of every account that has none; /links/:id/archive
 //   POST /links/downloads   App Store Connect's downloads per code for a period, typed or pasted from its Campaigns CSV
+//   POST /signal/goal.json     the brand's own goal (a number and a last day), set or removed from Signal
 //   POST /signal/numbers.json  what the Signal dashboard types tonight: the day's downloads and each account's numbers,
 //                              into the engine (lib/downloads.js, lib/account-numbers.js), not the browser
 import { Router } from 'express';
@@ -145,6 +146,17 @@ linksRouter.post('/links/downloads', requireUser, linksOn, (req, res) => {
 linksRouter.post('/links/downloads/delete', requireUser, linksOn, (req, res) => {
   const k = links.removePeriod(req.body?.from, req.body?.until);
   back(res, '/links#downloads', k ? 'Removed the numbers of that period.' : 'That period had no numbers.', !k);
+});
+
+// ---------------------------------------------------------------- the brand's goal, set on Signal
+// { value: "1500", until: "YYYY-MM-DD", from? } sets this brand's target (lib/downloads.js saveGoal); { clear: true }
+// removes it. Each brand has its own: a new brand starts with none.
+linksRouter.post('/signal/goal.json', requireUser, (req, res) => {
+  const b = req.body || {};
+  try {
+    if (b.clear) { downloads.clearGoal(); return res.json({ ok: true, goal: null }); }
+    res.json({ ok: true, goal: downloads.saveGoal({ value: b.value, until: b.until, from: b.from }) });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
 
 // ---------------------------------------------------------------- what the Signal dashboard types tonight

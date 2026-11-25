@@ -85,7 +85,8 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   const metrics = {
     postsMeasured: has('metric_snapshots') ? n1('SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots WHERE brand_id = ? AND production_id IS NOT NULL', B()) : 0,
     downloads: dl && dl.rows ? Number(dl.n) || 0 : null,
-    goal: g?.target ?? null, goalDay: g?.until ?? null,
+    // null for a brand with no goal of its own: the pages say "No goal yet" and offer to set one, never another brand's
+    goal: g?.target ?? null, goalDay: g?.until ?? null, goalFrom: g?.from ?? null,
   };
 
   // Signal: tonight's numbers as the engine holds them (typed on the dashboard or on Numbers), and what came back this

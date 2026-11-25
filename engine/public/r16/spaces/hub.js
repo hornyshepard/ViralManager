@@ -8,7 +8,9 @@
   const BN = (D.brand && D.brand.name) || '';
   const SP = R16.SPACES;
   const U = D.units || {}, P = (D.productions && D.productions.status) || {}, M = D.metrics || {}, TB = D.tables || {};
-  const posted = U.posted || 0, measured = M.postsMeasured || 0, goal = M.goal || 0;
+  const posted = U.posted || 0, measured = M.postsMeasured || 0;
+  // the brand's own goal (lib/downloads.js goalOf): null until the team sets one on Signal, never another brand's
+  const goal = M.goal > 0 ? M.goal : null, HAS = goal != null;
   const downloads = typeof M.downloads === 'number' ? M.downloads : 0;   // null = nothing typed yet: said as zero
   const day = (s) => new Date(`${s}T12:00:00`);
   const fmt = (s) => (s ? day(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—');
@@ -49,8 +51,9 @@
   const steps = () => { const pr = proposals();
     return [
       [!posted ? 'Post the first piece' : measured >= posted ? `Measure every post that went out` : measured ? `Measure the ${plural(Math.max(0, posted - measured), 'post')} still without a number` : `Measure the ${plural(posted, 'post')} that went out`, posted > 0 && measured >= posted, posted ? 'signal' : 'studio',
-        `${num(measured)} of ${num(posted)} measured. Until a post has a number, the ${num(goal)} goal cannot be read.`],
-      ['Type the downloads', downloads > 0 || (TB.daily_downloads || 0) > 0, 'signal', `No day's downloads are typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}.`],
+        `${num(measured)} of ${num(posted)} measured. Until a post has a number, ${HAS ? `the ${num(goal)} goal cannot be read` : 'Vetto cannot learn from it'}.`],
+      HAS ? ['Type the downloads', downloads > 0 || (TB.daily_downloads || 0) > 0, 'signal', `No day's downloads are typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}.`]
+        : ['Set the goal', false, 'signal', `${BN} has no goal yet. Set the number of downloads and the last day on Signal.`],
       [`Decide ${plural(pr.waiting.length, 'brand proposal')}`, pr.waiting.length === 0, 'core', `${num(pr.waiting.length)} of ${num(D.proposals.length)} wait. What you keep becomes the brand.`],
       [`Restart ${plural(P.error || 0, 'stopped production')}`, !(P.error > 0), 'studio', `${num(P.error || 0)} stopped with an error in Studio.`],
       ['Mark a post that worked', (TB.content_worked || 0) > 0 || D.campaigns > 0, 'stage', 'A campaign starts from a post the team marks “it worked”. None is marked.'],
@@ -211,14 +214,14 @@
       { id: 'measure', title: 'Measure', line: 'The goal and the week. Zero is said as zero.', blocks: ['goal', 'week', 'measured', 'tiktok'] },
       ...(L ? [{ id: 'learn', title: 'Learn', line: 'What Vetto learned from your picks, and what waits for your yes.', blocks: LEARN }] : []),
     ],
-    figures: () => [['Downloads typed', downloads, `of ${num(goal)} by ${fmt(M.goalDay)}`], ['Posts out', posted, `${num(measured)} measured`],
+    figures: () => [['Downloads typed', downloads, HAS ? `of ${num(goal)} by ${fmt(M.goalDay)}` : 'no goal yet'], ['Posts out', posted, `${num(measured)} measured`],
       ['Wait for you', waitingTotal(), 'across the spaces'], ['Last here', fmt(D.lastSeen), `snapshot of ${fmt(D.asOf)}`]],
     status: () => { const n = steps().find((s) => !s[1]);
       return [['idle', `${num(waitingTotal())} things wait for you across the spaces`], ['searching', 'Reading every space'], ...(n ? [['speaking', `The one thing: ${n[0].charAt(0).toLowerCase() + n[0].slice(1)}`]] : [])]; },
     suggest: ['What should I do first?', 'What waits for me?', 'How far is the goal?'],
     ask: [[/first|next|do|one thing/i, 'The one thing', 'The first step of the loop that has not moved.', { label: 'Show it', block: 'next' }],
       [/wait|need|veto|decide/i, 'What waits for you', 'Space by space, with the number that waits.', { label: 'Show it', block: 'needs' }],
-      [/goal|download|1,?500|measure/i, 'The goal', `${num(downloads)} of ${num(goal)} downloads typed. ${num(measured)} of ${num(posted)} posts measured.`, { label: 'Open Measure', tab: 'Measure' }],
+      [/goal|download|measure/i, 'The goal', `${HAS ? `${num(downloads)} of ${num(goal)} downloads typed.` : `${BN} has no goal yet.`} ${num(measured)} of ${num(posted)} posts measured.`, { label: 'Open Measure', tab: 'Measure' }],
       [/week|post/i, 'This week', 'Posts per day, against the daily targets.', { label: 'Show it', block: 'week' }],
       [/space|door|where/i, 'The spaces', 'Six doors, one number each.', { label: 'Show them', block: 'doors' }]],
 
@@ -228,11 +231,11 @@
       hero: { title: 'Since your last visit', shell: 'flush', cls: 'r5-hero hub-hero', w: 5, h: 6,
         render: () => { const p = D.postedOn.filter((d) => d >= D.lastSeen).length;
           return T.hero({ big: p ? `${plural(p, 'post')} went out since ${fmt(D.lastSeen)}` : `Nothing went out since ${fmt(D.lastSeen)}`,
-            status: measured ? `${num(measured)} of ${num(posted)} posts measured` : 'No post is measured yet', p: goal ? Math.min(1, downloads / goal) : 0,
-            toLabel: 'working for', tag: BN, line: `${num(downloads)} of ${num(goal)} downloads typed · goal day ${fmt(M.goalDay)}` }); } },
+            status: measured ? `${num(measured)} of ${num(posted)} posts measured` : 'No post is measured yet', p: HAS ? Math.min(1, downloads / goal) : 0,
+            toLabel: 'working for', tag: BN, line: HAS ? `${num(downloads)} of ${num(goal)} downloads typed · goal day ${fmt(M.goalDay)}` : 'No goal set yet' }); } },
       kpis: { title: 'Across the spaces', shell: 'bare', w: 7, h: 6,
         render: () => { const pr = proposals(), all = (U.idea || 0) + (U.scripted || 0) + (U.made || 0) + posted;
-          return T.kpis([['Downloads typed', downloads, goal ? downloads / goal : 0, '', downloads ? `${num(downloads)} of the ${num(goal)} ${BN} asked for by ${fmt(M.goalDay)}.` : `None typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}; it is read from typed days.`],
+          return T.kpis([['Downloads typed', downloads, HAS ? downloads / goal : 0, '', !HAS ? `${BN} has no goal yet; set one on Signal.` : downloads ? `${num(downloads)} of the ${num(goal)} ${BN} asked for by ${fmt(M.goalDay)}.` : `None typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}; it is read from typed days.`],
             ['Proposals waiting', pr.waiting.length, D.proposals.length ? pr.waiting.length / D.proposals.length : 0],
             ['Saves on Radar', D.radar.saves, (D.radar.saves + D.radar.archived) ? D.radar.saves / (D.radar.saves + D.radar.archived) : 0],
             ['Units posted', posted, all ? posted / all : 0],
@@ -294,8 +297,10 @@
             + `<p class="hub-foot">The newest five. All of them are on <a href="${href('studio')}" data-portal="studio">Studio</a>.</p>`; } },
 
       // ---------- Measure ----------
-      goal: { title: 'The goal', sub: () => `${num(goal)} downloads by ${fmt(M.goalDay)}`, w: 4, h: 5,
-        render: () => CH.gauge(downloads, goal, { label: `downloads typed, of ${num(goal)}` }) },
+      goal: { title: 'The goal', sub: () => (HAS ? `${num(goal)} downloads by ${fmt(M.goalDay)}` : 'None yet'), w: 4, h: 5,
+        render: () => (HAS ? CH.gauge(downloads, goal, { label: `downloads typed, of ${num(goal)}` })
+          : T.empty({ bold: 'No goal yet.', line: `Each brand sets its own. ${BN}: how many downloads, by which day?`, action: 'Set it on Signal', attrs: 'data-hub-open="signal"' })),
+        mount: wireOpen },
       week: { title: 'This week', sub: 'Posted per day', w: 4, h: 5,
         render: () => { const w = week(), n = w.reduce((a, d) => a + d.n, 0), days = w.filter((d) => d.n), all = days.length === 1 ? `all on ${days[0].name}` : days.length ? `on ${plural(days.length, 'day')}` : 'none yet';
           return `<div class="hub-week">${w.map((d, i) => `<div class="${d.n ? 'on' : ''} ${d.today ? 'today' : ''}" style="--k:${i}"><i>${d.n || ''}</i><span>${d.letter}</span></div>`).join('')}</div>
