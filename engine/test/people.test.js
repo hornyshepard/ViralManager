@@ -77,7 +77,7 @@ test('only a platform admin opens People; the menu shows it to them', async () =
   assert.match(t, /<h1[^>]*>People<\/h1>/);
   assert.match(t, /Asked for access/);
   assert.match(t, /Their own new brand \(full onboarding\)/);
-  assert.match(t, /href="\/admin\/people"[^>]*>People</);
+  assert.match(t, /href="\/admin\/people"[^>]*><span class="me-n">People</);
 });
 
 test('an invitation to their own brand: join, onboarding, then the brand gets its name and address', async () => {

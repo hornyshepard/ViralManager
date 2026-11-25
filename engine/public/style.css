@@ -1804,10 +1804,7 @@ html.portal-in::after { content: ""; position: fixed; inset: 0; z-index: var(--z
 .r16-tb.icon { width: 40px; padding: 0; justify-content: center; }
 .r16-tb.on, .r16-tb[aria-pressed="true"] { background: var(--selected); border-color: var(--selected); color: var(--on-ink); }  /* the chosen state is indigo, never black */
 .r16-me[open] > .r16-tb { background: var(--white); border-color: var(--line-strong); }
-.r16-me-pop { min-width: 260px; background: var(--surface); }
 .r16-sw a { background: var(--surface-2); }
-.r16-me-who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--g2); margin: var(--g-half) var(--g2) var(--g1); }
-.r16-me-who b { font: var(--t-16); font-weight: 500; } .r16-me-who small { font: var(--t-12); color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
   .r16-mono:hover { background: var(--white); }
   .r16-sw a:hover { background: var(--white); }
