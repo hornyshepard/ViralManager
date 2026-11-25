@@ -48,8 +48,8 @@ export function roleIn(user, brandId) {
 // The brands a person can open, for the switcher: their memberships, or every live brand for staff.
 export function brandChoices(user) {
   if (!user) return [];
-  if (isStaff(user)) return all(`SELECT id, slug, name FROM brands WHERE ${live} ORDER BY id`);
-  return all(`SELECT b.id, b.slug, b.name FROM memberships m JOIN brands b ON b.id = m.brand_id
+  if (isStaff(user)) return all(`SELECT id, slug, name, onboarded_at, NULL AS role FROM brands WHERE ${live} ORDER BY id`);
+  return all(`SELECT b.id, b.slug, b.name, b.onboarded_at, m.role FROM memberships m JOIN brands b ON b.id = m.brand_id
     WHERE m.user_id = ? AND m.removed_at IS NULL AND b.${live} ORDER BY b.id`, user.id);
 }
 

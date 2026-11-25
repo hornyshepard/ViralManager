@@ -95,36 +95,58 @@ test('the page: start an experiment, add its arms, type a day, see the call', as
   assert.match(msg(r), /Stopped A · today/);
 });
 
-test('each test is its own brand: Add a brand makes one you own, opens it and sends you through its whole onboarding', async () => {
+const json = (u, body, method = 'POST') => fetch(base + u, { method, redirect: 'manual', headers: { cookie, accept: 'application/json', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+
+test('each test is its own brand: Add a brand opens its onboarding over the page you are on, and makes it at its name', async () => {
   const before = one('SELECT COUNT(*) AS n FROM brands').n;
-  const r = await post('/onboarding/new-brand', {});
-  assert.equal(r.status, 302);
-  assert.equal(new URL(r.headers.get('location'), base).pathname, '/onboarding/brand');
-  assert.equal(one('SELECT COUNT(*) AS n FROM brands').n, before + 1);
-  const b = one('SELECT * FROM brands ORDER BY id DESC LIMIT 1');
-  assert.match(b.slug, /^new-/);
-  assert.equal(b.onboarded_at, null);
+  // the card starts from nothing made yet: the ten questions, no brand
+  let r = await fetch(`${base}/onboarding/brand.json`, { headers: { cookie, accept: 'application/json' } });
+  let d = await r.json();
+  assert.deepEqual([d.kind, d.inPlace, d.id, d.name], ['brand', true, null, '']);
+  assert.ok(d.questions.length >= 10);
+  assert.equal(one('SELECT COUNT(*) AS n FROM brands').n, before, 'opening the card makes nothing');
+  // the name step makes it, named, yours, not set up yet; the page you are on keeps its brand
+  assert.equal((await json('/onboarding/new-brand', { name: '  ' })).status, 400);
+  r = await json('/onboarding/new-brand', { name: 'Hongry Royalty' });
+  const made = await r.json();
+  const b = one('SELECT * FROM brands WHERE id = ?', made.id);
+  assert.deepEqual([b.name, b.slug, b.onboarded_at], ['Hongry Royalty', 'hongry-royalty', null]);
   assert.equal(one('SELECT role FROM memberships WHERE user_id = 1 AND brand_id = ?', b.id).role, 'owner');
-  // it opens like In focus: the reeded glass already down over your brands, the step as a sheet, no Heatmap
-  assert.equal(new URL(r.headers.get('location'), base).searchParams.get('in'), 'focus');
-  const onbPage = await (await fetch(`${base}/onboarding/brand?in=focus`, { headers: { cookie } })).text();
-  assert.match(onbPage, /class="onb-page onb-focus"/);
-  assert.match(onbPage, /class="lf-reeds is-down"/);
-  assert.match(onbPage, /<ul class="onb-shelf"[^>]*>[\s\S]*FeedMe[\s\S]*New brand/);
-  assert.doesNotMatch(onbPage, /onboarding-glass\.js|class="onb-stage"/);
-  assert.match(await (await fetch(`${base}/onboarding/brand`, { headers: { cookie } })).text(), /class="lf-reeds"/, 'opened another way, the glass drops here');
-  // any page now goes to the brand onboarding first, as for an invited newcomer
+  assert.equal(one('SELECT brand_id FROM sessions LIMIT 1').brand_id, 1, 'the session stays on the page\'s brand');
+  // closed half way: nothing is held back, and the menu has it to finish
   const home = await fetch(`${base}/`, { redirect: 'manual', headers: { cookie, accept: 'text/html' } });
-  assert.match(home.headers.get('location') || '', /\/onboarding\/brand/);
+  assert.doesNotMatch(home.headers.get('location') || '', /onboarding/);
+  const page = await (await fetch(`${base}/experiments`, { headers: { cookie } })).text();
+  assert.match(page, new RegExp(`data-onb-brand="${b.id}">Hongry Royalty<small>Finish setting up</small>`));
+  assert.match(page, /\/static\/fx\/add-brand\.js/);
+  d = await (await fetch(`${base}/onboarding/brand.json?brand=${b.id}`, { headers: { cookie, accept: 'application/json' } })).json();
+  assert.deepEqual([d.id, d.name, d.inPlace], [b.id, 'Hongry Royalty', true]);
+  assert.equal((await fetch(`${base}/onboarding/brand.json?brand=1`, { headers: { cookie } })).status, 404, 'a brand already set up is not reopened');
+  // the last step names the brand, sets it up and opens it
+  r = await json('/onboarding/brand', { brand: b.id, name: 'Hongry Royalty', answers: { have: { pick: ['website'], text: 'hongryroyalty.com' } }, needs: {} });
+  assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
+  assert.ok(one('SELECT onboarded_at FROM brands WHERE id = ?', b.id).onboarded_at);
+  assert.equal(one('SELECT brand_id FROM sessions LIMIT 1').brand_id, b.id, 'the last step opens it');
+  assert.equal((await json('/onboarding/brand', { brand: 999, name: 'X', needs: {} })).status, 404);
   const { withBrand } = await import('../lib/brand-context.js');
   // the onboarding is the test's brief: what Vetto understood, and the website its links send to
-  run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'understood', ?), (?, 'link', 'hongryroyalty.com')`,
-    b.id, JSON.stringify([{ key: 'what', label: 'What you sell', text: 'Merch for people who are always hungry', by: 'vetto' }]), b.id);
   withBrand({ id: b.id }, () => {
-    assert.deepEqual(ex.brief(), { lines: [{ key: 'what', label: 'What you sell', text: 'Merch for people who are always hungry', by: 'vetto' }], site: 'https://hongryroyalty.com' });
+    assert.equal(ex.brief().site, 'https://hongryroyalty.com');
     const e = ex.create({ name: 'Hongry Royalty', outcome: 'Buy with an email', value_each: 29 });
     const a = ex.addArm(e.id, { label: 'A · character', code: 'hr_brief_a' });
     assert.equal(one('SELECT target FROM tracked_links WHERE id = ?', a.link_id).target, 'https://hongryroyalty.com', 'the link sends to the website from the onboarding');
   });
+  run('UPDATE sessions SET brand_id = 1'); run('UPDATE users SET last_brand_id = 1 WHERE id = 1');
+});
+
+test('without JavaScript, Add a brand still works: the brand opens and its onboarding is its own page', async () => {
+  const r = await post('/onboarding/new-brand', {});
+  assert.equal(r.status, 302);
+  assert.equal(new URL(r.headers.get('location'), base).pathname, '/onboarding/brand');
+  const b = one('SELECT * FROM brands ORDER BY id DESC LIMIT 1');
+  assert.match(b.slug, /^new-/);
+  const p = await fetch(`${base}/onboarding/brand`, { redirect: 'manual', headers: { cookie } });
+  assert.equal(p.status, 200);
+  assert.match(await p.text(), /id="onb-data"/);
   run('UPDATE sessions SET brand_id = 1'); run('UPDATE users SET last_brand_id = 1 WHERE id = 1');
 });

@@ -104,7 +104,12 @@ export function due(user, session = {}) {
   const row = one('SELECT onboarded_at FROM users WHERE id = ?', user.id);
   if (!row?.onboarded_at) return 'account';
   const m = membershipOf(user, session);
-  return m && m.role === 'owner' && !m.onboarded_at ? 'brand' : null;
+  if (!m || m.role !== 'owner' || m.onboarded_at) return null;
+  // a brand added beside one already set up (the account menu's "Add a brand", 25 Nov 2026) holds nothing back: it
+  // waits in the menu until its owner finishes it. A newcomer's only brand is still set up first.
+  const other = one(`SELECT 1 AS y FROM memberships x JOIN brands b ON b.id = x.brand_id WHERE x.user_id = ? AND x.removed_at IS NULL
+    AND b.archived_at IS NULL AND b.onboarded_at IS NOT NULL AND b.id != ? LIMIT 1`, user.id, m.brand_id);
+  return other ? null : 'brand';
 }
 
 // The previews (?onboarding=account|brand) are for owners, and never on the production address.

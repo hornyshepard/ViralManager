@@ -1950,5 +1950,6 @@ body[data-space]:not([data-space="hub"]) .fb-path li.now { color: var(--ink); }
 body[data-space]:not([data-space="hub"]) .bb-groups a[aria-current] { background: var(--white); color: var(--ink); box-shadow: var(--ring-selected); }   /* the chosen group: indigo */
 body[data-space]:not([data-space="hub"]) .cg-step.done .cg-n { background: var(--k-1); color: var(--ink); }
 body[data-space]:not([data-space="hub"]) .cg-step.now .cg-n { background: var(--k-0); color: var(--ink); box-shadow: var(--ring-tint); }
-/* Add a brand (public/fx/add-brand.js): In focus's glass, dropped over the whole page before the new brand's onboarding */
-.add-brand-reeds { z-index: var(--z-portal); }
+/* a brand of yours not set up yet, in the account menu: its name, and "Finish setting up" under it (public/fx/add-brand.js) */
+.menu-pop button.menu-unfinished { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+.menu-pop button.menu-unfinished small { font: var(--t-12); color: var(--muted); }

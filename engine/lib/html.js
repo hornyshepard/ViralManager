@@ -421,11 +421,16 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
 }
 // The brand switcher (D6): only for a person who can open more than one brand. Each brand opens on its own Hub.
 // "Add a brand" is there for everyone (25 Nov 2026: each test is its own brand): a new brand of your own, then its onboarding.
+// The brands, and "+ Add a brand" (25 Nov 2026): it opens the brand's onboarding as a card over the page you are on
+// (public/fx/add-brand.js). A brand of yours not set up yet waits here: "Finish setting up" opens the same card on it.
 function brandSwitch(user, brand) {
   const list = brandChoices(user);
   const add = html`<form method="post" action="/onboarding/new-brand"><button class="link">+ Add a brand</button></form><script src="/static/fx/add-brand.js?v=${assetV()}" defer></script>`;
+  const item = b => (b.role === 'owner' && !b.onboarded_at && b.id !== brand?.id
+    ? html`<button type="button" class="link menu-unfinished" data-onb-brand="${b.id}">${b.name}<small>Finish setting up</small></button>`
+    : html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`);
   if (list.length < 2) return html`<p class="menu-h">Brand</p>${add}`;
-  return html`<p class="menu-h">Brand</p>${list.map(b => html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`)}${add}`;
+  return html`<p class="menu-h">Brand</p>${list.map(item)}${add}`;
 }
 
 export function tabs(list, path) {
