@@ -18,10 +18,16 @@ import { learningData } from './learning/hub.js';
 const safe = (f, d) => { try { return f(); } catch { return d; } };
 const day = v => (v ? String(v).slice(0, 10) : null);
 
-// every table and its row count (the spaces read a few of them: brand_rules, precedents, kb_notes, board_*…)
-function tables() {
+// every table and its row count (the spaces read a few of them: brand_rules, precedents, kb_notes, board_*…). A table
+// with a brand_id counts only this brand's rows: a new brand never shows another brand's 74 snapshots or 77 posts
+// (25 Nov 2026). Shared tables (users, kb_notes…) count all their rows.
+function tables(brandId = B()) {
   const names = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r => r.name);
-  return Object.fromEntries(names.map(n => [n, safe(() => one(`SELECT COUNT(*) AS n FROM "${n.replace(/"/g, '')}"`).n, 0)]));
+  return Object.fromEntries(names.map(n => {
+    const t = `"${n.replace(/"/g, '')}"`;
+    const branded = safe(() => all(`PRAGMA table_info(${t})`).some(c => c.name === 'brand_id'), false);
+    return [n, safe(() => (branded ? one(`SELECT COUNT(*) AS n FROM ${t} WHERE brand_id = ?`, brandId) : one(`SELECT COUNT(*) AS n FROM ${t}`)).n, 0)];
+  }));
 }
 
 // The day before today that this person last opened a dashboard ("since you were here"), kept in settings.
