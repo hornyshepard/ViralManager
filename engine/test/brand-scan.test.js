@@ -1,0 +1,186 @@
+// The brand scan (lib/brand-scan.js, routes/brand-scan.js): REM's evidence collection per brand, piece 1 of 5.
+// No test reaches the web: the collector is a fake (setRunner) that answers with REM's recorded Cal AI bundle
+// (test/fixtures/rem-calai.evidence.json, from REM's examples). Only the bundle's loading and its pure helpers are real.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-scan-'));
+Object.assign(process.env, { ENGINE_DATA_DIR: path.join(dir, 'data') });
+
+const { createApp } = await import('../server.js');
+const { one, run } = await import('../lib/db.js');
+const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+const scans = await import('../lib/brand-scan.js');
+const { TABLE_SPACE } = await import('../lib/spaces.js');
+const { BRAND_TABLES } = await import('../lib/brand.js');
+
+const CALAI = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'rem-calai.evidence.json'), 'utf8'));
+const calls = [];
+let hold = null; // a promise the fake waits on, so a test can see a scan while it runs
+const fake = async (input, opts) => {
+  calls.push({ input, opts });
+  opts.onStage?.('website', 'start');
+  opts.onStage?.('website', 'done');
+  if (hold) await hold;
+  if (input.includes('broken')) throw new Error(`scrapecreators /v1/x: key sk_live_${'a'.repeat(40)} refused`);
+  opts.onStage?.('paid', 'error', 'SCRAPECREATORS_API_KEY not set');
+  return { ...CALAI, credits: { scrapecreators: opts.maxCredits ? 12 : null } };
+};
+scans.setRunner(fake);
+
+let server, base, T;
+const cookies = {};
+const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const post = (who, body, brand = 'testbrand') => fetch(`${base}/b/${brand}/core/scan`, { method: 'POST', headers: { cookie: cookies[who], 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+const get = (who, url, brand = 'testbrand') => fetch(`${base}/b/${brand}${url}`, { headers: { cookie: cookies[who], accept: 'application/json' } });
+
+before(async () => {
+  T = await withTestBrand(async () => (await import('../lib/brand-context.js')).B());
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  for (const role of ['owner', 'editor', 'viewer']) {
+    const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES (?, 'member', ?, CURRENT_TIMESTAMP)`, `Scan ${role}`, `tok-scan-${role}`).lastInsertRowid);
+    run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, role, `m-scan-${role}`);
+    cookies[role] = await login(uid);
+  }
+  cookies.feedme = await login(1);
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+// ---------------------------------------------------------------- the bundle and the table
+test('the vendored REM bundle loads without the Anthropic SDK and finds its analysis rules', async () => {
+  const rem = await import('../vendor/rem/rem.js');
+  assert.equal(typeof rem.reverseEngineer, 'function');
+  assert.equal(rem.VERSION, '0.1.0');
+  const h = rem.loadHarness();
+  assert.equal(h.version, '3', 'REM 5b78198 ships harness v3');
+  assert.ok(Object.keys(h.files).some(f => f.startsWith('playbooks/')), 'the playbooks came along');
+  assert.ok(!fs.readFileSync(path.join(import.meta.dirname, '..', 'vendor', 'rem', 'rem.js'), 'utf8').includes('@anthropic-ai/sdk'));
+  assert.ok(fs.existsSync(path.join(import.meta.dirname, '..', 'vendor', 'rem', 'LICENSE')), 'the MIT licence travels with the code');
+});
+
+test('brand_scans is a brand table, in Core', () => {
+  assert.ok(BRAND_TABLES.includes('brand_scans'));
+  assert.equal(TABLE_SPACE.brand_scans, 'core');
+});
+
+// ---------------------------------------------------------------- what a person gives
+test('a link must be a public web address; https is added when missing', () => {
+  assert.equal(scans.link('calai.app'), 'https://calai.app');
+  assert.equal(scans.link(' https://apps.apple.com/us/app/cal-ai/id6480417616 '), 'https://apps.apple.com/us/app/cal-ai/id6480417616');
+  for (const bad of ['', 'not a link', 'javascript:alert(1)', 'file:///etc/passwd', 'localhost', `${'a'.repeat(300)}.com`]) {
+    assert.throws(() => scans.link(bad), e => e.status === 400, bad);
+  }
+});
+
+test('accounts come as links or as @handles, and are written the way REM reads them', async () => {
+  assert.deepEqual(await scans.handles(['https://www.tiktok.com/@calai', 'instagram.com/calai.app', 'https://www.linkedin.com/company/cal-ai/']),
+    { tiktok: 'calai', instagram: 'calai.app', linkedin: 'cal-ai' });
+  assert.deepEqual(await scans.handles({ tiktok: '@calai', youtube: 'calai', x: 'https://x.com/calai_app', nope: 'x' }),
+    { tiktok: 'calai', youtube: '@calai', x: 'calai_app' });
+  assert.deepEqual(await scans.handles(null), {});
+  await assert.rejects(scans.handles({ instagram: 'has space' }), e => e.status === 400 && /Instagram/.test(e.message));
+});
+
+test('the summary keeps channels with their evidence, the accounts and the founders found', () => {
+  const s = scans.summary(CALAI);
+  assert.equal(s.brand, 'Cal AI');
+  assert.equal(s.domain, 'calai.app');
+  assert.ok(s.active.includes('paid_meta'));
+  const meta = s.channels.find(c => c.channel === 'paid_meta');
+  assert.equal(meta.strength, 3);
+  assert.match(meta.seen, /692 active/);
+  assert.deepEqual(meta.evidence, ['E22']);
+  assert.deepEqual(Object.keys(s.accounts).sort(), ['instagram', 'linkedin', 'tiktok']);
+  assert.equal(s.founders.length, 3);
+  assert.equal(s.founders[0].name, 'Zach Yadegari');
+  assert.equal(s.counts.evidence, CALAI.evidence.length);
+  assert.equal(s.credits, 12);
+});
+
+// ---------------------------------------------------------------- running
+test('a scan runs in the background, keeps its stages and its bundle, and is free unless asked and possible', async () => {
+  calls.length = 0;
+  const s = await scans.start(T, { link: 'calai.app', handles: { tiktok: '@calai' }, paid: true, userId: null });
+  assert.equal(s.status, 'running');
+  assert.equal(s.paid, false, 'no Scrape Creators key here, so paid changes nothing');
+  await scans.settled(s.id);
+  assert.equal(calls[0].input, 'https://calai.app');
+  assert.equal(calls[0].opts.maxCredits, 0, 'free: REM tries no paid call');
+  assert.deepEqual(calls[0].opts.handles, { tiktok: 'calai' });
+  const done = scans.scan(s.id, T);
+  assert.equal(done.status, 'done');
+  assert.equal(done.stages.website.state, 'done');
+  assert.equal(done.stages.paid.state, 'error');
+  assert.equal(done.summary.brand, 'Cal AI');
+  assert.equal(done.bundle, undefined, 'the whole bundle only when asked');
+  assert.equal(scans.scan(s.id, T, { bundle: true }).bundle.evidence.length, CALAI.evidence.length);
+});
+
+test('with a key, paid asks REM for at most SCAN_MAX_CREDITS', async () => {
+  calls.length = 0;
+  Object.assign(process.env, { SCRAPECREATORS_API_KEY: 'test-key-not-real', SCAN_MAX_CREDITS: '30' });
+  try {
+    const s = await scans.start(T, { link: 'calai.app', paid: true });
+    await scans.settled(s.id);
+    assert.equal(calls[0].opts.maxCredits, 30);
+    const done = scans.scan(s.id, T);
+    assert.equal(done.paid, true);
+    assert.equal(done.credits, 12);
+  } finally {
+    Object.assign(process.env, { SCRAPECREATORS_API_KEY: '', SCAN_MAX_CREDITS: '' });
+  }
+});
+
+test('one scan at a time per brand; a failed scan keeps a short error with no key in it', async () => {
+  let open; hold = new Promise(r => { open = r; });
+  const a = await scans.start(T, { link: 'calai.app' });
+  const b = await scans.start(T, { link: 'other.app' });
+  assert.equal(b.id, a.id, 'the running one comes back');
+  open(); hold = null;
+  await scans.settled(a.id);
+  const f = await scans.start(T, { link: 'broken.app' });
+  await scans.settled(f.id);
+  const failed = scans.scan(f.id, T);
+  assert.equal(failed.status, 'error');
+  assert.match(failed.error, /refused/);
+  assert.ok(!failed.error.includes('aaaaaaaaaaaaaaaa'), 'the key is cut out');
+});
+
+test('a scan running at a restart is marked stopped', () => {
+  const id = Number(run(`INSERT INTO brand_scans (brand_id, input, status) VALUES (?, 'https://x.app', 'running')`, T).lastInsertRowid);
+  assert.ok(scans.recover() >= 1);
+  assert.equal(one('SELECT status FROM brand_scans WHERE id = ? AND brand_id = ?', id, T).status, 'stopped');
+});
+
+// ---------------------------------------------------------------- the routes
+test('an owner or an editor starts a scan; a viewer cannot; the paid part is the owner\'s', async () => {
+  assert.equal((await post('viewer', { link: 'calai.app' })).status, 403);
+  assert.equal((await post('editor', { link: 'calai.app', paid: true })).status, 403);
+  const r = await post('editor', { link: 'calai.app' });
+  assert.equal(r.status, 200);
+  const { scan } = await r.json();
+  await scans.settled(scan.id);
+  assert.equal((await post('owner', { link: 'not a link' })).status, 400);
+  const o = await post('owner', { link: 'calai.app', paid: true });
+  assert.equal(o.status, 200);
+  await scans.settled((await o.json()).scan.id);
+});
+
+test('GET /core/scan.json answers with the latest scan; another brand never sees it', async () => {
+  const mine = await (await get('viewer', '/core/scan.json')).json();
+  assert.equal(mine.latest.status, 'done');
+  assert.equal(mine.latest.summary.brand, 'Cal AI');
+  assert.equal(mine.paidReady, false);
+  assert.equal(mine.stages[0][0], 'website');
+  const full = await get('viewer', `/core/scan/${mine.latest.id}.json`);
+  assert.equal(full.status, 200);
+  assert.ok((await full.json()).scan.bundle.evidence.length > 0);
+  assert.equal((await get('feedme', `/core/scan/${mine.latest.id}.json`, 'feedme')).status, 404, 'brand 1 cannot open brand 2\'s scan');
+  const theirs = await (await get('feedme', '/core/scan.json', 'feedme')).json();
+  assert.notEqual(theirs.latest?.id, mine.latest.id);
+});

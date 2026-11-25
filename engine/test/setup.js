@@ -75,6 +75,8 @@ Object.assign(process.env, {
   PUBLIC_BASE_URL: 'http://localhost:0',
   ANTHROPIC_API_KEY: '',
   OPENROUTER_API_KEY: '',
+  SCRAPECREATORS_API_KEY: '',
+  SCRAPE_CREATORS_API_KEY: '',
   CLOUDFLARE_API_TOKEN: '',
   CLOUDFLARE_ACCOUNT_ID: '',
   TIKTOK_CLIENT_KEY: '',
