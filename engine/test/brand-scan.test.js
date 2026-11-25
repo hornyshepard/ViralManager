@@ -27,7 +27,9 @@ const fake = async (input, opts) => {
   if (hold) await hold;
   if (input.includes('broken')) throw new Error(`scrapecreators /v1/x: key sk_live_${'a'.repeat(40)} refused`);
   opts.onStage?.('paid', 'error', 'SCRAPECREATORS_API_KEY not set');
-  return { ...CALAI, credits: { scrapecreators: opts.maxCredits ? 12 : null } };
+  return { ...CALAI, credits: { scrapecreators: opts.maxCredits ? 12 : null }, content: [
+    { id: 'c1', platform: 'meta_ads', kind: 'ad', url: 'https://www.facebook.com/ads/library/?id=1', title: 'Snap a photo, get the calories', status: 'active', metrics: { runningDays: 185, variants: 12 } },
+    { id: 'c2', platform: 'tiktok', kind: 'video', url: 'https://www.tiktok.com/@calai/video/1', title: 'pov: you count calories with a photo', metrics: { views: 120000 } }] };
 };
 scans.setRunner(fake);
 
@@ -298,6 +300,7 @@ test('words being written at a restart are marked failed', () => {
   const id = Number(run(`INSERT INTO brand_scans (brand_id, input, status, written_status) VALUES (?, 'https://x.app', 'done', 'writing')`, T).lastInsertRowid);
   scans.recover();
   assert.equal(one('SELECT written_status FROM brand_scans WHERE id = ? AND brand_id = ?', id, T).written_status, 'error');
+  run('DELETE FROM brand_scans WHERE id = ? AND brand_id = ?', id, T);   // a row with no evidence: not the latest scan the page tests read
 });
 
 test('the plain words keep only the lines asked for, short', async () => {
@@ -307,4 +310,62 @@ test('the plain words keep only the lines asked for, short', async () => {
   assert.ok(c.lines.a.length <= 220);
   assert.equal(c.unseen, '7');
   assert.deepEqual(cleanScan(null, ['a']), { verdict: '', lines: {}, unseen: '' });
+});
+
+// ---------------------------------------------------------------- piece 4: the page in Core
+const page = (who, url, brand = 'testbrand') => fetch(`${base}/b/${brand}${url}`, { headers: { cookie: cookies[who] } }).then(async r => ({ status: r.status, text: await r.text() }));
+
+test('the Core page: channels with their evidence, the posts and ads, what could not be seen, the evidence', async () => {
+  const p = await page('viewer', '/core/scan');
+  assert.equal(p.status, 200);
+  assert.match(p.text, /What we found/);
+  assert.match(p.text, /Meta ads/);
+  assert.match(p.text, /href="#E22"/, 'a channel links to its evidence');
+  assert.match(p.text, /id="E22"/, 'and the evidence is on the page');
+  assert.match(p.text, /Posts and ads/);
+  assert.match(p.text, /Could not see/);
+  assert.match(p.text, /Check ↗/, 'an unknown has its manual check');
+  assert.ok(!p.text.includes('action="/core/scan"'), 'a viewer gets no Scan again');
+  const e = await page('editor', '/core/scan');
+  assert.match(e.text, /action="\/core\/scan"/);
+  assert.ok(!e.text.includes('name="paid"'), 'no key here, and an editor never sees the paid part');
+  const one = await page('viewer', '/core/scan?platform=meta_ads');
+  assert.equal(one.status, 200);
+  assert.match(one.text, /class="pill tint" href="\/core\/scan\?platform=meta_ads#library"/);
+  assert.match(one.text, /Snap a photo, get the calories/);
+  assert.match(one.text, /ran 185 days/);
+  assert.ok(!one.text.includes('pov: you count calories'), 'only Meta ads on that tab');
+});
+
+test('Scan again from the form, and what changed since the scan before', async () => {
+  const r = await fetch(`${base}/b/testbrand/core/scan`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.editor, 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'link=calai.app&accounts=tiktok.com%2F%40calai' });
+  assert.equal(r.status, 302);
+  await scans.settled(scans.latest(T).id);
+  const p = await page('owner', '/core/scan');
+  assert.match(p.text, /What changed/);
+  assert.ok(!p.text.includes('This is the first scan'), 'there is a scan before this one');
+  const bad = await fetch(`${base}/b/testbrand/core/scan`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.viewer, 'content-type': 'application/x-www-form-urlencoded' }, body: 'link=calai.app' });
+  assert.equal(bad.status, 302);
+  assert.match(decodeURIComponent(bad.headers.get('location')), /err=Only the brand's owner or an editor/);
+});
+
+test('a running scan shows its parts; another brand\'s scan is not found; no scan yet offers the form', async () => {
+  let open; hold = new Promise(r => { open = r; });
+  const s = await scans.start(T, { link: 'calai.app' });
+  const p = await page('owner', '/core/scan');
+  assert.match(p.text, /Scanning calai\.app/);
+  assert.match(p.text, /Website &amp; pixels/);
+  open(); hold = null;
+  await scans.settled(s.id);
+  assert.equal((await page('feedme', `/core/scan?id=${s.id}`, 'feedme')).status, 404);
+  const fresh = await page('feedme', '/core/scan', 'feedme');
+  assert.match(fresh.text, /No scan yet|What we found/);
+});
+
+test('a missing key reads as what it means, never as the setting\'s name', () => {
+  assert.equal(scans.plain('SCRAPECREATORS_API_KEY not set'), 'Needs the paid part of a scan.');
+  assert.equal(scans.plain('Account found but SCRAPECREATORS_API_KEY not set — no stats'), 'Account found; its numbers need the paid part of a scan.');
+  assert.equal(scans.plain('SCRAPECREATORS_API_KEY not set — Reddit not checked'), 'Needs the paid part of a scan: Reddit not checked');
+  assert.equal(scans.plain('No account linked from the site'), 'No account linked from the site');
 });

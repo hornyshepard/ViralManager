@@ -198,6 +198,14 @@ export const latest = (brandId, opts) => shape(one('SELECT * FROM brand_scans WH
 export const list = (brandId, limit = 20) => all(`SELECT id, input, paid, status, credits, created_at, finished_at FROM brand_scans
   WHERE brand_id = ? ORDER BY id DESC LIMIT ?`, Number(brandId), Math.min(100, Number(limit) || 20));
 
+// REM writes for a developer when a key is missing ("SCRAPECREATORS_API_KEY not set"); a person reads what it means.
+export function plain(s) {
+  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  if (/^Account found but SCRAPE_?CREATORS_API_KEY not set/i.test(t)) return 'Account found; its numbers need the paid part of a scan.';
+  return t.replace(/^SCRAPE_?CREATORS_API_KEY not set\s*(?:[—-]\s*(.+))?$/i, (m, rest) => (rest ? `Needs the paid part of a scan: ${rest}` : 'Needs the paid part of a scan.'))
+    .replace(/SCRAPE_?CREATORS_API_KEY/g, 'the Scrape Creators key').replace(/ANTHROPIC_API_KEY/g, 'a Claude key');
+}
+
 // The few lines a page shows first: who it found, which channels look active and how strong, the accounts and the
 // founders it found, and how much it could not see. Every channel row keeps its evidence ids, so a line can be checked.
 export function summary(b) {
@@ -207,7 +215,7 @@ export function summary(b) {
     domain: b.target?.domain || null,
     logo: b.identity?.logo || null,
     generatedAt: b.generatedAt || null,
-    channels: (b.scorecard || []).map(c => ({ channel: c.channel, status: c.status, strength: strength(c.strength), seen: c.signal || '', evidence: c.evidence || [] })),
+    channels: (b.scorecard || []).map(c => ({ channel: c.channel, status: c.status, strength: strength(c.strength), seen: plain(c.signal), evidence: c.evidence || [] })),
     active: (b.scorecard || []).filter(c => c.status === 'active').map(c => c.channel),
     accounts: Object.fromEntries(Object.entries(b.discovered?.socials || {}).filter(([p]) => PLATFORMS.includes(p))),
     founders: (b.identity?.founders || []).slice(0, 3).map(f => ({ name: f.name, role: f.role || null, confidence: f.confidence || null })),
@@ -248,4 +256,29 @@ export function found(s) {
   if (w?.lines) for (const l of lines) if (w.lines[l.key]) Object.assign(l, { seen: l.text, text: w.lines[l.key] });
   return { lines, unseen: sum.counts.unknowns, paidChecked: Boolean(s.paid), verdict: w?.verdict || '', unseenText: w?.unseen || '',
     writing: s.writtenStatus === 'writing' };
+}
+
+// ---------------------------------------------------------------- the Core view (piece 4)
+// The scan before this one of the same brand, finished: what "What changed" compares with. null for the first.
+export function previous(s) {
+  if (!s || s.preview) return null;
+  const r = one(`SELECT id FROM brand_scans WHERE brand_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT 1`, s.brandId, s.id);
+  return r ? scan(r.id, s.brandId, { bundle: true }) : null;
+}
+// What changed between two scans, with REM's own comparison (report/diff.ts): numbers that moved, channels that changed,
+// the homepage's headline, and the posts and ads that are new or no longer seen. null when either has no bundle.
+export async function compare(older, newer) {
+  if (!older?.bundle || !newer?.bundle) return null;
+  return (await load()).diffRuns(older.bundle, newer.bundle);
+}
+export const CONTENT_LABELS = {
+  meta_ads: 'Meta ads', google_ads: 'Google ads', linkedin_ads: 'LinkedIn ads', apple_ads: 'Apple Search Ads', tiktok: 'TikTok',
+  instagram: 'Instagram', youtube: 'YouTube', x: 'X', linkedin: 'LinkedIn', reddit: 'Reddit',
+};
+export const STATUS_LABELS = { active: 'Active', likely: 'Likely', dormant: 'Quiet', none: 'Not seen', unknown: 'Could not check' };
+// The posts, videos, ads and threads a scan kept, for the library: live ads that ran longest first, then the most seen.
+export function content(bundle, platform = '') {
+  const all = (bundle?.content || []).filter(c => c && c.url && (!platform || c.platform === platform));
+  const score = c => (c.kind === 'ad' && c.status === 'active' ? 1e9 : 0) + (c.metrics?.runningDays || 0) * 1e5 + (c.metrics?.views || c.metrics?.score || 0);
+  return all.sort((a, b) => score(b) - score(a));
 }
