@@ -6,7 +6,8 @@
 // And by hand: drag a step anywhere (it snaps to the dot grid; Alt + arrows move a focused one), Tidy puts them back.
 // The engine runs a plan at once (lib/flows.js advance); this view plays what changed, one step after another.
 // public/flows.js owns the page and the data; it calls VettoPlan.render(body, ctx) when the Plan view is on.
-// Canvas places live on each step as cx, cy (lib/flows.js clean keeps them); the Overview keeps its own x, y.
+// Canvas places live on each step as cx, cy (lib/flows.js clean keeps them); the Flow row keeps its own x, y.
+// An empty plan (From scratch, 25 Nov 2026) opens on its first step to pick; a "+" after the last step adds the next one.
 window.VettoPlan = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -159,7 +160,22 @@ window.VettoPlan = (() => {
     }
     plusses(want);
   }
-  function relayout() { if (!M) return; wires(); drawMap(); }
+  function relayout() { if (!M) return; wires(); tail(); drawMap(); }
+  // a "+" after the last step: the plan grows at its end too, not only between two steps
+  function tail() {
+    const last = ordered().filter(n => !D().flow.edges.some(e => e.from === n.id)).at(-1);
+    const el = last && M.nodes[last.id];
+    if (!el || M.folded.has(spaceOf(last.id)) || D().flow.nodes.length >= D().nodesMax) { if (M.tail) M.tail.hidden = true; return; }
+    if (!M.tail) {
+      M.tail = h(`<button type="button" class="pl-plus pl-tail">+</button>`);
+      M.tail.addEventListener('click', e => { e.stopPropagation(); openPicker(M.tail.dataset.after, null, M.tail); });
+      M.board.append(M.tail);
+    }
+    M.tail.hidden = false;
+    M.tail.dataset.after = last.id;
+    M.tail.setAttribute('aria-label', `Add a step after ${K(last.kind).label}`);
+    M.tail.style.left = `${el.offsetLeft + el.offsetWidth + 40}px`; M.tail.style.top = `${el.offsetTop + 40}px`;
+  }
   function tween(ms) { const t0 = performance.now(); const f = t => { relayout(); if (t - t0 < ms) requestAnimationFrame(f); }; requestAnimationFrame(f); }
 
   // ---------------------------------------------------------------- places on the canvas
@@ -219,7 +235,7 @@ window.VettoPlan = (() => {
     return api;
   }
   // zoom changes what you see: far, only names; close, what each step found
-  const MODES = { far: 'Overview', mid: 'Steps', near: 'Details' };
+  const MODES = { far: 'Whole plan', mid: 'Steps', near: 'Details' };
   function onCam(k) {
     const m = k < .5 ? 'far' : k >= 1.05 ? 'near' : 'mid';
     $('.pl-zv', M.root).textContent = `${Math.round(k * 100)}% · ${MODES[m]}`;
@@ -434,7 +450,7 @@ window.VettoPlan = (() => {
       const ks = Object.entries(cat).filter(([, k]) => k.group === g && !k.start); if (!ks.length) return '';
       return `<p class="pl-picker-g">${esc(name)}</p>${ks.map(([kind, k]) => `<button type="button" data-kind="${kind}" data-space="${esc(k.space)}"><i class="pl-dot"></i>${pair(k.label, k.sub)}</button>`).join('')}`;
     }).join('')}<button type="button" class="pl-picker-x" data-close>Cancel</button></div>`);
-    const G = M.ghost; box.style.left = `${(G ? G.g.offsetLeft : btn.offsetLeft) + 216}px`; box.style.top = `${G ? G.g.offsetTop : btn.offsetTop}px`;
+    const G = M.ghost; box.style.left = `${G ? G.g.offsetLeft + 216 : btn.offsetLeft + (b ? 216 : 32)}px`; box.style.top = `${G ? G.g.offsetTop : btn.offsetTop - 20}px`;
     M.board.append(box); M.picker = box;
     box.addEventListener('click', e => { e.stopPropagation(); const k = e.target.closest('[data-kind]'); if (k) { closePicker(); insert(a, b, k.dataset.kind); } else if (e.target.closest('[data-close]')) { closePicker(); hideGhost(); } });
     $('[data-kind]', box)?.focus({ preventScroll: true });
@@ -443,7 +459,7 @@ window.VettoPlan = (() => {
   async function insert(a, b, kind) {
     const f = D().flow;
     if (f.nodes.length >= D().nodesMax) return M.ctx.status(`A plan holds at most ${D().nodesMax} steps.`, true);
-    const [gx, gy] = M.ghost ? [M.ghost.g.offsetLeft, M.ghost.g.offsetTop] : ghostAt(a, b); hideGhost();
+    const [gx, gy] = M.ghost ? [M.ghost.g.offsetLeft, M.ghost.g.offsetTop] : b ? ghostAt(a, b) : [node(a).cx + STEP_X, node(a).cy]; hideGhost();
     const A = node(a), ax = A.cx, id = M.ctx.newId('n');
     const from = {}; f.nodes.forEach(n => (from[n.id] = n.cx));
     f.nodes.forEach(n => { if (n.cx > ax) n.cx += STEP_X; });
@@ -451,7 +467,7 @@ window.VettoPlan = (() => {
     f.nodes.push(n);
     f.edges = f.edges.filter(e => !(e.from === a && e.to === b));
     f.edges.push({ id: M.ctx.newId('e'), from: a, to: id });
-    f.edges.push({ id: M.ctx.newId('e'), from: id, to: b });
+    if (b) f.edges.push({ id: M.ctx.newId('e'), from: id, to: b });
     const el = makeNode(n); el.style.left = `${n.cx}px`; el.style.top = `${n.cy}px`;
     const ms = reduce() ? 0 : 620;
     f.nodes.forEach(x => { const e = M.nodes[x.id]; if (x.id === id || from[x.id] === x.cx) return; if (ms) e.animate([{ left: `${from[x.id]}px` }, { left: `${x.cx}px` }], { duration: ms, easing: SPRING }); e.style.left = `${x.cx}px`; });
@@ -619,7 +635,26 @@ window.VettoPlan = (() => {
     if (f.nodes.some(n => (before[n.id] ?? n.state) !== n.state)) play(before, beforeStatus);
     else { f.nodes.forEach(n => { M.shown[n.id] = n.state; paint(n.id, { instant: true }); }); bands(); relayout(); pill(); meter(); }
   }
+  // An empty plan: no canvas yet, only the first step to pick (every step may start a plan made by hand).
+  function empty(body, ctx) {
+    if (M) { window.removeEventListener('pointermove', M.onMove); window.removeEventListener('pointerup', M.onUp); window.removeEventListener('pointercancel', M.onUp); M.ro?.disconnect(); M.ro2?.disconnect(); }
+    M = null;
+    const cat = ctx.data().catalog, flHost = body.closest('#fl'), bar = document.getElementById('header');
+    if (flHost && bar) flHost.style.setProperty('--pl-top', `${Math.max(0, bar.getBoundingClientRect().bottom)}px`);
+    body.className = 'fl-body plan';
+    body.innerHTML = `<div class="pl pl-empty" data-lenis-prevent><div class="pl-empty-in">
+      <h2>An empty plan</h2><p>Pick the first step. After it, the + adds the next one.</p>
+      <div class="pl-picker" role="group" aria-label="The first step">${ctx.data().groups.map(([g, name]) => {
+        const ks = Object.entries(cat).filter(([, k]) => k.group === g); if (!ks.length) return '';
+        return `<p class="pl-picker-g">${esc(name)}</p>${ks.map(([kind, k]) => `<button type="button" data-kind="${kind}" data-space="${esc(k.space)}"><i class="pl-dot"></i>${pair(k.label, k.sub)}</button>`).join('')}`;
+      }).join('')}</div></div></div>`;
+    $$('[data-kind]', body).forEach(b => b.addEventListener('click', () => {
+      ctx.data().flow.nodes.push({ id: ctx.newId('n'), kind: b.dataset.kind, x: 0, y: 0, state: 'idle', out: null, note: '' });
+      ctx.save(); ctx.refresh();
+    }));
+  }
   function render(body, ctx) {
+    if (!ctx.data().flow.nodes.length) return empty(body, ctx);
     if (!M || M.id !== ctx.data().flow.id || !body.contains(M.root)) return mount(body, ctx);
     M.ctx = ctx; update();
   }

@@ -2,7 +2,7 @@
 // - /light: after Mercury OS: one line to say what you want (the Locus), ready starts (blueprints, From scratch,
 //   Advanced = the app as it is), and the spaces made so far on a Timeline.
 // - /flows/:id: one space, drawn by public/flows.js as a Flow (its steps as modules in a row, the one in focus clear,
-//   the rest in fog) or as an Overview (the canvas: drag steps, join them); it
+//   the rest in fog) or as the Plan (the canvas: drag steps, add them; the Overview was dropped on 25 Nov 2026); it
 //   saves through /flows/api/:id…, runs step by step and stops where a person picks or money would be spent.
 // The light pages wear no menu and no top bar of the deep app (page(…, { start: true })): their own thin bar instead.
 import fs from 'node:fs';
@@ -130,7 +130,7 @@ flowsRouter.get('/flows/:id', requireUser, numeric, (req, res, next) => {
   if (!f) return next();
   const data = JSON.stringify(clientData(f)).replace(/</g, '\\u003c');
   res.send(lightPage(req, f.name, html`
-    <div id="fl" data-view="${['plan', 'overview', 'flow'].includes(req.query.view) ? req.query.view : ''}">
+    <div id="fl" data-view="${['plan', 'flow'].includes(req.query.view) ? req.query.view : ''}">
       <noscript><p>This page needs JavaScript. Turn it on in the browser and reload.</p>
         <ol>${f.nodes.map(n => html`<li>${flows.kindOf(n.kind).label} · ${n.state}</li>`)}</ol></noscript>
     </div>

@@ -120,6 +120,9 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
 
   r = await post('/flows/new', {});
   const scratch = Number(r.headers.get('location').match(/\/flows\/(\d+)/)[1]);
+  const scratchPage = await (await get(`/flows/${scratch}`)).text();
+  assert.match(scratchPage, /"nodes":\[\]/, 'From scratch is an empty plan: no first step nobody asked for');
+  assert.doesNotMatch(scratchPage, /data-view="overview"/, 'no Overview');
   let j = await postJson(`/flows/api/${scratch}/save`, { name: 'Mine', nodes: [{ id: 'n1', kind: 'start_chat', x: 0, y: 0 }, { id: 'n2', kind: 'wait_day', x: 0, y: 120 }], edges: [{ id: 'e1', from: 'n1', to: 'n2' }] });
   assert.equal(j.ok, true);
   assert.equal(j.flow.name, 'Mine');

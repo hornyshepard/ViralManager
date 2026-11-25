@@ -1,7 +1,7 @@
 // Vetto light (13 Nov 2026, prototype): a second way to use Vetto, next to the deep app. A flow is a chain of steps on a
 // canvas, like ManyChat's flow builder: it runs step by step (research → you pick a pain point → … → content), stops
 // where a person must pick (and emails them), stops again before anything that costs money, and goes on after a yes.
-// Three ways in (13 Nov 2026): Chat (say what you want, Vetto draws the flow), From scratch (an empty canvas),
+// Three ways in (13 Nov 2026): Chat (say what you want, Vetto draws the flow), From scratch (an empty plan, no step),
 // Advanced (the app as it is today).
 //
 // The model takes the ideas of ngx-vflow and React Flow (studied in external/, nothing copied):
@@ -141,7 +141,9 @@ export function setRules(id, rules) {
 }
 
 export function create({ name, ask = '', origin = 'scratch', userId = null }) {
-  const graph = origin === 'chat' ? chain(stepsFor(ask)) : chain(['start_chat']);
+  // From scratch is an empty plan (25 Nov 2026, his note: a first step "You ask in chat" made no sense when nobody
+  // asked anything); the person adds the first step on the Plan.
+  const graph = origin === 'chat' ? chain(stepsFor(ask)) : { nodes: [], edges: [] };
   const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)', B(),
     String(name || (origin === 'chat' ? nameFor(ask) : 'New flow')).trim().slice(0, NAME_MAX) || 'New flow',
     String(ask).trim().slice(0, ASK_MAX), origin === 'chat' ? 'chat' : 'scratch', JSON.stringify(graph.nodes), JSON.stringify(graph.edges), userId);
@@ -154,7 +156,7 @@ export function clean(nodes, edges) {
   if (nodes.length > NODES_MAX) throw new Error(`A flow holds at most ${NODES_MAX} steps.`);
   const ns = nodes.filter(n => n && kindOf(n.kind) && /^[\w-]{1,24}$/.test(String(n.id)))
     .map(n => ({ id: String(n.id), kind: n.kind, x: Math.round(Number(n.x) || 0), y: Math.round(Number(n.y) || 0),
-      // its place on the Plan canvas (public/plan.js), apart from x, y of the Overview; absent until the canvas sets it
+      // its place on the Plan canvas (public/plan.js), apart from x, y of the Flow row; absent until the canvas sets it
       ...(Number.isFinite(Number(n.cx)) && n.cx !== null && n.cx !== '' ? { cx: Math.max(0, Math.round(Number(n.cx))), cy: Math.max(0, Math.round(Number(n.cy) || 0)) } : {}),
       state: ['idle', 'done', 'waiting', 'cost', 'skipped'].includes(n.state) ? n.state : 'idle', out: n.out ?? null,
       note: String(n.note || '').slice(0, 400) }));

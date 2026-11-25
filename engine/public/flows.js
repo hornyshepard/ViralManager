@@ -1,10 +1,9 @@
-// Vetto light, one space (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype, after Mercury OS). Three views of one flow:
+// Vetto light, one space (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype, after Mercury OS). Two views of one flow:
 // - Plan (a laptop, the default since 24 Nov 2026): the steps as cards on a canvas, with the motions of the Plan Motion
 //   Lab (public/plan.js); a card opens its step in the Flow view, and an answer there brings you back to the Plan.
 // - Flow (every screen): the steps as modules in a row, the one in focus clear, the rest in fog; a "+" between two adds
 //   a step; the Locus at the bottom takes plain commands (pick 2, yes, add boost, start).
-// - Overview (a laptop; a pinch out on the row): the whole plan from above, its steps as cards in Vetto's three stages
-//   (Analysis, Production, Scaling), with its rules; a card opens its step, dragging one moves it, "+" adds one.
+// (The Overview, the steps as cards in three stages, was dropped on 25 Nov 2026: he did not like it.)
 // The graph keeps the model of ngx-vflow and React Flow (external/, nothing copied): steps and lines from one step's
 // output to the next one's input, never into a start and never in a loop.
 // Every change is saved after a short pause to POST /flows/api/:id/save; Start runs the flow on the engine.
@@ -60,7 +59,7 @@
       <div class="fl-tools">
         <span id="fl-status" class="fl-meta" role="status"></span>
         <div class="fl-seg" role="group" aria-label="View">
-          <button type="button" data-view="plan">Plan</button><button type="button" data-view="flow">Flow</button><button type="button" data-view="overview">Overview</button></div>
+          <button type="button" data-view="plan">Plan</button><button type="button" data-view="flow">Flow</button></div>
         <label class="fl-rule" title="The rules of this space: Vetto writes to you only when a step waits for you"><input type="checkbox" id="fl-email" ${D.flow.rules?.email === false ? '' : 'checked'}> Email me</label>
         <button type="button" class="quiet" id="fl-reset">Reset</button>
         <button type="button" class="primary" id="fl-start">Start</button>
@@ -196,10 +195,10 @@
       .sort(([, a], [, b]) => ((order.indexOf(a.group) - from + order.length) % order.length || order.length) - ((order.indexOf(b.group) - from + order.length) % order.length || order.length));
   }
   function addModule(afterId) {
-    const list = fitting(afterId);
-    return `<article class="fl-mod adding" role="listitem" aria-label="Add a step">
-      <header class="fl-mod-head"><span class="fl-node-group">Add a step</span><button type="button" class="quiet" data-cancel-add>Close</button></header>
-      <h2>What comes next?<span>Pick one, or say it in the line below.</span></h2>
+    const list = fitting(afterId), first = !D.flow.nodes.length;
+    return `<article class="fl-mod adding" role="listitem" aria-label="${first ? 'The first step' : 'Add a step'}">
+      <header class="fl-mod-head"><span class="fl-node-group">${first ? 'An empty plan' : 'Add a step'}</span>${first ? '' : '<button type="button" class="quiet" data-cancel-add>Close</button>'}</header>
+      <h2>${first ? 'What is the first step?' : 'What comes next?'}<span>Pick one, or say it in the line below.</span></h2>
       <div class="fl-mod-body" data-lenis-prevent>
         <div class="fl-suggest">${list.slice(0, 6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}" data-space="${k.space}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div>
         <details class="fl-more"><summary>Every step</summary><div class="fl-suggest">${list.slice(6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div></details>
@@ -332,8 +331,6 @@
     track.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => insertAfter(S.adding ?? ordered().at(-1)?.id, b.dataset.add)));
     track.querySelector('[data-cancel-add]')?.addEventListener('click', () => { S.adding = null; render(); });
     track.querySelectorAll('[data-remove-id]').forEach(b => b.addEventListener('click', () => { S.sel = b.dataset.removeId; S.focus = null; removeSelected(); }));
-    // a pinch (or ctrl + wheel) out on the row opens the overview, as in Mercury
-    track.addEventListener('wheel', e => { if (e.ctrlKey && e.deltaY > 4) { e.preventDefault(); switchView('overview'); } }, { passive: false, capture: true });
     wireAnswers(body);
     mountMotion(track);
     track.querySelectorAll('.fl-mod.arrive .fl-cost[data-usd]').forEach(countUp);
@@ -369,7 +366,7 @@
 
   // ---------------------------------------------------------------- the Locus: one line for every command
   // Mercury's Locus: say what you want instead of finding the button. Plain words, read here: "pick 2", "yes", "no",
-  // "add boost", "start", "overview", "reset"; anything else on a step that waits is your own pick. ⌘K or / opens it.
+  // "add boost", "start", "plan", "reset"; anything else on a step that waits is your own pick. ⌘K or / opens it.
   const locus = document.createElement('form');
   locus.className = 'fl-locus fl-locus-bar';
   locus.innerHTML = `<label class="sr-only" for="fl-say">Tell Vetto</label><input id="fl-say" autocomplete="off" spellcheck="false" placeholder="Tell Vetto: pick 1, yes, add a step, start…">
@@ -381,7 +378,7 @@
     if (n?.state === 'waiting') (n.out?.items || []).slice(0, 4).forEach((it, i) => out.push([`pick ${i + 1}`, it.title]));
     if (n?.state === 'cost') out.push(['yes', `spend about ${n.out.usd} USD`], ['no', 'stop here']);
     if (D.flow.status === 'draft' && D.flow.nodes.length) out.push(['start', 'run the steps']);
-    out.push(['add ', 'a step after this one'], [S.view === 'flow' ? 'overview' : 'flow', S.view === 'flow' ? 'the whole plan from above' : 'the steps in a row']);
+    out.push(['add ', 'a step after this one'], [S.view === 'flow' ? 'plan' : 'flow', S.view === 'flow' ? 'the steps on the canvas' : 'the steps in a row']);
     if (D.flow.status !== 'draft') out.push(['reset', 'back to the start']);
     return out;
   }
@@ -402,7 +399,7 @@
     if (/^(yes|da|go|ok)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: true });
     if (/^(no|nu|stop)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: false });
     if (/^(start|run|pornește)$/.test(l)) return host.querySelector('#fl-start').click();
-    if (/^(overview|canvas)$/.test(l)) return switchView('overview');
+    if (/^(plan|canvas|overview)$/.test(l) && window.VettoPlan) return switchView('plan');
     if (/^(flow|row)$/.test(l)) return switchView('flow');
     if (/^reset$/.test(l)) return act('/reset');
     const add = l.match(/^add\s+(.+)/)?.[1];
@@ -423,18 +420,7 @@
     if (e.key === 'Escape' && document.activeElement === say) say.blur();
   });
 
-  // ---------------------------------------------------------------- the overview (Mercury's pinch: the whole plan from above)
-  // Every step as a small card, in the three stages of Vetto (Analysis, Production, Scaling), in running order, next to
-  // the space's rules and the spaces that work on it. A card opens its step in the row; dragging a card moves the step
-  // (before it runs); "+ Add a step" in a stage adds one there. Between the row and the overview each module morphs into
-  // its card (a view transition): the zoom out and in of Mercury.
-  const LANES = [
-    ['analysis', 'Analysis', 'What do people feel, and what do we say?'],
-    ['production', 'Production', 'What do we make, and is it good enough?'],
-    ['scaling', 'Scaling', 'Did it work, and what do we grow?'],
-  ];
-  const LANE_OF_GROUP = { start: 'analysis', research: 'analysis', brand: 'analysis', plan: 'production', make: 'production', post: 'scaling', measure: 'scaling', control: 'scaling' };
-  const laneOf = kind => (kind === 'pick_pain' ? 'analysis' : kind === 'pick_idea' || kind === 'pick_approve' ? 'production' : LANE_OF_GROUP[K(kind).group] || 'scaling');
+  // ---------------------------------------------------------------- switching views
   const SPACE_NAME = { hub: 'Hub', core: 'Core', lens: 'Lens', studio: 'Studio', signal: 'Signal', stage: 'Stage', atlas: 'Atlas' };
   function switchView(view, focus = null) {
     const go = () => { S.view = view; if (focus) S.focus = focus; render(); };
@@ -442,94 +428,10 @@
     const t = document.startViewTransition(go);
     for (const pr of [t.ready, t.finished, t.updateCallbackDone]) pr.catch(() => {});
   }
-  // A new running order: the chain is rebuilt along it.
-  function reorder(ids) {
-    const byId = Object.fromEntries(D.flow.nodes.map(n => [n.id, n]));
-    D.flow.nodes = ids.map((id, i) => Object.assign(byId[id], { x: 0, y: i * ROW }));
-    D.flow.edges = ids.slice(1).map((id, i) => ({ id: `e${i + 1}`, from: ids[i], to: id }));
-    save(); render();
-  }
-  const movable = () => D.flow.status === 'draft';
-  function card(n, i) {
-    const k = K(n.kind), o = n.out || {};
-    const line = o.picked ? `Picked: ${o.picked}` : n.state === 'cost' ? `≈ ${o.usd} USD, needs your yes` : k.sub;
-    return `<li class="fl-ov-card ${n.state}" data-id="${n.id}" data-space="${SPACE(n.kind)}" style="--vt: fl-m-${n.id}" ${movable() ? 'draggable="true"' : ''}>
-      <button type="button" class="fl-ov-open" data-open="${n.id}" aria-label="Open step ${i + 1}: ${esc(k.label)}">
-        <span class="fl-ov-top"><span class="fl-node-group"><i class="fl-dot" data-space="${SPACE(n.kind)}"></i>${i + 1} · ${esc(GROUP[k.group] || '')}</span>${['waiting', 'cost', 'skipped'].includes(n.state) ? chip(n.state) : ''}</span>
-        <b>${esc(k.label)}</b><small>${esc(line)}</small>
-      </button></li>`;
-  }
-  function renderOverview() {
-    body.className = 'fl-body overview';
-    const steps = ordered(), at = Object.fromEntries(steps.map((n, i) => [n.id, i]));
-    const used = [...new Set(steps.map(n => SPACE(n.kind)))].filter(x => x !== 'hub');
-    const est = steps.reduce((s, n) => s + (n.out?.usd || 0), 0), spent = steps.filter(n => n.out?.approved).reduce((s, n) => s + (n.out?.usd || 0), 0);
-    const done = steps.filter(n => n.state === 'done').length;
-    body.innerHTML = `<div class="fl-ov" data-lenis-prevent>
-      <div class="fl-ov-lanes">${LANES.map(([key, name, q]) => {
-        const mine = steps.filter(n => laneOf(n.kind) === key);
-        return `<section class="fl-lane" data-lane="${key}" aria-label="${name}">
-          <header><h3>${name}</h3><p>${q}</p></header>
-          <ol class="fl-lane-cards" data-drop="${key}">${mine.map(n => card(n, at[n.id])).join('')}
-            <li class="fl-ov-add">${S.addLane === key ? `<div class="fl-ov-pick">${Object.entries(D.catalog).filter(([kind, k]) => laneOf(kind) === key && !k.start)
-              .map(([kind, k]) => `<button type="button" class="fl-sug" data-lane-add="${kind}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}
-              <button type="button" class="quiet" data-lane-close>Close</button></div>`
-              : `<button type="button" class="fl-ov-plus" data-lane-open="${key}">+ Add a step</button>`}</li>
-          </ol></section>`;
-      }).join('')}</div>
-      <aside class="fl-ov-side" aria-label="This plan">
-        <section><h3>You asked</h3><p>${esc(D.flow.ask || 'Built by hand, step by step.')}</p></section>
-        <section><h3>Where it stands</h3><p class="fl-ov-fig">${done}<span> of ${steps.length} steps done</span></p></section>
-        <section><h3>Money</h3><p>${est ? `≈ ${est.toFixed(2)} USD asked so far · ${spent.toFixed(2)} USD with a yes` : 'Nothing paid asked yet. Every paid step waits for your yes.'}</p></section>
-        <section><h3>Who works on it</h3><p class="fl-ov-who">${used.map(x => `<span data-space="${x}"><i class="fl-dot" data-space="${x}"></i>${SPACE_NAME[x]}</span>`).join('')}</p></section>
-        <section><h3>Rules</h3><p>${D.flow.rules?.email === false ? 'No email from this plan.' : 'Vetto emails you when a step waits for you.'} Nothing is posted or paid without a yes.</p></section>
-        ${movable() ? '<p class="fl-meta">Drag a card to move its step. Steps move until the plan starts.</p>' : ''}
-      </aside></div>`;
-    body.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => switchView('flow', b.dataset.open)));
-    body.querySelectorAll('[data-lane-open]').forEach(b => b.addEventListener('click', () => { S.addLane = b.dataset.laneOpen; render(); }));
-    body.querySelector('[data-lane-close]')?.addEventListener('click', () => { S.addLane = null; render(); });
-    body.querySelectorAll('[data-lane-add]').forEach(b => b.addEventListener('click', () => {
-      // a new step goes at the end of its stage: after the last step of this stage, or of the stages before it
-      const order = LANES.map(l => l[0]), lane = S.addLane;
-      const before = steps.filter(n => order.indexOf(laneOf(n.kind)) <= order.indexOf(lane)).at(-1);
-      S.addLane = null;
-      switchView('overview');
-      insertAfter(before?.id ?? null, b.dataset.laneAdd);
-      S.view = 'overview'; render();
-    }));
-    // dragging a card: dropped on a card it goes before it; dropped on a stage's empty end it goes last in that stage
-    let dragId = null;
-    body.querySelectorAll('.fl-ov-card[draggable]').forEach(c => {
-      c.addEventListener('dragstart', e => { dragId = c.dataset.id; c.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); });
-      c.addEventListener('dragend', () => { c.classList.remove('drag'); body.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
-    });
-    body.querySelectorAll('[data-drop]').forEach(list => {
-      list.addEventListener('dragover', e => {
-        if (!dragId) return;
-        e.preventDefault();
-        body.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
-        (e.target.closest('.fl-ov-card') || list).classList.add('over');
-      });
-      list.addEventListener('drop', e => {
-        if (!dragId) return;
-        e.preventDefault();
-        const ids = steps.map(n => n.id).filter(id => id !== dragId), target = e.target.closest('.fl-ov-card')?.dataset.id;
-        if (target && target !== dragId) ids.splice(ids.indexOf(target), 0, dragId);
-        else {
-          const order = LANES.map(l => l[0]), lane = list.dataset.drop;
-          const last = steps.filter(n => n.id !== dragId && order.indexOf(laneOf(n.kind)) <= order.indexOf(lane)).at(-1);
-          ids.splice(last ? ids.indexOf(last.id) + 1 : 0, 0, dragId);
-        }
-        dragId = null;
-        if (document.startViewTransition && !REDUCED()) document.startViewTransition(() => reorder(ids)).finished.catch(() => {});
-        else reorder(ids);
-      });
-    });
-  }
 
   // what the Plan view (public/plan.js) may read and do
   const planCtx = {
-    data: () => D, ordered, save, act, status, newId,
+    data: () => D, ordered, save, act, status, newId, refresh: () => render(),
     open: id => { S.back = 'plan'; switchView('flow', id); },
     spaceName: sp => SPACE_NAME[sp] || sp,
   };
@@ -548,9 +450,8 @@
     where.textContent = wait ? `Waits for you at ${ordered().indexOf(wait) + 1} · ${K(wait.kind).label}` : running ? 'Running' : 'Done';
     host.querySelector('#fl-reset').hidden = D.flow.status === 'draft';
     host.dataset.view = S.view;
-    if (S.view === 'flow') renderFlow();
-    else if (S.view === 'plan' && window.VettoPlan) { lenis?.destroy(); lenis = null; window.VettoPlan.render(body, planCtx); }
-    else { lenis?.destroy(); lenis = null; renderOverview(); }
+    if (S.view === 'plan' && window.VettoPlan) { lenis?.destroy(); lenis = null; window.VettoPlan.render(body, planCtx); }
+    else { S.view = 'flow'; renderFlow(); }
     drawPath();
     locusHints();
   }
