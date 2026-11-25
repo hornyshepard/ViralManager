@@ -12,9 +12,6 @@ export class VettoEngine extends Container {
   // requests, and only when the engine says nothing runs.
   sleepAfter = '30m';
   enableInternet = true;
-  // The engine's email goes out through this Worker's send_email binding (src/mail-relay.js). Only this hostname is
-  // intercepted; everything else the container calls still goes to the internet.
-  static outboundByHost = { [MAIL_HOST]: relayMail };
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -71,6 +68,12 @@ export class VettoEngine extends Container {
     await this.stop();
   }
 }
+
+// The engine's email goes out through this Worker's send_email binding (src/mail-relay.js). Only this hostname is
+// intercepted; everything else the container calls still goes to the internet.
+// Assigned here, not as `static outboundByHost = ...` in the class: a static class field makes an own property and
+// skips Container's setter, so ContainerProxy finds no handler and every mail request fails with 530.
+VettoEngine.outboundByHost = { [MAIL_HOST]: relayMail };
 
 // Required by @cloudflare/containers for outbound interception (outboundByHost above).
 export { ContainerProxy } from '@cloudflare/containers';
