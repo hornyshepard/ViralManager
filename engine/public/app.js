@@ -14,6 +14,22 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 // A row of tabs or a choice scrolls sideways on a phone: bring the current one into view.
 // Only sideways: the page itself does not move (a page opened at #section stays there).
 for (const t of document.querySelectorAll('.tabs a[aria-current], .seg a[aria-current]')) { const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }
+// ...and fades at an edge while there is more past it (style.css, data-more); a table on a phone too. One listener for
+// every row, so rows a live update brings in (swap.js) are marked as well.
+{
+  const ROWS = '.tabs, .seg, .table-wrap, .tbl';
+  const ends = row => {
+    const max = row.scrollWidth - row.clientWidth;
+    const more = max > 1 ? [row.scrollLeft > 4 && 'left', row.scrollLeft < max - 4 && 'right'].filter(Boolean).join(' ') : '';
+    if (row.dataset.more !== more) row.dataset.more = more;
+  };
+  const all = () => document.querySelectorAll(ROWS).forEach(ends);
+  all();
+  document.addEventListener('scroll', e => { if (e.target instanceof Element && e.target.matches(ROWS)) ends(e.target); }, { capture: true, passive: true });
+  addEventListener('resize', all, { passive: true });
+  addEventListener('load', all);
+  document.addEventListener('vetto:swapped', all);
+}
 
 // Swipe cards: drag right = yes, left = no. Buttons stay the accessible path and switch instantly.
 // A vote counts on distance (35% of the card) or on a quick flick (> 0.11 px/ms); one finger only;

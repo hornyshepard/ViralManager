@@ -93,7 +93,7 @@ admin.get('/admin/doctor', requireUser, requireAdmin, async (req, res) => {
   const count = st => r.sections.flatMap(s => s.items).filter(i => i.state === st).length;
   res.send(page(req, 'This machine', html`
     ${pageHead({ title: 'This machine', lead: `What the engine has and lacks here: ${count('bad')} missing, ${count('warn')} to look at. The same list as npm run doctor. Env values are never shown.` })}
-    ${r.sections.map(s => html`<section class="card"><h2>${s.title}</h2><div class="table-wrap"><table class="tbl"><tbody>
+    ${r.sections.map(s => html`<section class="card"><h2>${s.title}</h2><div class="table-wrap"><table class="tbl stacked"><tbody>
       ${s.items.map(i => html`<tr><td><span class="pill ${PILL[i.state][0]}">${PILL[i.state][1]}</span></td><td><b>${i.name}</b>${i.about ? html`<span class="meta">${i.about}</span>` : ''}</td>
         <td style="overflow-wrap:anywhere">${i.detail}${i.fix && i.state !== 'ok' ? html`<span class="meta">${i.fix}</span>` : ''}</td></tr>`)}
     </tbody></table></div></section>`)}`));

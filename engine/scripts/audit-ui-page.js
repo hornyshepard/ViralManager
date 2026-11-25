@@ -147,3 +147,186 @@
     return out;
   };
 })();
+
+// The layout checks (vetto-design, layout audit of 25 Nov 2026): window.__lay() returns breakages a person would see at
+// this viewport, which the counts above miss: a sideways scroll; things past the side edges; content cut at the right
+// edge by main's overflow-x: clip (style.css), which hides a sideways scroll so a scrollWidth check stays green; words
+// one per line and words split in the middle; text over text or over a control (same layer only; line-clamped text is
+// clipped first); text cut by overflow hidden; a scroll box with its scrollbar hidden and content out of view; how much
+// of the screen fixed and sticky layers take; narrow boxes of 4+ words. scripts/audit-ui.mjs filters the known false
+// positives (FALSE_POSITIVES there) before it prints.
+window.__lay = (function () {
+  const W = innerWidth, H = innerHeight;
+  const seeable = el => {
+    if (!el || !el.isConnected) return false;
+    if (el.closest('[hidden], dialog:not([open]), [popover]:not(:popover-open), details:not([open]) > :not(summary), [inert]')) return false;
+    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 2 || r.height <= 2) return false;
+    const cs = getComputedStyle(el);
+    if (/inset\(50%/.test(cs.clipPath) || cs.clip === 'rect(0px, 0px, 0px, 0px)') return false;
+    return true;
+  };
+  const name = el => {
+    let s = el.tagName.toLowerCase();
+    if (el.id) s += '#' + el.id;
+    const c = [...el.classList].slice(0, 2).join('.');
+    if (c) s += '.' + c;
+    const t = (el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 36);
+    return t ? `${s} "${t}"` : s;
+  };
+  const clipAncestor = el => { // the nearest ancestor that clips or scrolls (so overflow past the viewport is held inside it)
+    for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') return n;
+    }
+    return null;
+  };
+  const fixedRoot = el => { let root = null; for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const p = getComputedStyle(n).position; if (p === 'fixed' || p === 'sticky') root = n; } return root; };
+  const fixedAncestor = el => { for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const p = getComputedStyle(n).position; if (p === 'fixed' || p === 'sticky') return n; } return null; };
+  // the part of a rect that its clipping ancestors (overflow hidden/clip, line clamps) let show; null when none
+  const clipCache = new Map();
+  const clipBox = el => {
+    if (clipCache.has(el)) return clipCache.get(el);
+    let box = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 };
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+        const r = n.getBoundingClientRect();
+        if (cs.overflowX !== 'visible') { box.left = Math.max(box.left, r.left); box.right = Math.min(box.right, r.right); }
+        if (cs.overflowY !== 'visible') { box.top = Math.max(box.top, r.top); box.bottom = Math.min(box.bottom, r.bottom); }
+      }
+      if (cs.position === 'fixed') break;
+    }
+    clipCache.set(el, box); return box;
+  };
+  const shown = (el, r) => { const b = clipBox(el); const l = Math.max(r.left, b.left), t = Math.max(r.top, b.top), rr = Math.min(r.right, b.right), bb = Math.min(r.bottom, b.bottom);
+    return rr - l >= 1 && bb - t >= 1 ? { left: l, top: t, right: rr, bottom: bb, width: rr - l, height: bb - t } : null; };
+  const lineCount = rects => { const tops = []; for (const r of rects) { if (r.width < 1) continue; if (!tops.some(t => Math.abs(t - r.top) < 3)) tops.push(r.top); } return tops.length; };
+
+  return () => {
+    const out = { path: location.pathname + location.search, title: document.title, W, H };
+    const de = document.documentElement;
+    out.docW = Math.max(de.scrollWidth, document.body.scrollWidth); out.docH = Math.max(de.scrollHeight, document.body.scrollHeight);
+    out.screens = +(out.docH / H).toFixed(1);
+    out.hscroll = out.docW > W + 1;
+    const all = [...document.body.querySelectorAll('*')].filter(el => !el.closest('svg *, script, style, template, noscript'));
+    const visEls = all.filter(seeable);
+    // 1. things past the viewport's sides, not held in a scroller
+    const past = visEls.filter(el => { const r = el.getBoundingClientRect(); return (r.right > W + 1 || r.left < -1) && !clipAncestor(el); });
+    const pastSet = new Set(past);
+    out.pastEdge = past.filter(el => !pastSet.has(el.parentElement)).slice(0, 8).map(el => { const r = el.getBoundingClientRect(); return `${name(el)} [${Math.round(r.left)}..${Math.round(r.right)}]`; });
+    // 1b. things cut at the right edge by main's overflow-x: clip (style.css), which hides a sideways scroll
+    const mainEl = document.querySelector('main');
+    const cut = visEls.filter(el => { const r = el.getBoundingClientRect(); return r.right > W + 1 && r.left < W - 1 && clipAncestor(el) === mainEl; });
+    const cutSet = new Set(cut);
+    out.cutByMain = cut.filter(el => !cutSet.has(el.parentElement)).slice(0, 8).map(el => { const r = el.getBoundingClientRect(); return `${name(el)} [${Math.round(r.left)}..${Math.round(r.right)}]`; });
+    out.cutByMainN = cut.filter(el => !cutSet.has(el.parentElement)).length;
+    // 2. words one per line, and words broken in the middle
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const wordWrap = [], midWord = [], textRects = [];
+    const range = document.createRange();
+    let nodes = 0;
+    while (walker.nextNode() && nodes < 6000) {
+      const tn = walker.currentNode; const txt = tn.textContent; if (!txt.trim()) continue;
+      const el = tn.parentElement; if (!el || el.closest('svg, script, style, noscript, template, textarea, select, option') || !seeable(el)) continue;
+      nodes++;
+      range.selectNodeContents(tn);
+      const rects = [...range.getClientRects()].map(r => shown(el, r)).filter(r => r && r.width >= 1 && r.height >= 1);
+      if (!rects.length) continue;
+      for (const r of rects) textRects.push({ el, r });
+      const words = txt.trim().split(/\s+/).filter(w => /\w/.test(w));
+      const lines = lineCount(rects);
+      const box = el.getBoundingClientRect();
+      if (words.length >= 3 && lines >= 3 && lines >= words.length * 0.6) wordWrap.push(`${name(el)} ${words.length} words on ${lines} lines, ${Math.round(box.width)} px wide`);
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      if ((fs >= 20 || lines > words.length) && words.length <= 40) {
+        let off = 0;
+        for (const w of txt.split(/(\s+)/)) {
+          if (w.trim().length >= 4) {
+            range.setStart(tn, off); range.setEnd(tn, off + w.length);
+            const wr = [...range.getClientRects()].filter(r => r.width >= 1);
+            if (lineCount(wr) > 1 && !/[-/@._]/.test(w)) { midWord.push(`${name(el)} "${w.slice(0, 24)}" split at ${Math.round(fs)} px, box ${Math.round(box.width)} px`); break; }
+          }
+          off += w.length;
+        }
+      }
+    }
+    out.wordPerLine = wordWrap.slice(0, 8); out.wordPerLineN = wordWrap.length;
+    out.midWord = midWord.slice(0, 8); out.midWordN = midWord.length;
+    // 3. overlaps: text on text, text on a control, from different elements (fixed/sticky layers are checked apart)
+    const ctrls = visEls.filter(el => el.matches('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, button, [role=button]'));
+    const items = [...textRects.map(x => ({ el: x.el, r: x.r, kind: 'text' })), ...ctrls.map(el => ({ el, r: shown(el, el.getBoundingClientRect()), kind: 'ctrl' })).filter(x => x.r)]
+      .map(x => ({ ...x, root: fixedRoot(x.el) }));
+    const overlaps = []; const seenPair = new Set();
+    items.sort((a, b) => a.r.top - b.r.top);
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      for (let j = i + 1; j < items.length && items[j].r.top < a.r.bottom; j++) {
+        const b = items[j];
+        if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        if (a.kind === 'ctrl' && b.kind === 'ctrl') continue;
+        if (a.root !== b.root) continue;
+        const ix = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), iy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (ix <= 2 || iy <= 2) continue;
+        const small = Math.min(a.r.width * a.r.height, b.r.width * b.r.height);
+        if (ix * iy < Math.max(30, small * 0.25)) continue;
+        // a label over its own field, or text inside a control's box that is the control's (placeholder-like) are fine
+        const ctl = a.kind === 'ctrl' ? a.el : b.kind === 'ctrl' ? b.el : null, tx = ctl === a.el ? b.el : a.el;
+        if (ctl && (tx.closest('label')?.contains(ctl) || ctl.labels?.length && [...ctl.labels].some(l => l.contains(tx)))) continue;
+        const key = name(a.el) + '|' + name(b.el);
+        if (seenPair.has(key)) continue; seenPair.add(key);
+        overlaps.push(`${name(a.el)}  x  ${name(b.el)} (${Math.round(ix)}x${Math.round(iy)} at y ${Math.round(Math.max(a.r.top, b.r.top))})`);
+      }
+    }
+    out.overlaps = overlaps.slice(0, 10); out.overlapN = overlaps.length;
+    // 4. text cut by its box: overflow hidden/clip with more content than room, no ellipsis or line clamp meant;
+    //    and content above the top (or left) of a scroll box, which no scrolling can reach
+    const clipped = [], unreachable = [];
+    for (const el of visEls) {
+      const cs = getComputedStyle(el);
+      const ox = cs.overflowX, oy = cs.overflowY;
+      if (ox === 'visible' && oy === 'visible') continue;
+      if (!el.innerText || !el.innerText.trim()) continue;
+      if (el.matches('html, body')) continue;
+      const meant = cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none' && cs.webkitLineClamp !== '' || el.querySelector('*') && [...el.querySelectorAll('*')].some(c => getComputedStyle(c).textOverflow === 'ellipsis');
+      const hid = v => v === 'hidden' || v === 'clip';
+      if ((hid(ox) && el.scrollWidth > el.clientWidth + 2) || (hid(oy) && el.scrollHeight > el.clientHeight + 2)) {
+        if (!meant && el.clientHeight > 8 && el.clientWidth > 48) clipped.push(`${name(el)} ${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`);
+      }
+      if (!hid(ox) || !hid(oy) || ox === 'auto' || oy === 'auto' || ox === 'scroll' || oy === 'scroll') {
+        const r = el.getBoundingClientRect();
+        if (el.scrollTop === 0 && el.scrollHeight > el.clientHeight + 2) {
+          let minTop = Infinity;
+          for (const c of el.children) { if (!seeable(c)) continue; minTop = Math.min(minTop, c.getBoundingClientRect().top); }
+          if (minTop < r.top + parseFloat(cs.borderTopWidth) - 4) unreachable.push(`${name(el)} content starts ${Math.round(r.top - minTop)} px above its top`);
+          if ((oy === 'auto' || oy === 'scroll') && cs.scrollbarWidth === 'none' && el.scrollHeight > el.clientHeight + 8) unreachable.push(`${name(el)} scrolls ${el.scrollHeight - el.clientHeight} px with no scrollbar shown`);
+        }
+      }
+    }
+    out.clipped = clipped.slice(0, 8); out.clippedN = clipped.length;
+    out.unreachable = unreachable.slice(0, 6);
+    // 5. fixed and sticky layers: how much of the screen they take
+    const layers = visEls.filter(el => { const p = getComputedStyle(el).position; return (p === 'fixed' || p === 'sticky') && !fixedAncestor(el.parentElement); })
+      .map(el => ({ el, r: el.getBoundingClientRect(), cs: getComputedStyle(el) }))
+      .filter(x => x.cs.pointerEvents !== 'none' && !x.el.matches('canvas, video') && x.el.innerText.trim() && !x.el.matches('.si-glass, .onb-frame, [data-glass], .skip'));
+    let band = 0; const covering = [];
+    for (const x of layers) {
+      const top = Math.max(0, x.r.top), bot = Math.min(H, x.r.bottom); const h = Math.max(0, bot - top);
+      const wide = x.r.width >= W * 0.6;
+      if (wide && h < H * 0.9) band += h;
+      covering.push(`${name(x.el)} ${x.cs.position} ${Math.round(x.r.width)}x${Math.round(h)} at y ${Math.round(top)}`);
+    }
+    out.layers = covering.slice(0, 8); out.layerBand = Math.round(band); out.layerShare = +(band / H).toFixed(2);
+    // 6. narrow multi-word boxes (a column squeezed under 120 px)
+    const narrow = visEls.filter(el => { const r = el.getBoundingClientRect(); if (r.width >= 120 || r.width < 8) return false;
+      const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim(); return own.split(/\s+/).length >= 4 && r.height > 3 * parseFloat(getComputedStyle(el).lineHeight || 20); })
+      .map(el => `${name(el)} ${Math.round(el.getBoundingClientRect().width)} px`);
+    out.narrow = narrow.slice(0, 8); out.narrowN = narrow.length;
+    // 7. the first screen: is there anything but chrome? (main's first visible text below the fold)
+    const main = document.querySelector('main') || document.body;
+    const firstText = textRects.find(x => main.contains(x.el) && !fixedAncestor(x.el));
+    out.firstContentY = firstText ? Math.round(firstText.r.top) : null;
+    return out;
+  };
+})();

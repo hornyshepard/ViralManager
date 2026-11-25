@@ -192,12 +192,12 @@ gates.get('/gates/panel', requireUser, (req, res) => {
       return html`<section class="card"><div class="card-head"><h2>Round ${r.id} · sprint ${r.number}</h2>
         <span class="pill ${r.status === 'open' ? 'warn' : 'ok'}">${r.status === 'open' ? `open until ${localTime(r.closes_at)}` : 'closed'}</span></div>
         ${r.status === 'open' && members.length ? html`<label class="small">Send each member their link ${copyField(html`<textarea class="copy" readonly rows="${Math.min(6, members.length)}">${links}</textarea>`)}</label>` : ''}
-        ${cs.length ? html`<table class="tbl"><thead><tr><th>Hook</th><th>Votes</th><th>% yes</th><th>Status</th><th></th></tr></thead><tbody>
+        ${cs.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Hook</th><th>Votes</th><th>% yes</th><th>Status</th><th></th></tr></thead><tbody>
         ${cs.map(c => { const t = tally(c.id); return html`<tr><td><a href="/concepts/${c.id}">${c.hook}</a>${teamMedia(c.id)}</td><td>${t.yes}/${t.n}</td>
           <td>${t.n ? Math.round(t.share * 100) : 0}%</td><td>${statusLabel(c.status)}</td>
           <td>${r.status === 'open' && !myVotes.has(c.id) ? html`<form method="post" action="/gates/2/${c.id}" class="row">
             <button name="vote" value="1" class="small">Yes</button><button name="vote" value="0" class="small">No</button></form>` : ''}</td></tr>`; })}
-        </tbody></table>` : html`<p class="small muted">Its concepts with no votes went back to the queue.</p>`}
+        </tbody></table></div>` : html`<p class="small muted">Its concepts with no votes went back to the queue.</p>`}
         <p class="small muted">Bar: ${Math.round(r.pass_share * 100)}% "yes". A concept with no votes goes back to the queue.</p>
         ${r.status === 'open' ? html`<form method="post" action="/gates/panel/rounds/${r.id}/close" onsubmit="return confirm('Close this round now? Concepts with votes are decided; concepts with no votes go back to the queue.')"><button>Close the round now</button></form>` : ''}
       </section>`;

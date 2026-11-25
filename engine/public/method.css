@@ -54,4 +54,7 @@
   .method-pb a { position: relative; } /* the recipe's name keeps its line; a 44 px tap area around it */
   .method-pb a::after { content: ''; position: absolute; inset: -13px -4px; }
   .method-grid .scores span { width: 44px; height: 44px; }
+  /* the index of notes (/method/d/INDEX): 150-180 links of one line each; each row grows to a thumb's 44 px, so two
+     neighbours never share a tap */
+  .method-table a { display: inline-flex; align-items: center; min-height: 44px; }
 }
