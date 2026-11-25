@@ -207,3 +207,26 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
   #onb-glass .onb-top .onb-back:hover { color: var(--si-ink); }
   #onb-glass .onb-top .onb-back:hover span { border-bottom-color: var(--si-ink); }
 }
+
+/* ---------- focus mode (25 Nov 2026, his ask: "ca la In focus, nu neapărat heatwave"): a brand added by someone already
+   in Vetto (routes/onboarding.js). Their brands stand on the paper, the new one's place empty among them; Lens's reeded
+   glass (style.css .lf-reeds) is over them, and the step comes up on it as In focus's sheet does. No Heatmap, no clips.
+   The panel keeps the dark glass with white words (24 Nov 2026, his rule). ---------- */
+#onb-glass.onb-focus { --si-dim: .84; background: var(--paper); }
+.onb-shelf { position: fixed; inset: 0; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: space-between; justify-content: space-around;
+  gap: var(--g4); margin: 0; padding: var(--g6) var(--g4); list-style: none; }
+.onb-shelf li { display: flex; flex-direction: column; align-items: center; gap: var(--g2); }
+.onb-shelf-logo { display: grid; place-items: center; width: calc(var(--g8) * 2); height: calc(var(--g8) * 2); overflow: hidden; border-radius: var(--r); background: var(--surface);
+  box-shadow: var(--shadow-2); font: var(--t-40); color: var(--k-4); }
+.onb-shelf-logo img { width: 100%; height: 100%; object-fit: cover; }
+.onb-shelf-name { font: var(--t-16); color: var(--ink); }
+.onb-shelf .is-new .onb-shelf-logo { background: var(--tint); box-shadow: var(--ring-selected); color: var(--tint-ink); }
+.lf-reeds.is-down i { animation: none; transform: none; }
+#onb-glass.onb-focus .onb-frame { inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 2 * var(--onb-gy)); border-radius: var(--r); box-shadow: var(--shadow-pop);
+  opacity: 0; transform: translateY(var(--g2)) scale(.98); animation: lf-sheet var(--dur-4) var(--ease-out) var(--dur-3) forwards; }
+@media (prefers-reduced-motion: reduce) {
+  #onb-glass.onb-focus .onb-frame { animation: none; opacity: 1; transform: none; }
+}
+@media (max-width: 767px) {
+  #onb-glass.onb-focus .onb-frame { top: var(--g8); }
+}

@@ -105,6 +105,14 @@ test('each test is its own brand: Add a brand makes one you own, opens it and se
   assert.match(b.slug, /^new-/);
   assert.equal(b.onboarded_at, null);
   assert.equal(one('SELECT role FROM memberships WHERE user_id = 1 AND brand_id = ?', b.id).role, 'owner');
+  // it opens like In focus: the reeded glass already down over your brands, the step as a sheet, no Heatmap
+  assert.equal(new URL(r.headers.get('location'), base).searchParams.get('in'), 'focus');
+  const onbPage = await (await fetch(`${base}/onboarding/brand?in=focus`, { headers: { cookie } })).text();
+  assert.match(onbPage, /class="onb-page onb-focus"/);
+  assert.match(onbPage, /class="lf-reeds is-down"/);
+  assert.match(onbPage, /<ul class="onb-shelf"[^>]*>[\s\S]*FeedMe[\s\S]*New brand/);
+  assert.doesNotMatch(onbPage, /onboarding-glass\.js|class="onb-stage"/);
+  assert.match(await (await fetch(`${base}/onboarding/brand`, { headers: { cookie } })).text(), /class="lf-reeds"/, 'opened another way, the glass drops here');
   // any page now goes to the brand onboarding first, as for an invited newcomer
   const home = await fetch(`${base}/`, { redirect: 'manual', headers: { cookie, accept: 'text/html' } });
   assert.match(home.headers.get('location') || '', /\/onboarding\/brand/);

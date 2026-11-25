@@ -423,7 +423,7 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
 // "Add a brand" is there for everyone (25 Nov 2026: each test is its own brand): a new brand of your own, then its onboarding.
 function brandSwitch(user, brand) {
   const list = brandChoices(user);
-  const add = html`<form method="post" action="/onboarding/new-brand"><button class="link">+ Add a brand</button></form>`;
+  const add = html`<form method="post" action="/onboarding/new-brand"><button class="link">+ Add a brand</button></form><script src="/static/fx/add-brand.js?v=${assetV()}" defer></script>`;
   if (list.length < 2) return html`<p class="menu-h">Brand</p>${add}`;
   return html`<p class="menu-h">Brand</p>${list.map(b => html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`)}${add}`;
 }
