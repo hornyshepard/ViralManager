@@ -345,7 +345,7 @@ A neutral grey interface with one accent family: the seven Spectrum colours for 
 
 ## Layout
 
-- **Page:** content up to 1120 px wide, centred; 40 px above and 32 px at the sides on a laptop, 24 and 16 on a phone. The top bar is 64 px and sticky.
+- **Page:** content up to 1120 px wide, centred; 40 px above and 32 px at the sides on a laptop, 24 and 16 on a phone. The top bar is 64 px and sticky (not on a short screen, below).
 - **Grid:** 8 px. Gaps are 8, 16, 24, 32, 48, 64. 4 px only inside a control (icon to word).
 - **Cards:** 24 px inside on a laptop, 16 on a phone; 24 px between cards.
 - **Density:** one idea per title, the summary first and the full text on open, every row ending in an action. Text that explains goes under an "i".
@@ -355,6 +355,14 @@ A neutral grey interface with one accent family: the seven Spectrum colours for 
   - **Under 1024: the five places move to a bottom tab bar** (64 px plus the safe area), at the thumb. The top bar keeps the logo, search, "+ Create" and the account.
   - **Under 768: a phone** (`max-width: 767px`, the one phone limit in the CSS and the scripts). "+ Create" is an icon; a whole-phone task (Put a character in) opens in focus mode: "× · title" on top, no tab bar.
   - Toasts span the width under 768.
+- **Height: "short"** (`max-height: 560px`, the one height condition in the CSS): a phone on its side (about 390 px tall) or a low window. The chrome gives the height back to the page:
+  - the top bar is not sticky: it scrolls away with the page;
+  - the bottom tab bar keeps its icons only, 48 px plus the safe area (the words stay for a screen reader);
+  - "All quiet" (Vetto's status line) is a dot in the top bar, not a pill over the page (as on a phone);
+  - titles drop to 40 px (`--t-40`), and nothing else is held under the bar (no sticky contents or filter rows);
+  - glass screens (sign-in, onboarding) take nearly the whole height, with a thin visible scrollbar when the step is taller.
+- **Phone, "All quiet":** under 768 the status line is a dot in the top bar too, so it never covers the last line of a card.
+- **A row that scrolls sideways** (tabs, a choice, a table on a phone) fades at the edge that has more past it. A table of 4 columns or more keeps a width its words fit in on a phone and scrolls; never one word per line.
 - **The bottom is one system.** The tab bar takes `--dock`; everything that floats (the next-step bar, a selection bar, the toast tray) sits above it at `--float-bottom`, never on it, and the page leaves room at its end. One floating bar at a time: a selection hides the next step. Toasts (below) share one tray, so none covers another.
 - **Touch** is a pointer, not a width: `(pointer: coarse)` gives every target 44 px and every field 16 px, on a phone and on a tablet. A laptop keeps its 40 px buttons.
 
@@ -428,7 +436,7 @@ Three kinds and **two heights**; a pill; 14 px medium words. **40 px** (the defa
 ### Navigation
 - **Top bar:** the wordmark, the five places (Now · Radar · Ideas · Posting · Brand brain) as icon and word, search with ⌘K, "+ Create", the account. The current place has ink words and the 2 px Spectrum line under it.
 - **The places' preview** (`previews()`, `vetto-fx.js`; after the Halden nav, back on 15 Oct 2026 at Dumitru's ask): with a mouse, from 1024 px, hovering Radar, Ideas, Posting or Brand brain shows its pages (its tabs, each with one line) in one light-glass container under the bar. Moving to the next place morphs the container's position and size, and the content slides the way the pointer went. In every panel, beside the rows, a column of art: **a ceramic tile in grey per row** (Dumitru's patterns, 15 Oct 2026: 13 relief tiles at saturation 0, `public/brand/art/tiles/`, made by `engine/scripts/tiles-gray.py`; the map of rows to tiles is `TILES` in `lib/html.js`, with neighbouring rows never sharing a shape), crossfading as the pointer moves down the rows. **The live glow** over the tile (`public/fx/glow.js`, Dumitru's choice): the seven brand colours as soft spots drifting slowly (each colour weighted by the cube of its weight, so overlaps stay saturated; a fine grain; half resolution), blended as `color`, so the light takes the colour and the tile keeps its relief. One canvas, moved to the open panel; it stops when the panel closes. Never under words. With reduced motion or transparency, or without WebGL, the tile keeps a quiet still tint of the Spectrum. A click on a place still opens its page; Now has no preview; the keyboard opens it with ↓ and leaves with Esc. It sits over the page (fixed), so nothing moves; a panel's tiles load only when it is about to open, and the glow on the first approach to the bar.
-- **Bottom tab bar** (under 1024 px): the five places, icon over a 12 px word; the current one ink, with a short Spectrum line on top.
+- **Bottom tab bar** (under 1024 px): the five places, icon over a 12 px word; the current one ink, with a short Spectrum line on top. On a short screen, icons only at 48 px.
 - **"+ Create":** a menu of the ways something new starts (Save a video, Drop footage, Put a character in, Download a video), each with a one-line explanation.
 - **⌘K:** a native `<dialog>` to go to a place, a save (`#72`) or a piece, or start something.
 - **Tabs** (`tabs()`, `.tabs`): the pages of one thing (Radar, an idea, Posting). Words on one line over a hairline, 44 px tall; the current one has an indigo line under it, and a count (`.n`) sits in muted figures after its word. They scroll sideways on a phone, the current one in view.
@@ -499,4 +507,4 @@ Impeccable is our reference for craft, not a rulebook. Five places where Vetto k
 - **The ratchet:** `engine/test/design-baseline.json` holds what leaves the system today, by kind, file and value. The test fails when a count grows, and names the file, the line, the value and what to use instead. When a count goes down the test passes and says so: run `npm run design:baseline --prefix engine` and commit the file, so the gain stays.
 - **Raising the baseline** is a change to the system: do it only on purpose, with the same command, and say why in the PR (the diff of `design-baseline.json` shows what grew).
 - **One exception, with a reason:** `/* ds-ok: the reason, in words */` on the line of the finding or the line above it (or above its rule); `// ds-ok: …` in a script. A `ds-ok` with no reason excuses nothing, and there may be at most 10 in the app.
-- **In a browser:** `npm run audit:ui --prefix engine -- --base <a preview> --cookie <name=value>` measures the pages as a touch phone (375 px) and a laptop (1440 px): targets under 44 px, contrast, fields, field edges, a sideways scroll, how long a page is. It is the tape of the Tuesday pass; it is not part of `npm test`.
+- **In a browser:** `npm run audit:ui --prefix engine -- --base <a preview> --cookie <name=value>` measures the pages at five sizes (`--sizes`, width x height: a phone upright 390x844 and on its side 844x390, a tablet 820x1180, a small laptop 1024x768, a laptop 1440x900; touch under 1024 px): targets under 44 px, contrast, fields, field edges, how long a page is, and the layout (a sideways scroll, content cut by main's clip, words one per line or split, text overlapping, a hidden scrollbar, how much the fixed bars cover). It is the tape of the Tuesday pass; it is not part of `npm test`.

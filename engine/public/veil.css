@@ -18,6 +18,8 @@
 .header.veil-top { position: sticky; top: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }
 .header.veil-top::before { display: none; }
+/* a short screen (max-height: 560px, a phone on its side): the bar scrolls away with the page, so the page has the height */
+@media (max-height: 560px) { .header.veil-top { position: relative; } }
 .veil-top .topbar { display: flex; align-items: center; gap: var(--g2); min-height: 72px; padding: var(--g2) var(--g3); }
 .veil-top .topbar > * { pointer-events: auto; }
 .veil-corner { display: inline-flex; align-items: center; gap: var(--g2); min-height: 48px; padding: var(--g1) var(--g2) var(--g1) var(--g1);
@@ -341,7 +343,7 @@ html:has(.r16-me[open]:not(.shut)) body::after { backdrop-filter: blur(8px) satu
 @media (max-width: 767px) {
   .veil-body { grid-template-columns: 1fr; padding: var(--g2) var(--g3) var(--g8); }
   .veil-col { position: static; opacity: 1; visibility: visible; pointer-events: auto; transform: none; margin-top: var(--g3); }
-  .veil-third, .veil-wire, .veil-hint, .veil-place, .veil-slabel, .veil-sibs { display: none; }
+  .veil-third, .veil-wire, .veil-hint, .veil-place, .veil-slabel, .veil-sibs, .veil-tabname { display: none; }
   .veil-top .topbar { padding: var(--g1) var(--g2); }
 }
 @media (prefers-reduced-motion: reduce) {

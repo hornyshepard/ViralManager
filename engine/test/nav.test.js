@@ -211,7 +211,10 @@ test('no count on the bar', async () => {
 
 test('search: a native dialog with the places and the commands; saves and pieces from /search.json', async () => {
   const t = await get('/radar', editor);
-  assert.equal((header(t).match(/data-cmdk/g) || []).length, 1, 'one Search button next to the account (24 Nov 2026), and ⌘K');
+  assert.equal((header(t).match(/class="r16-tb icon veil-search" data-cmdk/g) || []).length, 1, 'one Search button next to the account (24 Nov 2026), and ⌘K');
+  // the status line as a dot in the bar (a phone, a short screen; 25 Nov 2026) opens the same search; nothing else does
+  assert.equal((header(t).match(/data-cmdk/g) || []).length, 2);
+  assert.match(header(t), /class="r16-tb icon vstatus-bar" data-cmdk data-state="\w+"[^>]*>\s*<span class="vstatus-dot" aria-hidden="true"><\/span><span class="sr-only vstatus-line">[^<]+<\/span>/);
   const dlg = t.match(/<dialog class="cmdk" id="cmdk"[\s\S]*?<\/dialog>/)[0];
   assert.match(dlg, /role="combobox"/);
   for (const href of [...PLACE_HREFS, '/radar/patterns', '/footage', '/characters/put', '/radar/download', '/radar?add=1', '/to-post/tonight', '/to-post']) assert.ok(hrefs(dlg).includes(href), href);

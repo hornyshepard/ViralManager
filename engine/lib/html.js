@@ -394,16 +394,19 @@ function veilSiblings(f, path, label) {
   return html`<div class="veil-sibs" id="veil-sibs"><button type="button" class="veil-curtab" aria-expanded="false" aria-controls="veil-sib-list">${label}${VEIL_CHEV}</button><span class="veil-sib-list" id="veil-sib-list">${others.map(([href, l], i) => html`<a class="veil-s" href="${href}" data-space="${sp}" style="--j:${i}">${l}</a>`)}</span><i class="veil-sl" aria-hidden="true"></i></div>`;
 }
 
-function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
+function frameBar(f, user, { banner = [], path = '', brand = null, status = null } = {}) {
   const customize = CUSTOMIZABLE.has(f.type);
   const v = verbOf(f.space);
-  const tabLabel = v[0] === 'start' ? (path === '/' ? 'Today' : 'What to make') : f.tab ? f.tab[1] : '';
-  const where = v[0] === 'understand' ? SPACE_NAMES[f.space] : v[1];
+  // Atlas sits under Start in the map but is not the start: its pages say "Atlas / Accounts", not "Start / What to make"
+  const atlas = f.space === 'atlas';
+  const tabLabel = v[0] === 'start' && !atlas ? (path === '/' ? 'Today' : 'What to make') : f.tab ? f.tab[1] : '';
+  const where = v[0] === 'understand' || atlas ? SPACE_NAMES[f.space] : v[1];
   return html`<header class="header r16-top veil-top" id="header" data-verb="${v[0]}"><div class="topbar">
     <div class="veil-lefty"><button type="button" class="veil-corner" id="veil-open" popovertarget="veil" aria-label="Open the map of Vetto. You are in ${where}${tabLabel ? `, ${tabLabel}` : ''}">
       <span class="veil-wm">${raw(WORDMARK)}</span><span class="veil-place"><i class="veil-dot"></i>${where}${tabLabel ? html`<span class="veil-sep">/</span>` : ''}</span></button>
-      ${veilSiblings(f, path, tabLabel) || (tabLabel ? html`<b class="veil-tabname">${tabLabel}</b>` : '')}</div>
+      ${(!atlas && veilSiblings(f, path, tabLabel)) || (tabLabel ? html`<b class="veil-tabname">${tabLabel}</b>` : '')}</div>
     <div class="r16-acts">
+      ${status ? vettoDot(status) : ''}
       ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><span class="veil-blabel">Demo</span></a>` : ''}
       ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}<span class="veil-blabel">Customize</span></button>` : ''}
       <button type="button" class="r16-tb icon veil-search" data-cmdk aria-label="Search (⌘K)" title="Search ⌘K">${icon('search')}<span class="veil-slabel">Search <kbd>⌘K</kbd></span></button>
@@ -575,6 +578,10 @@ export function pageHead({ back, title, pill = '', actions = '', lead = '', titl
 // Ask Vetto, part A (lib/status.js, public/fx/status.js): a pill at the bottom right with one line on what Vetto did or
 // is doing, refreshed from /status.json. The server draws the still version (a dot); the orb comes alive in the browser.
 // A click opens the search (⌘K), so the pill is also a way in.
+// On a phone and on a short screen the pill would cover the page's words: it becomes a dot in the top bar, with the same
+// line for a screen reader and in its title. style.css shows one of the two.
+const vettoDot = s => html`<button type="button" class="r16-tb icon vstatus-bar" data-cmdk data-state="${s.state}" aria-haspopup="dialog" title="${s.lines.join('\n')}">
+  <span class="vstatus-dot" aria-hidden="true"></span><span class="sr-only vstatus-line">${s.line}</span></button>`;
 const vettoPill = s => html`<button type="button" class="vstatus" data-cmdk data-state="${s.state}" aria-haspopup="dialog" title="${s.lines.join('\n')}">
   <span class="vstatus-orb" aria-hidden="true"><span class="vstatus-dot"></span></span><span class="vstatus-line">${s.line}</span></button>`;
 
@@ -585,6 +592,8 @@ const vettoPill = s => html`<button type="button" class="vstatus" data-cmdk data
 export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false, focus = null, type = null, start = false } = {}) {
   const user = req.user;
   const framed = Boolean(user) && !landing && !auth && !bare && !start;
+  // Vetto's status line, drawn twice: a pill at the bottom right, and a dot in the top bar for a phone or a short screen
+  const st = framed ? vettoStatus() : null;
   const f = frameOf(req.path, req.route?.path);
   if (type) f.type = type;
   if (type === 'L') f.kind = 'adjacent';
@@ -641,9 +650,9 @@ ${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas clas
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
-${user ? frameBar(f, user, { banner, path, brand: req.brand }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
+${user ? frameBar(f, user, { banner, path, brand: req.brand, status: st }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
 <main id="main" tabindex="-1">${body}</main>
-${user ? vettoPill(vettoStatus()) : ''}
+${st ? vettoPill(st) : ''}
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
 <dialog class="cmdk" id="cmdk" aria-label="Search and commands">
   <div class="q">${icon('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search pages, saves, pieces or commands" placeholder="Search, #72, or a command…" autocomplete="off" spellcheck="false">

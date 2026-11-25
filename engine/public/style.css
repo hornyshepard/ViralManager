@@ -178,9 +178,16 @@ body.app:has(.dock-bar:not([hidden])) main { padding-bottom: calc(var(--dock) + 
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); font: var(--t-14); color: var(--ink); text-align: left; cursor: pointer; }
 .vstatus-orb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; }
 .vstatus-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--k-2, var(--v-indigo)); }
-.vstatus[data-state="thinking"] .vstatus-dot { animation: breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+:is(.vstatus, .vstatus-bar)[data-state="thinking"] .vstatus-dot { animation: breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
 .vstatus-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px) { body.focus .vstatus { display: none; } }
+/* On a phone and on a short screen the pill sat over the last line of the card behind it: there it is a dot in the top
+   bar instead (lib/html.js vettoDot), beside Search and the account; the line stays in its title and for a screen reader */
+.r16-acts .vstatus-bar { display: none; position: relative; }
+@media (max-width: 767px), (max-height: 560px) {
+  body.app .vstatus { display: none; }
+  .r16-acts .vstatus-bar { display: inline-flex; }
+}
 @media (prefers-reduced-motion: reduce) { .vstatus-dot { animation: none; } }
 
 /* live pages (public/fx/swap.js): a note while work runs; the page updates in place under it. A .toast (see the tray
@@ -240,6 +247,14 @@ html.vt .header::before { background: var(--paper); }
 
 /* demo mode: a small pill by the account (a link, .pill.warn), not a bar over every page. .demo-chip only hides it on a phone. */
 
+/* A row that scrolls sideways (tabs, a choice, a table on a phone) fades at an edge while there is more past it, so a word
+   cut by the edge reads as "more this way", not as a broken word. app.js marks the ends (data-more="left right"). */
+:is(.tabs, .seg, .table-wrap, .tbl):is([data-more~="left"], [data-more~="right"]) { --fade-l: #000; --fade-r: #000;
+  -webkit-mask-image: linear-gradient(90deg, var(--fade-l), #000 var(--g4), #000 calc(100% - var(--g4)), var(--fade-r));
+  mask-image: linear-gradient(90deg, var(--fade-l), #000 var(--g4), #000 calc(100% - var(--g4)), var(--fade-r)); }
+:is(.tabs, .seg, .table-wrap, .tbl)[data-more~="left"] { --fade-l: transparent; }
+:is(.tabs, .seg, .table-wrap, .tbl)[data-more~="right"] { --fade-r: transparent; }
+
 /* tabs: the pages of one thing (Radar: Saves · Patterns · Feelings · Accounts; an idea; Posting). Words on one line over a
    hairline; the current one has a thin indigo line under it, and a count (.n) sits in muted figures after its word.
    44 px tall, so a thumb hits them; the row scrolls sideways on a phone. The other choice is .seg, below. */
@@ -252,6 +267,7 @@ html.vt .header::before { background: var(--paper); }
 .tabs a[aria-current]::after { content: ''; position: absolute; left: var(--g1); right: var(--g1); bottom: 0; height: 2px; border-radius: 2px; background: var(--selected); }
 .tabs a:active, .seg a:active { color: var(--ink); }
 .tabs .n { margin-left: var(--g-half); color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .tabs a { min-width: 44px; justify-content: center; } }   /* a short tab ("Lab") is 44 px wide too */
 
 
 .demo { padding: 8px clamp(20px, 3.4vw, 52px); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
@@ -347,6 +363,24 @@ main .count { display: inline-flex; align-items: center; font: var(--t-14); colo
 .tbl .num { text-align: right; white-space: nowrap; }
 .tbl .time { white-space: nowrap; }
 .tbl tr.win td { background: var(--ok-bg); }
+.tbl td code { white-space: nowrap; overflow-wrap: normal; }   /* a handle or a code in a cell stays whole ("fm / pt2") */
+/* A table on a phone (25 Nov 2026): the number columns never wrap, so a wide table squeezed its words to one per line
+   ("Fred / Mey / (PS2)"). A table of 4 columns or more keeps a width its words fit in and scrolls sideways in its
+   .table-wrap, the edge fading while there is more (app.js); the more columns, the wider. A short list of facts
+   (.tbl.stacked: a state, a name, a long detail) instead puts the detail under the name. The Posting numbers
+   (.pt-table) and the beats (.tbl.beats) have their own one-block-per-row pattern. */
+@media (max-width: 767px) {
+  .table-wrap:not(.pt-table .table-wrap) > table:not(.beats):has(tr > :nth-child(4)) { min-width: 32rem; }
+  .table-wrap:not(.pt-table .table-wrap) > table:not(.beats):has(tr > :nth-child(5)) { min-width: 40rem; }
+  .table-wrap:not(.pt-table .table-wrap) > table:not(.beats):has(tr > :nth-child(6)) { min-width: 48rem; }
+  .table-wrap:not(.pt-table .table-wrap) > table:not(.beats):has(tr > :nth-child(8)) { min-width: 56rem; }
+  .table-wrap > table:has(.concept-cell):not(:has(tr > :nth-child(5))) { min-width: 36rem; }   /* its 280 px concept left 93 px to the rest */
+  .tbl.stacked, .tbl.stacked tbody { display: block; }
+  .tbl.stacked tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--g1) var(--g2); padding: var(--g2) 0; border-bottom: 1px solid var(--line); }
+  .tbl.stacked tr:last-child { border-bottom: 0; }
+  .tbl.stacked td { padding: 0; border: 0; }
+  .tbl.stacked td:nth-child(n+3) { grid-column: 1 / -1; }
+}
 .concept-cell { min-width: 280px; }
 .concept-cell > a { font-weight: 500; text-decoration: none; }
 .meta { display: block; margin-top: 3px; font-size: var(--fs-xs); color: var(--muted); }
@@ -1219,12 +1253,19 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .l-cta-plate { display: grid; place-items: center; gap: var(--s8); min-height: 520px; padding: var(--s10); border-radius: 24px; text-align: center;
   background: var(--night) url(/static/brand/art/rosette-dark.webp) center / cover no-repeat; color: var(--white); }
 .l-cta-plate .statement { font-size: clamp(44px, 6vw, 96px); max-width: 12ch; text-shadow: 0 2px 30px oklch(0% 0 0 / .45); }
+/* white words over many-coloured art (yellow patches too): a soft dark pool under them, so they read on every patch */
+.l-cta-plate { isolation: isolate; overflow: hidden; }   /* the scrim below never reaches past the plate */
+.l-cta-plate .statement { position: relative; }
+/* ds-ok: a scrim of the night under the white serif, part of the art plate, not a fill of the interface */
+.l-cta-plate .statement::before { content: ''; position: absolute; inset: -40% -24%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklch, var(--night) 66%, transparent), color-mix(in oklch, var(--night) 36%, transparent) 62%, transparent); }
 
 .l-foot { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: var(--s8); align-items: start; padding: 60px var(--gutter) 32px; border-top: 1px solid var(--line); background: var(--paper); }
 .l-foot-mark svg { height: 30px; width: auto; display: block; color: var(--ink); }
 .l-foot p { margin: var(--s2) 0 0; color: var(--muted); }
 .l-foot nav { display: flex; flex-direction: column; gap: var(--s2); }
 .l-foot nav a { text-decoration: none; color: var(--ink); }
+@media (pointer: coarse) { .l-foot nav { gap: 0; } .l-foot nav a { display: flex; align-items: center; min-height: 44px; } }
 @media (max-width: 880px) {
   .l-nav nav { display: none; } .l-nav { grid-template-columns: 1fr auto; }
   .l-hero { padding-top: 120px; } .l-hero-art { aspect-ratio: 4 / 3; margin-top: var(--s10); }
@@ -1237,6 +1278,9 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .l-faq details p { padding-left: 0; padding-right: 0; }
   .l-foot { grid-template-columns: 1fr; }
 }
+/* the three levels and the 10 % on a phone: one card per row (two columns of 119 px wrapped "Research and generation"
+   a word per line) */
+@media (max-width: 767px) { .l-grid { grid-template-columns: minmax(0, 1fr); } .l-level b { margin-bottom: var(--s5); } }
 
 /* ---------------------------------------------------------------- "i", the segmented choice, filter chips (Option B components)
    "i": after Watermelon tooltip-animated (MIT, github.com/WatermelonCorp/watermellon-registry), rebuilt on the native
@@ -1646,7 +1690,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .scores span { width: 44px; height: 44px; }
   .flash-x::after { content: ''; position: absolute; inset: -8px; }
   .demo-chip { position: relative; }
-  .demo-chip::after { content: ''; position: absolute; inset: -9px 0; }
+  .demo-chip::after { content: ''; position: absolute; inset: -10px -4px; }   /* 24 px pill, a 44 px tap area (it was 42) */
   .swatches label { position: relative; }
   .swatches label::after { content: ''; position: absolute; inset: -8px; }
 }
@@ -1830,6 +1874,13 @@ body[data-frame="tab"] .page-head { margin-top: var(--g3); }
 .r16-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin-bottom: var(--g2); font: var(--t-14); font-weight: 500; color: var(--muted); }
 .r16-crumbs a { color: var(--muted); text-decoration: none; } .r16-crumbs b { color: var(--ink); font-weight: 600; }
 @media (hover: hover) and (pointer: fine) { .r16-crumbs a:hover { color: var(--ink); } }
+/* on a touch screen each step of the crumb is a 44 px target (it was 20 px tall): the row grows to 44, and a short word
+   ("Hub") gets a tap area drawn wider than it, so the words keep their even spacing */
+@media (pointer: coarse) {
+  .r16-crumbs { margin-top: calc(-1 * var(--g1)); margin-bottom: var(--g1); }
+  .r16-crumbs a { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
+  .r16-crumbs a::after { content: ''; position: absolute; top: 0; bottom: 0; left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px)); }
+}
 body[data-frame="adjacent"] .page-head { padding-top: var(--g5); }
 body[data-frame="adjacent"] .page-head > a.crumb { display: none; }   /* the old "← back" link: the crumb says it */
 body[data-frame="adjacent"] .page-head-row h1 { font: var(--t-64); letter-spacing: -.03em; color: var(--ink); }
@@ -1953,3 +2004,22 @@ body[data-space]:not([data-space="hub"]) .fb-path li.now { color: var(--ink); }
 body[data-space]:not([data-space="hub"]) .bb-groups a[aria-current] { background: var(--white); color: var(--ink); box-shadow: var(--ring-selected); }   /* the chosen group: indigo */
 body[data-space]:not([data-space="hub"]) .cg-step.done .cg-n { background: var(--k-1); color: var(--ink); }
 body[data-space]:not([data-space="hub"]) .cg-step.now .cg-n { background: var(--k-0); color: var(--ink); box-shadow: var(--ring-tint); }
+
+/* ---------------------------------------------------------------- a short screen (max-height: 560px, DESIGN.md "Layout")
+   A phone on its side, a low window: about 390 px of height. The top bar and the tab bar took a third of it and a big
+   title the rest, so the first screen showed no content (audit of 25 Nov 2026). Here the top bar scrolls away with the
+   page (veil.css), the tab bar keeps its icons only at 48 px, "All quiet" is a dot in the top bar (above), the titles
+   drop to 40 px, and nothing is held under the bar. */
+@media (max-height: 560px) {
+  main { padding-top: var(--g3); }
+  .r16-head { padding-top: var(--g3); }
+  .r16-head h1, body[data-frame="adjacent"] .page-head-row h1 { font: var(--t-40); }
+  body[data-frame="adjacent"] .page-head { padding-top: var(--g2); }
+  body[data-frame="tab"] .page-head { margin-top: 0; }
+  .seg.sticky, .doc-toc, .r-side, .look-demo { position: relative; top: auto; }   /* relative keeps it the box of what is placed inside it */
+}
+@media (max-height: 560px) and (max-width: 1023px) {
+  body.app { --tab-h: var(--g6); }
+  /* the word stays for a screen reader */
+  .tabbar a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
