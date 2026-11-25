@@ -6,7 +6,8 @@
 //                              ({ scan } or { error }); the page's form is sent back to the page.
 //   GET  /core/scan.json       the latest scan with its summary, the past ones, and whether the paid part can run
 //   GET  /core/scan/:id.json   one scan with its whole evidence bundle
-// Starting one: an owner or an editor (or Vetto staff). The paid part (Scrape Creators credits) is money: an owner or staff.
+// Starting one: an owner or an editor (or Vetto staff). The paid part (treg calls or Scrape Creators credits) is money: an owner
+// or staff, and the brand's spend cap must allow it (lib/spend.js).
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -37,6 +38,7 @@ brandScanRouter.post('/core/scan', requireUser, async (req, res) => {
     if (asJson) return res.json({ scan });
     res.redirect('/core/scan');
   } catch (e) {
+    if (e.name === 'SpendCapError') return fail(402, e.message);
     fail(e.status || 500, e.status ? e.message : 'The scan could not start.');
   }
 });
@@ -81,7 +83,7 @@ function startForm(req, s) {
     <p class="muted small">Vetto reads what is public: the website, its pixels, search, apps, the accounts${paidOk ? ', and with the paid part, the ad libraries and the accounts\' numbers' : ''}. A scan takes a minute.</p>
     <label class="field"><span>Website</span><input name="link" value="${site.replace(/^https?:\/\//, '')}" placeholder="brand.com" required autocomplete="off" spellcheck="false"></label>
     <label class="field"><span>Accounts <em class="muted">optional, links or @names</em></span><textarea name="accounts" rows="2" placeholder="tiktok.com/@yourbrand, instagram.com/yourbrand">${s ? accountLinks(s.handles) : have.accounts || ''}</textarea></label>
-    ${paidOk ? html`<label class="check"><input type="checkbox" name="paid"> <span>Also the ad libraries and the accounts' numbers · up to ${scans.maxCredits()} Scrape Creators credits</span></label>` : ''}
+    ${paidOk ? html`<label class="check"><input type="checkbox" name="paid"> <span>Also the ad libraries and the accounts' numbers · ${scans.paidNote()}</span></label>` : ''}
     <div class="row-acts"><button type="submit" class="button">${s ? 'Scan again' : 'Scan'}</button></div>
   </form>`;
 }
@@ -208,7 +210,7 @@ brandScanRouter.get('/core/scan', requireUser, async (req, res) => {
   const body = html`${head}
   <section class="scan-top">
     ${sum.logo ? html`<img class="scan-logo" src="${sum.logo}" alt="" referrerpolicy="no-referrer">` : ''}
-    <div><h2>${sum.brand}</h2><p class="muted small">${host(s.input)} · ${localTime(s.createdAt)} · ${s.paid ? `with the paid part, ${plural(s.credits || 0, 'credit')}` : 'free scan'}${req.query.id ? html` · <a href="/core/scan">the latest</a>` : ''}</p></div>
+    <div><h2>${sum.brand}</h2><p class="muted small">${host(s.input)} · ${localTime(s.createdAt)} · ${scans.paidLine(s)}${req.query.id ? html` · <a href="/core/scan">the latest</a>` : ''}</p></div>
   </section>
   ${f.verdict ? html`<p class="scan-verdict">${f.verdict}</p>` : ''}
   <div class="stats">

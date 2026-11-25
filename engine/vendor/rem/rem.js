@@ -5643,36 +5643,63 @@ async function collectCommunity(ctx) {
 // src/sources/scrapecreators.ts
 var BASE = "https://api.scrapecreators.com";
 var ScrapeCreators = class {
-  constructor(apiKey, budget) {
+  constructor(apiKey, budget, tregToken = "") {
     this.apiKey = apiKey;
     this.budget = budget;
+    this.tregToken = tregToken;
   }
   apiKey;
   budget;
+  tregToken;
   spent = 0;
+  /** USD billed by treg for this run (0 when every call went straight to Scrape Creators). */
+  costUsd = 0;
+  /** How the calls went: "treg", "direct", or "both" when some fell back. */
+  via = null;
   can(n = 1) {
     return this.spent + n <= this.budget;
+  }
+  mark(how) {
+    this.via = this.via && this.via !== how ? "both" : how;
   }
   async get(path, params) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== void 0 && v !== "") qs.set(k, String(v));
-    const url = `${BASE}${path}?${qs}`;
-    return cached(`sc:${url}`, async () => {
+    return cached(`sc:${path}?${qs}`, async () => {
       if (!this.can()) throw new Error(`Scrape Creators credit budget (${this.budget}) reached`);
       this.spent++;
-      const res = await fetch(url, { headers: { "x-api-key": this.apiKey }, signal: AbortSignal.timeout(45e3) });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || json?.success === false) {
-        const msg = json?.message || json?.error || `HTTP ${res.status}`;
-        throw new Error(`scrapecreators ${path}: ${msg}`);
+      if (this.tregToken) {
+        const base = `${process.env.TREG_BASE_URL || "https://treg.to"}/call/scrapecreators`;
+        const res2 = await fetch(`${base}${path}?${qs}`, {
+          headers: { "X-Treg-Token": this.tregToken, "X-Treg-Route-Max-Cost": process.env.REM_TREG_MAX_COST || "0.02", accept: "application/json" },
+          signal: AbortSignal.timeout(45e3)
+        });
+        const micro = Number(res2.headers.get("x-treg-cost-micro") ?? 0);
+        if (Number.isFinite(micro) && micro > 0) this.costUsd += micro / 1e6;
+        const unlisted = res2.status === 404 && res2.headers.get("x-treg-error") === "1";
+        if (!unlisted || !this.apiKey) {
+          this.mark("treg");
+          return read(res2, path, unlisted ? "treg does not list this path" : "");
+        }
       }
-      return json;
+      this.mark("direct");
+      const res = await fetch(`${BASE}${path}?${qs}`, { headers: { "x-api-key": this.apiKey }, signal: AbortSignal.timeout(45e3) });
+      return read(res, path, "");
     });
   }
 };
+async function read(res, path, why) {
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.success === false) {
+    const msg = why || json?.message || json?.error || `HTTP ${res.status}`;
+    throw new Error(`scrapecreators ${path}: ${msg}`);
+  }
+  return json;
+}
 function scrapeCreatorsFromEnv(budget) {
-  const key2 = process.env.SCRAPECREATORS_API_KEY || process.env.SCRAPE_CREATORS_API_KEY;
-  return key2 ? new ScrapeCreators(key2, budget) : null;
+  const key2 = process.env.SCRAPECREATORS_API_KEY || process.env.SCRAPE_CREATORS_API_KEY || "";
+  const treg = process.env.REM_PAID_VIA === "direct" ? "" : process.env.TREG_TOKEN || "";
+  return key2 || treg ? new ScrapeCreators(key2, budget, treg) : null;
 }
 
 // src/sources/seo.ts
@@ -5772,7 +5799,7 @@ async function collectSeo(ctx) {
   const llms = llmsRes.status === "fulfilled" && llmsRes.value.status === 200 && !/<html/i.test(llmsRes.value.body.slice(0, 500)) ? llmsRes.value.body : null;
   const seen = /* @__PURE__ */ new Set();
   const urls = [];
-  const read = async (start) => {
+  const read2 = async (start) => {
     const queue = [...start];
     while (queue.length && seen.size < 25 && urls.length < 5e4) {
       const sm = queue.shift();
@@ -5788,10 +5815,10 @@ async function collectSeo(ctx) {
       }
     }
   };
-  await read(robots?.sitemaps ?? []);
+  await read2(robots?.sitemaps ?? []);
   for (const fallback of ["sitemap.xml", "sitemap_index.xml", "sitemap-index.xml"]) {
     if (urls.length) break;
-    await read([`${origin}/${fallback}`]);
+    await read2([`${origin}/${fallback}`]);
   }
   const analysis = analyzeSitemap(urls);
   store.add({
@@ -6500,7 +6527,7 @@ async function reverseEngineer(input, opts = {}) {
     evidence: store.items,
     unknowns: store.unknowns,
     sources: store.runs,
-    credits: { scrapecreators: sc ? sc.spent : null },
+    credits: { scrapecreators: sc ? sc.spent : null, usd: sc ? Math.round(sc.costUsd * 1e6) / 1e6 : null, via: sc ? sc.via : null },
     content: ctx.content,
     identity: {
       logo: logos[0]?.url,
@@ -6596,6 +6623,7 @@ function renderDiff(d2) {
 }
 export {
   AREAS,
+  ScrapeCreators,
   VERSION,
   diffRuns,
   extractSocials,
@@ -6604,5 +6632,6 @@ export {
   renderDiff,
   renderMarkdown,
   reverseEngineer,
+  scrapeCreatorsFromEnv,
   validateReport
 };

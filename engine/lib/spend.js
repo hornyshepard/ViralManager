@@ -14,6 +14,7 @@ import { db, one, run, json, tx } from './db.js';
 import { B, currentBrand } from './brand-context.js';
 import { unpricedRate } from './trace.js';
 import './trends.js';   // trend_scans
+import './brand-scan.js';   // brand_scans (its paid part through treg)
 
 db.exec(`CREATE TABLE IF NOT EXISTS spent_builds (
   id INTEGER PRIMARY KEY, production_id INTEGER, build_id TEXT, usd REAL NOT NULL, outcome TEXT NOT NULL,
@@ -79,7 +80,8 @@ function media(key, brandId) {
 // ---------------------------------------------------------------- the brand cap
 // The only spend cap per brand (ENGINE_PRODUCE_MONTHLY_USD above stays the machine's own). It counts, for one brand and
 // one UTC month: text, the Claude calls (generations; a call with no price counts at the highest rate listed,
-// lib/trace.js unpricedRate); media, the paid builds, pictures and swaps above; trend, the treg searches (trend_scans).
+// lib/trace.js unpricedRate); media, the paid builds, pictures and swaps above; trend, the treg data: the trend searches
+// (trend_scans) and the paid part of the brand scans (brand_scans.cost_usd, 25 Nov 2026).
 // The cap is brands.monthly_cap_usd; a brand without one (0: the column is NOT NULL) uses DEFAULT_CAP. The warn share
 // and the sub-caps are brand_settings keys. guard() below is the check, and every paid call asks it first: text
 // (claude/client.js ask, kb-pick.js pick), media (production.js, pictures.js, character-swap.js) and trend (trends.js).
@@ -102,7 +104,9 @@ export function brandMonth(brandId = B(), key = monthKey()) {
   const unpriced = { calls: g.calls, usd: g.input * rate.input + g.output * rate.output };
   const { p, k, o } = media(key, brandId);
   const [tWhen, tAt] = inMonth('created_at', key, true);
-  const trend = one(`SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM trend_scans WHERE brand_id = ? AND ${tWhen}`, brandId, ...tAt).usd;
+  const [sWhen, sAt] = inMonth('created_at', key);
+  const trend = one(`SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM trend_scans WHERE brand_id = ? AND ${tWhen}`, brandId, ...tAt).usd
+    + one(`SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM brand_scans WHERE brand_id = ? AND ${sWhen}`, brandId, ...sAt).usd;
   const parts = { text: g.priced + unpriced.usd, media: p.made + p.charged + p.reserved + k.made + k.charged + o.made + o.charged, trend };
   return { total: parts.text + parts.media + parts.trend, parts, unpriced };
 }

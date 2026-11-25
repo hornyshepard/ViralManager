@@ -369,3 +369,78 @@ test('a missing key reads as what it means, never as the setting\'s name', () =>
   assert.equal(scans.plain('SCRAPECREATORS_API_KEY not set — Reddit not checked'), 'Needs the paid part of a scan: Reddit not checked');
   assert.equal(scans.plain('No account linked from the site'), 'No account linked from the site');
 });
+
+// ---------------------------------------------------------------- treg: the paid part through one token (25 Nov 2026)
+const spendLib = await import('../lib/spend.js');
+const { ScrapeCreators } = await import('../vendor/rem/rem.js');
+const fetched = [];
+const stubFetch = answers => async (url, opts = {}) => {
+  fetched.push({ url: String(url), headers: opts.headers || {} });
+  const a = answers(String(url));
+  return new Response(JSON.stringify(a.body ?? { success: true, ok: 1 }), { status: a.status || 200, headers: { 'content-type': 'application/json', ...(a.headers || {}) } });
+};
+
+test('REM\'s paid calls go through treg on Scrape Creators\' own paths, with the cost read from treg', async () => {
+  const real = globalThis.fetch;
+  fetched.length = 0;
+  globalThis.fetch = stubFetch(() => ({ headers: { 'x-treg-cost-micro': '1880' } }));
+  try {
+    const sc = new ScrapeCreators('', 10, 'treg-test-token');
+    const r = await sc.get('/v1/tiktok/profile', { handle: 'calai' });
+    assert.equal(r.ok, 1);
+    assert.match(fetched[0].url, /^https:\/\/treg\.to\/call\/scrapecreators\/v1\/tiktok\/profile\?handle=calai$/);
+    assert.equal(fetched[0].headers['X-Treg-Token'], 'treg-test-token');
+    assert.equal(fetched[0].headers['X-Treg-Route-Max-Cost'], '0.02', 'each call is capped');
+    assert.equal(sc.costUsd, 0.00188);
+    assert.equal(sc.via, 'treg');
+    assert.equal(sc.spent, 1);
+  } finally { globalThis.fetch = real; }
+});
+
+test('a path treg does not list goes straight to Scrape Creators when that key is set, and says so without it', async () => {
+  const real = globalThis.fetch;
+  fetched.length = 0;
+  globalThis.fetch = stubFetch(url => (url.includes('treg.to') ? { status: 404, headers: { 'x-treg-error': '1' }, body: { error: 'no such tool' } } : {}));
+  try {
+    const both = new ScrapeCreators('sc-test-key', 10, 'treg-test-token');
+    await both.get('/v1/linkedin/ads/search', { company: 'Cal AI' });
+    assert.match(fetched[1].url, /^https:\/\/api\.scrapecreators\.com\/v1\/linkedin\/ads\/search/);
+    assert.equal(fetched[1].headers['x-api-key'], 'sc-test-key');
+    assert.equal(both.via, 'direct');
+    const tregOnly = new ScrapeCreators('', 10, 'treg-test-token');
+    await assert.rejects(tregOnly.get('/v1/linkedin/ads/search', { company: 'Other' }), /treg does not list this path/);
+  } finally { globalThis.fetch = real; }
+});
+
+test('with a treg token the paid part is ready, says what it costs, is kept on the scan and counted in the brand\'s spend', async () => {
+  Object.assign(process.env, { TREG_TOKEN: 'treg-test-token' });
+  calls.length = 0;
+  const realRunner = fake;
+  scans.setRunner(async (input, opts) => ({ ...(await realRunner(input, opts)), credits: { scrapecreators: 35, usd: 0.0421, via: 'treg' } }));
+  try {
+    assert.equal(scans.paidReady(), true);
+    assert.equal(scans.paidVia(), 'treg');
+    assert.match(scans.paidNote(), /up to 50 calls through treg, about \$0\.10/);
+    const before = spendLib.brandMonth(T).parts.trend;
+    const s = await scans.start(T, { link: 'calai.app', paid: true });
+    await scans.settled(s.id);
+    const done = scans.scan(s.id, T);
+    assert.equal(done.paid, true);
+    assert.equal(done.costUsd, 0.0421);
+    assert.equal(done.via, 'treg');
+    assert.equal(scans.paidLine(done), 'with the paid part through treg, 35 calls, $0.04');
+    assert.ok(Math.abs(spendLib.brandMonth(T).parts.trend - before - 0.0421) < 1e-9, 'in the treg data part of the spend');
+    spendLib.setLimits(T, { subcaps: { trend: 0.01 } });
+    await assert.rejects(scans.start(T, { link: 'calai.app', paid: true }), e => e.name === 'SpendCapError');
+    const r = await post('owner', { link: 'calai.app', paid: true });
+    assert.equal(r.status, 402);
+    assert.match((await r.json()).error, /cap reached/);
+    const free = await scans.start(T, { link: 'calai.app' });
+    assert.equal(free.paid, false, 'a free scan still runs at the cap');
+    await scans.settled(free.id);
+  } finally {
+    Object.assign(process.env, { TREG_TOKEN: '' });
+    scans.setRunner(fake);
+    spendLib.setLimits(T, { subcaps: { trend: null } });
+  }
+});
