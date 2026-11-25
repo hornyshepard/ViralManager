@@ -137,7 +137,7 @@ export function downloadsCard(s = downloads.summary(), { form = false } = {}) {
     <div class="stats">
       <div class="stat"><b>${n(s.total)}</b><span>of ${n(s.target)}, counted from ${day(s.from)}</span></div>
       <div class="stat"><b>${s.daysLeft}</b><span>${s.daysLeft === 1 ? 'day' : 'days'} left until ${day(s.until)}${s.todayIn ? ', from tomorrow' : ', today included'}</span></div>
-      <div class="stat"><b>${done ? 'Done' : n(s.perDay)}</b><span>${done ? 'the target is reached' : 'downloads a day needed from now'}</span></div>
+      <div class="stat"><b>${done ? 'Done' : n(s.perDay)}</b><span>${done ? 'the target is reached' : `${s.unit || 'downloads'} a day needed from now`}</span></div>
     </div>
     <p class="small">${s.last ? `Last day typed: ${day(s.last.day)}, ${plural(s.last.downloads, 'download', 'downloads')}.` : 'No day typed yet.'}${s.pace !== null && !done ? ` At the average so far (${n(s.average)} a day): about ${n(s.pace)} by ${day(s.until)}.` : ''}${s.signups || s.vouchers ? ` Sign-ups: ${n(s.signups)} · vouchers used: ${n(s.vouchers)}.` : ''}</p>
     ${s.missing.length ? missingLine(s) : ''}

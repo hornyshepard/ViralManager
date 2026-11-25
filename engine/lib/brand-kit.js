@@ -113,7 +113,8 @@ export const SCHEMA = {
     // empty values, so callers test target.metric for "no goal". An empty number (0) under a field's minimum (here value, ads.days)
     // means "not set": readers refuse with a sentence naming the kit field.
     target: { ...obj({
-      metric: { type: 'enum', values: ['downloads', 'vouchers'] },
+      // the same keys as lib/goal-metrics.js METRICS (test/goal-metrics.test.js)
+      metric: { type: 'enum', values: ['downloads', 'signups', 'store_visits', 'vouchers', 'followers', 'link_taps', 'views', 'custom'] },
       label: short('What the target counts, on the cards', 'Signal downloads'),
       room: short('What the target counts, in the room', 'Signal app downloads'),
       unit: short('The unit after the number', 'downloads'),

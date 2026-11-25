@@ -149,18 +149,20 @@ linksRouter.post('/links/downloads/delete', requireUser, linksOn, (req, res) => 
 });
 
 // ---------------------------------------------------------------- the brand's goal, set on Signal
-// { value: "1500", until: "YYYY-MM-DD", from? } sets this brand's target (lib/downloads.js saveGoal); { clear: true }
-// removes it. Each brand has its own: a new brand starts with none.
+// { metric?, name?, value: "1500", until: "YYYY-MM-DD", from? } sets this brand's target (lib/downloads.js saveGoal;
+// metric from lib/goal-metrics.js, name for a goal of its own); { clear: true } removes it. Each brand has its own: a new
+// brand starts with none.
 linksRouter.post('/signal/goal.json', requireUser, (req, res) => {
   const b = req.body || {};
   try {
     if (b.clear) { downloads.clearGoal(); return res.json({ ok: true, goal: null }); }
-    res.json({ ok: true, goal: downloads.saveGoal({ value: b.value, until: b.until, from: b.from }) });
+    res.json({ ok: true, goal: downloads.saveGoal({ metric: b.metric || undefined, name: b.name, value: b.value, until: b.until, from: b.from }) });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
 
 // ---------------------------------------------------------------- what the Signal dashboard types tonight
-// { day?, downloads?: "52" | "", accounts?: { <id>: { followers, vouchers } } }. The fields not sent keep their value:
+// { day?, downloads?: "52" | "", goal?: "120", accounts?: { <id>: { followers, vouchers } } }. goal is the total so far of a
+// goal of the brand's own (lib/downloads.js saveProgress), saved under today. The fields not sent keep their value:
 // the dashboard has no place for store visits or link clicks, so they are never wiped from here.
 linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
   const b = req.body || {};
@@ -172,6 +174,7 @@ linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
       const r = downloads.save({ ...old, day, downloads: b.downloads, source: old.source }, req.user.id);
       saved.downloads = r.downloads;
     }
+    if (b.goal !== undefined && String(b.goal).trim() !== '') saved.goal = downloads.saveProgress(b.goal, req.user.id).value;
     const accs = b.accounts && typeof b.accounts === 'object' ? b.accounts : {};
     saved.accounts = 0;
     for (const [id, v] of Object.entries(accs)) {
