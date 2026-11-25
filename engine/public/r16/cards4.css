@@ -205,10 +205,7 @@
 .b-note { margin: 18px 0 0; font: 600 17px/1.35 var(--sans); }
 .b-note span { color: rgba(28,26,27,.4); }
 
-@media (max-width: 1100px) {
-  .b-shell { padding: 12px 16px 120px; } .b-grid { grid-template-columns: 1fr 1fr; } .span3, .span4 { grid-column: span 1; } .span6, .span8 { grid-column: 1 / -1; }
-  .b-say { font-size: 28px; } .b-doors { grid-template-columns: repeat(3, 1fr); } .b-thumbs { grid-template-columns: repeat(3, 1fr); } .b-add { position: static; width: auto; margin-top: 20px; } .b-lane { overflow-x: auto; }
-}
+/* the narrow layouts live in dash.css, under 1024 px (25 Nov 2026) */
 .span12 { grid-column: 1 / -1; }
 
 }
