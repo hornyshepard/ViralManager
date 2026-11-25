@@ -5,6 +5,9 @@
      brand:   its name · the logo (optional) · ten questions, one per screen (lib/onboarding.js QUESTIONS, the plan of
               24 Nov 2026, piece 1a) · what we understood: six plain lines, each with "Not right" (piece 1c) · what
               Vetto would start with: Brand, Content, Growth, each Start here, Later or Not needed (piece 1d)
+              Since 25 Nov 2026, between those two: what we found. The website and accounts of question 7 are scanned
+              in the background from the moment the person goes past it (lib/brand-scan.js); each line of what was
+              found can be said to be off, like the lines of what we understood. No website, no scan, no step.
    One question per screen (17 Nov 2026, his ask: the card was too full, more steps are fine).
    One primary action per screen; every step can be taken back (Back, the browser's Back, Undo on a veto). The answers
    wait in this tab (sessionStorage) until the last step sends them; nothing is saved before. A preview (?preview=1)
@@ -25,7 +28,7 @@
   const KEY = `vetto-onb-${DATA.kind}${DATA.preview ? '-preview' : ''}-${DATA.email || ''}`;
   const fresh = () => (DATA.kind === 'account'
     ? { name: DATA.name || '', photo: DATA.photo || '' }
-    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {}, needs: {} });
+    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {}, needs: {}, scan: null, foundOff: {} });
   let D = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') || fresh(); } catch (e) { return fresh(); } })();
   const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* a private window: this page only */ } };
   const forget = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing kept */ } };
@@ -127,9 +130,19 @@
         <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>
         <p class="onb-foot">Vetto starts from these lines. You can change every one later, in Core.</p>`;
     },
+    // What we found (25 Nov 2026): what the brand's website and accounts already show, while the scan runs and after
+    found() {
+      return `${back('Back', 'data-go="understood"')}${rail('found')}<h1>What we found</h1>
+        <p class="onb-line">On your website${(ans('have').pick || []).includes('social') ? ' and accounts' : ''}, public data only. If a line is off, tap <b>Not right</b>.</p>
+        <ul class="onb-sum onb-und" id="onb-found" aria-live="polite"><li class="empty"><span>Looking…</span></li></ul>
+        <p class="onb-hint" id="onb-found-more" aria-live="polite"></p>
+        <small class="onb-hint" id="onb-err" aria-live="polite"></small>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>
+        <p class="onb-foot">Vetto keeps every source behind these lines. Nothing here changes your answers.</p>`;
+    },
     // What Vetto would start with (piece 1d): Brand, Content, Growth, each with its state and why; a tap moves it on
     needs() {
-      return `${back('Back', 'data-go="understood"')}${rail('needs')}<h1>Here’s what we’d start with</h1>
+      return `${back('Back', 'data-go="found"')}${rail('needs')}<h1>Here’s what we’d start with</h1>
         <p class="onb-line">You don’t need all three. Tap one to change it.</p>
         <div class="onb-needs" id="onb-needs" role="list" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
@@ -149,11 +162,29 @@
     const t = q.text, adds = t && t.adds ? `<div class="onb-adds">${t.adds.map((w) => `<button type="button" class="onb-add" data-add="${esc(w)}">+ ${esc(w.toLowerCase())}</button>`).join('')}</div>` : '';
     const words = t ? `<div data-q-text ${textShown(q, a) ? '' : 'hidden'}>${field(t.label, (t.long ? textarea({ name: 'text', value: a.text || '', placeholder: t.placeholder, rows: 3, max: t.max })
       : input({ name: 'text', value: a.text || '', placeholder: t.placeholder, max: t.max, spell: !t.link })) + adds, t.hint || '', { aside: q.options.length ? 'Optional' : '' })}</div>` : '';
+    // a second field, shown with its own option (question 7: the accounts, with "Social accounts")
+    const m = q.more, more = m ? `<div data-q-more ${pick.includes(m.when) ? '' : 'hidden'}>${field(m.label, input({ name: 'more', value: a[m.key] || '', placeholder: m.placeholder, max: m.max, spell: false }), m.hint || '', { aside: 'Optional' })}</div>` : '';
     return `${back('Back', `data-go="${prev}"`)}${rail(step)}<p class="onb-eyebrow">Question ${i + 1} of ${QS.length}</p>
       <h1 id="${lb}">${esc(q.q)}</h1><p class="onb-line">Why we ask: ${esc(q.why)}</p>
-      <form class="onb-form" id="onb-f" novalidate>${q.max > 1 ? `<span class="onb-label">Up to ${q.max}</span>` : ''}${opts}${words}
+      <form class="onb-form" id="onb-f" novalidate>${q.max > 1 ? `<span class="onb-label">Up to ${q.max}</span>` : ''}${opts}${words}${more}
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
         <div class="onb-acts">${primary(answered(q) ? 'Continue' : 'Skip for now')}</div></form>`;
+  }
+
+  // ---------- the brand scan (25 Nov 2026): the website and accounts of question 7, looked at in the background ----------
+  const haveNow = () => { const h = ans('have'), p = h.pick || [];
+    return { link: p.includes('website') ? (h.text || '').trim() : '', accounts: p.includes('social') ? (h.accounts || '').trim() : '' }; };
+  const scanWanted = () => !!haveNow().link;
+  const preQ = DATA.preview ? '?preview=1' : '';
+  // Starts a scan when the website or the accounts changed since the last one (paid: the owner's tap). Resolves to D.scan.
+  function startScan(paid = false) {
+    const k = JSON.stringify(haveNow());
+    if (!scanWanted()) { if (D.scan) { D.scan = null; D.foundOff = {}; keep(); } return Promise.resolve(null); }
+    if (!paid && D.scan && D.scan.key === k) return Promise.resolve(D.scan);
+    return fetch('/onboarding/scan', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ answers: D.answers || {}, paid, preview: !!DATA.preview }) })
+      .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not look at the website.');
+        D.scan = j.scan ? { id: j.scan.id, key: k } : null; D.foundOff = {}; keep(); return D.scan; }));
   }
 
   // ---------- each step's behaviour ----------
@@ -220,7 +251,74 @@
       fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
         .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.rows || []; paint(); }))
         .catch((e) => { list.innerHTML = '<li class="empty"><span>The lines could not be read. Vetto still starts from your answers.</span></li>'; err.textContent = e.message; err.className = 'onb-hint is-error'; });
-      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); go('needs'); };
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); go('found'); };
+    },
+    // What we found: the parts of the scan while it runs, then the lines; each line can be said to be off (reasons and/or
+    // words, kept with the brand). Continue never waits for the scan: it goes on in the background either way.
+    found() {
+      const list = $('#onb-found', card), more = $('#onb-found-more', card), err = $('#onb-err', card);
+      const say = (m) => { err.textContent = m; err.className = `onb-hint${m ? ' is-error' : ''}`; };
+      const STATE = { start: 'Looking…', done: 'Done', error: 'Could not read' };
+      let data = null, editing = null, off = [], timer = null, t0 = Date.now(), retried = false;
+      const offOf = (k) => { const o = (D.foundOff || {})[k]; return o && typeof o === 'object' && !Array.isArray(o) ? { why: o.why || [], text: o.text || '' } : { why: [], text: '' }; };
+      const running = () => {
+        const st = data.scan.stages || {};
+        list.innerHTML = data.stages.map(([k, l]) => { const x = st[k];
+          return `<li><b>${esc(l)}</b><span><small>${esc(x ? STATE[x.state] || x.state : 'Waiting')}</small></span></li>`; }).join('');
+        more.textContent = Date.now() - t0 > 60000 ? 'Still looking. You can go on: Vetto keeps looking and keeps what it finds.' : '';
+      };
+      const paint = () => {
+        const f = data.found, sc = data.scan;
+        if (sc.status !== 'done') {
+          list.innerHTML = `<li class="empty"><span>We could not read ${esc(sc.input || 'the website')}. Some sites keep robots out. Vetto starts from your answers.</span></li>`;
+          more.textContent = ''; return;
+        }
+        list.innerHTML = !f.lines.length ? '<li class="empty"><span>Your website does not show much from outside. Vetto starts from your answers.</span></li>'
+          : f.lines.map((l) => {
+            const o = offOf(l.key), isOff = o.why.length || o.text;
+            if (editing === l.key) return `<li class="editing"><b>${esc(l.label)}</b><span>
+              <span class="onb-label">What's off?</span><span class="onb-opts" role="group" aria-label="What's off?">${(DATA.foundReasons || []).map((x) => `<button type="button" class="onb-opt" data-off="${esc(x)}" aria-pressed="${off.includes(x)}">${esc(x)}</button>`).join('')}</span>
+              ${textarea({ name: 'fix', value: o.text, rows: 2, max: 300, label: `${l.label}: what is right, in your words` })}
+              <span class="onb-und-acts">${quiet('Save', 'data-save')}${quiet('Cancel', 'data-cancel')}</span></span></li>`;
+            const note = [l.likely ? 'Likely, not sure' : '', isOff ? `Off: ${[...o.why.map((x) => x.toLowerCase()), o.text].filter(Boolean).join(', ')}` : ''].filter(Boolean).join(' · ');
+            return `<li><b>${esc(l.label)}</b><span>${esc(l.text)}${note ? `<small>${esc(note)}</small>` : ''}</span>
+              <em>${isOff ? quiet('Undo', `data-undo="${esc(l.key)}"`) : quiet('Not right', `data-fix="${esc(l.key)}"`)}</em></li>`;
+          }).join('');
+        $$('[data-fix]', list).forEach((b) => (b.onclick = () => { editing = b.dataset.fix; off = [...offOf(editing).why]; paint(); $('textarea', list)?.focus(); }));
+        $$('[data-off]', list).forEach((b) => (b.onclick = () => { const x = b.dataset.off; off = off.includes(x) ? off.filter((y) => y !== x) : [...off, x]; b.setAttribute('aria-pressed', String(off.includes(x))); }));
+        $$('[data-undo]', list).forEach((b) => (b.onclick = () => { const o = { ...(D.foundOff || {}) }; delete o[b.dataset.undo]; D.foundOff = o; keep(); paint(); }));
+        const t = $('textarea', list);
+        if (t) {
+          const close = () => { editing = null; off = []; paint(); };
+          $('[data-save]', list).onclick = () => { const o = { ...(D.foundOff || {}) }, v = t.value.trim();
+            if (off.length || v) o[editing] = { why: off, text: v }; else delete o[editing]; D.foundOff = o; keep(); close(); };
+          $('[data-cancel]', list).onclick = close;
+          t.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+        }
+        // what could not be seen from outside; the paid look (ad libraries, account numbers) only when the owner taps it
+        if (!f.paidChecked && data.paidReady) {
+          more.innerHTML = `${esc(`${f.unseen} things could not be checked from outside, like your ads and the numbers of your accounts.`)} ${quiet(`Check them too · up to ${data.maxCredits} credits`, 'data-paid')}`;
+          const pb = $('[data-paid]', more);
+          pb.onclick = () => { pb.disabled = true; startScan(true).then(() => { t0 = Date.now(); poll(); }).catch((e) => { pb.disabled = false; say(e.message); }); };
+        } else more.textContent = f.unseen ? `${f.unseen} things could not be checked from outside. Vetto keeps the list.` : '';
+      };
+      const poll = () => {
+        if (!list.isConnected) return;
+        if (!D.scan) { startScan().then((sc) => (sc ? poll() : go('needs', true))).catch((e) => say(e.message)); return; }
+        const id = D.scan.id;
+        fetch(`/onboarding/scan/${encodeURIComponent(id)}.json${preQ}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+          .then((r) => r.json().then((j) => {
+            if (!list.isConnected || !D.scan || D.scan.id !== id) return;
+            // a scan the server no longer has (a preview's, after a restart): look again, once
+            if (r.status === 404 && !retried) { retried = true; D.scan = null; keep(); poll(); return; }
+            if (!r.ok) throw new Error(j.error || 'Vetto could not read what it found.');
+            data = j;
+            if (j.scan.status === 'running') { running(); timer = setTimeout(poll, 1200); } else paint();
+          }))
+          .catch((e) => say(e.message));
+      };
+      poll();
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); clearTimeout(timer); go('needs'); };
     },
     needs() {
       const box = $('#onb-needs', card), btn = $('.onb-primary', card), err = $('#onb-err', card);
@@ -246,7 +344,8 @@
         .catch((e) => { box.innerHTML = ''; err.textContent = e.message; err.className = 'onb-hint is-error'; });
       $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return;
         const picked = Object.fromEntries(rows.map((n) => [n.key, stateOf(n)]));
-        send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {}, needs: picked }, btn); };
+        send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {}, needs: picked,
+          found: D.scan && /^\d+$/.test(String(D.scan.id)) ? { scan: D.scan.id, off: D.foundOff || {} } : null }, btn); };
     },
   };
   function wireQuestion(step) {
@@ -255,8 +354,9 @@
     const ex = q.exclusive || [];
     const save = (p) => { D.answers = { ...(D.answers || {}), [q.key]: { ...ans(q.key), ...p } }; keep(); btn.textContent = answered(q) ? 'Continue' : 'Skip for now'; };
     const say = (m) => { err.textContent = m; err.className = `onb-hint${m ? ' is-error' : ''}`; };
+    const mbox = $('[data-q-more]', f), mt = mbox && $('[name=more]', mbox);
     const paint = (pick) => { $$('.onb-opt', f).forEach((b) => { const on = pick.includes(b.dataset.v); b.setAttribute(q.max === 1 ? 'aria-checked' : 'aria-pressed', String(on)); if (q.max === 1) b.tabIndex = on ? 0 : -1; });
-      if (box) box.hidden = !textShown(q, { pick }); };
+      if (box) box.hidden = !textShown(q, { pick }); if (mbox) mbox.hidden = !pick.includes(q.more.when); };
     const toggle = (v) => {
       let pick = [...(ans(q.key).pick || [])];
       if (q.max === 1) pick = [v];
@@ -266,6 +366,7 @@
       say(''); save({ pick }); paint(pick);
       // a field that has just appeared ("Something else", "Website") is where the words go next
       if (t && q.text.when === v && pick.includes(v)) setTimeout(() => t.focus({ preventScroll: true }), 30);
+      else if (mt && q.more.when === v && pick.includes(v)) setTimeout(() => mt.focus({ preventScroll: true }), 30);
     };
     $$('.onb-opt', f).forEach((b) => (b.onclick = () => toggle(b.dataset.v)));
     const group = $('[role=radiogroup]', f);
@@ -274,10 +375,11 @@
         const to = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1 }[e.key]; if (to === undefined) return; e.preventDefault();
         const b = items[(to + items.length) % items.length]; b.focus(); toggle(b.dataset.v); }; }
     if (t) t.oninput = () => save({ text: t.value });
+    if (mt) mt.oninput = () => save({ [q.more.key]: mt.value });
     // "+ age", "+ job", "+ city": a new line that starts with the word, the cursor after it
     $$('[data-add]', f).forEach((b) => (b.onclick = () => { const v = t.value.replace(/\s+$/, '');
       t.value = `${v}${v ? '\n' : ''}${b.dataset.add}: `; save({ text: t.value }); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }));
-    f.onsubmit = (e) => { e.preventDefault(); go(next); };
+    f.onsubmit = (e) => { e.preventDefault(); if (q.more) startScan(); go(next); };
     const first = q.options.length ? $('.onb-opt[aria-checked="true"], .onb-opt[aria-pressed="true"], .onb-opt', f) : t;
     if (first) setTimeout(() => first.focus({ preventScroll: true }), 60);
   }
@@ -295,8 +397,8 @@
   }
 
   // ---------- routing: ?step=…, with the browser's Back ----------
-  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood', 'needs'];
-  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', brand: 'Your brand', logo: 'The logo', understood: 'What we understood', needs: 'Where we start',
+  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood', 'found', 'needs'];
+  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', brand: 'Your brand', logo: 'The logo', understood: 'What we understood', found: 'What we found', needs: 'Where we start',
     ...Object.fromEntries(QS.map((q) => [QSTEP(q), q.short])) };
   // ---------- the dots beside "vetto" (17 Nov 2026, his ask): done and now full, the rest faint. Going to the next step a
   // drop runs from one dot to the next and fills it; going back, it runs back ----------
@@ -328,7 +430,7 @@
 
   function draw(step) {
     stepDots(ORDER.indexOf(step));
-    card.classList.toggle('wide', ['understood', 'needs'].includes(step));
+    card.classList.toggle('wide', ['understood', 'found', 'needs'].includes(step));
     const q = qOf(step);
     card.innerHTML = q ? question(step) : STEPS[step]();
     if (!STILL) { card.classList.remove('onb-in'); void card.offsetWidth; card.classList.add('onb-in'); }
@@ -343,6 +445,8 @@
     document.title = `${TITLES[step]} · Vetto`;
   }
   function go(step, replace = false) {
+    // no website, nothing was looked at: "What we found" is stepped over, both ways
+    if (step === 'found' && !scanWanted()) step = at > ORDER.indexOf('found') ? 'understood' : 'needs';
     const u = new URL(location.href); u.searchParams.set('step', step);
     history[replace ? 'replaceState' : 'pushState']({ step }, '', u); draw(step);
   }

@@ -184,3 +184,70 @@ test('GET /core/scan.json answers with the latest scan; another brand never sees
   const theirs = await (await get('feedme', '/core/scan.json', 'feedme')).json();
   assert.notEqual(theirs.latest?.id, mine.latest.id);
 });
+
+// ---------------------------------------------------------------- piece 2: the onboarding
+const onb = await import('../lib/onboarding.js');
+const postOnb = (cookie, url, body) => fetch(base + url, { method: 'POST', headers: { cookie, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+const getOnb = (cookie, url) => fetch(base + url, { headers: { cookie, accept: 'application/json' } });
+const HAVE = { have: { pick: ['website', 'social'], text: 'calai.app', accounts: 'tiktok.com/@calai, instagram.com/calai.app' } };
+
+test('what we found: the strongest active channels, then the accounts and the founders, each with its evidence', () => {
+  const f = scans.found({ summary: scans.summary(CALAI), paid: false });
+  const channels = f.lines.filter(l => !['accounts', 'founders'].includes(l.key));
+  assert.ok(channels.length <= scans.FOUND_MAX);
+  assert.equal(channels[0].strength, 3);
+  assert.equal(f.lines.find(l => l.key === 'paid_meta').label, 'Meta ads');
+  assert.match(f.lines.find(l => l.key === 'accounts').text, /TikTok @/);
+  assert.match(f.lines.find(l => l.key === 'founders').text, /Zach Yadegari/);
+  assert.ok(!f.lines.find(l => l.key === 'founders').text.includes('Babak'), 'only three founders are kept, the fourth is left out');
+  assert.equal(f.paidChecked, false);
+  assert.ok(f.unseen > 0);
+  assert.deepEqual(scans.found(null).lines, []);
+});
+
+test('a preview scan lives in memory only, is free, and is its brand\'s', async () => {
+  const before = one('SELECT COUNT(*) AS n FROM brand_scans WHERE brand_id = ?', T).n;
+  const s = await scans.start(T, { link: 'calai.app', paid: true, preview: true, userId: 7 });
+  assert.match(String(s.id), /^p\d+$/);
+  await scans.settled(s.id);
+  assert.equal(one('SELECT COUNT(*) AS n FROM brand_scans WHERE brand_id = ?', T).n, before, 'no row kept');
+  const p = scans.scan(s.id, T);
+  assert.equal(p.status, 'done');
+  assert.equal(p.paid, false);
+  assert.equal(p.preview, true);
+  assert.equal(scans.scan(s.id, 1), null, 'another brand never sees it');
+});
+
+test('question 7 keeps the accounts only with "Social accounts", and the scan needs the website', () => {
+  assert.equal(onb.answers(HAVE).have.accounts, 'tiktok.com/@calai, instagram.com/calai.app');
+  assert.equal(onb.answers({ have: { pick: ['website'], text: 'calai.app', accounts: 'tiktok.com/@calai' } }).have.accounts, undefined);
+  assert.deepEqual(onb.scanInput(onb.answers(HAVE)), { link: 'calai.app', accounts: 'tiktok.com/@calai, instagram.com/calai.app' });
+  assert.deepEqual(onb.scanInput(onb.answers({ have: { pick: ['social'], accounts: 'tiktok.com/@calai' } })).link, '');
+});
+
+test('the owner setting a brand up scans it, sees what was found, and keeps the lines said to be off', async () => {
+  const fresh = Number(run(`INSERT INTO brands (slug, name) VALUES ('scanme', 'Scan Me')`).lastInsertRowid);
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Owner new', 'member', 'tok-scan-new', CURRENT_TIMESTAMP)`).lastInsertRowid);
+  run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, fresh, 'owner', 'm-scan-new');
+  const me = await login(uid);
+  assert.deepEqual(await (await postOnb(me, '/onboarding/scan', { answers: { have: { pick: ['social'], accounts: 'tiktok.com/@x' } } })).json(), { skip: 'no website' });
+  calls.length = 0;
+  const r = await postOnb(me, '/onboarding/scan', { answers: HAVE, paid: true });
+  assert.equal(r.status, 200);
+  const { scan } = await r.json();
+  assert.deepEqual(scan.handles, { tiktok: 'calai', instagram: 'calai.app' });
+  assert.equal(scan.paid, false, 'no key here');
+  await scans.settled(scan.id);
+  const g = await (await getOnb(me, `/onboarding/scan/${scan.id}.json`)).json();
+  assert.equal(g.scan.status, 'done');
+  assert.ok(g.found.lines.length > 2);
+  assert.equal(g.stages[0][0], 'website');
+  assert.equal((await getOnb(cookies.owner, `/onboarding/scan/${scan.id}.json`)).status, 404, 'another brand\'s owner cannot read it');
+  assert.equal((await postOnb(cookies.editor, '/onboarding/scan', { answers: HAVE })).status, 403, 'not the owner of a brand being set up');
+  const save = await postOnb(me, '/onboarding/brand', { name: 'Scan Me', answers: HAVE,
+    found: { scan: scan.id, off: { paid_meta: { why: ['Out of date', 'made up'], text: 'We paused Meta in October' }, nothing: {} } } });
+  assert.equal(save.status, 200, await save.clone().text());
+  const kept = JSON.parse(one(`SELECT value FROM brand_settings WHERE brand_id = ? AND key = 'found'`, fresh).value);
+  assert.deepEqual(kept, { scan: scan.id, off: { paid_meta: { why: ['Out of date'], text: 'We paused Meta in October' } } });
+  assert.equal(onb.foundChoice({ scan: scan.id }, T), null, 'a scan of another brand is not kept');
+});
