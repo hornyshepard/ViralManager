@@ -38,6 +38,10 @@ a { color: inherit; text-decoration: none; }
 
 /* ---------- the shell ---------- */
 .b-shell { max-width: 1440px; min-width: 1280px; padding: 18px 40px 160px; }
+/* 25 Nov 2026: from 1024 px the shell fits the window, so a small laptop no longer loses the blocks on the right (main,
+   style.css, clips what passes its edge). Under 1024 it stays a 1280 px canvas until the blocks have their own
+   tablet and phone layouts. */
+@media (min-width: 1024px) { .b-shell { min-width: 0; } }
 .r16-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; }
 .r16-grid > .r16-b { min-width: 0; }
 .r16-bare { position: relative; display: flex; flex-direction: column; }
