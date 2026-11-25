@@ -36,6 +36,7 @@ export const BRAND_TABLES = [
   'reservations',
   // other modules
   'account_days',
+  'goal_days',      // the custom goal's totals per day (lib/goal-metrics.js)
   'ad_launches',
   'ad_suggestions',
   'adapt_files',

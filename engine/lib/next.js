@@ -280,8 +280,9 @@ export function flowNext(f, admin = true) {
 }
 
 // ---------------------------------------------------------------- Now: the month's target
-// The target Now shows (Option B, 8 Oct 2026): the brand kit's goal.target (lib/downloads.js goalOf), downloads or
-// vouchers. Both are read from /downloads (daily_downloads: the brand's own numbers, one source).
+// The target Now shows (Option B, 8 Oct 2026): the brand kit's goal.target (lib/downloads.js goalOf). A daily metric
+// (downloads, sign-ups, store visits, vouchers) is read from /downloads (daily_downloads); the others (followers, taps,
+// views, a goal of the brand's own) from lib/goal-metrics.js, with no days to type on Downloads.
 const dayMs = d => Date.parse(`${d}T12:00:00Z`);
 // "1-7 Oct" for days in a row, "1, 3 and 5 Oct" otherwise (at most 3 named, then "and N more").
 export function daysText(days) {
@@ -303,8 +304,10 @@ export async function goalOf({ now = new Date() } = {}) {
   const t = downloads.goalOf();
   if (!t) return null;
   const kind = t.metric, g = { ...t, kind };
-  const s = downloads.summary({ now, goal: t });
-  const total = kind === 'vouchers' ? s.vouchers : s.total;
+  const today = downloads.todayOf(now);
+  const s = downloads.summary({ now, goal: t }) || { total: downloads.progress({ now, goal: t }) ?? 0, today, todayIn: false, missing: [],
+    daysLeft: Math.max(0, Math.round((dayMs(g.until) - dayMs([today, g.from].sort().pop())) / 86400000) + 1) };
+  const total = s.total;
   const left = Math.max(0, g.target - total);
   const perDay = left === 0 ? 0 : s.daysLeft ? Math.ceil(left / s.daysLeft) : left;
   const span = (dayMs(g.until) - dayMs(g.from)) / 86400000 + 1;

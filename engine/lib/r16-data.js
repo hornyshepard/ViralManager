@@ -5,7 +5,8 @@
 import { one, all, run, today } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
-import { goalOf } from './downloads.js';
+import { goalOf, progress } from './downloads.js';
+import { METRICS } from './goal-metrics.js';
 import { week } from './measure.js';
 import * as links from './links.js';
 import { hubCard } from './tiktok-dashboard.js';
@@ -93,7 +94,12 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     downloads: dl && dl.rows ? Number(dl.n) || 0 : null,
     // null for a brand with no goal of its own: the pages say "No goal yet" and offer to set one, never another brand's
     goal: g?.target ?? null, goalDay: g?.until ?? null, goalFrom: g?.from ?? null,
+    // what the goal counts (lib/goal-metrics.js) and where it stands: progress null = nothing has come in yet
+    goalMetric: g?.metric ?? null, goalLabel: g?.label ?? null, goalUnit: g?.unit ?? null, goalDaily: g ? g.daily : null,
+    progress: g ? safe(() => progress({ now, goal: g }), null) : null,
   };
+  // the choices of the goal form on Signal
+  const goalMetrics = Object.entries(METRICS).map(([key, m]) => ({ key, label: m.label, unit: m.unit, from: m.from }));
 
   // Signal: tonight's numbers as the engine holds them (typed on the dashboard or on Numbers), and what came back this
   // week (lib/measure.js), the first red row first
@@ -101,6 +107,8 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   const tonight = {
     day: t,
     downloads: safe(() => one('SELECT downloads FROM daily_downloads WHERE day = ? AND brand_id = ?', t, B())?.downloads ?? null, null),
+    // a goal of the brand's own: the total so far typed today (lib/goal-metrics.js goal_days)
+    goal: g?.metric === 'custom' ? safe(() => one('SELECT value FROM goal_days WHERE day = ? AND brand_id = ?', t, B())?.value ?? null, null) : null,
     accounts: Object.fromEntries(q('SELECT account_id, followers, vouchers FROM account_days WHERE day = ? AND brand_id = ?', [], t, B()).map(r => [r.account_id, { followers: r.followers, vouchers: r.vouchers }])),
     posted: Object.fromEntries(q(`SELECT account_id, COUNT(*) AS n FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = ? AND account_id IS NOT NULL GROUP BY account_id`, [], B(), t).map(r => [r.account_id, r.n])),
   };
@@ -127,7 +135,7 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     lastSeen: user ? lastSeen(user.id, now) : today(now),
     people: q('SELECT name FROM users ORDER BY id').map(r => r.name),
     me: user ? user.name : null,
-    radar, units, batches, productions, proposals, accounts, metrics,
+    radar, units, batches, productions, proposals, accounts, metrics, goalMetrics,
     campaigns: has('campaigns') ? n1('SELECT COUNT(*) AS n FROM campaigns WHERE brand_id = ? AND archived_at IS NULL', B()) : 0,
     // the latest saves' covers (routes/radar.js /radar/:id/cover), for the fan and the thumbs
     thumbs: q('SELECT id FROM radar_items WHERE brand_id = ? AND archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 6', [], B()).map(r => `/radar/${r.id}/cover`),
