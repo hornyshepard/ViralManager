@@ -12,6 +12,8 @@ import { Router } from 'express';
 import { html, raw, page, assetV } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as onb from '../lib/onboarding.js';
+import { run } from '../lib/db.js';
+import { addOwnBrand } from '../lib/invitations.js';
 
 export const onboardingRouter = Router();
 
@@ -62,6 +64,14 @@ onboardingRouter.get('/onboarding/brand', requireUser, (req, res) => {
   const preview = isPreview(req), d = onb.due(req.user, req.session);
   if (!preview && d !== 'brand') return res.redirect(d === 'account' ? '/onboarding/account' : '/');
   res.send(shell(req, 'Your brand', { kind: 'brand', preview, ...onb.brandState(req.user, req.session) }));
+});
+
+// Add a brand (the account menu): a new brand of your own, then its whole onboarding. The session opens it now.
+onboardingRouter.post('/onboarding/new-brand', requireUser, (req, res) => {
+  const b = addOwnBrand(req.user);
+  if (req.session?.sid) run('UPDATE sessions SET brand_id = ? WHERE id = ?', b.id, req.session.sid);
+  if (req.session) req.session.bid = b.id;
+  res.redirect('/onboarding/brand');
 });
 
 onboardingRouter.post('/onboarding/account', requireUser, (req, res) => {

@@ -116,7 +116,7 @@ function experimentCard(r, money) {
         <label>Round <input name="round" inputmode="numeric" maxlength="2" value="${nextRound}"></label>
         <label>Kind <select name="kind">${Object.entries(ex.KINDS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></label>
         <label>Link code <input name="code" maxlength="30" pattern="[a-z0-9_]{1,30}" placeholder="hr_r1_a"></label>
-        <label class="span2">Sends to, for a new code (optional) <input name="target" maxlength="400" placeholder="${(brandCtx().links?.target || 'https://').replace('{code}', '<code>')}"></label>
+        <label class="span2">Sends to, for a new code (optional) <input name="target" maxlength="400" placeholder="${(ex.defaultTarget() || 'https://').replace('{code}', '<code>')}"></label>
         <div class="form-actions"><button class="primary">Add the arm</button></div>
       </form>
       <p class="small muted">A code that is not a link yet is made here, under Links. One code per arm, so each arm's clicks are its own.</p>
@@ -134,16 +134,24 @@ function experimentCard(r, money) {
   </section>`;
 }
 
-const newCard = (open) => html`<section class="card" id="new"><details ${open ? raw('open') : ''}><summary><b>A new experiment</b></summary>
+// The brand is the test and its onboarding is the brief (25 Nov 2026): the first experiment starts from what Vetto
+// understood about this brand, named after it, its links sending to the website the onboarding gave.
+function newCard(first, brandName) {
+  const { lines, site } = ex.brief();
+  return html`<section class="card" id="new"><details ${first ? raw('open') : ''}><summary><b>${first ? `Start ${brandName}'s test` : 'Another experiment in this brand'}</b></summary>
+  ${first && lines.length ? html`<p class="small">What Vetto understood from the onboarding, the brief of this test:</p>
+    <ul class="small">${lines.map(l => html`<li><b>${l.label}</b>: ${l.text}</li>`)}</ul>` : ''}
+  ${first && !lines.length ? html`<p class="small muted">This brand has no onboarding answers yet. The owner answers them first, so Vetto knows what the brand is for: <a href="/onboarding/brand">the brand onboarding</a>.</p>` : ''}
   <form method="post" action="/experiments" class="grid-form">
-    <label>Name <input name="name" required maxlength="80" placeholder="Shop · Hongry Royalty"></label>
-    <label>What counts as revenue <input name="outcome" maxlength="60" placeholder="Buy with an email"></label>
-    <label>Worth of one <input name="value_each" inputmode="decimal" maxlength="12" placeholder="the product's price"></label>
-    <label class="span2">Research question <input name="question" maxlength="300" placeholder="Do people who see our content want the merch enough to leave an email at Buy?"></label>
-    <div class="form-actions"><button class="primary">Start the experiment</button></div>
+    <label>Name <input name="name" required maxlength="80" value="${first ? brandName : ''}" placeholder="${brandName}"></label>
+    <label>What counts as revenue <input name="outcome" maxlength="60" placeholder="Buy with an email, a sale, a Plus tap"></label>
+    <label>Worth of one <input name="value_each" inputmode="decimal" maxlength="12" placeholder="the price, or the commission"></label>
+    <label class="span2">Research question <input name="question" maxlength="300" placeholder="What this test answers with a number"></label>
+    <div class="form-actions"><button class="primary">Start the test</button></div>
   </form>
-  <p class="small muted">The A/B rule, fixed before the ads: both arms past ${n(ex.RULE.minImpressions)} impressions, and one with at least ${ex.RULE.ratio}× the clicks per dollar of the other. Otherwise “no winner yet”, and the cheaper arm stays.</p>
+  <p class="small muted">${site ? html`Its links send to <code>${site}</code> unless an arm says otherwise. ` : ''}The A/B rule, fixed before the ads: both arms past ${n(ex.RULE.minImpressions)} impressions, and one with at least ${ex.RULE.ratio}× the clicks per dollar of the other. Otherwise “no winner yet”, and the cheaper arm stays.</p>
 </details></section>`;
+}
 
 // ---------------------------------------------------------------- Claude's key (routes/api.js, tools/vetto-mcp)
 // The person's own key in this brand: memberships.api_token. The same token is the iPhone Shortcut's in this brand.
@@ -176,11 +184,11 @@ experimentsRouter.get('/experiments', requireUser, (req, res) => {
   const list = ex.reports();
   const across = acrossBrands(req);
   res.send(page(req, 'Experiments', html`${flash(req)}
-    ${pageHead({ title: 'Experiments', lead: 'Revenue per ad dollar for each test, and the A/B call of each round by a rule fixed before the money. Vetto counts; it spends nothing.' })}
+    ${pageHead({ title: 'Experiments', lead: 'Revenue per ad dollar for each test, and the A/B call of each round by a rule fixed before the money. Each test is its own brand: add one from your account menu, and its onboarding is the brief. Vetto counts; it spends nothing.' })}
     ${tabs(signalTabs(), req.path)}
     ${acrossCard(across, money)}
     ${list.map(r => experimentCard(r, money))}
-    ${newCard(!list.length)}
+    ${newCard(!list.length, req.brand?.name || 'this brand')}
     ${keyCard(req)}`));
 });
 

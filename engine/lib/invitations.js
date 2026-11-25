@@ -73,6 +73,18 @@ function newBrand(user, now) {
   return { id: Number(id), slug };
 }
 
+// A brand of their own for a person already in Vetto (25 Nov 2026: each test is its own brand): they own it, it opens
+// next, and the onboarding gate takes them through the whole brand onboarding (name, logo, the ten questions, what we
+// understood, what Vetto starts with), as for an invited newcomer. Returns { id, slug }.
+export function addOwnBrand(user, { now = Date.now() } = {}) {
+  return tx(() => {
+    const b = newBrand(user, now);
+    run('INSERT INTO memberships (user_id, brand_id, role, created_at) VALUES (?, ?, ?, ?)', user.id, b.id, 'owner', iso(now));
+    run('UPDATE users SET last_brand_id = ? WHERE id = ?', b.id, user.id);
+    return b;
+  });
+}
+
 // After the right join code: the person (made now, or the email's own account), their place in the brand (or their
 // new brand), the invitation used. Returns { user, brandSlug }, or null when the invitation ended in the meantime.
 export function acceptInvitation(invitationId, { name = '', now = Date.now() } = {}) {

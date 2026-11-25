@@ -420,10 +420,12 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
     </div></div></header>${veilMap(f, path)}`;
 }
 // The brand switcher (D6): only for a person who can open more than one brand. Each brand opens on its own Hub.
+// "Add a brand" is there for everyone (25 Nov 2026: each test is its own brand): a new brand of your own, then its onboarding.
 function brandSwitch(user, brand) {
   const list = brandChoices(user);
-  if (list.length < 2) return '';
-  return html`<p class="menu-h">Brand</p>${list.map(b => html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`)}`;
+  const add = html`<form method="post" action="/onboarding/new-brand"><button class="link">+ Add a brand</button></form>`;
+  if (list.length < 2) return html`<p class="menu-h">Brand</p>${add}`;
+  return html`<p class="menu-h">Brand</p>${list.map(b => html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`)}${add}`;
 }
 
 export function tabs(list, path) {

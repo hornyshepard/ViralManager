@@ -113,13 +113,14 @@ test('a redirect inside a brand page keeps the brand in its address', async () =
   assert.equal(r.headers.get('location'), '/b/testbrand/ideas?a=1');
 });
 
-test('the page head names the brand for its links; the switcher shows only for more than one brand', async () => {
+test('the page head names the brand for its links; the switcher lists brands only for more than one, Add a brand always', async () => {
   const tess = await (await get('/b/testbrand/radar', users.tess.cookie)).text();
   assert.match(tess, /<meta name="vetto-brand" content="\/b\/testbrand" data-skip="[^"]+">/);
   assert.match(tess, /<script src="\/static\/fx\/brand-path\.js\?v=/);
-  assert.doesNotMatch(tess, /<p class="menu-h">Brand<\/p>/, 'one brand: no switcher');
+  assert.doesNotMatch(tess, /<a href="\/b\/testbrand\/"[^>]*>Test Brand<\/a>/, 'one brand: no list to switch in');
+  assert.match(tess, /<p class="menu-h">Brand<\/p><form method="post" action="\/onboarding\/new-brand">/, 'one brand: Add a brand');
   const bo = await (await get('/b/testbrand/radar', users.both.cookie)).text();
-  assert.match(bo, /<p class="menu-h">Brand<\/p><a href="\/b\/feedme\/" >FeedMe<\/a><a href="\/b\/testbrand\/" aria-current="true">Test Brand<\/a>/);
+  assert.match(bo, /<p class="menu-h">Brand<\/p><a href="\/b\/feedme\/" >FeedMe<\/a><a href="\/b\/testbrand\/" aria-current="true">Test Brand<\/a><form method="post" action="\/onboarding\/new-brand">/);
   const skip = new RegExp(br.NOT_BRAND_SOURCE);
   for (const p of ['/login', '/static/x.css', '/b/feedme/', '/d/x', '/p/t', '/go/c', '/api/radar', '/legal/terms', '/onboarding/brand'])
     assert.ok(skip.test(p), `${p} keeps its address`);

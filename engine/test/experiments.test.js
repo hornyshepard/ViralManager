@@ -94,3 +94,29 @@ test('the page: start an experiment, add its arms, type a day, see the call', as
   r = await post(`/experiments/arms/${a}/stop`, {});
   assert.match(msg(r), /Stopped A · today/);
 });
+
+test('each test is its own brand: Add a brand makes one you own, opens it and sends you through its whole onboarding', async () => {
+  const before = one('SELECT COUNT(*) AS n FROM brands').n;
+  const r = await post('/onboarding/new-brand', {});
+  assert.equal(r.status, 302);
+  assert.equal(new URL(r.headers.get('location'), base).pathname, '/onboarding/brand');
+  assert.equal(one('SELECT COUNT(*) AS n FROM brands').n, before + 1);
+  const b = one('SELECT * FROM brands ORDER BY id DESC LIMIT 1');
+  assert.match(b.slug, /^new-/);
+  assert.equal(b.onboarded_at, null);
+  assert.equal(one('SELECT role FROM memberships WHERE user_id = 1 AND brand_id = ?', b.id).role, 'owner');
+  // any page now goes to the brand onboarding first, as for an invited newcomer
+  const home = await fetch(`${base}/`, { redirect: 'manual', headers: { cookie, accept: 'text/html' } });
+  assert.match(home.headers.get('location') || '', /\/onboarding\/brand/);
+  const { withBrand } = await import('../lib/brand-context.js');
+  // the onboarding is the test's brief: what Vetto understood, and the website its links send to
+  run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'understood', ?), (?, 'link', 'hongryroyalty.com')`,
+    b.id, JSON.stringify([{ key: 'what', label: 'What you sell', text: 'Merch for people who are always hungry', by: 'vetto' }]), b.id);
+  withBrand({ id: b.id }, () => {
+    assert.deepEqual(ex.brief(), { lines: [{ key: 'what', label: 'What you sell', text: 'Merch for people who are always hungry', by: 'vetto' }], site: 'https://hongryroyalty.com' });
+    const e = ex.create({ name: 'Hongry Royalty', outcome: 'Buy with an email', value_each: 29 });
+    const a = ex.addArm(e.id, { label: 'A · character', code: 'hr_brief_a' });
+    assert.equal(one('SELECT target FROM tracked_links WHERE id = ?', a.link_id).target, 'https://hongryroyalty.com', 'the link sends to the website from the onboarding');
+  });
+  run('UPDATE sessions SET brand_id = 1'); run('UPDATE users SET last_brand_id = 1 WHERE id = 1');
+});

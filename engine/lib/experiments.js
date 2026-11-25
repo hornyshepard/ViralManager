@@ -54,6 +54,18 @@ export function linksOn() {
   return true;
 }
 
+// What the brand's onboarding told Vetto (lib/onboarding.js saveBrand): the website, and "What we understood", the
+// six lines said back to the owner. A test starts from them: the brand is the test, the onboarding is its brief.
+const setting = key => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', B(), key)?.value ?? null;
+export function brief() {
+  let lines = [];
+  try { lines = JSON.parse(setting('understood') || '[]').filter(l => l?.text); } catch { lines = []; }
+  const site = String(setting('link') || '').trim();
+  return { lines, site: site ? (/^https?:\/\//i.test(site) ? site.replace(/^http:/i, 'https:') : `https://${site}`) : null };
+}
+// Where a new arm's link sends when the team says nothing: the brand kit's link, else the website from the onboarding.
+export const defaultTarget = () => brandCtx().links?.target || brief().site;
+
 export function create({ name, question, outcome, value_each } = {}, userId = null) {
   const n = text(name, 80);
   if (!n) throw new Error('Give the experiment a name, e.g. "Shop · Hongry Royalty".');
@@ -85,8 +97,9 @@ export function addArm(experimentId, { label, round, kind, code, target } = {}, 
   let link = null;
   if (c) {
     link = links.byCode(c);
-    if (!link && !String(target ?? '').trim() && !brandCtx().links?.target) throw new Error(`The brand has no default address for its links: say where ${c} sends (https://…).`);
-    if (!link) link = links.add({ code: c, label: `${e.name} · ${l}`, kind: kind === 'organic' ? 'other' : 'ad', target }, userId);
+    const to = String(target ?? '').trim() || (brandCtx().links?.target ? '' : brief().site || '');
+    if (!link && !to && !brandCtx().links?.target) throw new Error(`The brand has no website yet: say where ${c} sends (https://…).`);
+    if (!link) link = links.add({ code: c, label: `${e.name} · ${l}`, kind: kind === 'organic' ? 'other' : 'ad', target: to }, userId);
     if (one('SELECT 1 FROM experiment_arms WHERE link_id = ? AND brand_id = ? AND stopped_at IS NULL', link.id, B())) throw new Error(`${c} already measures another arm. Give this arm its own code.`);
   }
   const r = Math.max(1, Math.min(20, Math.round(Number(round) || 1)));
