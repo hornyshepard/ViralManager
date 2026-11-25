@@ -290,7 +290,7 @@ test('an owner can see both onboardings again with ?onboarding=, and nothing is 
 
 test('the tour: in the menu on every framed page, its script loaded, its stops on the round 16 pages', async () => {
   const t = await (await get('/radar', await login(1))).text();
-  assert.match(t, /<a href="\/\?tour=1" data-tour-start>Take the tour<\/a>/);
+  assert.match(t, /<a class="me-row" href="\/\?tour=1" data-tour-start[^>]*><span class="me-n">Take the tour<\/span>/);
   assert.match(t, /<script src="\/static\/fx\/tour\.js\?v=\w+" defer><\/script>/);
   const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'fx', 'tour.js'), 'utf8');
   const ids = [...js.matchAll(/\{ id: '(\w+)', space: '(\w+)'/g)].map(m => m[1]);

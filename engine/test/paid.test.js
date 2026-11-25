@@ -47,7 +47,7 @@ test('off by default: the Ideas tabs, the ⌘K list and the places stay as they 
   for (const u of ['/library', '/productions']) assert.doesNotMatch(tabsOf(await get(u)), /Paid ads/, u);
   const home = await get('/');
   assert.doesNotMatch(home, /Ideas · Paid ads/);
-  assert.match(home, /class="menu-pop r16-me-pop"[^>]*>[\s\S]*<a href="\/paid" >Paid ads<\/a>/);
+  assert.match(home, /class="r16-me-pop"[^>]*>[\s\S]*<a class="me-row" href="\/paid" data-pic="paid"[^>]*><span class="me-n">Paid ads<\/span>/);
   const h = await get('/paid');
   assert.match(h, /Paid measurement is off/);
   assert.match(h, /<button class="primary">Turn on<\/button>/);
