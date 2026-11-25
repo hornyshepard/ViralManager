@@ -27,7 +27,7 @@ const bar = here => html`<header class="fl-bar">
     <a href="/light#fl-tl-h" ${here === 'home' ? raw('aria-current="page"') : ''}>Spaces</a>
     <a class="button quiet" href="/" title="The full Vetto, as it is today">Advanced</a>
   </nav></header>`;
-const lightPage = (req, title, body, { script = false } = {}) => page(req, title, html`${assets(script)}<div class="fl-shell fl-in-app">${body}</div>`);
+const lightPage = (req, title, body, { script = false, horizon = false } = {}) => page(req, title, html`${assets(script)}${horizon ? raw(`<link rel="stylesheet" href="/static/horizon.css?v=${version('horizon.css')}">`) : ''}<div class="fl-shell fl-in-app">${body}</div>`);
 
 const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; return html`<span class="fl-chip ${tone}">${label}</span>`; };
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
@@ -41,11 +41,6 @@ const BLUEPRINTS = [
   ['A campaign from the post that worked, with ads', 'Campaign'],
   ['Every week, 3 carousels from the trends we saved', 'Every week'],
 ];
-const dayOf = at => {
-  const d = new Date(`${String(at).replace(' ', 'T')}Z`), today = new Date();
-  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
-  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-};
 // A space on the Timeline: its name, and its steps as a strip of dots in their spaces' colours (done ones filled).
 const strip = f => html`<span class="fl-strip" aria-hidden="true">${f.nodes.slice(0, 16).map(n => html`<i class="fl-dot ${n.state}" data-space="${flows.kindOf(n.kind)?.space || 'hub'}"></i>`)}</span>`;
 
@@ -56,34 +51,48 @@ const whereLine = f => {
   return [`${order.length} steps`, wait >= 0 ? `at ${wait + 1}, ${flows.kindOf(order[wait].kind).label}` : null, at].filter(Boolean).join(' · ');
 };
 
+// Horizon (24 Nov 2026, his pick from the Start study, vetto-start/horizon.html): a dark hill at the bottom of the screen,
+// a thin band of colour on its edge (the colours of the spaces the typed plan goes through), the ask in the middle, four
+// starts as words. Dawn on paper until 18:00, Night on the dark after it, by the device's clock (public/fx/horizon.js
+// moves from one to the other while the page is open). Your plans wait on the hill behind one line; Make it raises the
+// hill over the screen with the plan's name, then the plan opens. Without JavaScript it is the same form and the same
+// list, standing still.
+const START_WORDS = [['From a feeling', BLUEPRINTS[0][0]], ['Campaign', BLUEPRINTS[1][0]], ['Every week', BLUEPRINTS[2][0]]];
 flowsRouter.get('/light', requireUser, (req, res) => {
   const list = flows.list();
-  const days = [];
-  for (const f of list) { const d = dayOf(f.updated_at); (days.at(-1)?.[0] === d ? days.at(-1)[1] : days[days.push([d, []]) - 1][1]).push(f); }
+  const waiting = list.filter(f => f.status === 'waiting').length;
   res.send(lightPage(req, 'Start', html`
-    <section class="fl-home">
-      <h1>What do you want to make?</h1>
-      <form method="post" action="/flows/chat" class="fl-locus" id="fl-locus" role="search">
-        <label class="sr-only" for="fl-ask">What you want</label>
-        <input id="fl-ask" name="ask" maxlength="${flows.ASK_MAX}" required autocomplete="off" spellcheck="false"
-          placeholder="3 TikToks about ordering food with friends" aria-describedby="fl-read">
-        <kbd aria-hidden="true">⌘K</kbd>
-        <button class="primary">Make it</button>
-      </form>
-      <div class="fl-read" id="fl-read" aria-live="polite"></div>
-      ${msg(req)}
-      <nav class="fl-blueprints" aria-label="Start from">
-        ${BLUEPRINTS.map(([ask, label]) => html`<form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button class="fl-bp"><small>${label}</small>${ask}</button></form>`)}
-      </nav>
-      <form method="post" action="/flows/new" class="fl-scratch"><button class="quiet">Or start from scratch: an empty plan, your own steps</button></form>
+    <script>(() => { const q = new URLSearchParams(location.search).get('light'), h = new Date().getHours();
+      document.documentElement.classList.toggle('hz-night', q ? q === 'night' : h >= 18 || h < 6); })();</script>
+    <section class="hz" id="hz">
+      <canvas class="hz-ground" id="hz-ground" aria-hidden="true"></canvas>
+      <div class="hz-hero" id="hz-hero">
+        <h1 id="hz-title">What do you want to make?</h1>
+        <form method="post" action="/flows/chat" class="hz-locus" id="fl-locus" role="search">
+          <label class="sr-only" for="fl-ask">What you want</label>
+          <span class="hz-ghost" id="hz-ghost" aria-hidden="true"></span>
+          <input id="fl-ask" name="ask" maxlength="${flows.ASK_MAX}" required autocomplete="off" spellcheck="false"
+            placeholder="3 TikToks about ordering food with friends" aria-describedby="fl-read">
+          <button class="primary">Make it</button>
+        </form>
+        <p class="hz-read" id="fl-read" aria-live="polite"></p>
+        ${msg(req)}
+        <ul class="hz-starts" aria-label="Start from">
+          ${START_WORDS.map(([label, ask]) => html`<li><form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button type="submit" data-ask="${ask}" title="${ask}">${label}</button></form></li>`)}
+          <li><form method="post" action="/flows/new"><button type="submit" data-ask="" title="An empty plan, your own steps">From scratch</button></form></li>
+        </ul>
+      </div>
+      ${list.length ? html`<button type="button" class="hz-door" id="hz-door" aria-expanded="false" aria-controls="hz-plans">${waiting ? html`<i class="hz-wait"></i>` : ''}<span>Your plans · ${list.length}${waiting ? ` · ${waiting === 1 ? 'one waits' : `${waiting} wait`} for you` : ''}</span>
+        <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 7.5 6 4.5 9 7.5"/></svg></button>` : ''}
+      <section class="hz-plans" id="hz-plans" aria-labelledby="fl-tl-h">
+        <header><h2 id="fl-tl-h">Your plans</h2><button type="button" class="hz-close" id="hz-close">Back to start <kbd>Esc</kbd></button></header>
+        ${list.length ? html`<ul>${list.map((f, i) => html`<li style="--i:${i}"><a href="/flows/${f.id}" class="hz-plan">
+            <span class="hz-pn"><b>${f.name}</b><small>${whereLine(f)}</small></span>${strip(f)}${statusChip(f.status)}</a></li>`)}</ul>`
+        : html`<p class="hz-empty">Nothing yet. Say what you want, or pick a start.</p>`}
+      </section>
+      <div class="hz-made" id="hz-made" aria-live="polite"><h2 id="hz-made-h"></h2><p id="hz-made-p"></p></div>
     </section>
-    <section class="fl-timeline" aria-labelledby="fl-tl-h">
-      <h2 id="fl-tl-h">Your plans</h2>
-      ${days.length ? days.map(([d, fs]) => html`<h3>${d}</h3><ul>${fs.map(f => html`<li><a href="/flows/${f.id}" class="fl-space-row">
-          <b style="--vt: fl-space-${f.id}">${f.name}</b>${strip(f)}<span class="fl-meta">${whereLine(f)}</span>${statusChip(f.status)}</a></li>`)}</ul>`)
-      : html`<p class="fl-meta">Nothing yet. Say what you want above, or pick a start.</p>`}
-    </section>
-    <script src="/static/flows.js?v=${version('flows.js')}" defer></script>`));
+    <script type="module" src="/static/fx/horizon.js?v=${version('fx/horizon.js')}"></script>`, { horizon: true }));
 });
 
 // What Vetto understood, while the person types (no paid call: plain words, lib/flows.js preview).
