@@ -111,7 +111,8 @@ onboardingRouter.get('/onboarding/scan/:id.json', requireUser, (req, res) => {
   const s = who && scans.scan(req.params.id, who.brand);
   if (!s) return res.status(404).json({ error: 'No such scan.' });
   res.set('Cache-Control', 'no-store');
-  res.json({ scan: { id: s.id, status: s.status, stages: s.stages, paid: s.paid, error: s.error, input: s.input }, found: scans.found(s),
+  res.json({ scan: { id: s.id, status: s.status, stages: s.stages, paid: s.paid, error: s.error, input: s.input, writtenStatus: s.writtenStatus,
+    writtenError: s.written?.error || null }, found: scans.found(s),
     stages: scans.STAGES, paidReady: !who.preview && scans.paidReady(), maxCredits: scans.maxCredits() });
 });
 
