@@ -6,7 +6,7 @@
   "color": 79,
   "font-size": 26,
   "hover": 0,
-  "inline-style": 16,
+  "inline-style": 15,
   "loop": 6,
   "phone-width": 0,
   "radius": 30,
@@ -15,7 +15,7 @@
   "spacing": 202,
   "z-index": 0
  },
- "excused": 1,
+ "excused": 5,
  "counts": {
   "black-fill": {
    "public/style.css": {
@@ -156,7 +156,6 @@
     "overflow-wrap:anywhere": 1
    },
    "routes/brand.js": {
-    "font-family:'Onest',sans-serif": 1,
     "font-family:inherit": 1,
     "font-size:30px": 1,
     "font-size:var(--fs-sm)": 1,

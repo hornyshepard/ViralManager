@@ -8,29 +8,7 @@
 // The graph keeps the model of ngx-vflow and React Flow (external/, nothing copied): steps and lines from one step's
 // output to the next one's input, never into a start and never in a loop.
 // Every change is saved after a short pause to POST /flows/api/:id/save; Start runs the flow on the engine.
-// /light: while the person types in the Locus, what Vetto understood (GET /flows/api/read: plain words, nothing paid)
-// shows under it as the steps it would make, in their spaces' colours, with the picks and the cost before any yes.
-(() => {
-  const form = document.getElementById('fl-locus'), read = document.getElementById('fl-read');
-  if (!form || !read) return;
-  const input = form.querySelector('input');
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  let timer = 0, last = '';
-  input.addEventListener('input', () => {
-    clearTimeout(timer);
-    const q = input.value.trim();
-    if (q.length < 4) { read.innerHTML = ''; read.classList.remove('in'); return; }
-    timer = setTimeout(() => fetch(`/flows/api/read?ask=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => r.json()).then(j => {
-      if (!j.ok || q === last) return;
-      last = q;
-      read.innerHTML = `<p class="fl-meta">Vetto will make a plan with ${j.steps.length} steps · it stops ${j.picks} times for your pick${j.usd ? ` · about ${j.usd} USD, only after your yes` : ''}</p>
-        <ol class="fl-read-steps">${j.steps.map((s, i) => `<li data-space="${esc(s.space)}"><i class="fl-dot" data-space="${esc(s.space)}"></i>${esc(s.label)}</li>`).join('')}</ol>`;
-      read.classList.remove('in'); void read.offsetWidth; read.classList.add('in');
-    }).catch(() => {}), 250);
-  });
-  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); input.focus(); } });
-})();
-
+// /light has its own script since 24 Nov 2026 (public/fx/horizon.js).
 (() => {
   const host = document.getElementById('fl');
   if (!host) return;
