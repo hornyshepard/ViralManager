@@ -86,37 +86,58 @@ let runner = realRunner;
 export const setRunner = fn => { runner = fn || realRunner; };
 
 const pending = new Map(); // scan id → its promise, so a test (or a later piece) can wait for it
-export const settled = id => pending.get(Number(id)) ?? Promise.resolve();
+export const settled = id => pending.get(String(id)) ?? Promise.resolve();
 
 // What a failed scan leaves in brand_scans.error: short, and never a key.
 const short = e => String(e?.message || e || 'The scan failed.').replace(/[A-Za-z0-9_-]{32,}/g, '…').slice(0, 300);
 
+// An onboarding preview (?preview=1) promises that nothing entered is kept, so its scan lives in memory only: an id
+// "p<n>", the same row shape, gone after an hour or at a restart. It is always free.
+const previews = new Map();
+let previewSeq = 0;
+const PREVIEW_MS = 60 * 60 * 1000;
+const isPreviewId = id => /^p\d+$/.test(String(id));
+const prune = () => { const old = Date.now() - PREVIEW_MS; for (const [k, r] of previews) if (r.t < old && r.status !== 'running') previews.delete(k); };
+
 // Starts a scan of a brand and answers at once with its row; the work goes on in the background. A brand with a scan
 // still running gets that one back. paid: true only after a yes (the rule for money); without a key it changes nothing.
-export async function start(brandId, { link: input, handles: given, paid = false, userId = null } = {}) {
+export async function start(brandId, { link: input, handles: given, paid = false, userId = null, preview = false } = {}) {
   const brand = Number(brandId);
   if (!brand) throw new Error('No brand to scan.');
   const url = link(input);
   const accounts = await handles(given);
-  const busy = one(`SELECT id FROM brand_scans WHERE brand_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1`, brand);
-  if (busy) return scan(busy.id, brand);
-  const usePaid = Boolean(paid) && paidReady();
-  const id = Number(run(`INSERT INTO brand_scans (brand_id, input, handles, paid, status, stages, started_by) VALUES (?, ?, ?, ?, 'running', '{}', ?)`,
-    brand, url, JSON.stringify(accounts), usePaid ? 1 : 0, userId).lastInsertRowid);
+  const usePaid = Boolean(paid) && !preview && paidReady();
+  let id, patch;
+  if (preview) {
+    prune();
+    const busy = [...previews.values()].find(r => r.brand_id === brand && r.started_by === userId && r.status === 'running');
+    if (busy) return scan(busy.id, brand);
+    id = `p${++previewSeq}`;
+    const row = { id, brand_id: brand, input: url, handles: JSON.stringify(accounts), paid: 0, status: 'running', stages: '{}', bundle: null,
+      credits: null, error: null, started_by: userId, created_at: new Date().toISOString(), finished_at: null, preview: 1, t: Date.now() };
+    previews.set(id, row);
+    patch = fields => Object.assign(row, fields, fields.status ? { finished_at: new Date().toISOString() } : {});
+  } else {
+    const busy = one(`SELECT id FROM brand_scans WHERE brand_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1`, brand);
+    if (busy) return scan(busy.id, brand);
+    id = Number(run(`INSERT INTO brand_scans (brand_id, input, handles, paid, status, stages, started_by) VALUES (?, ?, ?, ?, 'running', '{}', ?)`,
+      brand, url, JSON.stringify(accounts), usePaid ? 1 : 0, userId).lastInsertRowid);
+    patch = fields => {
+      const keys = Object.keys(fields); // only this module's own column names, never a person's words
+      const set = keys.map(k => k + ' = ?').join(', ') + (fields.status ? ', finished_at = CURRENT_TIMESTAMP' : '');
+      run(`UPDATE brand_scans SET ${set} WHERE id = ? AND brand_id = ?`, ...keys.map(k => fields[k]), id, brand);
+    };
+  }
   const stages = {};
   const onStage = (stage, state, detail) => {
     stages[stage] = { state, ...(detail ? { detail: short(detail) } : {}), at: new Date().toISOString() };
-    run('UPDATE brand_scans SET stages = ? WHERE id = ? AND brand_id = ?', JSON.stringify(stages), id, brand);
+    patch({ stages: JSON.stringify(stages) });
   };
   const work = withBrand(brand, () => runner(url, { handles: accounts, maxCredits: usePaid ? maxCredits() : 0, onStage }))
-    .then(bundle => {
-      run(`UPDATE brand_scans SET status = 'done', bundle = ?, credits = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
-        JSON.stringify(bundle), bundle?.credits?.scrapecreators ?? null, id, brand);
-    }, e => {
-      run(`UPDATE brand_scans SET status = 'error', error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, short(e), id, brand);
-    })
-    .finally(() => pending.delete(id));
-  pending.set(id, work);
+    .then(bundle => patch({ status: 'done', bundle: JSON.stringify(bundle), credits: bundle?.credits?.scrapecreators ?? null }),
+      e => patch({ status: 'error', error: short(e) }))
+    .finally(() => pending.delete(String(id)));
+  pending.set(String(id), work);
   return scan(id, brand);
 }
 
@@ -136,7 +157,10 @@ function shape(row, { bundle = false } = {}) {
     summary: b ? summary(b) : null, ...(bundle ? { bundle: b } : {}),
   };
 }
-export const scan = (id, brandId, opts) => shape(one('SELECT * FROM brand_scans WHERE id = ? AND brand_id = ?', Number(id), Number(brandId)), opts);
+export function scan(id, brandId, opts) {
+  if (isPreviewId(id)) { const r = previews.get(String(id)); return r && r.brand_id === Number(brandId) ? { ...shape(r, opts), preview: true } : null; }
+  return shape(one('SELECT * FROM brand_scans WHERE id = ? AND brand_id = ?', Number(id), Number(brandId)), opts);
+}
 export const latest = (brandId, opts) => shape(one('SELECT * FROM brand_scans WHERE brand_id = ? ORDER BY id DESC LIMIT 1', Number(brandId)), opts);
 export const list = (brandId, limit = 20) => all(`SELECT id, input, paid, status, credits, created_at, finished_at FROM brand_scans
   WHERE brand_id = ? ORDER BY id DESC LIMIT ?`, Number(brandId), Math.min(100, Number(limit) || 20));
@@ -157,4 +181,34 @@ export function summary(b) {
     counts: { evidence: (b.evidence || []).length, unknowns: (b.unknowns || []).length, content: (b.content || []).length },
     credits: b.credits?.scrapecreators ?? null,
   };
+}
+
+// ---------------------------------------------------------------- what we found (piece 2, the onboarding)
+// The channels in plain names. REM's own words for what it saw (its scorecard "signal") stay as they are until the
+// writer (piece 3) says them plainly.
+export const CHANNEL_LABELS = {
+  paid_meta: 'Meta ads', paid_google: 'Google ads', paid_linkedin: 'LinkedIn ads', paid_reddit: 'Reddit ads', paid_tiktok: 'TikTok ads',
+  paid_apple: 'Apple Search Ads', organic_tiktok: 'TikTok', organic_instagram: 'Instagram', organic_youtube: 'YouTube', organic_x: 'X',
+  organic_linkedin: 'LinkedIn', seo: 'Search (SEO)', geo: 'AI search', founder_led: 'Founders posting', reddit_marketing: 'Reddit',
+  community: 'Community', launches: 'Launches', app_store: 'App stores', lifecycle: 'Email and CRM', affiliate: 'Affiliates', sales_led: 'Sales team',
+};
+const PLATFORM_LABELS = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', x: 'X', linkedin: 'LinkedIn', facebook: 'Facebook', threads: 'Threads' };
+// how an account reads: @name; a LinkedIn page by its name; a YouTube channel known only by its id, just "channel"
+const at = (p, h) => (p === 'linkedin' ? h : p === 'youtube' ? (h.startsWith('@') ? h : 'channel') : `@${h}`);
+export const FOUND_MAX = 6;
+// The lines "What we found" shows, each a thing a person can say is not right: the channels that look active or
+// likely (strongest first), the accounts and the founders found. Each keeps its evidence ids. unseen: how many things
+// could not be checked; paidChecked: whether the ad libraries and social numbers were looked at.
+export function found(s) {
+  const sum = s?.summary;
+  if (!sum) return { lines: [], unseen: 0, paidChecked: Boolean(s?.paid) };
+  const lines = sum.channels.filter(c => c.status === 'active' || c.status === 'likely')
+    .sort((a, b) => b.strength - a.strength || (a.status === 'active' ? -1 : 1))
+    .slice(0, FOUND_MAX)
+    .map(c => ({ key: c.channel, label: CHANNEL_LABELS[c.channel] || c.channel, text: c.seen, strength: c.strength, likely: c.status === 'likely', evidence: c.evidence }));
+  const accounts = Object.entries(sum.accounts);
+  if (accounts.length) lines.push({ key: 'accounts', label: 'Your accounts', text: accounts.map(([p, h]) => `${PLATFORM_LABELS[p] || p} ${at(p, h)}`).join(' · '), accounts: sum.accounts });
+  const people = sum.founders.filter(f => f.confidence !== 'low');
+  if (people.length) lines.push({ key: 'founders', label: 'Founders', text: people.map(f => (f.role ? `${f.name} (${f.role})` : f.name)).join(' · ') });
+  return { lines, unseen: sum.counts.unknowns, paidChecked: Boolean(s.paid) };
 }
