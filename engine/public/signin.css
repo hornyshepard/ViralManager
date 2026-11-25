@@ -23,7 +23,9 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
 
   /* the glass rectangle: the word in its top corner, the step on its bottom edge */
   .si-glass { position: fixed; inset: calc(var(--si-my) * 100%) calc(var(--si-mx) * 100%); display: flex; flex-direction: column;
-    overflow: auto; padding: var(--g3); scrollbar-width: none; }
+    overflow: auto; padding: calc(48px + var(--g3)) var(--g3) var(--g3);
+    /* a thin scrollbar that shows: when the step is taller than the glass, what is below can be reached and is seen to be there */
+    scrollbar-width: thin; scrollbar-color: color-mix(in oklch, var(--white) 50%, transparent) transparent; }
   /* until the glass draws (and without WebGL), the still under the words is darkened the same way, so white reads on it
      from the first frame; it fades out as the glass fades in */
   /* ds-ok: darkens the video behind the white words, as the glass shader does once it draws */
@@ -32,7 +34,8 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
   .si-top { position: absolute; top: var(--g3); left: var(--g3); display: flex; align-items: center; height: 48px; }
   .si-top .lockup { font: var(--t-28); color: var(--si-ink); }
 
-  .si-side { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0; }
+  /* safe: when the step is taller than the glass it starts under the wordmark and scrolls, instead of being pushed out of reach */
+  .si-side { flex: 1; display: flex; flex-direction: column; justify-content: safe flex-end; width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0; }
   .si-card { display: flex; flex-direction: column; gap: var(--g3); width: 100%; margin: 0; padding: 0; }
   .si-head, .si-body { display: flex; flex-direction: column; gap: var(--g3); min-width: 0; }
 
@@ -97,19 +100,26 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
     .si-resend button.link, .si-other a { min-height: 44px; display: inline-flex; align-items: center; }
   }
 
-  /* a laptop: the title bottom-left, the pill and the small words bottom-right */
+  /* a tablet or a small laptop: one column, not too wide (25 Nov 2026: two columns from 768 px left the title 67-218 px,
+     one word per line, at a tablet's width) */
   @media (min-width: 768px) {
-    .si-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: end; gap: var(--g5); padding: 0 var(--g2) var(--g1); }
+    .si-card { max-width: 560px; padding: 0 var(--g2) var(--g1); }
+  }
+  /* a laptop: the title bottom-left, the pill and the small words bottom-right */
+  @media (min-width: 1280px) and (min-height: 600px) {
+    .si-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: end; gap: var(--g5); max-width: none; }
   }
 
 
   /* a short laptop or a phone: a wider, taller rectangle, so it all fits in it */
   @media (max-height: 860px) { :scope { --si-my: .06; } }
-  @media (max-width: 767px) {
+  /* a phone, or a phone on its side (a short screen): a bigger glass, and on a short screen a smaller title */
+  @media (max-width: 767px), (max-height: 560px) {
     :scope { --si-mx: .04; --si-my: .04; }
     .si-glass { padding: calc(48px + var(--g2)) var(--g2) var(--g2); }
     .si-top { top: var(--g2); left: var(--g2); }
   }
+  @media (max-height: 560px) { h1 { font: var(--t-40); } }
 }
 
 /* Between two steps (a new page; View Transitions as everywhere in the app, style.css; off with reduced motion): the
