@@ -251,3 +251,60 @@ test('the owner setting a brand up scans it, sees what was found, and keeps the 
   assert.deepEqual(kept, { scan: scan.id, off: { paid_meta: { why: ['Out of date'], text: 'We paused Meta in October' } } });
   assert.equal(onb.foundChoice({ scan: scan.id }, T), null, 'a scan of another brand is not kept');
 });
+
+// ---------------------------------------------------------------- piece 3: said plainly
+test('after a scan, Claude\'s plain words replace the scan\'s own, which are kept; a failed call keeps the scan\'s words', async () => {
+  const seen = [];
+  scans.setWriter(async ({ bundle, lines, guardrails }) => {
+    seen.push({ brand: bundle.brand, keys: lines.map(l => l.key), guardrails });
+    return { verdict: 'Cal AI seems to grow through Meta ads.', lines: { paid_meta: 'About 690 Meta ads are live now.' }, unseen: 'TikTok ads could not be checked.', model: 'fake' };
+  });
+  try {
+    const s = await scans.start(T, { link: 'calai.app' });
+    await scans.settled(s.id);
+    const done = scans.scan(s.id, T);
+    assert.equal(done.writtenStatus, 'done');
+    assert.match(seen[0].guardrails, /Evidence rules/, 'REM\'s evidence rules go with the call');
+    assert.ok(seen[0].keys.includes('paid_meta'));
+    const f = scans.found(done);
+    assert.equal(f.verdict, 'Cal AI seems to grow through Meta ads.');
+    assert.equal(f.unseenText, 'TikTok ads could not be checked.');
+    const meta = f.lines.find(l => l.key === 'paid_meta');
+    assert.equal(meta.text, 'About 690 Meta ads are live now.');
+    assert.match(meta.seen, /692 active/, 'the scan\'s own words stay with the line');
+    assert.ok(f.lines.filter(l => l.key !== 'paid_meta').every(l => !l.seen), 'a line Claude left out keeps the scan\'s words');
+    assert.equal(f.writing, false);
+
+    scans.setWriter(async () => { throw new Error('Claude: overloaded'); });
+    const e = await scans.start(T, { link: 'calai.app' });
+    await scans.settled(e.id);
+    const failed = scans.scan(e.id, T);
+    assert.equal(failed.status, 'done', 'the scan itself is fine');
+    assert.equal(failed.writtenStatus, 'error');
+    assert.match(failed.written.error, /overloaded/);
+    assert.match(scans.found(failed).lines.find(l => l.key === 'paid_meta').text, /692 active/);
+  } finally { scans.setWriter(null); }
+});
+
+test('with no Claude key nothing is written, and a page never waits for words', async () => {
+  const s = await scans.start(T, { link: 'calai.app' });
+  await scans.settled(s.id);
+  const done = scans.scan(s.id, T);
+  assert.equal(done.writtenStatus, null);
+  assert.equal(scans.found(done).writing, false);
+});
+
+test('words being written at a restart are marked failed', () => {
+  const id = Number(run(`INSERT INTO brand_scans (brand_id, input, status, written_status) VALUES (?, 'https://x.app', 'done', 'writing')`, T).lastInsertRowid);
+  scans.recover();
+  assert.equal(one('SELECT written_status FROM brand_scans WHERE id = ? AND brand_id = ?', id, T).written_status, 'error');
+});
+
+test('the plain words keep only the lines asked for, short', async () => {
+  const { cleanScan } = await import('../lib/prompts/scan.js');
+  const c = cleanScan({ verdict: 'v', lines: { a: 'x'.repeat(500), b: 'fine', c: 'not asked' }, unseen: 7 }, ['a', 'b']);
+  assert.deepEqual(Object.keys(c.lines), ['a', 'b']);
+  assert.ok(c.lines.a.length <= 220);
+  assert.equal(c.unseen, '7');
+  assert.deepEqual(cleanScan(null, ['a']), { verdict: '', lines: {}, unseen: '' });
+});

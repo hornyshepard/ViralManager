@@ -17,10 +17,12 @@
 //         with paid: true, and never more than SCAN_MAX_CREDITS (50) in one scan. Without it, no paid call is tried
 //         (vendor-src/rem/vetto-patch.diff) and those areas come back as unknowns with their manual links.
 // One scan runs at a time per brand. A scan still running when the engine stops is marked stopped at the next start.
+import fs from 'node:fs';
 import path from 'node:path';
-import { db, one, all, run, json } from './db.js';
-import { DATA_DIR, ROOT } from './config.js';
+import { db, one, all, run, json, addColumn } from './db.js';
+import { DATA_DIR, ROOT, modes } from './config.js';
 import { withBrand } from './brand-context.js';
+import * as scanPrompt from './prompts/scan.js';
 
 const VENDOR = path.join(ROOT, 'vendor', 'rem');
 // REM reads these when its bundle loads: its analysis rules sit next to the bundle, and the responses it keeps for a
@@ -35,6 +37,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS brand_scans (
   paid INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'running', stages TEXT, bundle TEXT, credits INTEGER,
   error TEXT, started_by INTEGER REFERENCES users(id), created_at TEXT DEFAULT CURRENT_TIMESTAMP, finished_at TEXT)`);
 db.exec('CREATE INDEX IF NOT EXISTS brand_scans_brand ON brand_scans (brand_id, id)');
+// Piece 3: the scan said plainly (lib/prompts/scan.js), right after it is done. written: { verdict, lines: { key: words },
+// unseen, model }; written_status: writing, done, error, or empty when nothing was written (no Claude key, nothing found).
+addColumn('brand_scans', 'written', 'TEXT');
+addColumn('brand_scans', 'written_status', 'TEXT');
 
 export const STATUSES = ['running', 'done', 'error', 'stopped'];
 // The parts of a scan, in the order REM runs them (website first: it finds the accounts and apps for the rest).
@@ -133,16 +139,42 @@ export async function start(brandId, { link: input, handles: given, paid = false
     stages[stage] = { state, ...(detail ? { detail: short(detail) } : {}), at: new Date().toISOString() };
     patch({ stages: JSON.stringify(stages) });
   };
-  const work = withBrand(brand, () => runner(url, { handles: accounts, maxCredits: usePaid ? maxCredits() : 0, onStage }))
-    .then(bundle => patch({ status: 'done', bundle: JSON.stringify(bundle), credits: bundle?.credits?.scrapecreators ?? null }),
-      e => patch({ status: 'error', error: short(e) }))
-    .finally(() => pending.delete(String(id)));
+  const work = withBrand(brand, async () => {
+    let bundle;
+    try { bundle = await runner(url, { handles: accounts, maxCredits: usePaid ? maxCredits() : 0, onStage }); }
+    catch (e) { patch({ status: 'error', error: short(e) }); return; }
+    // done, and in the same write "being written", so a page never shows the scan's own words and then swaps them
+    const lines = found({ summary: summary(bundle), paid: usePaid }).lines;
+    const writing = canWrite() && lines.length > 0;
+    patch({ status: 'done', bundle: JSON.stringify(bundle), credits: bundle?.credits?.scrapecreators ?? null, ...(writing ? { written_status: 'writing' } : {}) });
+    if (writing) await writeUp(bundle, lines, patch);
+  }).finally(() => pending.delete(String(id)));
   pending.set(String(id), work);
   return scan(id, brand);
 }
 
-// After a restart: a scan that was running has stopped. Called once at start (server.js).
-export const recover = () => run(`UPDATE brand_scans /* every brand */ SET status = 'stopped', error = 'Stopped by a restart.', finished_at = CURRENT_TIMESTAMP WHERE status = 'running'`).changes;
+// ---------------------------------------------------------------- said plainly (piece 3)
+// One Claude call after the scan (lib/prompts/scan.js), with REM's evidence rules. No key: nothing is written and the
+// lines keep the scan's own words. A failed call keeps them too, and says why in written.error.
+let writer = null;   // swapped in tests (setWriter), like the runner
+export const setWriter = fn => { writer = fn || null; };
+const canWrite = () => Boolean(writer) || modes.claude === 'real';
+let rules = null;
+const guardrails = () => (rules ??= (() => { try { return fs.readFileSync(path.join(VENDOR, 'harness', 'guardrails.md'), 'utf8'); } catch { return ''; } })());
+async function writeUp(bundle, lines, patch) {
+  try {
+    const w = await (writer || scanPrompt.writeScan)({ bundle, lines, guardrails: guardrails() });
+    patch(w ? { written: JSON.stringify(w), written_status: 'done' } : { written_status: null });
+  } catch (e) {
+    patch({ written: JSON.stringify({ error: short(e) }), written_status: 'error' });
+  }
+}
+
+// After a restart: a scan that was running has stopped, and words being written were not. Called once at start (server.js).
+export function recover() {
+  run(`UPDATE brand_scans /* every brand */ SET written_status = 'error', written = '{"error":"Stopped by a restart."}' WHERE written_status = 'writing'`);
+  return run(`UPDATE brand_scans /* every brand */ SET status = 'stopped', error = 'Stopped by a restart.', finished_at = CURRENT_TIMESTAMP WHERE status = 'running'`).changes;
+}
 
 // ---------------------------------------------------------------- reading
 // A scan as pages and later pieces read it: the row, its stages, and a short summary. The whole evidence bundle
@@ -153,6 +185,7 @@ function shape(row, { bundle = false } = {}) {
   return {
     id: row.id, brandId: row.brand_id, input: row.input, handles: json(row.handles, {}), paid: Boolean(row.paid),
     status: row.status, stages: json(row.stages, {}), credits: row.credits, error: row.error,
+    written: json(row.written), writtenStatus: row.written_status || null,
     startedBy: row.started_by, createdAt: row.created_at, finishedAt: row.finished_at,
     summary: b ? summary(b) : null, ...(bundle ? { bundle: b } : {}),
   };
@@ -210,5 +243,9 @@ export function found(s) {
   if (accounts.length) lines.push({ key: 'accounts', label: 'Your accounts', text: accounts.map(([p, h]) => `${PLATFORM_LABELS[p] || p} ${at(p, h)}`).join(' · '), accounts: sum.accounts });
   const people = sum.founders.filter(f => f.confidence !== 'low');
   if (people.length) lines.push({ key: 'founders', label: 'Founders', text: people.map(f => (f.role ? `${f.name} (${f.role})` : f.name)).join(' · ') });
-  return { lines, unseen: sum.counts.unknowns, paidChecked: Boolean(s.paid) };
+  // said plainly (piece 3): Claude's words where it wrote them, the scan's own words kept as `seen`
+  const w = s.writtenStatus === 'done' ? s.written : null;
+  if (w?.lines) for (const l of lines) if (w.lines[l.key]) Object.assign(l, { seen: l.text, text: w.lines[l.key] });
+  return { lines, unseen: sum.counts.unknowns, paidChecked: Boolean(s.paid), verdict: w?.verdict || '', unseenText: w?.unseen || '',
+    writing: s.writtenStatus === 'writing' };
 }

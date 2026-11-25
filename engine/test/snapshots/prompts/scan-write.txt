@@ -1,0 +1,47 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 6000
+stream: false
+effort: low
+images: -
+=== system ===
+
+=== user ===
+You read what a marketing scan found about one brand, from its public website, accounts and libraries, and say it plainly to the brand's owner during their first minutes in Vetto.
+
+Brand: Cal AI (calai.app)
+
+LINES TO SAY PLAINLY (key · label · what the scan wrote · the evidence)
+- paid_meta · Meta ads · 692 active now, 894 in library, 1 new in 30d; longest ran 185d
+    [E22] Meta Ad Library: 894 ads, 692 active · {"active":692,"total":894,"longestDays":185}
+- seo · Search (SEO) · LIKELY, not confirmed · 127 indexed URLs, 0 programmatic families
+    [E9] Sitemap: 127 URLs · {"urls":127}
+- accounts · Your accounts · TikTok @calai · Instagram @calai.app
+
+WHAT THE SCAN COULD NOT SEE
+- paid_tiktok: TikTok has no global ad library API
+
+THE SCAN'S EVIDENCE RULES
+# Evidence rules
+- Never invent numbers.
+Here, write no evidence ids in the words: each line already carries its ids.
+
+WRITE
+- verdict: one or two sentences, at most 45 words, on how this brand seems to get customers today, from these lines only. If the lines show little, say that plainly.
+- lines: for each key above, one sentence of at most 25 words, in everyday words a shop owner understands. Keep the real numbers. Say what a term means instead of using it: no "programmatic", "SEO", "GEO", "llms.txt", "pixel", "sitemap" unless explained in the same sentence. For a LIKELY line, say "likely" or "seems".
+- unseen: one sentence on what could not be checked from outside, and that it is not the same as "they don't do it".
+- English. No praise, no advice, no exclamation marks.
+
+Answer as JSON only: {"verdict": "...", "lines": {"<key>": "..."}, "unseen": "..."}
+=== result ===
+{
+  "verdict": "Cal AI seems to grow mostly through Meta ads.",
+  "lines": {
+    "paid_meta": "About 690 Meta ads are live now; one has run for six months.",
+    "seo": "Seems small: about 130 pages Google can find."
+  },
+  "unseen": "TikTok ads could not be checked; that does not mean there are none.",
+  "model": "claude-sonnet-5"
+}
+=== demo result ===
+null

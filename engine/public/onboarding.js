@@ -134,6 +134,7 @@
     found() {
       return `${back('Back', 'data-go="understood"')}${rail('found')}<h1>What we found</h1>
         <p class="onb-line">On your website${(ans('have').pick || []).includes('social') ? ' and accounts' : ''}, public data only. If a line is off, tap <b>Not right</b>.</p>
+        <p class="onb-line" id="onb-found-verdict" hidden></p>
         <ul class="onb-sum onb-und" id="onb-found" aria-live="polite"><li class="empty"><span>Looking…</span></li></ul>
         <p class="onb-hint" id="onb-found-more" aria-live="polite"></p>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
@@ -256,7 +257,7 @@
     // What we found: the parts of the scan while it runs, then the lines; each line can be said to be off (reasons and/or
     // words, kept with the brand). Continue never waits for the scan: it goes on in the background either way.
     found() {
-      const list = $('#onb-found', card), more = $('#onb-found-more', card), err = $('#onb-err', card);
+      const list = $('#onb-found', card), more = $('#onb-found-more', card), err = $('#onb-err', card), verdict = $('#onb-found-verdict', card);
       const say = (m) => { err.textContent = m; err.className = `onb-hint${m ? ' is-error' : ''}`; };
       const STATE = { start: 'Looking…', done: 'Done', error: 'Could not read' };
       let data = null, editing = null, off = [], timer = null, t0 = Date.now(), retried = false;
@@ -265,10 +266,13 @@
         const st = data.scan.stages || {};
         list.innerHTML = data.stages.map(([k, l]) => { const x = st[k];
           return `<li><b>${esc(l)}</b><span><small>${esc(x ? STATE[x.state] || x.state : 'Waiting')}</small></span></li>`; }).join('');
-        more.textContent = Date.now() - t0 > 60000 ? 'Still looking. You can go on: Vetto keeps looking and keeps what it finds.' : '';
+        more.textContent = Date.now() - t0 > 60000 ? 'Still looking. You can go on: Vetto keeps looking and keeps what it finds.'
+          : data.found.writing ? 'Putting it in plain words…' : '';
       };
       const paint = () => {
         const f = data.found, sc = data.scan;
+        // how the brand seems to get customers, in a sentence or two (piece 3), when Vetto could write it
+        verdict.textContent = f.verdict || ''; verdict.hidden = !f.verdict;
         if (sc.status !== 'done') {
           list.innerHTML = `<li class="empty"><span>We could not read ${esc(sc.input || 'the website')}. Some sites keep robots out. Vetto starts from your answers.</span></li>`;
           more.textContent = ''; return;
@@ -297,10 +301,10 @@
         }
         // what could not be seen from outside; the paid look (ad libraries, account numbers) only when the owner taps it
         if (!f.paidChecked && data.paidReady) {
-          more.innerHTML = `${esc(`${f.unseen} things could not be checked from outside, like your ads and the numbers of your accounts.`)} ${quiet(`Check them too · up to ${data.maxCredits} credits`, 'data-paid')}`;
+          more.innerHTML = `${esc(f.unseenText || `${f.unseen} things could not be checked from outside, like your ads and the numbers of your accounts.`)} ${quiet(`Check them too · up to ${data.maxCredits} credits`, 'data-paid')}`;
           const pb = $('[data-paid]', more);
           pb.onclick = () => { pb.disabled = true; startScan(true).then(() => { t0 = Date.now(); poll(); }).catch((e) => { pb.disabled = false; say(e.message); }); };
-        } else more.textContent = f.unseen ? `${f.unseen} things could not be checked from outside. Vetto keeps the list.` : '';
+        } else more.textContent = f.unseenText || (f.unseen ? `${f.unseen} things could not be checked from outside. Vetto keeps the list.` : '');
       };
       const poll = () => {
         if (!list.isConnected) return;
@@ -313,7 +317,7 @@
             if (r.status === 404 && !retried) { retried = true; D.scan = null; keep(); poll(); return; }
             if (!r.ok) throw new Error(j.error || 'Vetto could not read what it found.');
             data = j;
-            if (j.scan.status === 'running') { running(); timer = setTimeout(poll, 1200); } else paint();
+            if (j.scan.status === 'running' || j.found.writing) { running(); timer = setTimeout(poll, 1200); } else paint();
           }))
           .catch((e) => say(e.message));
       };
