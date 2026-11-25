@@ -204,7 +204,7 @@
 .r5-kpis > .b-tag, .r5-pulses > .b-tag, .r5-cal > .b-tag { z-index: 4; }
 
 @media (prefers-reduced-motion: reduce) { .r5-hero-ink, .r5-lf.wave i, .r5-lf.blob, .r5-lf.bar, .r5-glowcard::before { animation: none; } }
-@media (max-width: 1100px) { .span5, .span7 { grid-column: 1 / -1; } .r5-pulses, .r5-calrow { grid-template-columns: 1fr 1fr; } .r5-kc.big > b { font-size: 110px; } .r5-hero-top p { font-size: 30px; } }
+/* the narrow layouts live in dash.css, under 1024 px (25 Nov 2026) */
 
 /* ---------- type weights (1 Nov, his note): the sans is a mix, not only bold. Light for the big statements,
    regular for reading, medium for names and titles, bold only for the one fact a block is about ---------- */

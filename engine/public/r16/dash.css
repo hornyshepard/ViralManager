@@ -37,13 +37,9 @@ a { color: inherit; text-decoration: none; }
 .head .line b { color: var(--ink); font-weight: 500; }
 
 /* ---------- the shell ---------- */
-.b-shell { max-width: 1440px; min-width: 1280px; padding: 18px 40px 160px; }
-/* 25 Nov 2026: from 1024 px the shell fits the window, so a small laptop no longer loses the blocks on the right (main,
-   style.css, clips what passes its edge). Under 1024 it stays a 1280 px canvas until the blocks have their own
-   tablet and phone layouts. */
-@media (min-width: 1024px) { .b-shell { min-width: 0; } }
+.b-shell { max-width: 1440px; padding: 18px 40px 160px; }
 .r16-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; }
-.r16-grid > .r16-b { min-width: 0; }
+.r16-grid > .r16-b { min-width: 0; grid-column: span var(--w, 12); min-height: var(--h, 0px); }  /* --w, --wt, --h: dash.js, per block */
 .r16-bare { position: relative; display: flex; flex-direction: column; }
 .r16-bare > .r5-kpis, .r16-bare > .r5-pulses { flex: 1; }
 .r5-sec { margin-top: 72px; }
@@ -212,8 +208,174 @@ a { color: inherit; text-decoration: none; }
 .r16-nojs { margin: 24px 4px; color: var(--muted); }
 .r16-top-edit { justify-content: flex-end; }
 .b-shell { margin: 0 auto; }
+
+/* ---------- under 1024 px (25 Nov 2026): the tablet and the phone get their own composition ----------
+   1024 and up is the laptop dashboard above, untouched: 12 columns, each block --w wide and --h tall.
+   768-1023 (a tablet): two columns. dash.js gives each block --wt, 6 or 12, so a pair shares a row and a block left
+   alone takes the whole row. Phone: one column, every block full width, at its own height.
+   Inside #r16 the --g1…--g4 names are the space's colours (dash.js paint), so spaces here are px on the 8 px grid.
+   Space blocks bring their own CSS (spaces/*.js, added after this file), so their rules here start with :scope. */
+@media (max-width: 1023px) {
+  .b-shell { padding: 16px 24px 160px; }
+  .head { padding: 40px 4px 24px; }
+  .head h1 { font: var(--t-64); letter-spacing: -.03em; }
+  .head .line br { display: none; }  /* its <b> is a block already: the <br> only added an empty line */
+  .r16-fig b { font: var(--t-40); }
+  .r16-figs { margin-top: 16px; }
+  .r5-sec { margin-top: 48px; }
+  .r5-sh { margin: 0 4px 16px; }
+  .r5-sh h2 { font: var(--t-40); letter-spacing: -.02em; }
+  .r16-grid > .r16-b { grid-column: span var(--wt, 12); min-height: 0; }  /* the laptop row height (--h) would leave holes */
+  /* a block's head: its title first; tabs and buttons wrap under it when the row is short (no Pin/Veto room here) */
+  .r16-b.b-card > .b-h { padding-right: 0; }
+  .b-h { flex-wrap: wrap; gap: 8px 16px; }
+  .b-h h3 { flex: 1 1 200px; }
+  .b-h > :not(h3) { flex-wrap: wrap; }
+  /* the big figures: the one number of a block at --t-64, the others at --t-40 */
+  .r5-kc > b, .r5-split b, .b-foot b, :scope .hub-door > b, :scope .lens-big b, :scope .studio-col header b, :scope .stage-total b { font: var(--t-40); }
+  .r5-kc.big > b, .b-tb b, .r5-center b, .r5ch .big, .b-big { font: var(--t-64); }
+  .r5-kc.big > b { padding-top: 16px; }
+  .r5-hero-top p, .b-say { font: var(--t-28); }
+  /* inner grids at half the laptop width */
+  .b-doors, .b-thumbs, .r5-calrow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .r5-pulses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .r5-pulse { height: 240px; }
+  /* a flow of steps: three to a row, no connecting line (the order reads left to right, top to bottom) */
+  .b-lane { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+  .b-lane::before { display: none; }
+  :scope .b-lane .b-step { width: auto; min-width: 0; height: 64px; padding: 0 16px 0 8px; }
+  :scope .b-lane .b-link { display: none; }
+  .b-add { position: static; width: auto; margin-top: 24px; }
+  :scope .hub-doors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :scope .core-stacks, :scope .core-chars, :scope .lens-pick, :scope .lens-row { grid-template-columns: minmax(0, 1fr); }
+  :scope .stage-room { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :scope .stage-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :scope .atlas-accs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :scope #al-pile { grid-template-columns: minmax(0, 1fr); }
+  /* a matrix or a route reads in its own columns: its columns keep a width and it scrolls sideways in its card, with
+     an edge fade that says there is more */
+  :scope .atlas-map, :scope .atlas-route { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+  :scope .atlas-map { grid-template-columns: 120px repeat(var(--n), minmax(168px, 1fr)); }
+  :scope .atlas-route { grid-template-columns: repeat(var(--n), minmax(64px, 1fr)); padding-right: 32px; }
+}
+
+/* the phone: one column, the head stacked, the figures two by two */
+@media (max-width: 767px) {
+  .b-shell { padding: 8px 16px 160px; }
+  .head { flex-direction: column; align-items: flex-start; gap: 16px; padding: 32px 0 24px; }
+  .head .line { max-width: none; padding: 0; text-align: left; }
+  .r16-figs { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .r16-fig { padding: 16px; }
+  .r16-fig:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .r5-sec { margin-top: 40px; }
+  .r5-sh { flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; }
+  .r5-sh p { margin: 0; }
+  .r16-grid { grid-template-columns: minmax(0, 1fr); }
+  .r16-grid > .r16-b { grid-column: 1 / -1; }
+  .b-card { padding: 24px 16px 16px; }
+  .b-h { margin-bottom: 16px; }
+  .b-h h3 { font: var(--t-20); letter-spacing: -.01em; }
+  .b-canvas { min-height: 0; margin: 0 -16px -16px; padding: 24px 16px; }
+  .b-card.tall, .b-card.tile, .r5-hero { min-height: 0; }
+  .r5-hero-top { min-height: 160px; padding: 24px 16px; }
+  .r5-hero-top p { max-width: none; }
+  .r5-hero-body { padding: 16px 16px 24px; }
+  /* KPIs: the big one across the top, the other four two by two */
+  .r5-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; border-radius: var(--r); overflow: hidden; }
+  :scope .r5-kpis > .r5-kc:nth-child(n) { border-radius: 0; padding: 16px; }  /* :nth-child(n) outweighs the laptop's corner per child */
+  .r5-kc.big { grid-column: 1 / -1; grid-row: auto; padding: 24px 16px; }
+  .r5-kc > b { padding-top: 16px; }
+  .r5-kc.big p { margin-top: 16px; }
+  .r5-pulses { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .r5-pulse { height: 176px; }
+  .r5-bars { height: 240px; padding-top: 56px; gap: 8px; }
+  .r5-split div { padding: 0 8px; }
+  .r5-panel { padding: 16px; }
+  .r5-panel.row { flex-wrap: wrap; }
+  .b-doors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .b-thumbs, .r5-calrow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .b-mates { grid-template-columns: minmax(0, 1fr); }
+  .b-list li { height: auto; min-height: 64px; padding: 8px 0; }
+  .b-tbl td:last-child { width: auto; }
+  /* a flow of steps runs down the card, the line through the step marks */
+  .b-lane { grid-template-columns: minmax(0, 1fr); }
+  .b-lane::before { display: block; left: 28px; right: auto; top: 0; bottom: 0; width: 1px; height: auto; }
+  :scope .b-lane .b-step { height: 56px; }
+  .b-check { padding: 24px 8px 8px; }
+  .b-check li { height: auto; min-height: 48px; padding: 8px 16px; }
+  .r5-prows li { height: auto; min-height: 64px; padding: 8px 0; }
+  .r16-fan { height: 240px; }
+  .r16-tray { margin-top: 40px; }
+  /* the spaces' own blocks */
+  :scope .hub-doors { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  :scope .hub-rows li { grid-template-columns: 24px 48px minmax(0, 1fr); gap: 8px; padding: 8px 0; }
+  :scope .hub-rows li > .b-pill { grid-column: 3; justify-self: start; }
+  :scope .hub-rows li > b { font: var(--t-28); }
+  :scope .hub-moved li { grid-template-columns: 24px 40px minmax(0, 1fr); }
+  :scope .hub-moved li > em { grid-column: 3; text-align: left; }
+  :scope .hub-today { grid-template-columns: minmax(0, 1fr); }
+  :scope .core-char { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; padding: 8px; }
+  :scope .core-char img { width: 96px; height: 128px; }
+  :scope .core-char h4 { font: var(--t-28); }
+  :scope .core-char li { grid-template-columns: 88px minmax(0, 1fr); }
+  :scope .core-kept b { width: 96px; }
+  :scope .lens-side h4 { font: var(--t-28); }
+  :scope .lens-who li { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; }
+  :scope .lens-who small { display: none; }
+  :scope .studio-board { grid-template-columns: minmax(0, 1fr); }
+  :scope .studio-next h4 { font: var(--t-28); }
+  :scope .stage-room { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  :scope .stage-slots { grid-template-columns: minmax(0, 1fr); }
+  :scope .stage-posts > li { grid-template-columns: 48px minmax(0, 1fr); gap: 8px 16px; }
+  :scope .stage-posts > li > :last-child:not(.b-grow) { grid-column: 2; justify-self: start; }
+  :scope .stage-date { width: 48px; height: 48px; }
+  :scope .sig-week.two { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  :scope .atlas-accs { grid-template-columns: minmax(0, 1fr); }
+  :scope.space-atlas .r5-hero-top { min-height: 280px; align-items: flex-end; }
+  :scope.space-atlas .r5-hero-top p { max-width: none; padding: 8px 16px; border-radius: var(--r-sm); font: var(--t-28); background: color-mix(in srgb, var(--paper) 88%, transparent); }
+  :scope .atlas-fl-foot { grid-template-columns: minmax(0, 1fr); }
+  :scope .atlas-fl-foot dl { grid-row: auto; grid-column: 1; flex-wrap: wrap; gap: 8px 24px; }
+  /* Lens's figures with a line under each: rows, the words on the left and the number on the right */
+  :scope .lens-big { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  :scope .lens-big > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; }
+  :scope .lens-big b { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+  :scope .lens-big em { margin-top: 4px; }
+  :scope .lens-days { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  /* Signal's "what came back": one row a block, the words on top, the number and state under them, then the action */
+  :scope .sig-back thead { display: none; }
+  :scope .sig-back tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  :scope .sig-back td { padding: 0; border: 0; }
+  :scope .sig-back td:first-child, :scope .sig-back td:last-child { grid-column: 1 / -1; text-align: left; }
+  :scope .sig-back td:last-child:empty { display: none; }
+  :scope .al-stacks { gap: 4px; }
+}
+
+/* a short screen (a phone on its side, a small window): the title steps down so the first screen holds the numbers */
+@media (max-height: 560px) {
+  .head { padding: 16px 4px; }
+  .head h1 { font: var(--t-40); }
+  .head .ht-l { gap: 8px; }
+  .r16-figs { margin-top: 8px; }
+  .r5-sec.first { margin-top: 24px; }
+}
+
+/* touch: every target in a block reaches 44 px */
+@media (pointer: coarse) {
+  .b-pill.sm { height: 44px; }
+  .r16-add input { height: 48px; }
+  :scope .atlas-b { min-height: 44px; }
+  :scope .hub-rows .b-pill { height: 44px; }
+  :scope .studio-ftabs button { min-width: 44px; min-height: 44px; }
+  :scope .hub-foot a, :scope .stage-link { position: relative; }
+  :scope .hub-foot a::after, :scope .stage-link::after { content: ""; position: absolute; inset: -16px 0; }
+}
 }
 
 /* In the engine (stage 0b): the dashboard takes the page's width under the engine's top bar (main is narrower).
    Outside @scope on purpose: this rule places #r16's parent. */
 main:has(> #r16) { max-width: none; padding: 0; }
+
+/* Customize (Arrange, Pin, Veto, + Add) needs the laptop's 12 columns and a mouse to drag: under 1024 px it is not
+   offered. The button sits in the engine's top bar (lib/html.js), outside #r16. */
+@media (max-width: 1023px) { [data-customize], #r16-arrange { display: none; } }
