@@ -28,7 +28,8 @@ function rgbOf(token) {
 }
 const mixRgb = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const BLACK = [0, 0, 0], WHITE = [1, 1, 1];
-const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+// always the dark ground, so the white words on the glass keep their contrast (24 Nov 2026, his rule)
+const dark = () => true;
 
 function load(src) {
   return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });

@@ -7,23 +7,22 @@
 
 /* ds-ok: night behind the glass, as behind the sign-in's clips: it shows only before the first frame, or with no WebGL 2 */
 body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(--ink); }
-@media (prefers-color-scheme: light) { body.start { background: var(--paper); } }
 
 /* ---------- the frame (17 Nov 2026, his corrections): Paper's Heatmap, clear, on the left (.onb-stage); on the right a
    narrow panel of the sign-in's animated glass (.onb-frame, data-glass) with the step's words on it, as on the
-   sign-in: no card, the fields in frost. Light or dark as the device is (the --si-* numbers below; public/fx/glass.js
+   sign-in: no card, the fields in frost. Always the dark glass with white words, light mode included (24 Nov 2026, his rule; public/fx/glass.js
    reads --si-dim and --si-wash). A phone: the heat on top, the glass under it. ---------- */
 #onb-glass { --onb-pw: min(480px, 44vw); --onb-gap: 5vw; --onb-gy: 6vh;
-  --si-dim: .28; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink-muted);
+  --si-dim: .62; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink);
   --si-frost: color-mix(in oklch, var(--white) 58%, transparent); --si-edge: color-mix(in oklch, var(--white) 70%, transparent);
   --si-line: color-mix(in oklch, var(--white) 24%, transparent);
   position: relative; min-height: 100vh; background: var(--si-still) center / cover no-repeat; }
-@media (prefers-color-scheme: light) {
-  #onb-glass { --si-dim: 0; --si-wash: .6; --si-ink: var(--ink); --si-ink-2: var(--muted);
-    --si-frost: color-mix(in oklch, var(--white) 86%, transparent); --si-edge: var(--line-field); --si-line: var(--line); }
-}
 #onb-glass .si-bg { position: fixed; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity var(--dur-4) var(--ease); }
 #onb-glass.si-live .si-bg { opacity: 1; }
+/* until the glass draws (and without WebGL), the panel is darkened the same way, so its white words read from the first frame */
+/* ds-ok: darkens the video behind the white words, as the glass shader does once it draws */
+#onb-glass .onb-frame { background-color: color-mix(in oklch, var(--night) calc(var(--si-dim) * 100%), transparent); transition: background-color var(--dur-4) var(--ease); }
+#onb-glass.si-live .onb-frame { background-color: transparent; }
 .onb-stage { position: fixed; top: 0; bottom: 0; left: 0; right: calc(var(--onb-pw) + var(--onb-gap)); pointer-events: none; }
 .onb-heat { position: absolute; inset: 0; opacity: 0; }
 .onb-frame { position: fixed; top: var(--onb-gy); bottom: var(--onb-gy); right: var(--onb-gap); width: var(--onb-pw); display: flex; flex-direction: column;

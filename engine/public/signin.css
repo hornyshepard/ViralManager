@@ -1,8 +1,8 @@
 /* The sign-in page (stage S2, 3 Nov 2026; new look 17 Nov 2026, his reference and his picks). Behind it, five clips
    that follow each other with a calm cross-fade, seen through Paper's Fluted Glass with his settings and a slow loop of
    "shift" (public/fx/signin-glass.js). The glass is a rectangle in the middle (--si-mx, --si-my: the shader reads the
-   same numbers) and half darker than his playground (--si-dim), so white words read on it. In light mode (the
-   device's) the glass is milky instead (--si-wash) and the words are ink.
+   same numbers) and darker than his playground (--si-dim), so white words read on it. Always white words on the dark
+   glass, light mode included (24 Nov 2026: he saw ink words on a dark glass and asked for white, with good contrast, always).
    No card ("poster", his pick of 17 Nov 2026 after a white card, frost cards and six layouts): everything rests on the
    glass's bottom edge like the credits of a poster. The title and its line in white bottom-left; the field and its
    button one frost pill bottom-right, with the small words under it; the top of the glass is the clip's alone. The only
@@ -11,10 +11,9 @@
    (lib/html.js page(), auth: true). Every value is a token of theme.css (DESIGN.md). */
 
 body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(--on-ink); }
-@media (prefers-color-scheme: light) { body.auth { background: var(--paper); color: var(--ink); } }
 
 @scope (#signin) {
-  :scope { --si-mx: .13; --si-my: .13; --si-dim: .5; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink-muted);
+  :scope { --si-mx: .13; --si-my: .13; --si-dim: .62; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink);
     --si-frost: color-mix(in oklch, var(--white) 58%, transparent); --si-edge: color-mix(in oklch, var(--white) 70%, transparent);
     position: relative; min-height: 100vh; background: var(--si-still, url("/static/signin/bg-poster.jpg")) center / cover no-repeat; }
 
@@ -25,6 +24,11 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
   /* the glass rectangle: the word in its top corner, the step on its bottom edge */
   .si-glass { position: fixed; inset: calc(var(--si-my) * 100%) calc(var(--si-mx) * 100%); display: flex; flex-direction: column;
     overflow: auto; padding: var(--g3); scrollbar-width: none; }
+  /* until the glass draws (and without WebGL), the still under the words is darkened the same way, so white reads on it
+     from the first frame; it fades out as the glass fades in */
+  /* ds-ok: darkens the video behind the white words, as the glass shader does once it draws */
+  .si-glass { background-color: color-mix(in oklch, var(--night) calc(var(--si-dim) * 100%), transparent); transition: background-color var(--dur-4) var(--ease); }
+  :scope.si-live .si-glass { background-color: transparent; }
   .si-top { position: absolute; top: var(--g3); left: var(--g3); display: flex; align-items: center; height: 48px; }
   .si-top .lockup { font: var(--t-28); color: var(--si-ink); }
 
@@ -55,7 +59,10 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
 
   .si-back { display: inline-flex; align-items: center; gap: var(--g1); align-self: flex-start; min-height: 44px; margin: calc(var(--g2) * -1) 0 calc(var(--g1) * -1);
     color: var(--si-ink); font: var(--t-14); text-decoration: none; }
-  .si-back svg { width: 16px; height: 16px; transform: rotate(180deg); }
+  /* the icon is drawn in lines in the words' colour (ideas.css, which styles it in the app, is not on this page) */
+  .si-back svg { width: 16px; height: 16px; transform: rotate(180deg); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* every link on the glass is white, like the words around it (the app's links are ink) */
+  a:not(.button) { color: var(--si-ink); text-decoration-color: color-mix(in oklch, var(--white) 50%, transparent); }
 
   /* what you type into: frost, the only frost on the page */
   .si-form :is(input[type=email], input[type=text], input[type=password]), .si-code input { border: 1px solid var(--si-edge); background: var(--si-frost);
@@ -95,12 +102,6 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
     .si-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: end; gap: var(--g5); padding: 0 var(--g2) var(--g1); }
   }
 
-  /* light mode (the device's): the glass milky instead of dark, the words in ink, the fields whiter */
-  @media (prefers-color-scheme: light) {
-    :scope { --si-dim: 0; --si-wash: .6; --si-ink: var(--ink); --si-ink-2: var(--muted);
-      --si-frost: color-mix(in oklch, var(--white) 86%, transparent); --si-edge: var(--line-field); }
-    .si-other a { text-decoration-color: var(--line-strong); }
-  }
 
   /* a short laptop or a phone: a wider, taller rectangle, so it all fits in it */
   @media (max-height: 860px) { :scope { --si-my: .06; } }
