@@ -7,8 +7,8 @@ export const PAGES = {
     '/legal/terms', '/legal/terms.html', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
     '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour',
-    '/light', '/flows', '/flows/:id', '/flows/api/:id'], // Vetto light (routes/flows.js)
-  core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
+    '/onboarding/scan', '/onboarding/scan/:id.json', '/light', '/flows', '/flows/:id', '/flows/api/:id'], // Vetto light (routes/flows.js)
+  core: ['/core', '/core/scan', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
   lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
@@ -45,7 +45,7 @@ export const TYPES = {
   '/onboarding/account': 'J', '/onboarding/brand': 'J',
   '/light': 'C', '/flows': 'C', '/flows/:id': 'G',
   // Core
-  '/core': 'A', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
+  '/core': 'A', '/core/scan': 'H', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
   '/characters': 'B', '/characters/:id': 'E',
   // Lens
   '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/trends': 'C', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',
@@ -67,7 +67,7 @@ export const TYPES = {
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
-  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/onboarding/tour.json', '/onboarding/tour',
+  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/onboarding/tour.json', '/onboarding/tour', '/onboarding/scan', '/onboarding/scan/:id.json',
   '/publications/:id', '/flows/api/:id'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);

@@ -33,7 +33,7 @@ const BY_SPACE = {
   hub: ['users', 'login_codes', 'sessions', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
     'brands', 'memberships', 'invitations', 'access_requests', 'brand_settings', 'user_settings', 'daily_sets', 'daily_options', 'flows'],
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'taste_forgotten', 'overrides', 'learning_events',
-    'learning_snapshots', 'learning_proposals', 'learning_prompts'],
+    'learning_snapshots', 'learning_proposals', 'learning_prompts', 'brand_scans'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports',
     'trend_videos', 'trend_snapshots', 'trend_scans'],
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',

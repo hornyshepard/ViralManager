@@ -103,7 +103,7 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     assert.equal(r.status, 200, short);
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
-  for (const [space, tabs] of [['core', ['/core', '/brand', '/characters']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
+  for (const [space, tabs] of [['core', ['/core', '/brand', '/characters', '/core/scan']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
     ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests', '/stage/spend']],
   ]) {
     const t = await get(`/${space}`, admin);

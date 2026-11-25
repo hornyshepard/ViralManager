@@ -147,6 +147,16 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-state.is-start { background: var(--tint); color: var(--tint-ink); }
 .onb-state.is-no { background: none; box-shadow: var(--ring-inset); }
 
+/* the line lists: what we understood and what we found. Label, line, and its action, one row each (back since 25 Nov
+   2026: the needs step, 10bd08e, took these rules out with the old summary, and the lists lost their rows) */
+.onb-sum { list-style: none; margin: 0; padding: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.onb-sum li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; padding: var(--g1) var(--g2); border-top: 1px solid var(--line); font: var(--t-14); }
+.onb-sum li:first-child { border-top: 0; }
+.onb-sum li b { font: var(--t-12); font-weight: 500; }
+.onb-sum li > span { color: var(--ink); overflow-wrap: anywhere; }
+.onb-sum li.empty > span { color: var(--muted); }
+.onb-sum li em { display: flex; gap: var(--g2); font-style: normal; }
+
 /* what we understood (piece 1c): "Your words" under a line the person wrote; a line being rewritten gets the field */
 .onb-sum li > span small { display: block; margin-top: var(--g-half); color: var(--muted); font: var(--t-12); }
 .onb-sum li.editing { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }

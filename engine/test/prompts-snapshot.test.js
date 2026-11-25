@@ -305,6 +305,18 @@ const KB_CATALOGUE = [
 snap('kb-pick', () => kbPick.pick(KB_CATALOGUE, { query: 'Format: Life-Event Chart Flex. A trivial moment outranks getting married.', what: 'a short vertical video script',
   slots: { 'storytelling-content': 1, copywriting: 1, 'creative-ideation': 1 }, k: 2 }), [{ ids: ['IDE-017', 'XYZ-001', 'STO-008', 'CPY-006'] }]);
 
+// The brand scan said plainly (lib/prompts/scan.js): the lines of "What we found" at the onboarding, with REM's rules.
+const scanPrompt = await import('../lib/prompts/scan.js');
+const SCAN_BUNDLE = { brand: 'Cal AI', target: { domain: 'calai.app', url: 'https://calai.app' },
+  evidence: [{ id: 'E22', title: 'Meta Ad Library: 894 ads, 692 active', data: { active: 692, total: 894, longestDays: 185 } }, { id: 'E9', title: 'Sitemap: 127 URLs', data: { urls: 127 } }],
+  unknowns: [{ channel: 'paid_tiktok', reason: 'TikTok has no global ad library API' }] };
+const SCAN_LINES = [
+  { key: 'paid_meta', label: 'Meta ads', text: '692 active now, 894 in library, 1 new in 30d; longest ran 185d', evidence: ['E22'] },
+  { key: 'seo', label: 'Search (SEO)', text: '127 indexed URLs, 0 programmatic families', likely: true, evidence: ['E9', 'E99'] },
+  { key: 'accounts', label: 'Your accounts', text: 'TikTok @calai · Instagram @calai.app' }];
+snap('scan-write', () => scanPrompt.writeScan({ bundle: SCAN_BUNDLE, lines: SCAN_LINES, guardrails: '# Evidence rules\n- Never invent numbers.' }),
+  [{ verdict: 'Cal AI seems to grow mostly through Meta ads.', lines: { paid_meta: 'About 690 Meta ads are live now; one has run for six months.', seo: 'Seems small: about 130 pages Google can find.', extra: 'dropped' }, unseen: 'TikTok ads could not be checked; that does not mean there are none.' }]);
+
 // The campaign room (lib/prompts/campaign.js): each step of the fixed structure from one room, the idea step's two parts.
 const campaignPrompts = await import('../lib/prompts/campaign.js');
 const ROOM = { brand: BRAND, kit: '- Colours (brand book p. 8-9): cream #FCF1D4, ink #16100C, pink #FF2F89.', learnings: '- post format = POV: share rate 1.20% over 3 posts (12,000 views)',
