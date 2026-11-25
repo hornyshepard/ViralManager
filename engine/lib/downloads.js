@@ -5,7 +5,7 @@
 // numbers win.
 import { db, one, all, run, today } from './db.js';
 import { B } from './brand-context.js';
-import { brandCtx } from './brand-kit-store.js';
+import { brandCtx, getBrandContext, saveKitGroup } from './brand-kit-store.js';
 import { todayIn } from './market.js';
 import { parseCount } from './platforms.js';
 
@@ -21,6 +21,34 @@ export function goalOf(ctx = brandCtx()) {
   const t = ctx.goal?.target || {};
   if (!t.metric || !t.value || !t.from || !t.until || !ctx.capabilities?.downloads) return null;
   return { metric: t.metric, label: t.label, room: t.room, unit: t.unit, target: t.value, from: t.from, until: t.until };
+}
+// The team sets the brand's own target on Signal (POST /signal/goal.json): a number of downloads and a last day. It
+// starts today, in the brand's day; changing a target that is still running keeps its first day. The labels come from
+// the brand's name, so a new brand never reads another brand's goal. A target turns the Downloads page on
+// (capabilities.downloads), since its downloads are typed there. Returns goalOf().
+export function saveGoal({ value, until, from } = {}, { brandId = B(), now = new Date() } = {}) {
+  const ctx = getBrandContext(brandId);
+  const n = countOf(value, 'The goal');
+  if (!n) throw new Error('Type the goal as a whole number above 0, such as 1500.');
+  const t = dayOf(now, ctx), u = String(until || '').trim();
+  if (!isDay(u)) throw new Error('Pick the last day of the goal, as on the calendar.');
+  if (u < t) throw new Error('The last day has passed. Pick today or a day after it.');
+  const old = ctx.goal?.target || {};
+  const running = old.from && old.until && old.from <= t && t <= old.until;
+  const f = isDay(String(from || '')) ? String(from) : running ? old.from : t;
+  if (f > u) throw new Error('The first day comes after the last day.');
+  const keep = old.metric ? old : {};
+  const name = ctx.core.name;
+  saveKitGroup(brandId, 'goal', { ...ctx.goal, target: {
+    metric: keep.metric || 'downloads', label: keep.label || `${name} downloads`, room: keep.room || `${name} app downloads`,
+    unit: keep.unit || 'downloads', value: n, from: f, until: u } });
+  if (!ctx.capabilities?.downloads) saveKitGroup(brandId, 'capabilities', { ...ctx.capabilities, downloads: true });
+  return goalOf(getBrandContext(brandId));
+}
+// No target: the pages say "No goal yet" and offer to set one. The Downloads page and the typed days stay.
+export function clearGoal({ brandId = B() } = {}) {
+  const ctx = getBrandContext(brandId);
+  saveKitGroup(brandId, 'goal', { ...ctx.goal, target: {} });
 }
 // Where the numbers were read. App Store Connect only for a brand with store analytics (capabilities.analytics).
 export const sourcesOf = (ctx = brandCtx()) => ({ ...(ctx.capabilities?.analytics ? { asc: 'App Store Connect' } : {}), own: `${ctx.core.name} data` });
