@@ -22,12 +22,13 @@
 // One scan runs at a time per brand. A scan still running when the engine stops is marked stopped at the next start.
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, one, all, run, json, addColumn } from './db.js';
+import { db, one, all, run, json, addColumn, tx } from './db.js';
 import { DATA_DIR, ROOT, modes } from './config.js';
 import { withBrand } from './brand-context.js';
 import * as scanPrompt from './prompts/scan.js';
 // spend.js imports this file for the table: the cycle is safe, neither calls the other while loading
 import * as spend from './spend.js';
+import * as ledger from './ledger.js';
 
 const VENDOR = path.join(ROOT, 'vendor', 'rem');
 // REM reads these when its bundle loads: its analysis rules sit next to the bundle, and the responses it keeps for a
@@ -54,6 +55,30 @@ addColumn('brand_scans', 'via', 'TEXT');
 // says something more common (a two-word title matched strangers' founders, X posts and Reddit threads, while the
 // brand goes by its one-word handle). Empty: REM reads the name from the site.
 addColumn('brand_scans', 'name', 'TEXT');
+// How many yes and veto marks changed since the plain words were last written (Update writes them again).
+addColumn('brand_scans', 'marks_changed', 'INTEGER');
+
+// ---------------------------------------------------------------- the team's yes and veto (26 Nov 2026)
+// After a scan the team says, finding by finding, what is about the brand (yes) and what is not (veto): a channel's
+// reading, a post or an ad, a person named as a founder. A veto takes the finding out of the counts, the lists and,
+// after Update, the plain words; the team's word beats the scan's. A channel's mark belongs to its scan (the next scan
+// reads the channel again). A post, an ad or a person vetoed stays out of every scan of the brand: a stranger found by
+// a common name stays a stranger. Every mark also goes to the learning ledger (decide keep, veto, undo).
+db.exec(`CREATE TABLE IF NOT EXISTS brand_scan_marks (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), scan_id INTEGER NOT NULL REFERENCES brand_scans(id),
+  kind TEXT NOT NULL, key TEXT NOT NULL, label TEXT, mark TEXT NOT NULL, user_id INTEGER REFERENCES users(id),
+  at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+db.exec('CREATE INDEX IF NOT EXISTS brand_scan_marks_key ON brand_scan_marks (brand_id, kind, key)');
+export const MARK_KINDS = ['channel', 'item', 'founder'];
+export const MARKS = ['yes', 'veto'];
+const personKey = n => String(n ?? '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 120);
+function markKey(kind, key) {
+  const k = String(key ?? '').trim();
+  if (kind === 'channel') return Object.hasOwn(CHANNEL_LABELS, k) ? k : '';
+  if (kind === 'item') return /^https?:\/\/\S+$/i.test(k) && k.length <= 600 ? k : '';
+  if (kind === 'founder') return personKey(k);
+  return '';
+}
 
 export const STATUSES = ['running', 'done', 'error', 'stopped'];
 // The parts of a scan, in the order REM runs them (website first: it finds the accounts and apps for the rest).
@@ -127,7 +152,15 @@ export const settled = id => pending.get(String(id)) ?? Promise.resolve();
 // What a failed scan leaves in brand_scans.error: short, and never a key.
 // A name to search by: one line, at most 60 characters, nothing that is not a name.
 export const searchName = v => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+const failure = (status, msg) => Object.assign(new Error(msg), { status });
 const short = e => String(e?.message || e || 'The scan failed.').replace(/[A-Za-z0-9_-]{32,}/g, '…').slice(0, 300);
+
+// Writes some of a scan's own columns. Only this module's own column names, never a person's words.
+const rowPatch = (id, brand) => fields => {
+  const keys = Object.keys(fields);
+  const set = keys.map(k => k + ' = ?').join(', ') + (fields.status ? ', finished_at = CURRENT_TIMESTAMP' : '');
+  run(`UPDATE brand_scans SET ${set} WHERE id = ? AND brand_id = ?`, ...keys.map(k => fields[k]), id, brand);
+};
 
 // An onboarding preview (?preview=1) promises that nothing entered is kept, so its scan lives in memory only: an id
 // "p<n>", the same row shape, gone after an hour or at a restart. It is always free.
@@ -162,11 +195,7 @@ export async function start(brandId, { link: input, handles: given, name: givenN
     if (busy) return scan(busy.id, brand);
     id = Number(run(`INSERT INTO brand_scans (brand_id, input, handles, name, paid, status, stages, started_by) VALUES (?, ?, ?, ?, ?, 'running', '{}', ?)`,
       brand, url, JSON.stringify(accounts), name || null, usePaid ? 1 : 0, userId).lastInsertRowid);
-    patch = fields => {
-      const keys = Object.keys(fields); // only this module's own column names, never a person's words
-      const set = keys.map(k => k + ' = ?').join(', ') + (fields.status ? ', finished_at = CURRENT_TIMESTAMP' : '');
-      run(`UPDATE brand_scans SET ${set} WHERE id = ? AND brand_id = ?`, ...keys.map(k => fields[k]), id, brand);
-    };
+    patch = rowPatch(id, brand);
   }
   const stages = {};
   const onStage = (stage, state, detail) => {
@@ -196,9 +225,9 @@ export const setWriter = fn => { writer = fn || null; };
 const canWrite = () => Boolean(writer) || modes.claude === 'real';
 let rules = null;
 const guardrails = () => (rules ??= (() => { try { return fs.readFileSync(path.join(VENDOR, 'harness', 'guardrails.md'), 'utf8'); } catch { return ''; } })());
-async function writeUp(bundle, lines, patch) {
+async function writeUp(bundle, lines, patch, team = null) {
   try {
-    const w = await (writer || scanPrompt.writeScan)({ bundle, lines, guardrails: guardrails() });
+    const w = await (writer || scanPrompt.writeScan)({ bundle, lines, guardrails: guardrails(), ...(team ? { team } : {}) });
     patch(w ? { written: JSON.stringify(w), written_status: 'done' } : { written_status: null });
   } catch (e) {
     patch({ written: JSON.stringify({ error: short(e) }), written_status: 'error' });
@@ -216,13 +245,16 @@ export function recover() {
 // (bundle: true) is large (tens to hundreds of KB): only the Core page and the writer need it.
 function shape(row, { bundle = false } = {}) {
   if (!row) return null;
-  const b = json(row.bundle);
+  const marks = row.preview || isPreviewId(row.id) ? null : marksFor(row.brand_id, row.id);
+  const { b, vetoed } = withMarks(json(row.bundle), marks);
   return {
     id: row.id, brandId: row.brand_id, input: row.input, handles: json(row.handles, {}), name: row.name || '', paid: Boolean(row.paid),
     status: row.status, stages: json(row.stages, {}), credits: row.credits, costUsd: row.cost_usd ?? null, via: row.via || null, error: row.error,
-    written: json(row.written), writtenStatus: row.written_status || null,
+    written: json(row.written), writtenStatus: row.written_status || null, marks: marks || { channel: {}, item: {}, founder: {} },
+    marksChanged: Number(row.marks_changed) || 0,
+    vetoed: { channels: vetoed.channels, founders: vetoed.founders.map(f => f.name), content: vetoed.content.length },
     startedBy: row.started_by, createdAt: row.created_at, finishedAt: row.finished_at,
-    summary: b ? summary(b) : null, ...(bundle ? { bundle: b } : {}),
+    summary: b ? summary(b) : null, ...(bundle ? { bundle: b, vetoedContent: vetoed.content, vetoedFounders: vetoed.founders } : {}),
   };
 }
 export function scan(id, brandId, opts) {
@@ -232,6 +264,81 @@ export function scan(id, brandId, opts) {
 export const latest = (brandId, opts) => shape(one('SELECT * FROM brand_scans WHERE brand_id = ? ORDER BY id DESC LIMIT 1', Number(brandId)), opts);
 export const list = (brandId, limit = 20) => all(`SELECT id, input, paid, status, credits, created_at, finished_at FROM brand_scans
   WHERE brand_id = ? ORDER BY id DESC LIMIT ?`, Number(brandId), Math.min(100, Number(limit) || 20));
+
+// The marks a scan reads: its own channel marks, and the brand's marks on posts, ads and people. { kind: { key: mark } }
+export function marksFor(brandId, scanId) {
+  const out = { channel: {}, item: {}, founder: {} };
+  for (const r of all(`SELECT kind, key, mark FROM brand_scan_marks WHERE brand_id = ? AND ((kind = 'channel' AND scan_id = ?) OR kind IN ('item', 'founder'))
+    ORDER BY id`, Number(brandId), Number(scanId))) if (out[r.kind]) out[r.kind][r.key] = r.mark;
+  return out;
+}
+// A bundle as the team left it: the posts, ads and people they vetoed out (with the posts of a vetoed person), the
+// channels they vetoed flagged. vetoed: what was taken out, for the page and the writer.
+export function withMarks(b, m) {
+  const vetoed = { channels: [], founders: [], content: [] };
+  if (!b || !m) return { b, vetoed };
+  const people = b.identity?.founders || [];
+  vetoed.founders = people.filter(f => m.founder[personKey(f.name)] === 'veto');
+  const names = vetoed.founders.map(f => personKey(f.name)).filter(Boolean);
+  const out = c => m.item[c.url] === 'veto' || (c.author && names.some(n => personKey(c.author).startsWith(n)));
+  const content = b.content || [];
+  vetoed.content = content.filter(out);
+  vetoed.channels = Object.keys(m.channel).filter(k => m.channel[k] === 'veto');
+  return { vetoed, b: { ...b, content: content.filter(c => !out(c)),
+    ...(b.identity ? { identity: { ...b.identity, founders: people.filter(f => !names.includes(personKey(f.name))) } } : {}),
+    scorecard: (b.scorecard || []).map(c => (m.channel[c.channel] === 'veto' ? { ...c, vetoed: true } : c)) } };
+}
+// One mark: yes, veto, or '' to take it back. Only on a finished scan of the brand (never a preview). Answers with the
+// mark and how many changed since the words were written.
+export function mark(scanId, brandId, { kind, key, mark: value = '', label = '', userId = null } = {}) {
+  const brand = Number(brandId);
+  const s = one(`SELECT id, status, marks_changed FROM brand_scans WHERE id = ? AND brand_id = ?`, Number(scanId), brand);
+  if (!s || s.status !== 'done') throw failure(404, 'No such scan.');
+  if (!MARK_KINDS.includes(kind)) throw failure(400, 'Mark a channel, a post or an ad, or a person.');
+  const k = markKey(kind, key);
+  if (!k) throw failure(400, 'That is not a finding of this scan.');
+  const v = MARKS.includes(value) ? value : '';
+  const own = kind === 'channel' ? ' AND scan_id = ?' : '';
+  const where = [brand, kind, k, ...(own ? [s.id] : [])];
+  const was = one(`SELECT id, mark FROM brand_scan_marks WHERE brand_id = ? AND kind = ? AND key = ?${own} ORDER BY id DESC LIMIT 1`, ...where);
+  if ((was?.mark || '') === v) return { kind, key: k, mark: v, changed: Number(s.marks_changed) || 0 };
+  const what = String(label || k).replace(/\s+/g, ' ').trim().slice(0, 200);
+  tx(() => {
+    run(`DELETE FROM brand_scan_marks WHERE brand_id = ? AND kind = ? AND key = ?${own}`, ...where);
+    if (v) run('INSERT INTO brand_scan_marks (brand_id, scan_id, kind, key, label, mark, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)', brand, s.id, kind, k, what, v, userId);
+    run('UPDATE brand_scans SET marks_changed = COALESCE(marks_changed, 0) + 1 WHERE id = ? AND brand_id = ?', s.id, brand);
+  });
+  const subject = { type: 'scan_finding', id: `${kind}:${k}`.slice(0, 300) };
+  ledger.record({ userId }, v ? { kind: 'decide', action: v === 'yes' ? 'keep' : 'veto', subject, payload: { what, kind, scan: s.id } }
+    : { kind: 'decide', action: 'undo', subject, payload: { undid: was?.mark || '', what, kind, scan: s.id } });
+  return { kind, key: k, mark: v, changed: (Number(s.marks_changed) || 0) + 1 };
+}
+// What the team said, for the writer: the vetoed channels, people and posts (a few named), and the channels they confirmed.
+function teamSaid(s) {
+  const posts = s.vetoedContent || [];
+  return {
+    vetoed: { channels: s.vetoed.channels.map(k => CHANNEL_LABELS[k] || k), people: s.vetoed.founders, posts: posts.length,
+      examples: posts.slice(0, 6).map(c => `${CONTENT_LABELS[c.platform] || c.platform}${c.author ? ` by ${c.author}` : ''}: ${String(c.title || c.text || c.url).slice(0, 100)}`) },
+    kept: Object.keys(s.marks.channel).filter(k => s.marks.channel[k] === 'yes').map(k => CHANNEL_LABELS[k] || k),
+  };
+}
+// Update: the plain words written again from what the team kept. Without a Claude key (or with nothing left to say)
+// the words are cleared: the scan's own, already without the vetoed findings, show instead.
+export function rewrite(scanId, brandId) {
+  const brand = Number(brandId);
+  const s = scan(scanId, brand, { bundle: true });
+  if (!s || s.preview || s.status !== 'done' || !s.bundle) throw failure(404, 'No such scan.');
+  if (s.writtenStatus === 'writing') return s;
+  const lines = found({ ...s, writtenStatus: null }).lines;
+  const patch = rowPatch(s.id, brand);
+  const writing = canWrite() && lines.length > 0;
+  patch({ marks_changed: 0, ...(writing ? { written_status: 'writing' } : { written: null, written_status: null }) });
+  if (writing) {
+    const work = withBrand(brand, () => writeUp(s.bundle, lines, patch, teamSaid(s))).finally(() => pending.delete(String(s.id)));
+    pending.set(String(s.id), work);
+  }
+  return scan(s.id, brand);
+}
 
 // REM writes for a developer when a key is missing ("SCRAPECREATORS_API_KEY not set"); a person reads what it means.
 export function plain(s) {
@@ -250,8 +357,9 @@ export function summary(b) {
     domain: b.target?.domain || null,
     logo: b.identity?.logo || null,
     generatedAt: b.generatedAt || null,
-    channels: (b.scorecard || []).map(c => ({ channel: c.channel, status: c.status, strength: strength(c.strength), seen: plain(c.signal), evidence: c.evidence || [] })),
-    active: (b.scorecard || []).filter(c => c.status === 'active').map(c => c.channel),
+    channels: (b.scorecard || []).map(c => ({ channel: c.channel, status: c.status, strength: strength(c.strength), seen: plain(c.signal), evidence: c.evidence || [],
+      ...(c.vetoed ? { vetoed: true } : {}) })),
+    active: (b.scorecard || []).filter(c => c.status === 'active' && !c.vetoed).map(c => c.channel),
     accounts: Object.fromEntries(Object.entries(b.discovered?.socials || {}).filter(([p]) => PLATFORMS.includes(p))),
     founders: (b.identity?.founders || []).slice(0, 3).map(f => ({ name: f.name, role: f.role || null, confidence: f.confidence || null })),
     counts: { evidence: (b.evidence || []).length, unknowns: (b.unknowns || []).length, content: (b.content || []).length },
@@ -278,7 +386,7 @@ export const FOUND_MAX = 6;
 export function found(s) {
   const sum = s?.summary;
   if (!sum) return { lines: [], unseen: 0, paidChecked: Boolean(s?.paid) };
-  const lines = sum.channels.filter(c => c.status === 'active' || c.status === 'likely')
+  const lines = sum.channels.filter(c => (c.status === 'active' || c.status === 'likely') && !c.vetoed)
     .sort((a, b) => b.strength - a.strength || (a.status === 'active' ? -1 : 1))
     .slice(0, FOUND_MAX)
     .map(c => ({ key: c.channel, label: CHANNEL_LABELS[c.channel] || c.channel, text: c.seen, strength: c.strength, likely: c.status === 'likely', evidence: c.evidence }));

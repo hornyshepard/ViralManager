@@ -117,7 +117,7 @@ export const BRAND_TABLES = [
   'experiment_arms',
   'experiment_days',   // PRIMARY KEY (arm_id, day)
   // lib/brand-scan.js (what a brand's website and accounts show about its marketing, 25 Nov 2026)
-  'brand_scans',
+  'brand_scans', 'brand_scan_marks',
 ];
 
 export const PERSON_BRAND_TABLES = [

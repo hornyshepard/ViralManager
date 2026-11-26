@@ -48,6 +48,20 @@
 .scan-form .field small { font: var(--t-12); }
 .scan-form .row-acts { display: flex; gap: var(--g1); }
 
+/* the team's yes and veto on each finding (26 Nov 2026): a tick and a small Veto; the chosen one is indigo, never black.
+   A vetoed finding stays readable, struck through in grey, until Update or a reload takes it out of the counts. */
+.scan-mark { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--g-half); }
+/* as specific as the spaces' white button (style.css, body[data-space] main :is(button…)), so the chosen one is indigo */
+body[data-space] main .scan-mark button[data-mark][aria-pressed="true"], .scan-mark button[data-mark][aria-pressed="true"] { background: var(--selected); border-color: var(--selected); color: var(--on-ink); }
+.scan-mark[aria-busy="true"] { cursor: progress; }
+.scan-mark-note { flex-basis: 100%; font: var(--t-12); color: var(--bad); }
+.is-vetoed .scan-row-h b, .is-vetoed .scan-row-text, .scan-item.is-vetoed p { color: var(--muted); text-decoration: line-through; }
+.scan-row .scan-row-ev .scan-mark { margin-left: var(--g1); }
+.scan-item-f { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--g-half); margin-top: auto; }
+.scan-update { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--g1) var(--g2); margin: 0 0 var(--g3); }
+.scan-update[hidden] { display: none; }
+.scan-update p { margin: 0; font: var(--t-14); }
+
 @media (max-width: 767px) {
   .scan-row { grid-template-columns: minmax(0, 1fr); }
   .scan-row-ev { justify-content: flex-start; }

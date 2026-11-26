@@ -1,0 +1,53 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 6000
+stream: false
+effort: low
+images: -
+=== system ===
+
+=== user ===
+You read what a marketing scan found about one brand, from its public website, accounts and libraries, and say it plainly to the brand's owner during their first minutes in Vetto.
+
+Brand: Cal AI (calai.app)
+
+LINES TO SAY PLAINLY (key · label · what the scan wrote · the evidence)
+- seo · Search (SEO) · LIKELY, not confirmed · 127 indexed URLs, 0 programmatic families
+    [E9] Sitemap: 127 URLs · {"urls":127}
+- accounts · Your accounts · TikTok @calai · Instagram @calai.app
+
+WHAT THE BRAND'S TEAM SAID AFTER THE SCAN (their word beats the scan's)
+- Vetoed channels, not how this brand gets customers: Meta ads
+- Vetoed people, not this brand's founders (strangers with a similar name): Alex Stranger
+- Vetoed posts and ads, not this brand's (2), for example:
+    X by Alex Stranger (@alexstranger): We raised
+    Reddit: a thread with the same two words
+- Confirmed by the team: Search (SEO)
+Leave out what they vetoed: do not count it, name it or build on it, even where the evidence above still shows it.
+
+WHAT THE SCAN COULD NOT SEE
+- paid_tiktok: TikTok has no global ad library API
+
+THE SCAN'S EVIDENCE RULES
+# Evidence rules
+- Never invent numbers.
+Here, write no evidence ids in the words: each line already carries its ids.
+
+WRITE
+- verdict: one or two sentences, at most 45 words, on how this brand seems to get customers today, from these lines only. If the lines show little, say that plainly.
+- lines: for each key above, one sentence of at most 25 words, in everyday words a shop owner understands. Keep the real numbers. Say what a term means instead of using it: no "programmatic", "SEO", "GEO", "llms.txt", "pixel", "sitemap" unless explained in the same sentence. For a LIKELY line, say "likely" or "seems".
+- unseen: one sentence on what could not be checked from outside, and that it is not the same as "they don't do it".
+- English. No praise, no advice, no exclamation marks.
+
+Answer as JSON only: {"verdict": "...", "lines": {"<key>": "..."}, "unseen": "..."}
+=== result ===
+{
+  "verdict": "Cal AI shows little paid activity the team recognises.",
+  "lines": {
+    "seo": "Seems small: about 130 pages Google can find."
+  },
+  "unseen": "TikTok ads could not be checked.",
+  "model": "claude-sonnet-5"
+}
+=== demo result ===
+null

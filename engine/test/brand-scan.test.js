@@ -11,7 +11,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-scan-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: path.join(dir, 'data') });
 
 const { createApp } = await import('../server.js');
-const { one, run } = await import('../lib/db.js');
+const { one, run, all: all_ } = await import('../lib/db.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
 const scans = await import('../lib/brand-scan.js');
 const { TABLE_SPACE } = await import('../lib/spaces.js');
@@ -465,4 +465,113 @@ test('with a treg token the paid part is ready, says what it costs, is kept on t
     scans.setRunner(fake);
     spendLib.setLimits(T, { subcaps: { trend: null } });
   }
+});
+
+// ---------------------------------------------------------------- the team's yes and veto (26 Nov 2026)
+const json = (who, url, body) => fetch(`${base}/b/testbrand${url}`, { method: 'POST', headers: { cookie: cookies[who], 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+const ZACH_POST = { id: 'x:1', platform: 'x', kind: 'post', url: 'https://x.com/zach_yadegari/status/1', text: 'We raised', author: 'Zach Yadegari (@zach_yadegari)' };
+const withPost = async (input, opts) => { const b = await fake(input, opts); return { ...b, content: [...b.content, ZACH_POST] }; };
+
+test('brand_scan_marks is a brand table, in Core', () => {
+  assert.ok(BRAND_TABLES.includes('brand_scan_marks'));
+  assert.equal(TABLE_SPACE.brand_scan_marks, 'core');
+});
+
+test('a veto takes a channel, a post or a person out of the counts and the lines; a yes is kept; pressed again it is taken back', async () => {
+  scans.setRunner(withPost);
+  try {
+    const s0 = await scans.start(T, { link: 'calai.app' });
+    await scans.settled(s0.id);
+    const s = scans.scan(s0.id, T, { bundle: true });
+    assert.ok(s.summary.active.includes('paid_meta'));
+    assert.equal(s.summary.counts.content, 3);
+    assert.equal(s.marksChanged, 0);
+
+    let r = await json('editor', `/core/scan/${s.id}/mark`, { kind: 'channel', key: 'paid_meta', mark: 'veto', label: 'Meta ads' });
+    assert.equal(r.status, 200, await r.clone().text());
+    assert.deepEqual(await r.json(), { kind: 'channel', key: 'paid_meta', mark: 'veto', changed: 1 });
+    await json('editor', `/core/scan/${s.id}/mark`, { kind: 'channel', key: 'seo', mark: 'yes' });
+    await json('editor', `/core/scan/${s.id}/mark`, { kind: 'item', key: 'https://www.tiktok.com/@calai/video/1', mark: 'veto' });
+    await json('editor', `/core/scan/${s.id}/mark`, { kind: 'founder', key: '  zach   YADEGARI ', mark: 'veto' });
+    const v = scans.scan(s.id, T, { bundle: true });
+    assert.ok(!v.summary.active.includes('paid_meta'), 'a vetoed channel is not active');
+    assert.equal(v.summary.channels.find(c => c.channel === 'paid_meta').vetoed, true);
+    assert.ok(!scans.found(v).lines.some(l => l.key === 'paid_meta'));
+    assert.equal(v.summary.counts.content, 1, 'the vetoed video and the vetoed person\'s post are out');
+    assert.deepEqual(v.vetoed, { channels: ['paid_meta'], founders: ['Zach Yadegari'], content: 2 });
+    assert.ok(!v.summary.founders.some(f => f.name === 'Zach Yadegari'));
+    assert.equal(v.marks.channel.seo, 'yes');
+    assert.equal(v.marksChanged, 4);
+
+    // taken back: the video comes back
+    r = await json('editor', `/core/scan/${s.id}/mark`, { kind: 'item', key: 'https://www.tiktok.com/@calai/video/1', mark: '' });
+    assert.equal((await r.json()).mark, '');
+    assert.equal(scans.scan(s.id, T).summary.counts.content, 2);
+    await json('editor', `/core/scan/${s.id}/mark`, { kind: 'item', key: 'https://www.tiktok.com/@calai/video/1', mark: 'veto' });
+
+    // each mark is in the learning ledger
+    const events = all_(`SELECT action, subject_id FROM learning_events WHERE brand_id = ? AND subject_type = 'scan_finding' ORDER BY id`, T);
+    assert.deepEqual(events.map(e => e.action), ['veto', 'keep', 'veto', 'veto', 'undo', 'veto']);
+    assert.equal(events[3].subject_id, 'founder:zach yadegari');
+
+    // the next scan: posts and people stay vetoed, a channel is read again
+    const s2 = await scans.start(T, { link: 'calai.app' });
+    await scans.settled(s2.id);
+    const n = scans.scan(s2.id, T);
+    assert.ok(n.summary.active.includes('paid_meta'), 'a channel mark belongs to its scan');
+    assert.deepEqual(n.vetoed, { channels: [], founders: ['Zach Yadegari'], content: 2 });
+
+    // who may mark, and what
+    assert.equal((await json('viewer', `/core/scan/${s.id}/mark`, { kind: 'channel', key: 'seo', mark: 'veto' })).status, 403);
+    assert.equal((await json('editor', `/core/scan/${s.id}/mark`, { kind: 'channel', key: 'not_a_channel', mark: 'veto' })).status, 400);
+    assert.equal((await json('editor', `/core/scan/${s.id}/mark`, { kind: 'item', key: 'javascript:alert(1)', mark: 'veto' })).status, 400);
+    assert.equal((await json('editor', `/core/scan/${s.id}/mark`, { kind: 'brand', key: 'x', mark: 'veto' })).status, 400);
+    assert.equal((await fetch(`${base}/b/feedme/core/scan/${s.id}/mark`, { method: 'POST', headers: { cookie: cookies.feedme, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ kind: 'channel', key: 'seo', mark: 'veto' }) })).status, 404, 'another brand\'s scan is not found');
+    assert.throws(() => scans.mark('p1', T, { kind: 'channel', key: 'seo', mark: 'veto' }), /No such scan/);
+  } finally { scans.setRunner(fake); }
+});
+
+test('Update writes the words again with what the team said, and the page shows the marks, the people and the bar', async () => {
+  scans.setRunner(withPost);
+  const asked = [];
+  scans.setWriter(async ({ lines, team }) => { asked.push({ keys: lines.map(l => l.key), team }); return { verdict: 'Mostly organic TikTok and Instagram.', lines: {}, unseen: '' }; });
+  try {
+    const s0 = await scans.start(T, { link: 'calai.app' });
+    await scans.settled(s0.id);
+    asked.length = 0;
+    await json('editor', `/core/scan/${s0.id}/mark`, { kind: 'channel', key: 'paid_meta', mark: 'veto', label: 'Meta ads' });
+    await json('editor', `/core/scan/${s0.id}/mark`, { kind: 'channel', key: 'seo', mark: 'yes' });
+    let p = await page('owner', '/core/scan');
+    assert.match(p.text, /data-scan-update(?! hidden)/, 'the bar shows with marks waiting');
+    assert.match(p.text, /<b data-n>2 marks<\/b>/);
+    assert.match(p.text, /class="scan-row is-active is-vetoed" id="ch-paid_meta"/);
+    assert.match(p.text, /<h2>People found/);
+    assert.match(p.text, /\/static\/scan\.js\?v=/);
+    assert.match(p.text, /aria-label="Veto, not about the brand: Meta ads"/);
+    // a viewer sees the team's word, not the buttons
+    const pv = await page('viewer', '/core/scan');
+    assert.ok(!pv.text.includes('class="scan-mark"'));
+    assert.match(pv.text, /Vetoed/);
+
+    const u = await fetch(`${base}/b/testbrand/core/scan/${s0.id}/update`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.editor, 'content-type': 'application/x-www-form-urlencoded' }, body: '' });
+    assert.equal(u.status, 302);
+    await scans.settled(s0.id);
+    assert.equal(asked.length, 1);
+    assert.ok(!asked[0].keys.includes('paid_meta'), 'the vetoed channel is not a line to write');
+    assert.deepEqual(asked[0].team.vetoed.channels, ['Meta ads']);
+    assert.deepEqual(asked[0].team.vetoed.people, ['Zach Yadegari'], 'the person vetoed in the test before stays vetoed');
+    assert.deepEqual(asked[0].team.kept, ['Search (SEO)']);
+    const done = scans.scan(s0.id, T);
+    assert.equal(done.marksChanged, 0);
+    assert.equal(done.written.verdict, 'Mostly organic TikTok and Instagram.');
+    p = await page('owner', '/core/scan');
+    assert.match(p.text, /data-scan-update hidden/);
+    assert.equal((await fetch(`${base}/b/testbrand/core/scan/${s0.id}/update`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.viewer } })).status, 302);
+    // without JavaScript a mark is a form that comes back to its row
+    const f = await fetch(`${base}/b/testbrand/core/scan/${s0.id}/mark`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.editor, 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'kind=channel&key=seo&mark=&at=ch-seo' });
+    assert.equal(f.status, 302);
+    assert.match(f.headers.get('location'), /core\/scan#ch-seo$/);
+  } finally { scans.setRunner(fake); scans.setWriter(null); }
 });
