@@ -185,11 +185,11 @@ function start(DATA, { signal } = {}) {
   const preQ = () => (DATA.preview ? '?preview=1' : DATA.inPlace && DATA.id ? `?brand=${encodeURIComponent(DATA.id)}` : '');
   // Starts a scan when the website or the accounts changed since the last one (paid: the owner's tap). Resolves to D.scan.
   function startScan(paid = false) {
-    const k = JSON.stringify(haveNow());
+    const k = JSON.stringify([haveNow(), D.name || '']);
     if (!scanWanted()) { if (D.scan) { D.scan = null; D.foundOff = {}; keep(); } return Promise.resolve(null); }
     if (!paid && D.scan && D.scan.key === k) return Promise.resolve(D.scan);
     return fetch('/onboarding/scan', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ answers: D.answers || {}, paid, preview: !!DATA.preview, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) })
+      body: JSON.stringify({ answers: D.answers || {}, name: D.name || '', paid, preview: !!DATA.preview, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) })
       .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not look at the website.');
         D.scan = j.scan ? { id: j.scan.id, key: k } : null; D.foundOff = {}; keep(); return D.scan; }));
   }

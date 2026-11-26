@@ -1,8 +1,8 @@
 diff --git a/src/index.ts b/src/index.ts
-index f51c89a..1228069 100644
+index f51c89a..e76069b 100644
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -32,6 +32,7 @@ const RUN_LABELS: Record<Area, string[]> = {
+@@ -32,9 +32,14 @@ const RUN_LABELS: Record<Area, string[]> = {
  export interface RunOptions {
    /** Limit to some areas (website always runs: it discovers handles for the rest). */
    only?: Area[];
@@ -10,7 +10,14 @@ index f51c89a..1228069 100644
    maxCredits?: number;
    /** Override discovered handles, e.g. { tiktok: "notionhq" }. */
    handles?: Ctx["found"]["socials"];
-@@ -51,7 +52,8 @@ export interface EvidenceBundle {
++  /** The name the brand goes by, as its owner gives it (Vetto patch). It beats the name read from the site (og:site_name,
++   *  title) for every search by name: ad libraries, founders, Reddit, Product Hunt, App Store. "feedmeplzthanks", not the
++   *  site title's "Feed Me", which matches strangers. */
++  brandName?: string;
+   log?: (msg: string) => void;
+   /** Structured progress for UIs: website first, then the areas in parallel. */
+   onStage?: (stage: "website" | Area, state: "start" | "done" | "error", detail?: string) => void;
+@@ -51,7 +56,8 @@ export interface EvidenceBundle {
    evidence: Evidence[];
    unknowns: Unknown[];
    sources: SourceRun[];
@@ -20,16 +27,21 @@ index f51c89a..1228069 100644
    /** Posts, videos, ads and threads to review (not sent to the LLM). */
    content: ContentItem[];
    /** Brand logo (best first, UI falls through on load errors) and ranked founders. */
-@@ -63,7 +65,7 @@ export const VERSION = "0.1.0";
+@@ -63,9 +69,11 @@ export const VERSION = "0.1.0";
  export async function reverseEngineer(input: string, opts: RunOptions = {}): Promise<EvidenceBundle> {
    const target = parseTarget(input);
    const store = new EvidenceStore();
 -  const sc = scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
 +  const sc = opts.maxCredits === 0 ? null : scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
    const log = opts.log ?? (() => {});
-   const ctx: Ctx = { target, store, sc, log, content: [], found: { socials: { ...opts.handles }, people: [], appStoreIds: [], playIds: [], logos: [], founderHints: [] } };
+-  const ctx: Ctx = { target, store, sc, log, content: [], found: { socials: { ...opts.handles }, people: [], appStoreIds: [], playIds: [], logos: [], founderHints: [] } };
++  const givenName = opts.brandName?.trim() || undefined;
++  if (givenName) target.brand = givenName;
++  const ctx: Ctx = { target, store, sc, log, content: [], found: { socials: { ...opts.handles }, people: [], appStoreIds: [], playIds: [], logos: [], founderHints: [], brandName: givenName } };
    const want = (a: Area) => !opts.only?.length || opts.only.includes(a);
-@@ -118,7 +120,7 @@ export async function reverseEngineer(input: string, opts: RunOptions = {}): Pro
+   const stage = opts.onStage ?? (() => {});
+   const timed = async (name: "website" | Area, labels: string[], fn: () => Promise<void>) => {
+@@ -118,7 +126,7 @@ export async function reverseEngineer(input: string, opts: RunOptions = {}): Pro
      evidence: store.items,
      unknowns: store.unknowns,
      sources: store.runs,
@@ -124,3 +136,17 @@ index 4243a4e..e90feb7 100644
 +  const treg = process.env.REM_PAID_VIA === "direct" ? "" : process.env.TREG_TOKEN || "";
 +  return key || treg ? new ScrapeCreators(key, budget, treg) : null;
  }
+diff --git a/src/sources/website.ts b/src/sources/website.ts
+index d48beca..c8e3812 100644
+--- a/src/sources/website.ts
++++ b/src/sources/website.ts
+@@ -35,7 +35,8 @@ export async function collectWebsite(ctx: Ctx): Promise<void> {
+   // The way the site itself writes the domain label ("DansUGC", not "Dansugc") beats our guess.
+   const label = target.domain!.split(".")[0]!;
+   const written = `${facts.title} ${facts.siteName ?? ""} ${facts.description} ${text.slice(0, 4000)}`.match(new RegExp(`(?<![A-Za-z0-9])${label.replace(/[^a-z0-9-]/gi, "")}(?![A-Za-z0-9])`, "i"))?.[0];
+-  ctx.found.brandName = facts.siteName || (titleBrand && titleBrand.length <= 30 ? titleBrand : undefined) || (written && /[A-Z]/.test(written) ? written : undefined) || target.brand || brandFromDomain(target.domain!);
++  // A name given by the brand's owner (RunOptions.brandName, Vetto patch) stays.
++  ctx.found.brandName = ctx.found.brandName || facts.siteName || (titleBrand && titleBrand.length <= 30 ? titleBrand : undefined) || (written && /[A-Z]/.test(written) ? written : undefined) || target.brand || brandFromDomain(target.domain!);
+   target.brand = ctx.found.brandName;
+ 
+   ctx.found.logos.push(...facts.logos);
