@@ -2,6 +2,9 @@
 //   GET  /core/scan            the page: how the brand seems to get customers, every channel with its evidence, the posts
 //                              and ads found, what could not be seen with how to check it by hand, what changed since the
 //                              scan before, and Scan again (?id=<n>: a past scan; ?platform=<p>: the library on one platform)
+//   POST /core/scan/:id/mark   { kind: channel|item|founder, key, mark: yes|veto|'' , label? }: the team's word on one
+//                              finding (26 Nov 2026); JSON in and out, or a form that comes back to the page
+//   POST /core/scan/:id/update the plain words written again without what the team vetoed
 //   POST /core/scan            { link, name?, handles? | accounts?, paid? }: a scan in the background. JSON in, JSON out
 //                              ({ scan } or { error }); the page's form is sent back to the page.
 //   GET  /core/scan.json       the latest scan with its summary, the past ones, and whether the paid part can run
@@ -13,7 +16,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import { requireUser } from '../lib/auth.js';
 import { B } from '../lib/brand-context.js';
-import { html, raw, page, tabs, BRAND_TABS, flash, chip, working, localTime } from '../lib/html.js';
+import { html, raw, page, tabs, BRAND_TABS, flash, chip, working, localTime, icon } from '../lib/html.js';
 import { json } from '../lib/db.js';
 import { brandSetting } from '../lib/onboarding.js';
 import * as scans from '../lib/brand-scan.js';
@@ -43,6 +46,26 @@ brandScanRouter.post('/core/scan', requireUser, async (req, res) => {
   }
 });
 
+// Yes or veto on one finding: an owner or an editor, like starting a scan. A viewer sees the marks.
+const scanPage = id => (Number(scans.latest(B())?.id) === Number(id) ? '/core/scan' : `/core/scan?id=${encodeURIComponent(id)}`);
+brandScanRouter.post('/core/scan/:id/mark', requireUser, (req, res) => {
+  const asJson = wantsJson(req);
+  const to = `${scanPage(req.params.id)}${req.body?.at ? `#${String(req.body.at).replace(/[^\w-]/g, '')}` : ''}`;
+  const fail = (status, msg) => (asJson ? res.status(status).json({ error: msg }) : res.redirect(`${scanPage(req.params.id)}${scanPage(req.params.id).includes('?') ? '&' : '?'}err=${encodeURIComponent(msg)}`));
+  if (!canStart(req)) return fail(403, 'Only the brand\'s owner or an editor marks what the scan found.');
+  try {
+    const b = req.body || {};
+    const m = scans.mark(req.params.id, B(), { kind: b.kind, key: b.key, mark: b.mark, label: b.label, userId: req.user.id });
+    if (asJson) return res.json(m);
+    res.redirect(to);
+  } catch (e) { fail(e.status || 500, e.status ? e.message : 'The mark was not saved.'); }
+});
+brandScanRouter.post('/core/scan/:id/update', requireUser, (req, res) => {
+  if (!canStart(req)) return back(res, 'err', 'Only the brand\'s owner or an editor updates what we found.');
+  try { scans.rewrite(req.params.id, B()); res.redirect(scanPage(req.params.id)); }
+  catch (e) { back(res, 'err', e.status ? e.message : 'What we found could not be updated.'); }
+});
+
 brandScanRouter.get('/core/scan.json', requireUser, (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ latest: scans.latest(B()), past: scans.list(B()), stages: scans.STAGES, paidReady: scans.paidReady(), maxCredits: scans.maxCredits() });
@@ -67,6 +90,31 @@ const statusChip = s => chip({ active: 'ok', likely: 'tint', dormant: 'warn' }[s
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const ext = (href, label) => html`<a href="${href}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
 const evLinks = ids => (ids || []).map(id => html`<a class="ev" href="#${id}">${id}</a>`);
+const JS_FILE = path.join(import.meta.dirname, '..', 'public', 'scan.js');
+const jsVersion = () => { try { return Math.round(fs.statSync(JS_FILE).mtimeMs).toString(36); } catch { return '0'; } };
+const script = () => raw(`<script src="/static/scan.js?v=${jsVersion()}" defer></script>`);
+// The yes and the veto of one finding (26 Nov 2026). Pressed again, a mark is taken back. Each saves at once
+// (public/scan.js); without JavaScript the form comes back to the same place. A viewer sees the team's word only.
+const MARK_WORDS = { yes: 'Relevant', veto: 'Vetoed' };
+function markForm(req, s, kind, key, label, at) {
+  const cur = s.marks?.[kind]?.[kind === 'founder' ? String(key).toLowerCase().replace(/\s+/g, ' ').trim() : key] || '';
+  if (!canStart(req)) return cur ? chip(cur === 'yes' ? 'ok' : '', MARK_WORDS[cur]) : '';
+  const b = (m, inner, cls, name) => html`<button type="submit" class="small ${cls}" name="mark" value="${cur === m ? '' : m}" data-mark="${m}" aria-pressed="${cur === m ? 'true' : 'false'}" aria-label="${name}: ${cut(label, 60)}" title="${name}">${inner}</button>`;
+  return html`<form class="scan-mark" method="post" action="/core/scan/${s.id}/mark">
+    <input type="hidden" name="kind" value="${kind}"><input type="hidden" name="key" value="${key}"><input type="hidden" name="label" value="${cut(label, 200)}"><input type="hidden" name="at" value="${at}">
+    ${b('yes', icon('check'), 'icon', 'Relevant')}${b('veto', 'Veto', '', 'Veto, not about the brand')}</form>`;
+}
+const marked = (s, kind, key) => s.marks?.[kind]?.[key] || '';
+// Marks not yet in the words: Update writes them again (public/scan.js shows it as soon as a mark changes).
+function updateBar(req, s) {
+  if (!canStart(req)) return '';
+  const n = s.marksChanged;
+  const v = s.vetoed || {};
+  const out = (v.channels?.length || 0) + (v.founders?.length || 0) + (v.content || 0);
+  return html`<form class="card scan-update" method="post" action="/core/scan/${s.id}/update" data-scan-update ${n ? '' : raw('hidden')}>
+    <p><b data-n>${plural(n, 'mark')}</b> since what we found was written. ${out ? `${plural(out, 'finding')} vetoed so far. ` : ''}Update puts it together again without what you vetoed.</p>
+    <button type="submit" class="small">Update</button></form>`;
+}
 
 // The accounts as links again, for the Scan again form.
 const ACCOUNT_URL = { tiktok: h => `tiktok.com/@${h}`, instagram: h => `instagram.com/${h}`, youtube: h => `youtube.com/${h}`, x: h => `x.com/${h}`,
@@ -90,48 +138,72 @@ function startForm(req, s) {
   </form>`;
 }
 
-function channelsCard(s, f, off) {
+function channelsCard(req, s, f, off) {
   const plain = new Map(f.lines.map(l => [l.key, l]));
   const rows = [...s.summary.channels].sort((a, b) => {
-    const rank = x => ({ active: 0, likely: 1, dormant: 2, none: 3, unknown: 4 }[x.status] ?? 5);
+    const rank = x => (x.vetoed ? 9 : { active: 0, likely: 1, dormant: 2, none: 3, unknown: 4 }[x.status] ?? 5);
     return rank(a) - rank(b) || b.strength - a.strength;
   });
   return html`<section class="card scan-card"><h2>Channels</h2>
     <p class="muted small">How much each channel looks like a way they get customers, from what was seen. The numbers link to the evidence below.</p>
     <ul class="scan-rows">${rows.map(c => {
-      const l = plain.get(c.channel), o = off[c.channel];
-      return html`<li class="scan-row is-${c.status}">
+      const l = plain.get(c.channel), o = off[c.channel], m = marked(s, 'channel', c.channel);
+      const name = scans.CHANNEL_LABELS[c.channel] || c.channel;
+      return html`<li class="scan-row is-${c.status} ${m === 'veto' ? 'is-vetoed' : m === 'yes' ? 'is-kept' : ''}" id="ch-${c.channel}" data-finding>
         <span class="scan-row-h"><b>${scans.CHANNEL_LABELS[c.channel] || c.channel}</b>${statusChip(c.status)}<span class="strength" title="${c.strength} of 3">${dots(c.strength)}</span></span>
         <span class="scan-row-text">${l?.seen ? l.text : c.seen}${l?.seen ? html`<small class="muted">${c.seen}</small>` : ''}
           ${o ? html`<small class="said">You said: ${[...(o.why || []), o.text].filter(Boolean).join(' · ')}</small>` : ''}</span>
-        <span class="scan-row-ev">${evLinks(c.evidence)}</span></li>`;
+        <span class="scan-row-ev">${evLinks(c.evidence)}${markForm(req, s, 'channel', c.channel, name, `ch-${c.channel}`)}</span></li>`;
     })}</ul></section>`;
 }
 
 function libraryCard(req, s) {
   const platform = scans.CONTENT_LABELS[req.query.platform] ? req.query.platform : '';
   const every = s.bundle.content || [];
-  if (!every.length) return html`<section class="card scan-card"><h2>Posts and ads</h2><p class="muted">None found${s.paid ? '' : ': the ads and the accounts\' posts come with the paid part of a scan'}.</p></section>`;
+  const out = s.vetoedContent || [];
+  const showOut = req.query.vetoed === '1' && out.length;
+  if (!every.length && !out.length) return html`<section class="card scan-card"><h2>Posts and ads</h2><p class="muted">None found${s.paid ? '' : ': the ads and the accounts\' posts come with the paid part of a scan'}.</p></section>`;
   const counts = {};
   for (const c of every) counts[c.platform] = (counts[c.platform] || 0) + 1;
   const items = scans.content(s.bundle, platform).slice(0, 24);
   const q = req.query.id ? `id=${encodeURIComponent(req.query.id)}&` : '';
+  const shown = [...items.map(c => [c, false]), ...(showOut ? out.filter(c => !platform || c.platform === platform).map(c => [c, true]) : [])];
   return html`<section class="card scan-card" id="library"><h2>Posts and ads <span class="muted">${num(every.length)}</span></h2>
     <nav class="chips" aria-label="Platform"><a class="pill ${platform ? '' : 'tint'}" href="/core/scan?${q}#library">All</a>${Object.entries(counts).map(([p, n]) =>
       html`<a class="pill ${p === platform ? 'tint' : ''}" href="/core/scan?${q}platform=${p}#library">${scans.CONTENT_LABELS[p] || p} · ${num(n)}</a>`)}</nav>
-    <ul class="scan-lib">${items.map(c => {
+    <ul class="scan-lib">${shown.map(([c, isOut], i) => {
       const m = c.metrics || {};
+      const at = `it-${i}`;
       const facts = [m.runningDays ? `ran ${plural(m.runningDays, 'day')}` : '', m.views ? `${num(m.views)} views` : '', m.likes ? `${num(m.likes)} likes` : '',
         m.variants ? plural(m.variants, 'variant') : '', m.score ? `${num(m.score)} points` : '', c.date ? localTime(c.date) : ''].filter(Boolean).join(' · ');
-      return html`<li class="scan-item">
+      return html`<li class="scan-item ${isOut || marked(s, 'item', c.url) === 'veto' ? 'is-vetoed' : marked(s, 'item', c.url) === 'yes' ? 'is-kept' : ''}" id="${at}" data-finding>
         ${c.thumb ? html`<span class="scan-thumb"><img src="${c.thumb}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : ''}
         <span class="scan-item-h">${scans.CONTENT_LABELS[c.platform] || c.platform}${c.kind === 'ad' && c.status ? chip(c.status === 'active' ? 'ok' : '', c.status === 'active' ? 'Live' : 'Stopped') : ''}</span>
         <p>${cut(c.title || c.text || host(c.url), 160)}</p>
         ${facts ? html`<span class="meta">${facts}</span>` : ''}
-        <span class="meta">${ext(c.url, 'Open')}</span></li>`;
+        <span class="scan-item-f"><span class="meta">${ext(c.url, 'Open')}</span>${isOut && c.author && !marked(s, 'item', c.url) ? html`<span class="meta">by a vetoed person</span>` : markForm(req, s, 'item', c.url, `${scans.CONTENT_LABELS[c.platform] || c.platform}: ${c.title || c.text || host(c.url)}`, at)}</span></li>`;
     })}</ul>
+    ${out.length ? html`<p class="muted small">${plural(out.length, 'post or ad', 'posts and ads')} vetoed: not counted, not in the words after Update. <a href="/core/scan?${q}${platform ? `platform=${platform}&` : ''}${showOut ? '' : 'vetoed=1'}#library">${showOut ? 'Hide them' : 'Show them'}</a></p>` : ''}
     ${items.length < scans.content(s.bundle, platform).length ? html`<p class="muted small">The ${items.length} that ran longest or were seen most. Every one is in the evidence.</p>` : ''}
   </section>`;
+}
+
+// The people the scan names as founders, each with its yes and veto. A vetoed person's posts leave the library too.
+function foundersCard(req, s) {
+  const people = [...(s.bundle.identity?.founders || []), ...(s.vetoedFounders || [])];
+  if (!people.length) return '';
+  const conf = { high: 'sure', medium: 'fairly sure', low: 'unsure' };
+  return html`<section class="card scan-card" id="people"><h2>People found <span class="muted">${num(people.length)}</span></h2>
+    <p class="muted small">Named as founders or leaders. A common name can bring strangers: veto them, and their posts go too.</p>
+    <ul class="scan-rows">${people.map((p, i) => {
+      const key = String(p.name).toLowerCase().replace(/\s+/g, ' ').trim();
+      const m = marked(s, 'founder', key);
+      const facts = [p.x?.handle ? `X @${p.x.handle}${p.x.followers ? ` · ${num(p.x.followers)} followers` : ''}` : '', p.linkedinFollowers ? `LinkedIn ${num(p.linkedinFollowers)} followers` : ''].filter(Boolean).join(' · ');
+      return html`<li class="scan-row ${m === 'veto' ? 'is-vetoed' : m === 'yes' ? 'is-kept' : ''}" id="pp-${i}" data-finding>
+        <span class="scan-row-h"><b>${p.name}</b>${p.role ? html`<span class="muted">${p.role}</span>` : ''}</span>
+        <span class="scan-row-text">${facts || 'No account found'}<small class="muted">The scan is ${conf[p.confidence] || 'unsure'}${p.linkedin ? html` · ${ext(p.linkedin, 'LinkedIn')}` : ''}${p.x?.url ? html` · ${ext(p.x.url, 'X')}` : ''}</small></span>
+        <span class="scan-row-ev">${markForm(req, s, 'founder', p.name, p.name, `pp-${i}`)}</span></li>`;
+    })}</ul></section>`;
 }
 
 function unseenCard(s, f) {
@@ -180,7 +252,7 @@ function pastCard(s) {
 brandScanRouter.get('/core/scan', requireUser, async (req, res) => {
   const s = req.query.id ? scans.scan(req.query.id, B(), { bundle: true }) : scans.latest(B(), { bundle: true });
   if (req.query.id && !s) return res.status(404).send(page(req, 'Not found', html`<p>No such scan.</p>`));
-  const head = html`${css()}${tabs(BRAND_TABS, req.path)}
+  const head = html`${css()}${script()}${tabs(BRAND_TABS, req.path)}
   <header class="page-head"><div class="page-head-row"><h1>What we found</h1></div>
     <p class="lead">What the brand's website and accounts show from outside: the channels it seems to grow on, its posts and ads, and what could not be seen. Public data only.</p></header>
   ${flash(req)}`;
@@ -221,7 +293,9 @@ brandScanRouter.get('/core/scan', requireUser, async (req, res) => {
     <div class="stat"><b>${num(sum.counts.evidence)}</b><span>pieces of evidence</span></div>
     <div class="stat"><b>${num(sum.counts.unknowns)}</b><span>things not seen</span></div>
   </div>
-  ${channelsCard(s, f, off)}
+  ${updateBar(req, s)}
+  ${channelsCard(req, s, f, off)}
+  ${foundersCard(req, s)}
   ${libraryCard(req, s)}
   ${changedCard(prev, diff)}
   ${unseenCard(s, f)}

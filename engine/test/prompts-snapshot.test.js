@@ -317,6 +317,11 @@ const SCAN_LINES = [
 snap('scan-write', () => scanPrompt.writeScan({ bundle: SCAN_BUNDLE, lines: SCAN_LINES, guardrails: '# Evidence rules\n- Never invent numbers.' }),
   [{ verdict: 'Cal AI seems to grow mostly through Meta ads.', lines: { paid_meta: 'About 690 Meta ads are live now; one has run for six months.', seo: 'Seems small: about 130 pages Google can find.', extra: 'dropped' }, unseen: 'TikTok ads could not be checked; that does not mean there are none.' }]);
 
+// After the team's yes and veto (Update, 26 Nov 2026): what they vetoed and confirmed goes with the lines.
+snap('scan-write-team', () => scanPrompt.writeScan({ bundle: SCAN_BUNDLE, lines: SCAN_LINES.slice(1), guardrails: '# Evidence rules\n- Never invent numbers.',
+  team: { vetoed: { channels: ['Meta ads'], people: ['Alex Stranger'], posts: 2, examples: ['X by Alex Stranger (@alexstranger): We raised', 'Reddit: a thread with the same two words'] }, kept: ['Search (SEO)'] } }),
+  [{ verdict: 'Cal AI shows little paid activity the team recognises.', lines: { seo: 'Seems small: about 130 pages Google can find.' }, unseen: 'TikTok ads could not be checked.' }]);
+
 // The campaign room (lib/prompts/campaign.js): each step of the fixed structure from one room, the idea step's two parts.
 const campaignPrompts = await import('../lib/prompts/campaign.js');
 const ROOM = { brand: BRAND, kit: '- Colours (brand book p. 8-9): cream #FCF1D4, ink #16100C, pink #FF2F89.', learnings: '- post format = POV: share rate 1.20% over 3 posts (12,000 views)',

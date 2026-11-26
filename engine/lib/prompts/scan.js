@@ -24,8 +24,19 @@ const evidenceText = (bundle, ids) => {
 };
 
 // The words sent: the brand, the lines to rewrite with what REM saw and the evidence behind each, and what it could
-// not see. guardrails: REM's evidence rules (vendor/rem/harness/guardrails.md), as they are.
-export function userText({ bundle, lines, guardrails = '' }) {
+// not see. guardrails: REM's evidence rules (vendor/rem/harness/guardrails.md), as they are. team: what the brand's team
+// said after the scan (lib/brand-scan.js rewrite): { vetoed: { channels, people, posts, examples }, kept: [channels] };
+// its findings are already out of the lines, and the words must not bring them back.
+export function teamText(team) {
+  const v = team?.vetoed || {};
+  const out = [];
+  if (v.channels?.length) out.push(`- Vetoed channels, not how this brand gets customers: ${v.channels.map(x => clip(x, 40)).join(', ')}`);
+  if (v.people?.length) out.push(`- Vetoed people, not this brand's founders (strangers with a similar name): ${v.people.map(x => clip(x, 60)).join(', ')}`);
+  if (v.posts) out.push(`- Vetoed posts and ads, not this brand's (${v.posts}), for example:\n${(v.examples || []).map(x => `    ${clip(x, 160)}`).join('\n')}`);
+  if (team?.kept?.length) out.push(`- Confirmed by the team: ${team.kept.map(x => clip(x, 40)).join(', ')}`);
+  return out.length ? `WHAT THE BRAND'S TEAM SAID AFTER THE SCAN (their word beats the scan's)\n${out.join('\n')}\nLeave out what they vetoed: do not count it, name it or build on it, even where the evidence above still shows it.\n\n` : '';
+}
+export function userText({ bundle, lines, guardrails = '', team = null }) {
   const unknowns = (bundle.unknowns || []).slice(0, 12).map(u => `- ${clip(u.channel, 40)}: ${clip(u.reason, 120)}`).join('\n');
   return `You read what a marketing scan found about one brand, from its public website, accounts and libraries, and say it plainly to the brand's owner during their first minutes in Vetto.
 
@@ -34,7 +45,7 @@ Brand: ${clip(bundle.brand, 80)} (${clip(bundle.target?.domain || bundle.target?
 LINES TO SAY PLAINLY (key · label · what the scan wrote · the evidence)
 ${lines.map(l => `- ${l.key} · ${l.label} · ${l.likely ? 'LIKELY, not confirmed · ' : ''}${clip(l.text, 300)}${l.evidence?.length ? `\n${evidenceText(bundle, l.evidence)}` : ''}`).join('\n')}
 
-WHAT THE SCAN COULD NOT SEE
+${teamText(team)}WHAT THE SCAN COULD NOT SEE
 ${unknowns || '- nothing listed'}
 
 THE SCAN'S EVIDENCE RULES
@@ -62,10 +73,10 @@ export function cleanScan(answer, keys) {
 export const DEMO = null;
 
 // One call. Throws when it fails (the caller keeps the scan's own words). Logged as its own generation (task scan_write).
-export async function writeScan({ bundle, lines, guardrails = '', model = config.claude.model, timeoutMs = 60000 }) {
+export async function writeScan({ bundle, lines, guardrails = '', team = null, model = config.claude.model, timeoutMs = 60000 }) {
   if (modes.claude === 'demo' || !lines.length) return DEMO;
   spend.guard('text');   // SpendCapError at the brand's cap, before the call
-  const user = userText({ bundle, lines, guardrails });
+  const user = userText({ bundle, lines, guardrails, team });
   const or = openrouter.on();   // through OpenRouter on its one model (lib/claude/openrouter.js)
   if (or) model = openrouter.model();
   const payload = { model, max_tokens: 6000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: user }] };
