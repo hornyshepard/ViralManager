@@ -8,7 +8,21 @@
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
 //   POST /api/v1/days                     one arm (id or link code), one day: spend, impressions, clicks, outcomes, revenue
-// Viewers read; owners and editors write. Nothing here spends, posts or starts an ad.
+// The test file (lib/stages.js, 26 Nov 2026): the eight stages from research to content, worked in Claude, kept here.
+//   GET  /api/v1/stages                   every stage's state and what it lacks, the next one, the content money, the spend
+//   GET  /api/v1/stages/:stage/method     Vetto's method: what to ask, the rules, the shape, what it builds on, the notes
+//   GET  /api/v1/stages/:stage            the latest version, the approved one, the history
+//   POST /api/v1/stages/:stage            a new version { summary, body, sources, notes, cost_usd }: proposed
+//   POST /api/v1/stages/:stage/decide     { verdict: approved|vetoed, reason, version? }: the team's word
+//   POST /api/v1/stages/:stage/recommend  { ask?, material? }: Vetto writes the stage itself (a Claude call, under the cap)
+//   GET  /api/v1/insights                 what Vetto sees in its own data, worst first (?about=experiments|stages|…); free
+//   GET  /api/v1/spend                    this month against the cap, what the chat paid for
+//   POST /api/v1/spend/check              { usd }: does the cap allow a paid call?   POST /api/v1/costs  { what, provider, usd, stage? }
+//   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
+//   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
+//   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
+// Viewers read; owners and editors write. Nothing here posts or starts an ad; money is spent only by the paid scan,
+// and only on the owner's word.
 // Cloudflare Access must let /api/v1/* through (system/CLOUDFLARE.md, the public paths): the key is the lock.
 import { Router } from 'express';
 import { one, today } from '../lib/db.js';
@@ -17,6 +31,10 @@ import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as ex from '../lib/experiments.js';
+import * as stages from '../lib/stages.js';
+import * as scans from '../lib/brand-scan.js';
+import * as insights from '../lib/insights.js';
+import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
 
 export const apiRouter = Router();
@@ -42,8 +60,8 @@ apiRouter.use('/api/v1', limit({ name: 'api-v1', max: 120, windowMs: 60 * 1000, 
 });
 
 const ok = (res, body) => res.json({ ok: true, ...body });
-const wrap = fn => (req, res) => {
-  try { fn(req, res); } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+const wrap = fn => async (req, res) => {
+  try { await fn(req, res); } catch (e) { res.status(e.name === 'SpendCapError' ? 402 : e.status || 400).json({ ok: false, error: e.message }); }
 };
 
 // ---------------------------------------------------------------- what the numbers look like outside
@@ -69,8 +87,12 @@ apiRouter.get('/api/v1/brand', (req, res) => {
   ok(res, { brand: { id: B(), slug: req.brand?.slug, name: req.brand?.name, currency: ctx.market?.currency || 'USD', today: today() },
     you: { name: req.member.name, role: req.member.role },
     tracked_links: Boolean(ctx.capabilities?.tracked_links), default_link_target: ctx.links?.target || null,
-    ab_rule: { min_impressions_per_arm: ex.RULE.minImpressions, clicks_per_dollar_ratio: ex.RULE.ratio } });
+    ab_rule: { min_impressions_per_arm: ex.RULE.minImpressions, clicks_per_dollar_ratio: ex.RULE.ratio },
+    onboarding: onboardingOut() });
 });
+// What the owner said in the onboarding (lib/onboarding.js): the answers, "What we understood", "What we found".
+const parsed = (key, d) => { try { return JSON.parse(brandSetting(B(), key) ?? 'null') ?? d; } catch { return d; } };
+const onboardingOut = () => ({ answers: parsed('answers', {}), understood: parsed('understood', []), found: parsed('found', null), website: brandSetting(B(), 'link') || null });
 
 apiRouter.get('/api/v1/links', (req, res) => ok(res, { links: links.list().map(linkOut) }));
 apiRouter.post('/api/v1/links', wrap((req, res) => {
@@ -104,7 +126,59 @@ apiRouter.post('/api/v1/days', wrap((req, res) => {
   if (!a) return res.status(404).json({ ok: false, error: 'Name the arm: arm (its id) or code (its link code).' });
   const pick = Object.fromEntries(['day', 'spend', 'impressions', 'clicks', 'outcomes', 'revenue'].filter(k => k in b).map(k => [k, b[k]]));
   const d = ex.saveDay(a.id, pick, { userId: req.member.user_id, source: 'api' });
-  ok(res, { saved: d, experiment: reportOut(ex.report(a.experiment_id)) });
+  ok(res, { saved: d, experiment: reportOut(ex.report(a.experiment_id)), vetto_says: says('experiments') });
 }));
+
+// ---------------------------------------------------------------- the test file (lib/stages.js)
+apiRouter.get('/api/v1/stages', (req, res) => ok(res, stages.overview()));
+apiRouter.get('/api/v1/stages/:stage/method', wrap((req, res) => ok(res, { method: stages.method(req.params.stage) })));
+apiRouter.get('/api/v1/stages/:stage', wrap((req, res) => {
+  const latest = stages.latest(req.params.stage);
+  ok(res, { latest, approved: stages.approved(req.params.stage), missing: latest ? stages.missing(req.params.stage, latest.body) : null,
+    history: stages.history(req.params.stage).map(v => ({ version: v.version, status: v.status, reason: v.reason, summary: v.summary, created_at: v.created_at })) });
+}));
+// Every write answers with what Vetto sees about it now (vetto_says), so Vetto speaks in the chat after each step.
+const says = about => { try { return insights.list({ about }).filter(i => i.level !== 'good' || about === 'experiments').slice(0, 5); } catch { return []; } };
+apiRouter.post('/api/v1/stages/:stage', wrap((req, res) => {
+  const r = stages.save(req.params.stage, req.body || {}, req.member.user_id);
+  ok(res, { ...r, vetto_says: says(req.params.stage === 'content' ? 'content' : 'stages') });
+}));
+apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
+  const b = req.body || {};
+  const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
+  ok(res, { ...r, vetto_says: says('stages') });
+}));
+apiRouter.get('/api/v1/insights', (req, res) => {
+  const items = insights.list({ about: req.query.about ? String(req.query.about) : null });
+  ok(res, { headline: insights.headline(items), insights: items });
+});
+apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => ok(res, stages.decide(req.params.stage, req.body || {}, req.member.user_id))));
+
+// ---------------------------------------------------------------- money
+apiRouter.get('/api/v1/spend', (req, res) => ok(res, { ...stages.overview().spend_this_month, costs: stages.costs() }));
+apiRouter.post('/api/v1/spend/check', wrap((req, res) => ok(res, stages.canSpend(req.body?.usd))));
+apiRouter.post('/api/v1/costs', wrap((req, res) => ok(res, { cost: stages.addCost(req.body || {}, req.member.user_id) })));
+
+// ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)
+const scanOut = s => s && ({ ...s, found: scans.found(s) });
+apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
+  const b = req.body || {};
+  const paid = b.paid === true;
+  if (paid && req.member.role !== 'owner') return res.status(403).json({ ok: false, error: 'Only the brand\'s owner turns on the paid part of a scan.' });
+  const scan = await scans.start(B(), { link: b.link || brandSetting(B(), 'link'), handles: b.handles || null, name: b.name || req.brand?.name || '', paid, userId: req.member.user_id });
+  ok(res, { scan: scanOut(scan), paid_ready: scans.paidReady(), paid_note: scans.paidNote() });
+}));
+apiRouter.get('/api/v1/scan', (req, res) => ok(res, { latest: scanOut(scans.latest(B())), past: scans.list(B()), paid_ready: scans.paidReady(), paid_note: scans.paidNote() }));
+apiRouter.get('/api/v1/scan/:id', wrap((req, res) => {
+  const s = scans.scan(req.params.id, B(), { bundle: true });
+  if (!s) return res.status(404).json({ ok: false, error: 'No such scan.' });
+  ok(res, { scan: scanOut(s) });
+}));
+apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
+  const b = req.body || {};
+  ok(res, { mark: scans.mark(req.params.id, B(), { kind: b.kind, key: b.key, mark: b.mark, label: b.label, userId: req.member.user_id }),
+    then: 'After the marks, POST /api/v1/scan/:id/update has Vetto write what it found again without what was vetoed.' });
+}));
+apiRouter.post('/api/v1/scan/:id/update', wrap((req, res) => ok(res, { scan: scanOut(scans.rewrite(req.params.id, B())) })));
 
 apiRouter.use('/api/v1', (req, res) => res.status(404).json({ ok: false, error: `No call ${req.method} ${req.originalUrl}.` }));
