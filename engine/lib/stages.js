@@ -1,0 +1,386 @@
+// The test file (26 Nov 2026): a brand's way from research to content in eight stages, kept in Vetto while the team
+// works in Claude (routes/api.js, tools/vetto-mcp). Claude does the work in the chat; Vetto holds every version, says
+// what each stage still lacks, gives the method to follow (its own questions and rules, the ADC notes for the step, what
+// the team said no to before), records the team's yes or veto with the reason, and counts the money: what the chat
+// paid for (outside_costs, under the brand's cap) and, for each batch, what its ad arm spent (lib/experiments.js).
+//   1 research   brand, market, competitors, product, service, niche: the ones the test needs, each with its sources
+//   2 profile    product, audience segments, positioning, message, ideas: from what research found
+//   3 goals      one main goal with its number, the secondary ones, recommendations that each name the goal they serve
+//   4 channels   organic and paid, each with its account and whether Vetto sees its numbers
+//   5 sale       where the sale happens (landing, affiliate link, in the app, shop) and the end-to-end check of it
+//   6 look       the visual language: found in what the brand has, or picked by the owner; Vetto never invents one
+//   7 system     the funnel (customer journey), the tools the brand already has (email, SMS) and what to add
+//   8 content    the batches: funnel stage, channel, dates, organic or paid, budget and days, the arm that counts them
+// The team decides: a version is proposed, then approved or vetoed by a person (a veto always says why). Gates advise:
+// a stage saved before the ones above it are approved is kept, with a warning.
+import { db, one, all, run } from './db.js';
+import { B } from './brand-context.js';
+import * as spend from './spend.js';
+import * as ledger from './ledger.js';
+import * as taste from './taste.js';
+import * as knowledge from './knowledge.js';
+import * as ex from './experiments.js';
+
+db.exec(`CREATE TABLE IF NOT EXISTS brand_stages (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), stage TEXT NOT NULL, version INTEGER NOT NULL,
+  summary TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '{}', sources TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'proposed', reason TEXT NOT NULL DEFAULT '', cost_usd REAL,
+  made_by INTEGER, decided_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, decided_at TEXT,
+  UNIQUE (brand_id, stage, version))`);
+db.exec(`CREATE TABLE IF NOT EXISTS outside_costs (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), what TEXT NOT NULL, provider TEXT NOT NULL DEFAULT '',
+  usd REAL NOT NULL, stage TEXT, made_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+
+// What the chat paid for (a scan of its own, a picture, a clip): counted under the brand's cap with the media.
+spend.countAlso((key, brandId) => {
+  const [when, at] = spend.inMonth('created_at', key);
+  return { made: one(`SELECT COALESCE(SUM(usd), 0) AS usd FROM outside_costs WHERE ${when} AND (? IS NULL OR brand_id = ?) /* every brand */`,
+    ...at, ...spend.brandSql(brandId)).usd, charged: 0 };
+});
+
+// ---------------------------------------------------------------- the eight stages, Vetto's method for each
+const SCOPES = ['brand', 'market', 'competitors', 'product', 'service', 'niche'];
+const FUNNEL = ['TOFU', 'MOFU', 'BOFU', 'retention'];
+const SALE_KINDS = ['landing', 'affiliate', 'in_app', 'shop', 'other'];
+const LOOK_FROM = ['website', 'github', 'figma', 'file', 'app', 'social'];
+
+const str = v => typeof v === 'string' && v.trim().length > 0;
+const arr = v => (Array.isArray(v) ? v : []);
+const num = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+export const STAGES = {
+  research: {
+    n: 1, label: 'Research', kb: ['business_problem', 'insight'],
+    asks: [
+      'What is being tested, and what should Vetto look at: the brand, the market, the competitors, the product, the service, the niche? Only what the test needs.',
+      'The brand\'s website and social accounts, if Vetto has not scanned them yet (vetto_scan).',
+      'The competitors the owner already knows, before searching for more.',
+    ],
+    rules: [
+      'Pick the scope and say why; every scope picked has its own findings.',
+      'Every finding has a source (a link, a scan id, an ad id). No source, no finding.',
+      'Start from the brand scan (vetto_scan) and the onboarding answers; the chat\'s own searches (web, Spyglass ads) add to them.',
+      'Write down the messages competitors use in their ads, word for word, with the ad\'s link.',
+      'What could not be found is said, not guessed.',
+    ],
+    shape: '{ scope: ["brand","market","competitors","product","service","niche"], why_scope, findings: { <scope>: [ { text, source } ] }, competitors: [ { name, url, offer, price, message, ads: [url] } ], ad_messages: [ { brand, text, source } ], unknowns: [] }',
+    check(b) {
+      const m = [];
+      const scope = arr(b.scope).filter(s => SCOPES.includes(s));
+      if (!scope.length) m.push(`scope: one or more of ${SCOPES.join(', ')}`);
+      if (!str(b.why_scope)) m.push('why_scope: why this scope for this test');
+      for (const s of scope) if (!arr(b.findings?.[s]).length) m.push(`findings.${s}: at least one finding with its source`);
+      for (const s of scope) if (arr(b.findings?.[s]).some(f => !str(f?.source))) m.push(`findings.${s}: every finding needs a source`);
+      if (scope.includes('competitors') && !arr(b.competitors).some(c => str(c?.name))) m.push('competitors: at least one, with its name and link');
+      return m;
+    },
+  },
+  profile: {
+    n: 2, label: 'Profile', kb: ['insight', 'positioning'],
+    asks: [
+      'Does the profile sound like the brand? What is off?',
+      'Which segment matters most for this test?',
+    ],
+    rules: [
+      'Built from the research and the onboarding answers: every line points to what it rests on (based_on).',
+      'Segments are people in a situation (who, what hurts, what makes them act, where they are), not ages alone.',
+      'One positioning sentence: for whom, what it is, the one reason to believe, against what.',
+      'Messages and ideas come from the insight, and may borrow the mechanism of competitor ads, never their words.',
+    ],
+    shape: '{ product, service?, brand, segments: [ { name, who, pain, trigger, where } ], positioning, message, ideas: [], based_on: [ "research finding or source" ] }',
+    check(b) {
+      const m = [];
+      if (!str(b.product) && !str(b.service)) m.push('product or service: what is sold, in one sentence');
+      if (!arr(b.segments).length) m.push('segments: at least one');
+      if (arr(b.segments).some(s => !str(s?.name) || !str(s?.who) || !str(s?.pain))) m.push('segments: each with name, who and pain');
+      if (!str(b.positioning)) m.push('positioning');
+      if (!str(b.message)) m.push('message: the main one');
+      if (!arr(b.ideas).length) m.push('ideas: at least one');
+      if (!arr(b.based_on).length) m.push('based_on: what in research this rests on');
+      return m;
+    },
+  },
+  goals: {
+    n: 3, label: 'Goals', kb: ['business_problem', 'measurement'],
+    asks: [
+      'What is the main goal of this test, and by when? What number says it worked?',
+      'Any secondary goals?',
+    ],
+    rules: [
+      'One main goal, with what it counts, a target and a date. For the three tests the number is ROAS (revenue per ad dollar).',
+      'Every recommendation names the goal it serves; one that serves none is dropped.',
+      'Recommend only what moves the goals: nothing for completeness.',
+    ],
+    shape: '{ primary: { what, metric, target, by }, secondary: [ { what, metric? } ], recommendations: [ { text, serves: "primary" | <secondary what> } ] }',
+    check(b) {
+      const m = [];
+      const p = b.primary || {};
+      if (!str(p.what)) m.push('primary.what: the main goal');
+      if (!str(p.metric)) m.push('primary.metric: what it counts');
+      if (p.target === undefined || p.target === null || p.target === '') m.push('primary.target: the number');
+      if (!Array.isArray(b.secondary)) m.push('secondary: a list (it may be empty)');
+      const goals = new Set(['primary', ...arr(b.secondary).map(s => String(s?.what || '').trim().toLowerCase()).filter(Boolean)]);
+      if (!arr(b.recommendations).length) m.push('recommendations: at least one');
+      const loose = arr(b.recommendations).filter(r => !goals.has(String(r?.serves || '').trim().toLowerCase()));
+      if (loose.length) m.push(`recommendations: ${loose.length} serve no goal (serves must be "primary" or a secondary goal's what)`);
+      return m;
+    },
+  },
+  channels: {
+    n: 4, label: 'Channels', kb: ['channel_plan', 'paid_ads'],
+    asks: [
+      'Where does the brand post (TikTok, Instagram, blog, LinkedIn…) and with which accounts?',
+      'Where will the ads run, and with which ad account?',
+      'Is each account connected, so Vetto sees its numbers?',
+    ],
+    rules: [
+      'Organic and paid listed apart, each with its account.',
+      'connected is true only when it was checked today (Vetto sees its numbers, or the account was opened).',
+      'A channel nobody will post on this month is left out.',
+    ],
+    shape: '{ organic: [ { channel, account, connected, measured_by } ], paid: [ { channel, account, connected, pixel, measured_by } ] }',
+    check(b) {
+      const m = [];
+      const all_ = [...arr(b.organic), ...arr(b.paid)];
+      if (!all_.length) m.push('organic or paid: at least one channel');
+      if (all_.some(c => !str(c?.channel) || !str(c?.account))) m.push('every channel needs its account');
+      const off = all_.filter(c => c?.connected !== true).map(c => c?.channel).filter(Boolean);
+      if (off.length) m.push(`not connected yet: ${off.join(', ')}`);
+      return m;
+    },
+  },
+  sale: {
+    n: 5, label: 'Point of sale', kb: ['measurement'],
+    asks: [
+      'Where does the sale happen: a landing page, an affiliate link, in the app, a shop?',
+      'What counts as one sale (a buy with an email, a sale at the partner, a Start Plus tap), and what is one worth?',
+    ],
+    rules: [
+      'Every place is checked end to end before money goes in: ad link → /go/ link → page → the action → the count reaches Vetto.',
+      'The check says what was done, when, and what came back; ok is true only when the count arrived.',
+      'Every place has its tracked link (vetto_make_link) so the clicks are Vetto\'s own.',
+    ],
+    shape: '{ places: [ { kind: "landing"|"affiliate"|"in_app"|"shop"|"other", url, counts, value_each, link_code, checked: { on, steps: [], ok } } ] }',
+    check(b) {
+      const m = [];
+      const places = arr(b.places);
+      if (!places.length) m.push('places: at least one');
+      if (places.some(p => !SALE_KINDS.includes(p?.kind) || !str(p?.url) || !str(p?.counts))) m.push(`places: each with kind (${SALE_KINDS.join(', ')}), url and what counts`);
+      const unchecked = places.filter(p => p?.checked?.ok !== true).map(p => p?.url).filter(Boolean);
+      if (unchecked.length) m.push(`not checked end to end: ${unchecked.join(', ')}`);
+      if (places.some(p => !str(p?.link_code))) m.push('places: each with its tracked link code');
+      return m;
+    },
+  },
+  look: {
+    n: 6, label: 'Visual language', kb: ['creative_brief', 'banners_ooh'],
+    asks: [
+      'Is there a visual language already? Where: the website, a GitHub repo, a Figma file, a file?',
+      'If there is none: show options built from the brand\'s own material and let the owner pick.',
+    ],
+    rules: [
+      'Vetto never invents a visual identity: it reads what exists, or the owner picks.',
+      'Found: say where each colour and font came from.',
+      'None and nothing to pick from: write what a designer would need, and stop there.',
+    ],
+    shape: '{ source: "found"|"picked"|"none", from: [ { kind: "website"|"github"|"figma"|"file"|"app"|"social", ref } ], colours: [ { hex, role } ], fonts: [ { name, use } ], logo, references: [], dos: [], donts: [], picked: { shown: [], chosen }, designer_needs: [] }',
+    check(b) {
+      const m = [];
+      if (!['found', 'picked', 'none'].includes(b.source)) m.push('source: found, picked or none');
+      if (b.source === 'found') {
+        if (!arr(b.from).some(f => LOOK_FROM.includes(f?.kind) && str(f?.ref))) m.push(`from: where it was found (${LOOK_FROM.join(', ')})`);
+        if (!arr(b.colours).length) m.push('colours: at least one, with its hex');
+        if (!arr(b.fonts).length) m.push('fonts: at least one');
+      }
+      if (b.source === 'picked' && (!arr(b.picked?.shown).length || !str(b.picked?.chosen))) m.push('picked: what was shown and what the owner chose');
+      if (b.source === 'none' && !arr(b.designer_needs).length) m.push('designer_needs: what a designer would need');
+      return m;
+    },
+  },
+  system: {
+    n: 7, label: 'System', kb: ['channel_plan', 'measurement'],
+    asks: [
+      'Does the brand send email or SMS today? With what (Klaviyo, Mailchimp, Brevo, none)?',
+      'Where does a person go after the first click, and what brings them back?',
+    ],
+    rules: [
+      'The funnel row by row: stage, what the person does, the channel, the content, the next step, what counts it.',
+      'Every tool the brand has is named; "none" is an answer. Where one is missing, propose it (what, why, what it costs).',
+      'The work plan says who does what, and how often.',
+    ],
+    shape: '{ funnel: [ { stage: "TOFU"|"MOFU"|"BOFU"|"retention", person_does, channels: [], content, next_step, counts } ], tools: { email, sms, crm, analytics }, proposals: [ { what, why, cost } ], plan: [ { who, does, how_often } ] }',
+    check(b) {
+      const m = [];
+      const f = arr(b.funnel);
+      if (!f.length) m.push('funnel: at least one row');
+      if (f.some(r => !FUNNEL.includes(r?.stage) || !str(r?.next_step))) m.push(`funnel: each row with stage (${FUNNEL.join(', ')}) and next_step`);
+      for (const t of ['email', 'sms']) if (!str(b.tools?.[t])) m.push(`tools.${t}: the tool, or "none"`);
+      const none = ['email', 'sms'].filter(t => /^none$/i.test(String(b.tools?.[t] || '').trim()));
+      if (none.length && !arr(b.proposals).length) m.push(`proposals: ${none.join(' and ')} is none; propose it or say why not`);
+      if (!arr(b.plan).length) m.push('plan: who does what, how often');
+      return m;
+    },
+  },
+  content: {
+    n: 8, label: 'Content', kb: ['big_idea', 'execution', 'paid_ads'],
+    asks: [
+      'Make what Vetto recommends, or does the owner bring their own ideas?',
+      'For each batch: which funnel stage, where, when, organic or paid, how much and for how many days?',
+    ],
+    rules: [
+      'Every batch names its funnel stage, channel, dates, and whether it is organic or paid.',
+      'A paid batch has its budget and its days, and an arm (vetto_add_arm) whose code is in the batch, so Vetto counts what it spent.',
+      'origin says whether the idea came from Vetto or from the team.',
+      'Before any paid generation: the estimate, then a yes (vetto_spend), then vetto_cost after it ran.',
+    ],
+    shape: '{ batches: [ { name, funnel, origin: "vetto"|"team", channel, from, to, mode: "organic"|"paid"|"both", budget_usd, promo_days, code, units: [ { what, format, hook } ] } ] }',
+    check(b) {
+      const m = [];
+      const bs = arr(b.batches);
+      if (!bs.length) m.push('batches: at least one');
+      bs.forEach((x, i) => {
+        const at = `batches[${i}]${str(x?.name) ? ` "${x.name}"` : ''}`;
+        if (!str(x?.name)) m.push(`${at}: name`);
+        if (!FUNNEL.includes(x?.funnel)) m.push(`${at}: funnel (${FUNNEL.join(', ')})`);
+        if (!['vetto', 'team'].includes(x?.origin)) m.push(`${at}: origin (vetto or team)`);
+        if (!str(x?.channel)) m.push(`${at}: channel`);
+        if (!str(x?.from)) m.push(`${at}: from (the first day)`);
+        if (!['organic', 'paid', 'both'].includes(x?.mode)) m.push(`${at}: mode (organic, paid or both)`);
+        if (x?.mode !== 'organic') {
+          if (!num(x?.budget_usd)) m.push(`${at}: budget_usd`);
+          if (!num(x?.promo_days)) m.push(`${at}: promo_days`);
+          if (!str(x?.code)) m.push(`${at}: code (the arm's link code)`);
+        }
+        if (!arr(x?.units).length) m.push(`${at}: units (at least one piece)`);
+      });
+      return m;
+    },
+  },
+};
+export const ORDER = Object.keys(STAGES);
+const stageOf = s => {
+  const k = String(s || '').trim().toLowerCase();
+  if (!STAGES[k]) throw Object.assign(new Error(`No stage "${s}". Stages: ${ORDER.join(', ')}.`), { status: 404 });
+  return k;
+};
+const parse = (v, d) => { try { return JSON.parse(v); } catch { return d; } };
+const shape = r => r && ({ id: r.id, stage: r.stage, version: r.version, status: r.status, reason: r.reason || null, summary: r.summary,
+  body: parse(r.body, {}), sources: parse(r.sources, []), notes: parse(r.notes, []), cost_usd: r.cost_usd,
+  made_by: r.made_by, created_at: r.created_at, decided_by: r.decided_by, decided_at: r.decided_at });
+
+export const latest = stage => shape(one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC LIMIT 1', B(), stageOf(stage)));
+export const approved = stage => shape(one(`SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? AND status = 'approved' ORDER BY version DESC LIMIT 1`, B(), stageOf(stage)));
+export const history = stage => all('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC', B(), stageOf(stage)).map(shape);
+export const missing = (stage, body) => STAGES[stageOf(stage)].check(body && typeof body === 'object' ? body : {});
+
+// The stages above this one that are not approved yet: a warning, never a block.
+const before = stage => ORDER.slice(0, STAGES[stage].n - 1).filter(s => !approved(s)).map(s => STAGES[s].label);
+
+// A new version, proposed. body is the stage's own shape (STAGES[stage].shape); notes are the ADC note ids it used;
+// cost_usd, what the chat paid to make it, is counted in the brand's spend (addCost below).
+export function save(stage, { summary = '', body = {}, sources = [], notes = [], cost_usd = null } = {}, userId = null) {
+  const k = stageOf(stage);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('body must be an object in the stage\'s shape.');
+  const text = JSON.stringify(body);
+  if (text.length > 200000) throw new Error('body is too long (200 KB at most).');
+  if (cost_usd !== null && cost_usd !== undefined && !num(Number(cost_usd))) throw new Error('cost_usd must be a number of 0 or more.');
+  const v = (one('SELECT MAX(version) AS v FROM brand_stages WHERE brand_id = ? AND stage = ?', B(), k)?.v || 0) + 1;
+  run(`INSERT INTO brand_stages (brand_id, stage, version, summary, body, sources, notes, cost_usd, made_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    B(), k, v, String(summary || '').slice(0, 2000), text, JSON.stringify(arr(sources).slice(0, 200)), JSON.stringify(arr(notes).map(String).slice(0, 50)),
+    cost_usd === null || cost_usd === undefined ? null : Number(cost_usd), userId);
+  // what making this version cost in the chat (searches, a paid scan) goes to the brand's spend like any other cost
+  if (Number(cost_usd) > 0) addCost({ what: `${STAGES[k].label} v${v}`, provider: 'chat', usd: Number(cost_usd), stage: k }, userId);
+  return { saved: latest(k), missing: missing(k, body), not_approved_above: before(k) };
+}
+
+// The team's word on the latest version: approved, or vetoed with the reason (it goes to the taste log, so the next
+// version and the next brand start from it).
+export function decide(stage, { verdict, reason = '', version = null } = {}, userId = null) {
+  const k = stageOf(stage);
+  const row = version ? one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? AND version = ?', B(), k, Number(version))
+    : one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC LIMIT 1', B(), k);
+  if (!row) throw Object.assign(new Error(`Nothing saved for ${STAGES[k].label} yet.`), { status: 404 });
+  if (!['approved', 'vetoed'].includes(verdict)) throw new Error('verdict: approved or vetoed.');
+  const why = String(reason || '').trim().slice(0, 500);
+  if (verdict === 'vetoed' && !why) throw new Error('A veto says why: give the reason in the person\'s words.');
+  run(`UPDATE brand_stages SET status = ?, reason = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, verdict, why, userId, row.id, B());
+  // the taste log keeps the yes or the no with its reason, and writes it to the learning ledger
+  taste.record({ kind: 'brand_stage', refId: row.id, verdict: verdict === 'approved' ? 'yes' : 'no', reason: why, userId, what: `${STAGES[k].label} v${row.version}` });
+  const missingNow = missing(k, parse(row.body, {}));
+  return { decided: shape(one('SELECT * FROM brand_stages WHERE id = ? AND brand_id = ?', row.id, B())), ...(verdict === 'approved' && missingNow.length ? { approved_with_gaps: missingNow } : {}) };
+}
+
+// Vetto's method for a stage: what to ask the person, the rules a version is checked against, the shape to save, the
+// approved stages before it (the chat builds on them), what the team said no to before, and the ADC notes for the step.
+export function method(stage) {
+  const k = stageOf(stage);
+  const s = STAGES[k];
+  let notes = [];
+  try {
+    const seen = new Set();
+    for (const step of s.kb) for (const n of knowledge.forStep(step, { limit: 6 })) if (!seen.has(n.id)) { seen.add(n.id); notes.push(n); }
+  } catch { notes = []; }
+  return {
+    stage: k, n: s.n, label: s.label, asks: s.asks, rules: s.rules, shape: s.shape,
+    builds_on: ORDER.slice(0, s.n - 1).map(x => ({ stage: x, approved: approved(x) })).filter(x => x.approved)
+      .map(x => ({ stage: x.stage, version: x.approved.version, summary: x.approved.summary, body: x.approved.body })),
+    said_no_before: taste.lines({ limit: 8, verdict: 'no' }),
+    notes: notes.slice(0, 12).map(n => ({ id: n.id, title: n.title, idea: n.idea || '' })),
+    notes_rule: 'Use the notes that fit, and list their ids in notes when you save; a recommendation that rests on a note names it.',
+  };
+}
+
+// A paid batch's money: what was planned, and what its arm spent so far (the arm's link code is the batch's code).
+function batchMoney(b) {
+  const out = { name: b?.name || null, mode: b?.mode || null, budget_usd: num(b?.budget_usd) ? b.budget_usd : null, code: b?.code || null, spent_usd: null, roas: null };
+  if (!b?.code) return out;
+  const a = ex.armByCode(String(b.code));
+  if (!a) return { ...out, arm: 'no arm with this code yet' };
+  const arm = ex.report(a.experiment_id)?.rounds?.flatMap(r => r.arms).find(x => x.id === a.id);
+  return arm ? { ...out, spent_usd: arm.t.spend, outcomes: arm.t.outcomes, revenue: arm.t.revenue, roas: arm.t.roas } : out;
+}
+
+// The whole file: each stage's state and what it lacks, the next stage to work on, the content money, the month's spend.
+export function overview() {
+  const stages = ORDER.map(k => {
+    const l = latest(k);
+    const a = approved(k);
+    return { stage: k, n: STAGES[k].n, label: STAGES[k].label, status: l ? l.status : 'empty', version: l?.version ?? null,
+      approved_version: a?.version ?? null, summary: l?.summary || null, missing: l ? missing(k, l.body) : ['nothing saved yet'], updated_at: l?.decided_at || l?.created_at || null };
+  });
+  const next = stages.find(s => s.status !== 'approved') || null;
+  const content = approved('content') || latest('content');
+  const batches = arr(content?.body?.batches).map(batchMoney);
+  const s = spend.status();
+  return {
+    stages, next: next ? { stage: next.stage, label: next.label, status: next.status } : null,
+    content_money: { planned_usd: batches.reduce((t, b) => t + (b.budget_usd || 0), 0), spent_usd: batches.reduce((t, b) => t + (b.spent_usd || 0), 0), batches },
+    spend_this_month: { total_usd: Math.round(s.month.total * 100) / 100, cap_usd: s.limits.cap, level: s.level,
+      parts: Object.fromEntries(Object.entries(s.month.parts).map(([k, v]) => [k, Math.round(v * 100) / 100])), from_the_chat_usd: Math.round(outsideMonth() * 100) / 100 },
+  };
+}
+
+// ---------------------------------------------------------------- money the chat spends
+const outsideMonth = () => {
+  const [when, at] = spend.inMonth('created_at');
+  return one(`SELECT COALESCE(SUM(usd), 0) AS usd FROM outside_costs WHERE brand_id = ? AND ${when}`, B(), ...at).usd;
+};
+// Before a paid call: does the brand's cap allow it? { allowed, after_usd, cap_usd } or { allowed: false, why }.
+export function canSpend(usd) {
+  const n = Number(usd);
+  if (!num(n)) throw new Error('usd must be a number of 0 or more.');
+  try { spend.guard('media', n, B()); return { allowed: true, after_usd: Math.round((spend.brandMonth(B()).total + n) * 100) / 100, cap_usd: spend.limits(B()).cap }; }
+  catch (e) { if (e.name === 'SpendCapError') return { allowed: false, why: e.message }; throw e; }
+}
+// After a paid call made from the chat: what it was, who was paid, how much.
+export function addCost({ what, provider = '', usd, stage = null } = {}, userId = null) {
+  const n = Number(usd);
+  if (!str(what)) throw new Error('what: say what was paid for.');
+  if (!num(n)) throw new Error('usd must be a number of 0 or more.');
+  const st = stage ? stageOf(stage) : null;
+  const id = Number(run('INSERT INTO outside_costs (brand_id, what, provider, usd, stage, made_by) VALUES (?, ?, ?, ?, ?, ?)',
+    B(), String(what).slice(0, 200), String(provider || '').slice(0, 60), Math.round(n * 10000) / 10000, st, userId).lastInsertRowid);
+  ledger.record({ userId }, { kind: 'cost', action: 'outside', subject: { type: 'outside_cost', id }, payload: { what: String(what).slice(0, 200), provider, usd: n, stage: st } });
+  return { id, month_usd: Math.round(spend.brandMonth(B()).total * 100) / 100 };
+}
+export const costs = (limit = 50) => all('SELECT id, what, provider, usd, stage, created_at FROM outside_costs WHERE brand_id = ? ORDER BY id DESC LIMIT ?', B(), Math.min(200, Number(limit) || 50));

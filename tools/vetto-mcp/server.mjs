@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Vetto as MCP tools for Claude (25 Nov 2026): the brand API (engine/routes/api.js) over stdio, no dependencies.
+// Vetto as MCP tools for Claude (25 Nov 2026; the test file, money and the scan on 26 Nov): the brand API
+// (engine/routes/api.js) over stdio, no dependencies.
 // Claude makes the tracked links, starts the experiments and their arms, writes each evening's numbers and reads the one
 // number (ROAS) for every test, all into Vetto, while the team works in a Claude chat.
 //
@@ -36,6 +37,7 @@ async function call(brand, method, path, body) {
 
 const brandProp = { brand: { type: 'string', description: 'The brand slug, as in VETTO_KEYS. Optional when only one brand has a key.' } };
 const num = d => ({ type: ['number', 'null'], description: d });
+const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
 const TOOLS = [
   { name: 'vetto_brands', description: 'The brands Claude has a key for: name, money, your role, whether tracked links are on, and the A/B rule.',
     inputSchema: { type: 'object', properties: {} },
@@ -73,6 +75,44 @@ const TOOLS = [
   { name: 'vetto_make_link', description: 'Make a tracked link /go/<code> in a brand: kind bio, ad or other; target = where it sends (https).',
     inputSchema: { type: 'object', required: ['code'], properties: { ...brandProp, code: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: ['bio', 'ad', 'other'] }, target: { type: 'string' } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/links', b) },
+
+  // ---------------------------------------------------------------- the test file: eight stages, research to content
+  { name: 'vetto_test_file', description: 'Where a brand\'s test stands: each of the eight stages (research, profile, goals, channels, sale, look, system, content) with its state (empty, proposed, approved, vetoed) and what it still lacks, the next stage to work on, the content money (planned budget against what each batch\'s arm spent) and this month\'s spend against the cap. Start every session here.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/stages') },
+  { name: 'vetto_method', description: 'Vetto\'s method for one stage, to follow before doing it: what to ask the person, the rules the work is checked against, the shape to save, the approved stages it builds on, what the team said no to before, and the ADC notes for the step. Recommendations rest on this, not on general knowledge.',
+    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE } }, run: ({ brand, stage }) => call(brand, 'GET', `/stages/${stage}/method`) },
+  { name: 'vetto_stage', description: 'One stage in full: the latest version, the approved one, what it lacks, the history with the reasons of every veto.',
+    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE } }, run: ({ brand, stage }) => call(brand, 'GET', `/stages/${stage}`) },
+  { name: 'vetto_save_stage', description: 'Save a new version of a stage, as a proposal for the team. body follows the stage\'s shape (vetto_method); sources are the links and scan ids it rests on; notes are the ADC note ids used; cost_usd is what making it cost in the chat (counted in the brand\'s spend). Vetto answers with what is still missing.',
+    inputSchema: { type: 'object', required: ['stage', 'summary', 'body'], properties: { ...brandProp, stage: STAGE, summary: { type: 'string', description: 'Two or three plain lines for the team' },
+      body: { type: 'object' }, sources: { type: 'array', items: { type: 'string' } }, notes: { type: 'array', items: { type: 'string' } }, cost_usd: num('What the chat paid to make it') } },
+    run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}`, b) },
+  { name: 'vetto_decide', description: 'Record the person\'s word on a stage: approved, or vetoed with the reason in their own words. Only when the person said it in the chat; never decide for them.',
+    inputSchema: { type: 'object', required: ['stage', 'verdict'], properties: { ...brandProp, stage: STAGE, verdict: { type: 'string', enum: ['approved', 'vetoed'] },
+      reason: { type: 'string', description: 'Required for a veto: why, in the person\'s words' }, version: { type: 'integer', description: 'Optional: a version other than the latest' } } },
+    run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/decide`, b) },
+
+  // ---------------------------------------------------------------- money
+  { name: 'vetto_spend', description: 'This month\'s spend of a brand against its cap, by part (text, media, trend data, what the chat paid), and the chat\'s costs.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/spend') },
+  { name: 'vetto_spend_check', description: 'Before any paid call (a picture, a clip, a paid scan, data): does the brand\'s cap allow this much? Then show the estimate to the person and wait for a yes.',
+    inputSchema: { type: 'object', required: ['usd'], properties: { ...brandProp, usd: { type: 'number' } } }, run: ({ brand, usd }) => call(brand, 'POST', '/spend/check', { usd }) },
+  { name: 'vetto_cost', description: 'After a paid call made from the chat: write what it was, who was paid and how much, so Vetto counts it under the brand\'s cap.',
+    inputSchema: { type: 'object', required: ['what', 'usd'], properties: { ...brandProp, what: { type: 'string' }, provider: { type: 'string', description: 'e.g. cloudflare, replicate, treg' }, usd: { type: 'number' }, stage: STAGE } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
+
+  // ---------------------------------------------------------------- the brand scan
+  { name: 'vetto_scan_start', description: 'Start Vetto\'s brand scan (website, pixels, SEO, app stores, ad libraries, socials, founders) in the background. link defaults to the onboarding website; name is what the brand goes by. paid: true reads ads and social numbers (about $0.10, the owner only): ask the person first.',
+    inputSchema: { type: 'object', properties: { ...brandProp, link: { type: 'string' }, name: { type: 'string' }, handles: { type: 'object', description: 'e.g. { "tiktok": "name", "instagram": "name" }' }, paid: { type: 'boolean' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/scan', b) },
+  { name: 'vetto_scan', description: 'The latest brand scan and what it found (or one scan by id, with all its evidence). A running scan says so: ask again in a minute.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer' } } }, run: ({ brand, id }) => call(brand, 'GET', id ? `/scan/${Number(id)}` : '/scan') },
+  { name: 'vetto_scan_mark', description: 'The person\'s yes or veto on one finding of a scan (a channel, a post or ad by its url, a founder by name). Then vetto_scan_update.',
+    inputSchema: { type: 'object', required: ['id', 'kind', 'key', 'mark'], properties: { ...brandProp, id: { type: 'integer' }, kind: { type: 'string', enum: ['channel', 'item', 'founder'] },
+      key: { type: 'string' }, mark: { type: 'string', enum: ['yes', 'veto', ''] }, label: { type: 'string' } } },
+    run: ({ brand, id, ...b }) => call(brand, 'POST', `/scan/${Number(id)}/mark`, b) },
+  { name: 'vetto_scan_update', description: 'Vetto writes what the scan found again, without what was vetoed.',
+    inputSchema: { type: 'object', required: ['id'], properties: { ...brandProp, id: { type: 'integer' } } }, run: ({ brand, id }) => call(brand, 'POST', `/scan/${Number(id)}/update`, {}) },
 ];
 
 // ---------------------------------------------------------------- JSON-RPC over stdio, one message per line
@@ -84,8 +124,8 @@ async function handle(m) {
   if (m.id === undefined) return;   // a notification (initialized, cancelled): nothing to answer
   if (m.method === 'initialize') {
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
-      serverInfo: { name: 'vetto', version: '0.1.0' },
-      instructions: 'Vetto holds the brands, tracked links, experiments and their numbers. Write every number into Vetto with these tools; read the one number with vetto_scoreboard. Nothing here spends money.' });
+      serverInfo: { name: 'vetto', version: '0.2.0' },
+      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Start with vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard.' });
   }
   if (m.method === 'ping') return reply(m.id, {});
   if (m.method === 'tools/list') return reply(m.id, { tools: TOOLS.map(({ run, ...t }) => t) });

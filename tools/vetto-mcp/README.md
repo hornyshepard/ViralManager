@@ -1,9 +1,13 @@
 # Vetto MCP
 
 Vetto's brand API (`engine/routes/api.js`) as tools for Claude, so the three tests (shop, affiliate, app) run through
-Vetto while the team works in a Claude chat. Claude makes the tracked links, starts the experiments and their A/B arms,
-writes each evening's numbers, and reads the one number (ROAS) for every test. Nothing here spends money: ads are
-started by a person, or by Claude through the TikTok Ads MCP after a yes.
+Vetto while the team works in a Claude chat. Claude works each brand's test file, eight stages from research to
+content (`engine/lib/stages.js`), with Vetto's method for each; Vetto keeps every version, the team's yes or veto, and
+every dollar. Claude also runs the brand scan, makes the tracked links, starts the experiments and their A/B arms,
+writes each evening's numbers, and reads the one number (ROAS) for every test. Money is spent only by the paid scan,
+on the owner's word; ads are started by a person, or by Claude through the TikTok Ads MCP after a yes.
+
+The way of working is the `vetto-tests` skill (`.agents/skills/vetto-tests/SKILL.md`).
 
 No dependencies: Node 18 or later.
 
@@ -38,9 +42,15 @@ the repository.
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link by themselves) |
 | `vetto_links`, `vetto_make_link` | the tracked links and their taps |
+| `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
+| `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the ADC notes |
+| `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage in full; a new version (proposed); the person's yes, or veto with the reason |
+| `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
+| `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 
 ## A day of the tests, in Claude
 
+0. `vetto_test_file`: where each test stands; work the next stage with `vetto_method`, save it, ask the team.
 1. Morning: make the pieces (the `vetto-studio` skill), a person says yes to each.
 2. Each ad gets an arm: `vetto_add_arm` returns the address to put in the ad.
 3. Evening: read the ads report (TikTok Ads MCP), the shop's "Buy" emails, the partner's sales and the app's Plus taps,

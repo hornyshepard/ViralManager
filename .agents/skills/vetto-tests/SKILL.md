@@ -1,0 +1,71 @@
+---
+name: vetto-tests
+description: Run a brand's test through Vetto from the Claude chat, end to end - research (brand, market, competitors, product, service, niche), profile (segments, positioning, message), goals, organic and paid channels, the point of sale checked end to end, the visual language, the funnel and tools (email, SMS), and the content batches with funnel stage, dates, budget and days - with Vetto keeping every version, the team's yes or veto, and every dollar. Use whenever Dumitru or Alina work on one of the three tests (Hongry Royalty shop, the affiliate brand, Nine of Cups Start Plus) or any brand in Vetto from the chat, e.g. "hai să lucrăm la testul X", "fă research-ul pentru", "unde suntem cu testul", "ce urmează", "profilul audienței", "pâlnia", "ce conținut facem", "pune bugetul pe batch", or when the Vetto MCP tools (vetto_test_file, vetto_method, vetto_save_stage) are available and a brand's work is asked for.
+---
+
+# Vetto tests, in the chat
+
+The team works here, in Claude; Vetto is the back office. Claude does the work (searches, reading, writing, making);
+Vetto gives the method for each stage, keeps every version, records the team's yes or veto with the reason, and
+counts the money. Nothing a test needs lives only in the chat: if it is not saved in Vetto, it did not happen.
+
+Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto is in English.
+
+## 0. Before anything
+
+1. `vetto_brands`. No brand or an error → the setup in `tools/vetto-mcp/README.md` (a brand per test, its key from
+   Signal → Experiments → Claude's key, `claude mcp add vetto …`). Say plainly which step is missing; do not guess keys.
+2. `vetto_test_file` for the brand. Tell the person in two or three lines where the test stands: which stages are
+   approved, what the next one lacks, money planned against spent, the month against the cap.
+3. Work the stage the person names, or the `next` one. One stage at a time.
+
+## 1. Every stage, the same loop
+
+1. **Method first.** `vetto_method <stage>`. It gives the questions to ask, the rules the work is checked against,
+   the shape to save, the approved stages it builds on, what the team said no to before, and the ADC notes for the
+   step. Follow it. Recommendations rest on it and on what the earlier stages found, not on general knowledge.
+2. **Ask** the method's questions the person has not answered yet, a few at a time. "Nu știu" is a valid answer:
+   write it down as unknown and go on.
+3. **Do the work** with the tools below. Every finding has its source (a link, a scan id, an ad url).
+4. **Save** with `vetto_save_stage`: `summary` (two or three plain lines), `body` in the method's shape, `sources`,
+   `notes` (the ADC ids used), `cost_usd` (what this version cost in the chat, if anything). Vetto answers with what
+   is still `missing` and the stages above that are `not_approved_above` (a warning, never a block).
+5. **Show** the person the summary and what is missing, and ask: e bine așa? They answer yes, or no with why.
+6. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words. Never decide
+   for them, never from a guess. A veto → a new version that answers the reason, saved again.
+
+## 2. The stages, and what to use
+
+| Stage | What it holds | Tools |
+|---|---|---|
+| `research` | the scope picked for this test and why; findings per scope with sources; competitors (offer, price, message, ads); competitor ad messages word for word; what could not be found | `vetto_scan_start` / `vetto_scan` (the brand's own channels; `paid: true` only after a yes, about $0.10), `vetto_scan_mark` + `vetto_scan_update` for the person's veto on findings; web search; Spyglass (`getAccounts`, `getMedia`, `getBrandCampaigns`, `getBrandLandingPages`) for competitor ads; the onboarding answers in `vetto_brands`/`GET brand` |
+| `profile` | product/service, segments (who, pain, trigger, where), one positioning sentence, the main message, ideas, `based_on` | the approved research only; the `antialgorithm` skill for ideas |
+| `goals` | the main goal (what, metric, target, by when), secondary goals, recommendations that each name the goal they serve | for the three tests the number is ROAS (`vetto_scoreboard`) |
+| `channels` | organic and paid, each with its account, `connected` (checked today), how it is measured | TikTok Ads MCP (`advertiser_info_get`, `identity_get`) to check the ad account; `vetto_links` for bio links |
+| `sale` | each place (landing, affiliate, in_app, shop): url, what counts as one, what one is worth, its tracked link, the end-to-end check | `vetto_make_link`; open the `/go/` link in the browser pane, go through to the action, then `vetto_links` to see the tap counted. `ok: true` only when the count arrived |
+| `look` | found (where each colour and font came from) or picked by the owner (what was shown, what was chosen), or none (what a designer needs) | read the website's CSS, a GitHub repo, a Figma file (Figma MCP), a file the person sends. Vetto never invents an identity: with nothing to read, show options made from the brand's own material and let the owner pick |
+| `system` | the funnel row by row (stage, what the person does, channel, content, next step, what counts it); tools: email, SMS, CRM, analytics ("none" is an answer); proposals where one is missing (what, why, cost); who does what, how often | the `ab-testing` skill for the A/B design |
+| `content` | the batches: name, funnel stage, origin (vetto or team), channel, first day, organic/paid/both, budget and days for paid, the arm's link code, the pieces | `vetto_start_experiment` + `vetto_add_arm` for every paid batch (its code goes in the batch, so Vetto reads what it spent); the `vetto-studio` skill to make the pieces; `ad-creative` for ad copy |
+
+Ask, in `content`, whether the person wants Vetto's recommendations or brings their own ideas, and write it in `origin`.
+
+## 3. Money (always)
+
+- Before any paid call (a paid scan, a picture, a clip, data): estimate it, `vetto_spend_check`, show the person the
+  estimate and what the month would be after it, and wait for a yes.
+- After it ran: `vetto_cost` (what, provider, usd, stage). The chat's costs then count under the brand's cap.
+- Ads are never started or raised without a yes for that amount. Spend is read from the ads report, never guessed.
+
+## 4. Every evening, for each running test
+
+1. Read the ads report (TikTok Ads MCP `report_integrated_get`), the shop's Buy emails, the partner's sales, the app's
+   Start Plus taps.
+2. `vetto_save_day` for each arm: spend, impressions, outcomes, revenue (clicks come from the link by themselves).
+3. `vetto_scoreboard`: the table for Floris. `vetto_test_file`: what changed in the content money.
+
+## Never
+
+- Save a finding without its source, or present a guess as found.
+- Record a yes or a veto the person did not say.
+- Copy a competitor's words into our messages: borrow the mechanism, write our own.
+- Leave something only in the chat: if it matters for the test, it goes into Vetto.
