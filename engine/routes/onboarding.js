@@ -6,7 +6,8 @@
 //   POST /onboarding/account, /onboarding/brand   JSON, answers { next } or { error }
 //   POST /onboarding/understood   the answers said back as six plain lines (piece 1c) and what Vetto would start with
 //                                 (piece 1d): { rows, needs, states } or { error }; saves nothing
-//   POST /onboarding/scan         { answers, paid? }: scans the website and accounts of question 7 in the background
+//   POST /onboarding/scan         { answers, name?, paid? }: scans the website and accounts of question 7 in the background,
+//                                 searching by the brand name typed at onboarding (name)
 //                                 (lib/brand-scan.js): { scan } or { skip } when there is no website; a preview's scan is kept in memory only
 //   GET  /onboarding/scan/:id.json   how it goes, and what we found: { scan, found, paidReady, maxCredits }
 //   GET  /onboarding/tour.json, PUT /onboarding/tour   the tour offered once per person and brand (public/fx/tour.js)
@@ -158,7 +159,7 @@ onboardingRouter.post('/onboarding/scan', requireUser, async (req, res) => {
   try {
     const { link, accounts } = onb.scanInput(onb.answers(req.body?.answers));
     if (!link) return res.json({ skip: 'no website' });
-    const scan = await scans.start(who.brand, { link, handles: accounts, paid: !who.preview && Boolean(req.body?.paid), userId: req.user.id, preview: who.preview });
+    const scan = await scans.start(who.brand, { link, handles: accounts, name: req.body?.name, paid: !who.preview && Boolean(req.body?.paid), userId: req.user.id, preview: who.preview });
     res.json({ scan: { id: scan.id, status: scan.status, handles: scan.handles, paid: scan.paid } });
   } catch (e) { res.status(e.name === 'SpendCapError' ? 402 : e.status || 400).json({ error: e.message }); }
 });

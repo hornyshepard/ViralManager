@@ -6214,7 +6214,7 @@ async function collectWebsite(ctx) {
   const titleBrand = facts.title.split(/\s[|–—:-]\s/)[0]?.trim();
   const label = target.domain.split(".")[0];
   const written = `${facts.title} ${facts.siteName ?? ""} ${facts.description} ${text.slice(0, 4e3)}`.match(new RegExp(`(?<![A-Za-z0-9])${label.replace(/[^a-z0-9-]/gi, "")}(?![A-Za-z0-9])`, "i"))?.[0];
-  ctx.found.brandName = facts.siteName || (titleBrand && titleBrand.length <= 30 ? titleBrand : void 0) || (written && /[A-Z]/.test(written) ? written : void 0) || target.brand || brandFromDomain(target.domain);
+  ctx.found.brandName = ctx.found.brandName || facts.siteName || (titleBrand && titleBrand.length <= 30 ? titleBrand : void 0) || (written && /[A-Z]/.test(written) ? written : void 0) || target.brand || brandFromDomain(target.domain);
   target.brand = ctx.found.brandName;
   ctx.found.logos.push(...facts.logos);
   for (const f of facts.jsonLdFounders) ctx.found.founderHints.push({ name: f.name, role: f.role, source: "jsonld", url: finalUrl, linkedin: f.url?.includes("linkedin.com/in/") ? f.url : void 0 });
@@ -6477,7 +6477,9 @@ async function reverseEngineer(input, opts = {}) {
   const sc = opts.maxCredits === 0 ? null : scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
   const log = opts.log ?? (() => {
   });
-  const ctx = { target, store, sc, log, content: [], found: { socials: { ...opts.handles }, people: [], appStoreIds: [], playIds: [], logos: [], founderHints: [] } };
+  const givenName = opts.brandName?.trim() || void 0;
+  if (givenName) target.brand = givenName;
+  const ctx = { target, store, sc, log, content: [], found: { socials: { ...opts.handles }, people: [], appStoreIds: [], playIds: [], logos: [], founderHints: [], brandName: givenName } };
   const want = (a) => !opts.only?.length || opts.only.includes(a);
   const stage = opts.onStage ?? (() => {
   });

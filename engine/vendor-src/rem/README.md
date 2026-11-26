@@ -9,7 +9,7 @@ REM is not published on npm, so the engine carries this copy. The engine gets no
 
 Only `lib/brand-scan.js` loads it. What it uses:
 
-- `reverseEngineer(link, { handles, maxCredits, onStage })`, the evidence collection;
+- `reverseEngineer(link, { handles, brandName, maxCredits, onStage })`, the evidence collection;
 - `ScrapeCreators`, the paid client (treg or Scrape Creators), for its tests;
 - `extractSocials(links)`, REM's own rules for reading TikTok, Instagram, YouTube, X, LinkedIn… accounts from links;
 - `loadHarness`, `renderMarkdown`, `validateReport`, `diffRuns` / `renderDiff`, `parseTarget`, for the later pieces.
@@ -19,7 +19,7 @@ the bundle carries no SDK. Vetto writes with `lib/claude.js`.
 
 ## Built from
 
-- REM at commit `5b78198` (18 Oct 2026), plus `vetto-patch.diff`. The patch does two things:
+- REM at commit `5b78198` (18 Oct 2026), plus `vetto-patch.diff`. The patch does three things:
   - `maxCredits: 0` means "no Scrape Creators client at all". Without it, a run with the key set and a budget of 0 still
     tries the first paid calls and marks those areas as errors. With it, the free scan tries no paid call and those
     areas come back as unknowns.
@@ -29,6 +29,9 @@ the bundle carries no SDK. Vetto writes with `lib/claude.js`.
     (`X-Treg-Cost-Micro`) adds up in `credits.usd`, and `credits.via` says how the calls went. A path treg does not
     list (404 with `X-Treg-Error: 1`) goes straight to Scrape Creators when `SCRAPECREATORS_API_KEY` is set too.
     `REM_PAID_VIA=direct` skips treg.
+  - `reverseEngineer(link, { brandName })` (26 Nov 2026): the name the brand goes by, given by its team, beats the name
+    read from the site (og:site_name, title) for every search by name. A site titled "Feed Me" matched strangers'
+    founders, X posts and Reddit threads; the brand goes by "feedmeplzthanks".
 - `entry.ts` here: what the bundle exports.
 
 ## Rebuild

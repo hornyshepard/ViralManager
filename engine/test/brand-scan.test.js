@@ -350,6 +350,28 @@ test('Scan again from the form, and what changed since the scan before', async (
   assert.match(decodeURIComponent(bad.headers.get('location')), /err=Only the brand's owner or an editor/);
 });
 
+test('the name the brand goes by: searched by, kept on the scan, offered again; onboarding sends the brand name', async () => {
+  calls.length = 0;
+  const r = await fetch(`${base}/b/testbrand/core/scan`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies.editor, 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'link=calai.app&name=%20getcalai%0A%20app%20' });
+  assert.equal(r.status, 302);
+  const s = scans.latest(T);
+  await scans.settled(s.id);
+  assert.equal(calls[0].opts.brandName, 'getcalai app', 'one line, trimmed');
+  assert.equal(scans.latest(T).name, 'getcalai app');
+  const p = await page('owner', '/core/scan');
+  assert.match(p.text, /name="name" value="getcalai app"/);
+  calls.length = 0;
+  await post('editor', { link: 'calai.app' });
+  await scans.settled(scans.latest(T).id);
+  assert.ok(!('brandName' in calls[0].opts), 'no name: REM reads it from the site');
+  assert.equal(scans.searchName('x'.repeat(80)).length, 60);
+  // the onboarding page sends the brand name typed at its start, and a new name is a new scan
+  const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'onboarding.js'), 'utf8');
+  assert.match(js, /name: D\.name \|\| ''/);
+  assert.match(js, /JSON\.stringify\(\[haveNow\(\), D\.name \|\| ''\]\)/);
+});
+
 test('a running scan shows its parts; another brand\'s scan is not found; no scan yet offers the form', async () => {
   let open; hold = new Promise(r => { open = r; });
   const s = await scans.start(T, { link: 'calai.app' });

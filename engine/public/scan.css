@@ -45,6 +45,7 @@
 .scan-form { display: grid; gap: var(--g2); max-width: 600px; }
 .scan-form h2, .scan-form p { margin: 0; }
 .scan-form .field { display: grid; gap: var(--g-half); font: var(--t-14); }
+.scan-form .field small { font: var(--t-12); }
 .scan-form .row-acts { display: flex; gap: var(--g1); }
 
 @media (max-width: 767px) {

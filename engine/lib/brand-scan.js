@@ -50,6 +50,10 @@ addColumn('brand_scans', 'written_status', 'TEXT');
 // went: treg, direct, or both. Counted in the brand's spend as treg data (lib/spend.js).
 addColumn('brand_scans', 'cost_usd', 'REAL');
 addColumn('brand_scans', 'via', 'TEXT');
+// The name the scan searched by (26 Nov 2026): the name the brand goes by, as the team gives it, when the site's title
+// says something more common (a two-word title matched strangers' founders, X posts and Reddit threads, while the
+// brand goes by its one-word handle). Empty: REM reads the name from the site.
+addColumn('brand_scans', 'name', 'TEXT');
 
 export const STATUSES = ['running', 'done', 'error', 'stopped'];
 // The parts of a scan, in the order REM runs them (website first: it finds the accounts and apps for the rest).
@@ -121,6 +125,8 @@ const pending = new Map(); // scan id → its promise, so a test (or a later pie
 export const settled = id => pending.get(String(id)) ?? Promise.resolve();
 
 // What a failed scan leaves in brand_scans.error: short, and never a key.
+// A name to search by: one line, at most 60 characters, nothing that is not a name.
+export const searchName = v => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 const short = e => String(e?.message || e || 'The scan failed.').replace(/[A-Za-z0-9_-]{32,}/g, '…').slice(0, 300);
 
 // An onboarding preview (?preview=1) promises that nothing entered is kept, so its scan lives in memory only: an id
@@ -133,11 +139,12 @@ const prune = () => { const old = Date.now() - PREVIEW_MS; for (const [k, r] of 
 
 // Starts a scan of a brand and answers at once with its row; the work goes on in the background. A brand with a scan
 // still running gets that one back. paid: true only after a yes (the rule for money); without a key it changes nothing.
-export async function start(brandId, { link: input, handles: given, paid = false, userId = null, preview = false } = {}) {
+export async function start(brandId, { link: input, handles: given, name: givenName = '', paid = false, userId = null, preview = false } = {}) {
   const brand = Number(brandId);
   if (!brand) throw new Error('No brand to scan.');
   const url = link(input);
   const accounts = await handles(given);
+  const name = searchName(givenName);
   const usePaid = Boolean(paid) && !preview && paidReady();
   if (usePaid) spend.guard('trend', plannedUsd(), brand);   // SpendCapError past the brand's cap or its treg data cap
   let id, patch;
@@ -146,15 +153,15 @@ export async function start(brandId, { link: input, handles: given, paid = false
     const busy = [...previews.values()].find(r => r.brand_id === brand && r.started_by === userId && r.status === 'running');
     if (busy) return scan(busy.id, brand);
     id = `p${++previewSeq}`;
-    const row = { id, brand_id: brand, input: url, handles: JSON.stringify(accounts), paid: 0, status: 'running', stages: '{}', bundle: null,
+    const row = { id, brand_id: brand, input: url, handles: JSON.stringify(accounts), name: name || null, paid: 0, status: 'running', stages: '{}', bundle: null,
       credits: null, error: null, started_by: userId, created_at: new Date().toISOString(), finished_at: null, preview: 1, t: Date.now() };
     previews.set(id, row);
     patch = fields => Object.assign(row, fields, fields.status ? { finished_at: new Date().toISOString() } : {});
   } else {
     const busy = one(`SELECT id FROM brand_scans WHERE brand_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1`, brand);
     if (busy) return scan(busy.id, brand);
-    id = Number(run(`INSERT INTO brand_scans (brand_id, input, handles, paid, status, stages, started_by) VALUES (?, ?, ?, ?, 'running', '{}', ?)`,
-      brand, url, JSON.stringify(accounts), usePaid ? 1 : 0, userId).lastInsertRowid);
+    id = Number(run(`INSERT INTO brand_scans (brand_id, input, handles, name, paid, status, stages, started_by) VALUES (?, ?, ?, ?, ?, 'running', '{}', ?)`,
+      brand, url, JSON.stringify(accounts), name || null, usePaid ? 1 : 0, userId).lastInsertRowid);
     patch = fields => {
       const keys = Object.keys(fields); // only this module's own column names, never a person's words
       const set = keys.map(k => k + ' = ?').join(', ') + (fields.status ? ', finished_at = CURRENT_TIMESTAMP' : '');
@@ -168,7 +175,7 @@ export async function start(brandId, { link: input, handles: given, paid = false
   };
   const work = withBrand(brand, async () => {
     let bundle;
-    try { bundle = await runner(url, { handles: accounts, maxCredits: usePaid ? maxCredits() : 0, onStage }); }
+    try { bundle = await runner(url, { handles: accounts, ...(name ? { brandName: name } : {}), maxCredits: usePaid ? maxCredits() : 0, onStage }); }
     catch (e) { patch({ status: 'error', error: short(e) }); return; }
     // done, and in the same write "being written", so a page never shows the scan's own words and then swaps them
     const lines = found({ summary: summary(bundle), paid: usePaid }).lines;
@@ -211,7 +218,7 @@ function shape(row, { bundle = false } = {}) {
   if (!row) return null;
   const b = json(row.bundle);
   return {
-    id: row.id, brandId: row.brand_id, input: row.input, handles: json(row.handles, {}), paid: Boolean(row.paid),
+    id: row.id, brandId: row.brand_id, input: row.input, handles: json(row.handles, {}), name: row.name || '', paid: Boolean(row.paid),
     status: row.status, stages: json(row.stages, {}), credits: row.credits, costUsd: row.cost_usd ?? null, via: row.via || null, error: row.error,
     written: json(row.written), writtenStatus: row.written_status || null,
     startedBy: row.started_by, createdAt: row.created_at, finishedAt: row.finished_at,

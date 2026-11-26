@@ -2,7 +2,7 @@
 //   GET  /core/scan            the page: how the brand seems to get customers, every channel with its evidence, the posts
 //                              and ads found, what could not be seen with how to check it by hand, what changed since the
 //                              scan before, and Scan again (?id=<n>: a past scan; ?platform=<p>: the library on one platform)
-//   POST /core/scan            { link, handles? | accounts?, paid? }: a scan in the background. JSON in, JSON out
+//   POST /core/scan            { link, name?, handles? | accounts?, paid? }: a scan in the background. JSON in, JSON out
 //                              ({ scan } or { error }); the page's form is sent back to the page.
 //   GET  /core/scan.json       the latest scan with its summary, the past ones, and whether the paid part can run
 //   GET  /core/scan/:id.json   one scan with its whole evidence bundle
@@ -34,7 +34,7 @@ brandScanRouter.post('/core/scan', requireUser, async (req, res) => {
   const paid = b.paid === true || b.paid === 'on' || b.paid === '1';
   if (paid && !canPay(req)) return fail(403, 'Only the brand\'s owner turns on the paid part of a scan.');
   try {
-    const scan = await scans.start(B(), { link: b.link, handles: b.handles || b.accounts || null, paid, userId: req.user.id });
+    const scan = await scans.start(B(), { link: b.link, handles: b.handles || b.accounts || null, name: b.name, paid, userId: req.user.id });
     if (asJson) return res.json({ scan });
     res.redirect('/core/scan');
   } catch (e) {
@@ -82,6 +82,8 @@ function startForm(req, s) {
     <h2>${s ? 'Scan again' : 'Scan the brand'}</h2>
     <p class="muted small">Vetto reads what is public: the website, its pixels, search, apps, the accounts${paidOk ? ', and with the paid part, the ad libraries and the accounts\' numbers' : ''}. A scan takes a minute.</p>
     <label class="field"><span>Website</span><input name="link" value="${site.replace(/^https?:\/\//, '')}" placeholder="brand.com" required autocomplete="off" spellcheck="false"></label>
+    <label class="field"><span>Searched as <em class="muted">the name the brand goes by</em></span><input name="name" value="${s ? s.name : req.brand?.name || ''}" placeholder="${s?.summary?.brand || 'The name on the website'}" maxlength="60" autocomplete="off" spellcheck="false">
+      <small class="muted">The ad libraries, founders and Reddit are searched by this name. Empty: the name on the website.</small></label>
     <label class="field"><span>Accounts <em class="muted">optional, links or @names</em></span><textarea name="accounts" rows="2" placeholder="tiktok.com/@yourbrand, instagram.com/yourbrand">${s ? accountLinks(s.handles) : have.accounts || ''}</textarea></label>
     ${paidOk ? html`<label class="check"><input type="checkbox" name="paid"> <span>Also the ad libraries and the accounts' numbers · ${scans.paidNote()}</span></label>` : ''}
     <div class="row-acts"><button type="submit" class="button">${s ? 'Scan again' : 'Scan'}</button></div>
