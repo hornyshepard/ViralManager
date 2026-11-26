@@ -5,9 +5,18 @@ description: Run a brand's test through Vetto from the Claude chat, end to end -
 
 # Vetto tests, in the chat
 
-The team works here, in Claude; Vetto is the back office. Claude does the work (searches, reading, writing, making);
-Vetto gives the method for each stage, keeps every version, records the team's yes or veto with the reason, and
-counts the money. Nothing a test needs lives only in the chat: if it is not saved in Vetto, it did not happen.
+The team works here, in Claude, and Vetto is in the conversation. Claude does the legwork (searches, reading, making);
+Vetto speaks with its own voice: what it sees in its data (insights), and its own proposal for a stage
+(recommendations, each with why and what it rests on). Vetto also gives the method for each stage, keeps every
+version, records the team's yes or veto with the reason, and counts the money. Nothing a test needs lives only in the
+chat: if it is not saved in Vetto, it did not happen.
+
+## Vetto's voice
+
+- Say what comes from Vetto as Vetto's, apart from your own words, as a short block:
+  **Vetto:** then its lines (from `vetto_insights`, `vetto_says`, or `vetto_recommend`).
+- Never put your own opinion under Vetto's name. If you disagree with Vetto, say so after its block, as Claude, with why.
+- `act` first, then `watch`; `good` in one line. Each with its number and what to do.
 
 Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto is in English.
 
@@ -15,8 +24,8 @@ Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto 
 
 1. `vetto_brands`. No brand or an error → the setup in `tools/vetto-mcp/README.md` (a brand per test, its key from
    Signal → Experiments → Claude's key, `claude mcp add vetto …`). Say plainly which step is missing; do not guess keys.
-2. `vetto_test_file` for the brand. Tell the person in two or three lines where the test stands: which stages are
-   approved, what the next one lacks, money planned against spent, the month against the cap.
+2. `vetto_insights` for the brand: Vetto speaks first (its block, worst first). Then `vetto_test_file`, and say in two
+   lines where the test stands: which stages are approved, what the next one lacks, money planned against spent.
 3. Work the stage the person names, or the `next` one. One stage at a time.
 
 ## 1. Every stage, the same loop
@@ -27,11 +36,16 @@ Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto 
 2. **Ask** the method's questions the person has not answered yet, a few at a time. "Nu știu" is a valid answer:
    write it down as unknown and go on.
 3. **Do the work** with the tools below. Every finding has its source (a link, a scan id, an ad url).
-4. **Save** with `vetto_save_stage`: `summary` (two or three plain lines), `body` in the method's shape, `sources`,
+4. **Vetto proposes.** `vetto_recommend <stage>` with `material` (everything you found, with sources, as text) and
+   `ask` (the person's wish in their words). Vetto writes the stage itself and saves it as its version, with its
+   recommendations, insights and questions. Show them as Vetto's block. Ask Vetto's questions to the person.
+   Skip this only when the person brings the whole stage themselves; then save their version as below.
+5. **Save** a changed version (the person's edits, or yours) with `vetto_save_stage`: `summary` (two or three plain lines), `body` in the method's shape, `sources`,
    `notes` (the ADC ids used), `cost_usd` (what this version cost in the chat, if anything). Vetto answers with what
-   is still `missing` and the stages above that are `not_approved_above` (a warning, never a block).
-5. **Show** the person the summary and what is missing, and ask: e bine așa? They answer yes, or no with why.
-6. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words. Never decide
+   is still `missing`, the stages above that are `not_approved_above` (a warning, never a block), and `vetto_says`:
+   pass that on as Vetto's block.
+6. **Show** the person the summary and what is missing, and ask: e bine așa? They answer yes, or no with why.
+7. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words. Never decide
    for them, never from a guess. A veto → a new version that answers the reason, saved again.
 
 ## 2. The stages, and what to use
@@ -51,6 +65,8 @@ Ask, in `content`, whether the person wants Vetto's recommendations or brings th
 
 ## 3. Money (always)
 
+- `vetto_recommend` is one Claude call inside Vetto (a few cents), counted under the cap by Vetto itself: no
+  `vetto_cost` for it. Say the cost once per conversation.
 - Before any paid call (a paid scan, a picture, a clip, data): estimate it, `vetto_spend_check`, show the person the
   estimate and what the month would be after it, and wait for a yes.
 - After it ran: `vetto_cost` (what, provider, usd, stage). The chat's costs then count under the brand's cap.
@@ -60,7 +76,8 @@ Ask, in `content`, whether the person wants Vetto's recommendations or brings th
 
 1. Read the ads report (TikTok Ads MCP `report_integrated_get`), the shop's Buy emails, the partner's sales, the app's
    Start Plus taps.
-2. `vetto_save_day` for each arm: spend, impressions, outcomes, revenue (clicks come from the link by themselves).
+2. `vetto_save_day` for each arm: spend, impressions, outcomes, revenue (clicks come from the link by themselves). Its
+   answer has `vetto_says` (a winner, a loser to stop, an arm spending with nothing back): say it as Vetto's.
 3. `vetto_scoreboard`: the table for Floris. `vetto_test_file`: what changed in the content money.
 
 ## Never

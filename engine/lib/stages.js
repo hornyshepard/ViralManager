@@ -20,11 +20,14 @@ import * as ledger from './ledger.js';
 import * as taste from './taste.js';
 import * as knowledge from './knowledge.js';
 import * as ex from './experiments.js';
+import * as scans from './brand-scan.js';
+import * as writer from './prompts/stage.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_stages (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), stage TEXT NOT NULL, version INTEGER NOT NULL,
   summary TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '{}', sources TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'proposed', reason TEXT NOT NULL DEFAULT '', cost_usd REAL,
+  author TEXT NOT NULL DEFAULT 'chat', vetto TEXT NOT NULL DEFAULT '{}',
   made_by INTEGER, decided_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, decided_at TEXT,
   UNIQUE (brand_id, stage, version))`);
 db.exec(`CREATE TABLE IF NOT EXISTS outside_costs (
@@ -266,6 +269,7 @@ const stageOf = s => {
 const parse = (v, d) => { try { return JSON.parse(v); } catch { return d; } };
 const shape = r => r && ({ id: r.id, stage: r.stage, version: r.version, status: r.status, reason: r.reason || null, summary: r.summary,
   body: parse(r.body, {}), sources: parse(r.sources, []), notes: parse(r.notes, []), cost_usd: r.cost_usd,
+  author: r.author, ...(r.author === 'vetto' ? { vetto: parse(r.vetto, {}) } : {}),
   made_by: r.made_by, created_at: r.created_at, decided_by: r.decided_by, decided_at: r.decided_at });
 
 export const latest = stage => shape(one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC LIMIT 1', B(), stageOf(stage)));
@@ -278,18 +282,18 @@ const before = stage => ORDER.slice(0, STAGES[stage].n - 1).filter(s => !approve
 
 // A new version, proposed. body is the stage's own shape (STAGES[stage].shape); notes are the ADC note ids it used;
 // cost_usd, what the chat paid to make it, is counted in the brand's spend (addCost below).
-export function save(stage, { summary = '', body = {}, sources = [], notes = [], cost_usd = null } = {}, userId = null) {
+export function save(stage, { summary = '', body = {}, sources = [], notes = [], cost_usd = null } = {}, userId = null, { author = 'chat', vetto = null } = {}) {
   const k = stageOf(stage);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('body must be an object in the stage\'s shape.');
   const text = JSON.stringify(body);
   if (text.length > 200000) throw new Error('body is too long (200 KB at most).');
   if (cost_usd !== null && cost_usd !== undefined && !num(Number(cost_usd))) throw new Error('cost_usd must be a number of 0 or more.');
   const v = (one('SELECT MAX(version) AS v FROM brand_stages WHERE brand_id = ? AND stage = ?', B(), k)?.v || 0) + 1;
-  run(`INSERT INTO brand_stages (brand_id, stage, version, summary, body, sources, notes, cost_usd, made_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  run(`INSERT INTO brand_stages (brand_id, stage, version, summary, body, sources, notes, cost_usd, made_by, author, vetto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     B(), k, v, String(summary || '').slice(0, 2000), text, JSON.stringify(arr(sources).slice(0, 200)), JSON.stringify(arr(notes).map(String).slice(0, 50)),
-    cost_usd === null || cost_usd === undefined ? null : Number(cost_usd), userId);
+    cost_usd === null || cost_usd === undefined ? null : Number(cost_usd), userId, author === 'vetto' ? 'vetto' : 'chat', JSON.stringify(vetto || {}));
   // what making this version cost in the chat (searches, a paid scan) goes to the brand's spend like any other cost
-  if (Number(cost_usd) > 0) addCost({ what: `${STAGES[k].label} v${v}`, provider: 'chat', usd: Number(cost_usd), stage: k }, userId);
+  if (author !== 'vetto' && Number(cost_usd) > 0) addCost({ what: `${STAGES[k].label} v${v}`, provider: 'chat', usd: Number(cost_usd), stage: k }, userId);
   return { saved: latest(k), missing: missing(k, body), not_approved_above: before(k) };
 }
 
@@ -328,6 +332,30 @@ export function method(stage) {
     notes: notes.slice(0, 12).map(n => ({ id: n.id, title: n.title, idea: n.idea || '' })),
     notes_rule: 'Use the notes that fit, and list their ids in notes when you save; a recommendation that rests on a note names it.',
   };
+}
+
+// What the owner said in the onboarding, and what the brand scan found: what Vetto reads before it proposes.
+const setting = key => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', B(), key)?.value ?? null;
+export const onboarding = () => ({ answers: parse(setting('answers'), {}) || {}, understood: parse(setting('understood'), []) || [], found: parse(setting('found'), null), website: setting('link') || null });
+function scanSaid() {
+  const s = scans.latest(B());
+  if (!s || s.status !== 'done') return null;
+  const f = scans.found(s);
+  return { verdict: f.verdict, lines: f.lines.map(l => ({ label: l.label, text: l.text })), unseen: f.unseenText };
+}
+
+// Vetto's own proposal for a stage (lib/prompts/stage.js): it reads the method, the stages before, the onboarding, the
+// scan, the last veto, and what the chat brought (material), and saves a new version as Vetto's, with its
+// recommendations, insights and questions. The Claude call is counted in the brand's spend like every other.
+export async function recommend(stage, { ask = '', material = '' } = {}, userId = null) {
+  const k = stageOf(stage);
+  if (!writer.canWrite()) throw Object.assign(new Error('Vetto has no Claude key here, so it cannot write a proposal.'), { status: 503 });
+  const brand = one('SELECT name FROM brands WHERE id = ?', B()) || { name: 'the brand' };
+  const out = await writer.write({ brand, method: method(k), onboarding: onboarding(), scan: scanSaid(), latest: latest(k),
+    material: typeof material === 'string' ? material : JSON.stringify(material ?? ''), ask: String(ask || '') });
+  const vetto = { recommendations: out.recommendations, insights: out.insights, questions: out.questions, model: out.model || null, asked: String(ask || '').slice(0, 500) };
+  const saved = save(k, { summary: out.summary, body: out.body, notes: out.notes, cost_usd: out.cost_usd ?? null }, userId, { author: 'vetto', vetto });
+  return { ...saved, vetto };
 }
 
 // A paid batch's money: what was planned, and what its arm spent so far (the arm's link code is the batch's code).

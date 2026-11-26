@@ -14,6 +14,8 @@
 //   GET  /api/v1/stages/:stage            the latest version, the approved one, the history
 //   POST /api/v1/stages/:stage            a new version { summary, body, sources, notes, cost_usd }: proposed
 //   POST /api/v1/stages/:stage/decide     { verdict: approved|vetoed, reason, version? }: the team's word
+//   POST /api/v1/stages/:stage/recommend  { ask?, material? }: Vetto writes the stage itself (a Claude call, under the cap)
+//   GET  /api/v1/insights                 what Vetto sees in its own data, worst first (?about=experiments|stages|…); free
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
 //   POST /api/v1/spend/check              { usd }: does the cap allow a paid call?   POST /api/v1/costs  { what, provider, usd, stage? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
@@ -31,6 +33,7 @@ import * as links from '../lib/links.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as scans from '../lib/brand-scan.js';
+import * as insights from '../lib/insights.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
 
@@ -123,7 +126,7 @@ apiRouter.post('/api/v1/days', wrap((req, res) => {
   if (!a) return res.status(404).json({ ok: false, error: 'Name the arm: arm (its id) or code (its link code).' });
   const pick = Object.fromEntries(['day', 'spend', 'impressions', 'clicks', 'outcomes', 'revenue'].filter(k => k in b).map(k => [k, b[k]]));
   const d = ex.saveDay(a.id, pick, { userId: req.member.user_id, source: 'api' });
-  ok(res, { saved: d, experiment: reportOut(ex.report(a.experiment_id)) });
+  ok(res, { saved: d, experiment: reportOut(ex.report(a.experiment_id)), vetto_says: says('experiments') });
 }));
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
@@ -134,7 +137,21 @@ apiRouter.get('/api/v1/stages/:stage', wrap((req, res) => {
   ok(res, { latest, approved: stages.approved(req.params.stage), missing: latest ? stages.missing(req.params.stage, latest.body) : null,
     history: stages.history(req.params.stage).map(v => ({ version: v.version, status: v.status, reason: v.reason, summary: v.summary, created_at: v.created_at })) });
 }));
-apiRouter.post('/api/v1/stages/:stage', wrap((req, res) => ok(res, stages.save(req.params.stage, req.body || {}, req.member.user_id))));
+// Every write answers with what Vetto sees about it now (vetto_says), so Vetto speaks in the chat after each step.
+const says = about => { try { return insights.list({ about }).filter(i => i.level !== 'good' || about === 'experiments').slice(0, 5); } catch { return []; } };
+apiRouter.post('/api/v1/stages/:stage', wrap((req, res) => {
+  const r = stages.save(req.params.stage, req.body || {}, req.member.user_id);
+  ok(res, { ...r, vetto_says: says(req.params.stage === 'content' ? 'content' : 'stages') });
+}));
+apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
+  const b = req.body || {};
+  const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
+  ok(res, { ...r, vetto_says: says('stages') });
+}));
+apiRouter.get('/api/v1/insights', (req, res) => {
+  const items = insights.list({ about: req.query.about ? String(req.query.about) : null });
+  ok(res, { headline: insights.headline(items), insights: items });
+});
 apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => ok(res, stages.decide(req.params.stage, req.body || {}, req.member.user_id))));
 
 // ---------------------------------------------------------------- money

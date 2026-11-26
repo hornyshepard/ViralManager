@@ -92,6 +92,14 @@ const TOOLS = [
       reason: { type: 'string', description: 'Required for a veto: why, in the person\'s words' }, version: { type: 'integer', description: 'Optional: a version other than the latest' } } },
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/decide`, b) },
 
+  { name: 'vetto_insights', description: 'What Vetto sees in its own data, worst first, free: A/B calls (a loser to stop), arms spending with nothing back, missing evening numbers, ROAS week on week, the next stage and its gap, money planned before the sale is checked, a veto to answer, batches over budget or idle, the scan\'s verdict, the cap, what the team keeps saying no to. Each with its numbers, what to do and the tool. Call it at the start of every conversation about a brand and say them to the person as Vetto\'s, before anything else.',
+    inputSchema: { type: 'object', properties: { ...brandProp, about: { type: 'string', enum: ['experiments', 'stages', 'content', 'scan', 'spend', 'taste'] } } },
+    run: ({ brand, about }) => call(brand, 'GET', `/insights${about ? `?about=${about}` : ''}`) },
+  { name: 'vetto_recommend', description: 'Vetto writes a stage itself, with its own brain: from the stage\'s method, the approved stages before it, the onboarding answers, the brand scan, the last veto, what the team said no to, the ADC notes, and the material the chat brings (searches, competitor ads, the person\'s words). It saves a new version as Vetto\'s, with its recommendations (each with why and what it rests on), insights and questions. One Claude call in Vetto (a few cents), counted under the brand\'s cap. Use it for Vetto\'s view; present its words as Vetto\'s, then ask the person.',
+    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE, ask: { type: 'string', description: 'The person\'s question or wish, in their words' },
+      material: { type: 'string', description: 'What the chat found for this stage: findings with sources, competitor ads, notes. Up to ~40,000 characters.' } } },
+    run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/recommend`, b) },
+
   // ---------------------------------------------------------------- money
   { name: 'vetto_spend', description: 'This month\'s spend of a brand against its cap, by part (text, media, trend data, what the chat paid), and the chat\'s costs.',
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/spend') },
@@ -124,8 +132,8 @@ async function handle(m) {
   if (m.id === undefined) return;   // a notification (initialized, cancelled): nothing to answer
   if (m.method === 'initialize') {
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
-      serverInfo: { name: 'vetto', version: '0.2.0' },
-      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Start with vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard.' });
+      serverInfo: { name: 'vetto', version: '0.3.0' },
+      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard.' });
   }
   if (m.method === 'ping') return reply(m.id, {});
   if (m.method === 'tools/list') return reply(m.id, { tools: TOOLS.map(({ run, ...t }) => t) });

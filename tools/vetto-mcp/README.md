@@ -42,6 +42,8 @@ the repository.
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link by themselves) |
 | `vetto_links`, `vetto_make_link` | the tracked links and their taps |
+| `vetto_insights` | what Vetto sees in its own data, worst first, each with its numbers, what to do and the tool (free) |
+| `vetto_recommend` | Vetto writes a stage itself (its method, the stages before, onboarding, scan, vetoes, ADC notes, the chat's material): recommendations, insights, questions (one Claude call, under the cap) |
 | `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
 | `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the ADC notes |
 | `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage in full; a new version (proposed); the person's yes, or veto with the reason |
@@ -50,7 +52,7 @@ the repository.
 
 ## A day of the tests, in Claude
 
-0. `vetto_test_file`: where each test stands; work the next stage with `vetto_method`, save it, ask the team.
+0. `vetto_insights`: Vetto says what it sees first. `vetto_test_file`: where each test stands; work the next stage with `vetto_method`, save it, ask the team.
 1. Morning: make the pieces (the `vetto-studio` skill), a person says yes to each.
 2. Each ad gets an arm: `vetto_add_arm` returns the address to put in the ad.
 3. Evening: read the ads report (TikTok Ads MCP), the shop's "Buy" emails, the partner's sales and the app's Plus taps,
