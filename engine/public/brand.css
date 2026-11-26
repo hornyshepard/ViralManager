@@ -222,6 +222,8 @@
   .bb-sugg h3 a, .bb-sugg-line a { display: inline-flex; align-items: center; min-height: 44px; }
   .s-acts > * { flex: 1 1 0; }
 }
+/* a short screen (a phone on its side): the groups row scrolls away with the page instead of holding 60 of 390 px */
+@media (max-height: 560px) { .bb-groups { position: relative; top: auto; } }   /* relative, not static: it stays the box its hidden labels are placed in */
 @media (max-width: 767px) {
   .bb-group-h h2 { font-size: 24px; }
   .bb-yn p { grid-template-columns: 32px minmax(0, 1fr); }

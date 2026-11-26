@@ -1,5 +1,6 @@
 // Signal, round 16 (2 Nov 2026): did it work. Posts measured (an honest zero today), the numbers to type tonight, what
-// went out against each account's daily target, downloads toward 1,500 by 31 Oct. Sprints and Learnings left on 2 Nov.
+// went out against each account's daily target, downloads toward the brand's own goal (none until the team sets one
+// here, 25 Nov 2026: never another brand's number). Sprints and Learnings left on 2 Nov.
 // The measuring loop (3 Nov 2026): what the team types here goes into the engine (POST /signal/numbers.json: the day's
 // downloads, each account's followers and vouchers), never only into this browser. "What came back" reads the week from
 // lib/measure.js, the worst row first; Links shows the taps on the tracked links (lib/links.js).
@@ -8,14 +9,23 @@
   const { D, FULL, T, CH, esc, num, count, svg } = R16;
   const BN = (D.brand && D.brand.name) || '';
   const M = D.metrics || {}, U = D.units || {}, TB = D.tables || {}, ACC = D.accounts || [];
-  const posted = U.posted || 0, measured = M.postsMeasured || 0, goal = M.goal || 1500;
+  const posted = U.posted || 0, measured = M.postsMeasured || 0;
+  // the brand's own goal (lib/downloads.js goalOf): null until the team sets one in the goal block below
+  const goal = M.goal > 0 ? M.goal : null, HAS = goal != null;
   const downloads = typeof M.downloads === 'number' ? M.downloads : null; // null: nobody has typed them into the engine
-  const goalDay = M.goalDay || '2026-10-31', asOf = D.asOf || goalDay;
+  // what the goal counts (lib/goal-metrics.js; an older snapshot without it counts downloads) and where it stands:
+  // prog null = nothing has come in yet. Downloads keep their own tab; any other goal gets a Goal tab.
+  const GM = M.goalMetric || 'downloads', IS_DL = GM === 'downloads', OWN = GM === 'custom', UNIT = M.goalUnit || 'downloads';
+  const prog = !HAS ? null : 'progress' in M ? (typeof M.progress === 'number' ? M.progress : null) : downloads;
+  const GMS = D.goalMetrics || [{ key: 'downloads', label: 'Downloads', unit: 'downloads', from: '' }];
+  const howOf = (k) => (GMS.find((m) => m.key === k) || {}).from || '', GTAB = IS_DL ? 'Downloads' : 'Goal';
+  // what the team types is filed under the day it is typed on; the snapshot (asOf) only says what the engine held
+  const today = new Date().toLocaleDateString('en-CA'), asOf = D.asOf || today, isSnap = today === asOf;
+  const goalDay = HAS ? M.goalDay : null;
   const DAY = 864e5, dt = (s) => new Date(s + 'T12:00:00');
   const fmt = (s, o = { day: 'numeric', month: 'short' }) => dt(s).toLocaleDateString('en-GB', o);
-  const daysLeft = Math.round((dt(goalDay) - dt(asOf)) / DAY);
-  // what the team types is filed under the day it is typed on; the snapshot (asOf) only says what the engine held
-  const today = new Date().toLocaleDateString('en-CA'), isSnap = today === asOf;
+  const daysLeft = HAS ? Math.round((dt(goalDay) - dt(asOf)) / DAY) : 0;
+  const monthEnd = (s) => { const d = dt(s); return new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA'); };
   const target = ACC.reduce((a, x) => a + (x.daily_target || 0), 0);
   const postDays = [...new Set(D.postedOn || [])].sort();
   // paid ads show only when the snapshot says they are on (it does not today)
@@ -78,11 +88,12 @@
     .sig-night th { text-align: left; font: 400 13px var(--sans); color: var(--mute); padding: 0 8px 10px 0; border-bottom: 1px solid rgba(28,26,27,.08); }
     .sig-night td { padding: 8px 8px 8px 0; border-bottom: 1px solid rgba(28,26,27,.05); }
     .sig-night td b { font-weight: 500; } .sig-night td small { display: block; color: var(--mute); font: 400 12px var(--sans); }
-    .sig-night input, .sig-dl input { width: 100%; max-width: 120px; height: 38px; padding: 0 12px; border-radius: 19px; border: 1.5px solid rgba(28,26,27,.12); background: rgba(255,255,255,.7); font: 400 15px var(--sans); outline: none; }
-    .sig-night input:focus, .sig-dl input:focus { border-color: #1C1A1B; }
+    .sig-night input, .sig-dl input, .sig-dl select { width: 100%; max-width: 120px; height: 38px; padding: 0 12px; border-radius: 19px; border: 1.5px solid rgba(28,26,27,.12); background: rgba(255,255,255,.7); font: 400 15px var(--sans); outline: none; }
+    .sig-night input:focus, .sig-dl input:focus, .sig-dl select:focus { border-color: #1C1A1B; }
     .sig-dl { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
     .sig-dl label { font: 500 15px var(--sans); } .sig-dl label small { display: block; color: var(--mute); font: 400 12px var(--sans); }
     .sig-dl .b-pill { margin-left: auto; }
+    .sig-goal input[type=date] { max-width: none; width: auto; }
     .sig-note { margin: 12px 0 0; color: var(--mute); font: 400 13px/1.4 var(--sans); }
     .sig-note b { color: var(--ink); font-weight: 600; }
     .sig-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin: 0; }
@@ -109,18 +120,28 @@
     } catch (e) { ctx.toast(e.message || 'Not saved. Try again.'); }
   }
   function saveNight(ctx, el) {
-    const accounts = {}; let downloads = null;
+    const accounts = {}; let downloads = null, own = null;
     el.querySelectorAll('[data-sig-in]').forEach((inp) => { const [kind, id] = inp.dataset.sigIn.split(':'), v = val(inp);
-      if (kind === 'downloads') downloads = v; else if (v != null) (accounts[id] ||= {})[kind] = v; });
-    if (downloads == null && !Object.keys(accounts).length) return ctx.toast('Nothing to save: type at least one number.');
-    send(ctx, { downloads: downloads ?? '', accounts }, () => { if (downloads != null) TN.downloads = downloads; for (const [id, v] of Object.entries(accounts)) TN.accounts[id] = { ...(TN.accounts[id] || {}), ...v }; },
-      `Saved in Vetto for ${fmt(TN.day)}: ${Object.keys(accounts).length} ${Object.keys(accounts).length === 1 ? 'account' : 'accounts'}${downloads != null ? `, ${num(downloads)} downloads` : ''}.`);
+      if (kind === 'downloads') downloads = v; else if (kind === 'goal') own = v; else if (v != null) (accounts[id] ||= {})[kind] = v; });
+    if (downloads == null && own == null && !Object.keys(accounts).length) return ctx.toast('Nothing to save: type at least one number.');
+    send(ctx, { downloads: downloads ?? '', ...(own != null ? { goal: own } : {}), accounts }, () => { if (downloads != null) TN.downloads = downloads; if (own != null) TN.goal = own; for (const [id, v] of Object.entries(accounts)) TN.accounts[id] = { ...(TN.accounts[id] || {}), ...v }; },
+      `Saved in Vetto for ${fmt(TN.day)}: ${Object.keys(accounts).length} ${Object.keys(accounts).length === 1 ? 'account' : 'accounts'}${downloads != null ? `, ${num(downloads)} downloads` : ''}${own != null ? `, ${num(own)} ${UNIT} so far` : ''}.`);
   }
   // the Downloads tab's own place to type: the day's downloads, straight into the engine
   function saveDownloads(ctx, el) {
     const v = val(el.querySelector('[data-sig-dl]'));
     if (v == null) return ctx.toast('Type the downloads of today (0 if there were none).');
     send(ctx, { downloads: v }, () => { TN.downloads = v; }, `Saved in Vetto: ${num(v)} downloads on ${fmt(TN.day)}.`);
+  }
+  // the brand's goal, into the brand's own kit (POST /signal/goal.json); every number on the page hangs on it, so the
+  // page loads again with it
+  async function setGoal(ctx, body, said) {
+    try {
+      const r = await fetch('/signal/goal.json', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || 'Not saved. Try again.');
+      ctx.toast(said); setTimeout(() => location.reload(), 700);
+    } catch (e) { ctx.toast(e.message || 'Not saved. Try again.'); }
   }
   // what came back this week, worst first: a row per thing that should come back after a post
   const STATE = { red: ['error', 'Needs you'], orange: ['', 'Partly'], none: ['', 'Nothing out'], green: ['done', 'Came back'] };
@@ -135,14 +156,14 @@
         : T.empty({ bold: 'Nothing to read yet.', line: 'The week is read from the posts, the numbers and the links.' })) },
     hero: { title: 'Where Signal stands', shell: 'flush', cls: 'r5-hero', w: 5, h: 6,
       render: () => T.hero({ big: measured ? `${num(measured)} ${measured === 1 ? 'post is' : 'posts are'} measured` : 'No post is measured yet',
-        status: downloads == null ? `The ${num(goal)} goal cannot be read yet` : `${num(downloads)} of ${num(goal)} downloads`,
+        status: !HAS ? 'No goal set yet' : prog == null ? `The ${num(goal)} goal cannot be read yet` : `${num(prog)} of ${num(goal)} ${UNIT}`,
         p: posted ? Math.min(1, measured / posted) : 0, toLabel: 'measuring for', tag: BN,
         line: posted ? `${num(posted)} posts went out${postDays.length ? `, the last on ${fmt(postDays[postDays.length - 1])}` : ''}` : 'Nothing posted yet' }) },
     kpis: { title: 'Measured so far', shell: 'bare', w: 7, h: 6,
       render: (ctx) => { const t = typed(ctx);
         return T.kpis([['Posts measured', measured, posted ? measured / posted : 0, '', measured ? 'Vetto learns from every measured post.' : `0 of ${num(posted)} posted pieces have numbers. Vetto only learns from what is measured.`],
           ['Posted', posted, U.made + posted ? posted / (U.made + posted) : 0],
-          [downloads == null ? 'Downloads · not typed' : 'Downloads', downloads == null ? '—' : downloads, downloads ? downloads / goal : 0],
+          [downloads == null ? 'Downloads · not typed' : 'Downloads', downloads == null ? '—' : downloads, downloads && HAS && IS_DL ? downloads / goal : 0],
           ['Daily target', target, 1],
           ['Posted today', t.posted, target ? Math.min(1, t.posted / target) : 0]]); } },
 
@@ -153,7 +174,7 @@
           <td>${num(TN.posted[a.id] || 0)}</td>
           <td><input inputmode="numeric" data-sig-in="followers:${a.id}" value="${esc(v(a.id, 'followers'))}" placeholder="—" aria-label="Followers tonight on ${esc(a.name)}"></td>
           <td><input inputmode="numeric" data-sig-in="vouchers:${a.id}" value="${esc(v(a.id, 'vouchers'))}" placeholder="—" aria-label="Vouchers used today from ${esc(a.name)}"></td></tr>`).join('')}</tbody></table>
-          <form class="sig-dl"><label>Downloads in the ${esc(BN)} app<small>Today, from App Store Connect</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(TN.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
+          <form class="sig-dl"><label>Downloads in the ${esc(BN)} app<small>Today, from App Store Connect</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(TN.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${HAS && OWN ? `<label>${esc(M.goalLabel || 'The goal')} so far<small>The total, today</small></label><input inputmode="numeric" data-sig-in="goal" value="${esc(TN.goal ?? '')}" placeholder="—" aria-label="${esc(M.goalLabel || 'The goal')} so far">` : ''}${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
           <p class="sig-note">Saved in Vetto under ${esc(fmt(TN.day))}. Posted today counts the posts marked as posted; views come from TikTok on their own. Empty keeps what was there.</p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveNight(ctx, el); };
         el.querySelectorAll('[data-sig-in]').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNight(ctx, el); } })); } },
@@ -195,11 +216,11 @@
       mount: (el, ctx) => el.querySelectorAll('[data-sig-go]').forEach((b) => (b.onclick = () => ctx.go(b.dataset.sigGo))) },
 
     // ---------- Downloads ----------
-    gauge: { title: 'Downloads', sub: () => `Toward ${num(goal)} by ${fmt(goalDay)}`, w: 5, h: 5,
-      render: () => (downloads == null ? gaugeUnknown('Not typed into the engine yet') : CH.gauge(downloads, goal, { label: `of ${num(goal)}` })) },
+    gauge: { title: IS_DL ? 'Downloads' : M.goalLabel || 'The goal', sub: () => `Toward ${num(goal)} by ${fmt(goalDay)}`, w: 5, h: 5,
+      render: () => (prog == null ? gaugeUnknown(IS_DL || OWN || M.goalDaily ? 'Not typed into the engine yet' : 'Nothing read yet') : CH.gauge(prog, goal, { label: `of ${num(goal)}` })) },
     pace: { title: 'The goal', sub: 'Read honestly', w: 4, h: 5,
-      render: () => { const t = typed(), togo = downloads == null ? null : Math.max(0, goal - downloads);
-        const pace = togo == null ? 'Unknown until downloads are typed' : daysLeft > 0 ? `${num(Math.ceil(togo / daysLeft))} a day` : togo ? 'The goal day has come' : 'Reached';
+      render: () => { const t = typed(), togo = prog == null ? null : Math.max(0, goal - prog);
+        const pace = togo == null ? (IS_DL ? 'Unknown until downloads are typed' : `Unknown until ${UNIT} come in`) : daysLeft > 0 ? `${num(Math.ceil(togo / daysLeft))} a day` : togo ? 'The goal day has come' : 'Reached';
         return `<dl class="sig-facts"><div><dt>Goal</dt><dd>${count(goal)}</dd></div><div><dt>To go</dt><dd>${togo == null ? '—' : count(togo)}</dd></div>
           <div><dt>Goal day</dt><dd>${esc(fmt(goalDay))}</dd></div><div><dt>Days left at the snapshot</dt><dd>${count(Math.max(0, daysLeft))}</dd></div>
           <div style="grid-column:span 2"><dt>Pace needed</dt><dd class="w">${esc(pace)}</dd></div></dl>
@@ -210,6 +231,35 @@
           + `<form class="sig-dl"><label>${esc(fmt(TN.day || today, { weekday: 'short', day: 'numeric', month: 'short' }))}<small>Downloads today</small></label><input inputmode="numeric" data-sig-dl value="${esc(t.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>`
           + `<p class="sig-note">${t.downloads != null ? `<b>${num(t.downloads)} today</b>, saved in Vetto.` : 'Saved in Vetto, under today.'} <a href="/downloads">All days</a></p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveDownloads(ctx, el); }; } },
+
+    // ---------- the goal: each brand sets its own (what it counts, a number and a last day), or has none ----------
+    // what it counts: a number Vetto reads (D.goalMetrics, lib/goal-metrics.js) or the brand's own, named and typed
+    goalset: { title: HAS ? 'Change the goal' : 'Set the goal', sub: () => (HAS ? `${num(goal)} ${UNIT} from ${fmt(M.goalFrom || asOf)} to ${fmt(goalDay)}` : `${BN} has none yet`), w: 7, h: 4,
+      render: () => { const pick = HAS ? GM : 'downloads', unitOf = (k) => (k === 'custom' ? 'your number' : (GMS.find((m) => m.key === k) || {}).unit || '');
+        return `<p class="sig-note">${HAS ? `Counted from ${esc(fmt(M.goalFrom || asOf))}. A new number or day replaces this one.` : 'Each brand has its own goal: what it counts, how many, and by which day. It is counted from today.'}</p>
+        <form class="sig-dl sig-goal"><label>What it counts<small>Read by Vetto, or your own</small></label><select data-sig-goal="metric" aria-label="What the goal counts">${GMS.map((m) => `<option value="${esc(m.key)}"${m.key === pick ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
+          <label data-sig-own${pick === 'custom' ? '' : ' hidden'}>Its name<small>Such as newsletter sign-ups</small></label><input data-sig-goal="name" data-sig-own${pick === 'custom' ? '' : ' hidden'} maxlength="60" value="${OWN ? esc(M.goalLabel || '') : ''}" placeholder="—" aria-label="What your goal counts">
+          <label>How many<small data-sig-unit>${esc(unitOf(pick))}</small></label><input inputmode="numeric" data-sig-goal="value" value="${HAS ? esc(goal) : ''}" placeholder="—" aria-label="How many">
+          <label>Last day<small>Counted too</small></label><input type="date" data-sig-goal="until" min="${esc(today)}" value="${esc(goalDay && goalDay >= today ? goalDay : monthEnd(today))}" aria-label="The last day of the goal">
+          ${T.pill(HAS ? 'Save the goal' : 'Set the goal', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
+        <p class="sig-note" data-sig-how>${esc(howOf(pick) ? `How it is counted: ${howOf(pick)}.` : '')}</p>
+        ${HAS ? `<div class="b-empty-act">${T.pill('Remove the goal', { attrs: 'type="button" data-sig-goal-clear' })}</div>` : ''}`; },
+      mount: (el, ctx) => {
+        const f = el.querySelector('.sig-goal'), pickEl = f.querySelector('[data-sig-goal="metric"]');
+        const show = () => { const k = pickEl.value, m = GMS.find((x) => x.key === k) || {};
+          f.querySelectorAll('[data-sig-own]').forEach((x) => (x.hidden = k !== 'custom'));
+          f.querySelector('[data-sig-unit]').textContent = k === 'custom' ? 'your number' : m.unit || '';
+          el.querySelector('[data-sig-how]').textContent = m.from ? `How it is counted: ${m.from}.` : ''; };
+        pickEl.onchange = show;
+        f.onsubmit = (e) => { e.preventDefault();
+          const metric = pickEl.value, name = f.querySelector('[data-sig-goal="name"]').value.trim();
+          const v = val(f.querySelector('[data-sig-goal="value"]')), until = f.querySelector('[data-sig-goal="until"]').value;
+          if (metric === 'custom' && name.length < 2) return ctx.toast('Name what the goal counts, such as newsletter sign-ups.');
+          if (!v) return ctx.toast('Type the goal as a whole number above 0.');
+          if (!until) return ctx.toast('Pick the last day of the goal.');
+          const unit = metric === 'custom' ? name.toLowerCase() : (GMS.find((x) => x.key === metric) || {}).unit || '';
+          setGoal(ctx, { metric, ...(metric === 'custom' ? { name } : {}), value: v, until }, `Goal saved for ${BN}: ${num(v)} ${unit} by ${fmt(until)}.`); };
+        const c = el.querySelector('[data-sig-goal-clear]'); if (c) c.onclick = () => setGoal(ctx, { clear: true }, `${BN} has no goal now.`); } },
 
     // ---------- Links: the taps on the tracked links (lib/links.js) ----------
     taps: { title: 'Taps on the tracked links', sub: 'People only, the last 14 days', w: 7, h: 5,
@@ -231,31 +281,37 @@
 
   R16.space('signal', {
     line: 'Stop counting posts. Start counting ideas.',
-    fact: () => (measured ? `${num(measured)} of ${num(posted)} posted pieces are measured.` : `0 of ${num(posted)} posted pieces are measured, so the ${num(goal)} goal cannot be read.`),
+    fact: () => (measured ? `${num(measured)} of ${num(posted)} posted pieces are measured.` : HAS ? `0 of ${num(posted)} posted pieces are measured, so the ${num(goal)} goal cannot be read.` : `0 of ${num(posted)} posted pieces are measured. ${BN} has no goal yet.`),
     // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (Dumitru dropped sprints, 2 Nov)
     // Posted = what went out; Numbers = tonight's numbers in one go plus what is measured; Downloads = one number a day
-    tabs: [['Posted', ['week', 'targets']], ['Numbers', ['back', 'hero', 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']], ...(DL ? [['Downloads', ['gauge', 'pace', 'byday']]] : []),
+    // with no goal the goal block stands next to the hero, and in place of the gauge on Downloads; a goal that is not
+    // downloads has a Goal tab of its own, and Downloads keeps only the days
+    tabs: [['Posted', ['week', 'targets']], ['Numbers', ['back', 'hero', ...(HAS ? [] : ['goalset']), 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']],
+      ...(HAS && !IS_DL ? [['Goal', ['gauge', 'pace', 'goalset']]] : []),
+      ...(DL ? [['Downloads', HAS && IS_DL ? ['gauge', 'pace', 'byday', 'goalset'] : HAS ? ['byday'] : ['goalset', 'byday']]] : []),
       ...(LINKS ? [['Links', ['taps', 'linkrows']]] : []), ...(PAID ? [['Paid ads', ['paid']]] : [])],
     sections: [
-      { id: 'today', title: 'Today', line: 'Did it work? Only what comes back can say.', blocks: ['back', 'hero', 'kpis'] },
+      { id: 'today', title: 'Today', line: 'Did it work? Only what comes back can say.', blocks: ['back', 'hero', ...(HAS ? [] : ['goalset']), 'kpis'] },
       { id: 'tonight', title: 'Tonight', line: 'Type the numbers before you sleep. Tomorrow Vetto reads them.', blocks: ['tonight', 'routine'] },
       { id: 'posted', title: 'Posted', line: 'What went out, against what each account aims for.', blocks: ['week', 'targets'] },
       { id: 'numbers', title: 'Numbers', line: 'Where the measuring stops, and what the engine holds.', blocks: ['funnel', 'engine', 'nights'] },
-      ...(DL ? [{ id: 'downloads', title: 'Downloads', line: `${num(goal)} by ${fmt(goalDay)}, read as it is.`, blocks: ['gauge', 'pace', 'byday'] }] : []),
+      ...(HAS && !IS_DL ? [{ id: 'goal', title: 'The goal', line: `${num(goal)} ${UNIT} by ${fmt(goalDay)}, read as it is.`, blocks: ['gauge', 'pace', 'goalset'] }] : []),
+      ...(DL ? [{ id: 'downloads', title: 'Downloads', line: HAS && IS_DL ? `${num(goal)} by ${fmt(goalDay)}, read as it is.` : 'One number a day. The goal is the brand’s own.', blocks: HAS && IS_DL ? ['gauge', 'pace', 'byday', 'goalset'] : ['byday'] }] : []),
       ...(LINKS ? [{ id: 'links', title: 'Links', line: 'Every tap on a bio or an ad, and the downloads it brought.', blocks: ['taps', 'linkrows'] }] : []),
       ...(PAID ? [{ id: 'paid', title: 'Paid ads', line: 'Money only on winners.', blocks: ['paid'] }] : []),
     ],
-    figures: () => [['Posts measured', measured, `of ${num(posted)} posted`], ['Downloads', downloads == null ? '—' : downloads, `${downloads == null ? 'not typed yet · ' : ''}goal ${num(goal)} by ${fmt(goalDay)}`],
+    figures: () => [['Posts measured', measured, `of ${num(posted)} posted`], HAS && !IS_DL ? [M.goalLabel || 'The goal', prog == null ? '—' : prog, `${prog == null ? 'nothing in yet · ' : ''}goal ${num(goal)} by ${fmt(goalDay)}`]
+      : ['Downloads', downloads == null ? '—' : downloads, `${downloads == null ? 'not typed yet · ' : ''}${HAS ? `goal ${num(goal)} by ${fmt(goalDay)}` : 'no goal yet'}`],
       ['Daily target', target, `${num(ACC.length)} accounts`], ['Metric snapshots', TB.metric_snapshots || 0, 'in the engine']],
     status: () => { const t = typed();
       return [['idle', MS.first ? `First to fix: ${MS.first.label.toLowerCase()}` : measured ? `${num(measured)} posts measured` : `0 of ${num(posted)} posts measured`],
         ['searching', t.any ? `Tonight: ${num(t.posted)} posted${t.downloads != null ? `, ${num(t.downloads)} downloads` : ''}` : `Waiting for tonight's numbers on ${num(ACC.length)} accounts`],
-        ['speaking', downloads == null ? `The ${num(goal)} goal cannot be read without downloads` : `${num(Math.max(0, goal - downloads))} downloads to go`]]; },
-    suggest: ['What do I type tonight?', 'Are we on track for 1,500?'],
+        ['speaking', !HAS ? `${BN} has no goal yet` : prog == null ? `The ${num(goal)} goal cannot be read without ${IS_DL ? 'downloads' : UNIT}` : `${num(Math.max(0, goal - prog))} ${UNIT} to go`]]; },
+    suggest: ['What do I type tonight?', HAS ? `Are we on track for ${num(goal)}?` : 'How do I set the goal?'],
     ask: [[/tonight|type|number|enter/i, 'Tonight’s numbers', 'Followers and vouchers per account, and the day’s downloads.', { label: 'Type them', block: 'tonight' }],
       [/back|missing|loop|measure/i, 'What came back', MS.first ? `Start with ${MS.first.label.toLowerCase()}.` : 'Everything came back this week.', { label: 'Show it', block: 'back' }],
       [/link|tap|click|bio/i, 'Tracked links', LK.count ? `${num(LK.clicks7)} taps this week on ${num(LK.count)} links.` : 'No tracked link yet.', { label: 'Open Links', tab: 'Links' }],
-      [/1,?500|goal|download|track/i, 'The goal', downloads == null ? 'Downloads are not typed yet, so the goal cannot be read.' : `${num(downloads)} of ${num(goal)}.`, { label: 'Open Downloads', tab: 'Downloads' }],
+      [/goal|download|track/i, 'The goal', !HAS ? `${BN} has no goal yet: what it counts, a number and a last day.` : prog == null ? (IS_DL ? 'Downloads are not typed yet, so the goal cannot be read.' : `No ${UNIT} have come in yet, so the goal cannot be read.`) : `${num(prog)} of ${num(goal)}.`, HAS ? { label: `Open ${GTAB}`, tab: GTAB } : { label: 'Set it', block: 'goalset' }],
       [/post|account|target/i, 'Posted', `${num(posted)} posts against ${num(target)} a day.`, { label: 'Show it', block: 'week' }]].filter(([, , , go]) => (go.tab !== 'Links' || LINKS) && (go.tab !== 'Downloads' || DL)),
     blocks,
   });

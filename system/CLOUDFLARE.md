@@ -220,6 +220,6 @@ Without `EMAIL_API_KEY` no email goes out: the code is written to the engine's l
 
 ## Still to do
 
-1. GitHub Actions: each push to `main` deploys staging; production only when Dumitru or Toyesh presses "Run workflow" on `main` (`.github/workflows/deploy.yml`; the repository's plan has no required reviewers); a weekly rebuild keeps yt-dlp current.
+1. GitHub Actions: each push to `main` deploys staging; production only when Dumitru or Toyesh presses "Run workflow" on `main` (`.github/workflows/deploy.yml`; the repository's plan has no required reviewers); a weekly rebuild keeps yt-dlp current. The workflow runs no tests (25 Nov 2026): run them locally before merging.
 2. The cut-over with the Mac's data (`system/cloudflare-handover.sh`, then the import above).
 3. Rehearse a database rollback on staging (Litestream restore to a time, then back into the bucket).

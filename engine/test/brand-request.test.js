@@ -117,10 +117,10 @@ test('the page head names the brand for its links; the switcher lists brands onl
   const tess = await (await get('/b/testbrand/radar', users.tess.cookie)).text();
   assert.match(tess, /<meta name="vetto-brand" content="\/b\/testbrand" data-skip="[^"]+">/);
   assert.match(tess, /<script src="\/static\/fx\/brand-path\.js\?v=/);
-  assert.doesNotMatch(tess, /<a href="\/b\/testbrand\/"[^>]*>Test Brand<\/a>/, 'one brand: no list to switch in');
-  assert.match(tess, /<p class="menu-h">Brand<\/p><form method="post" action="\/onboarding\/new-brand">/, 'one brand: Add a brand');
+  assert.doesNotMatch(tess, /href="\/b\/feedme\/"/, 'one brand: no switcher');
+  assert.match(tess, /<nav class="me-pages" aria-label="Brand">[\s\S]*?<form method="post" action="\/onboarding\/new-brand" class="me-form"><button class="me-row"[^>]*><span class="me-n">\+ Add a brand<\/span>/, 'one brand: Add a brand');
   const bo = await (await get('/b/testbrand/radar', users.both.cookie)).text();
-  assert.match(bo, /<p class="menu-h">Brand<\/p><a href="\/b\/feedme\/" >FeedMe<\/a><a href="\/b\/testbrand\/" aria-current="true">Test Brand<\/a><form method="post" action="\/onboarding\/new-brand">/);
+  assert.match(bo, /<nav class="me-pages" aria-label="Brand">[\s\S]*?<a class="me-row" href="\/b\/feedme\/" data-pic="brand" data-say="Open its Hub"[^>]*><span class="me-n">FeedMe<\/span>[\s\S]*?<\/a><a class="me-row" href="\/b\/testbrand\/" aria-current="true" data-pic="brand"[^>]*><span class="me-n">Test Brand<\/span><small class="me-here">here<\/small>[\s\S]*?<\/a><form method="post" action="\/onboarding\/new-brand"/);
   const skip = new RegExp(br.NOT_BRAND_SOURCE);
   for (const p of ['/login', '/static/x.css', '/b/feedme/', '/d/x', '/p/t', '/go/c', '/api/radar', '/legal/terms', '/onboarding/brand'])
     assert.ok(skip.test(p), `${p} keeps its address`);

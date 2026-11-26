@@ -101,7 +101,7 @@ test('"today" is the brand\'s day: 03:00 UTC on 2 Oct is still 1 Oct in Los Ange
 
 test('the goal and the sources come from the kit; no target or no downloads capability: no goal', () => {
   const c = downloadsCtx.brandCtx();
-  assert.deepEqual(downloads.goalOf(c), { metric: 'downloads', label: 'FeedMe downloads', room: 'FeedMe app downloads', unit: 'downloads', target: 1500, from: '2026-10-01', until: '2026-10-31' });
+  assert.deepEqual(downloads.goalOf(c), { metric: 'downloads', label: 'FeedMe downloads', room: 'FeedMe app downloads', unit: 'downloads', target: 1500, from: '2026-10-01', until: '2026-10-31', daily: true });
   assert.deepEqual(downloads.sourcesOf(c), { asc: 'App Store Connect', own: 'FeedMe data' });
   assert.deepEqual(downloads.sourcesOf({ ...c, capabilities: { ...c.capabilities, analytics: false } }), { own: 'FeedMe data' });
   assert.equal(downloads.goalOf({ ...c, goal: { ...c.goal, target: {} } }), null);

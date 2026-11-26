@@ -117,11 +117,15 @@ test('each test is its own brand: Add a brand opens its onboarding over the page
   const home = await fetch(`${base}/`, { redirect: 'manual', headers: { cookie, accept: 'text/html' } });
   assert.doesNotMatch(home.headers.get('location') || '', /onboarding/);
   const page = await (await fetch(`${base}/experiments`, { headers: { cookie } })).text();
-  assert.match(page, new RegExp(`data-onb-brand="${b.id}">Hongry Royalty<small>Finish setting up</small>`));
+  assert.match(page, new RegExp(`data-onb-brand="${b.id}"[^>]*><span class="me-n">Hongry Royalty</span><small class="me-here">Finish setting up</small>`));
   assert.match(page, /\/static\/fx\/add-brand\.js/);
   d = await (await fetch(`${base}/onboarding/brand.json?brand=${b.id}`, { headers: { cookie, accept: 'application/json' } })).json();
   assert.deepEqual([d.id, d.name, d.inPlace], [b.id, 'Hongry Royalty', true]);
   assert.equal((await fetch(`${base}/onboarding/brand.json?brand=1`, { headers: { cookie } })).status, 404, 'a brand already set up is not reopened');
+  // What we found scans the brand being set up, named in the call, not the page's brand (brand 1, set up already)
+  assert.equal((await json('/onboarding/scan', { brand: b.id, answers: {} })).status, 200);
+  assert.equal((await json('/onboarding/scan', { answers: {} })).status, 403, 'the page\'s brand is set up: no scan');
+  assert.equal((await json('/onboarding/scan', { brand: 1, answers: {} })).status, 403);
   // the last step names the brand, sets it up and opens it
   r = await json('/onboarding/brand', { brand: b.id, name: 'Hongry Royalty', answers: { have: { pick: ['website'], text: 'hongryroyalty.com' } }, needs: {} });
   assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));

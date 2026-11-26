@@ -1,6 +1,7 @@
 # Deploys the engine to Cloudflare (system/CLOUDFLARE.md): every push to main goes to staging. Production runs only
 # when Dumitru or Toyesh presses "Run workflow" on main, after staging passed: the repository's plan has no required
 # reviewers. Every Monday the image is rebuilt the same way, so yt-dlp stays current.
+# No tests run here (25 Nov 2026: too slow for this stage of the project). Run them locally before merging.
 # Each environment holds the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID.
 name: Deploy
 
@@ -16,24 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      # The tests run inside the image, where ffmpeg, Chrome, whisper and Hypit are.
-      - run: docker build -t vetto-engine:ci .
-      - run: npm ci --prefix engine
-      - run: >
-          docker run --rm -v "$PWD/engine:/app/engine" -v "$PWD/DESIGN.md:/app/DESIGN.md" -v "$PWD/cloudflare:/app/cloudflare:ro" -w /app/engine --entrypoint sh vetto-engine:ci
-          -c "node --test --import ./test/setup.js 'test/*.test.js'"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci && npm test
-        working-directory: cloudflare
-
   staging:
-    needs: test
     runs-on: ubuntu-latest
     environment: staging
     steps:

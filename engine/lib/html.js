@@ -266,7 +266,7 @@ export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/produ
 export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
-export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
+export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters'], ['/core/scan', 'What we found']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
 export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];
@@ -394,43 +394,67 @@ function veilSiblings(f, path, label) {
   return html`<div class="veil-sibs" id="veil-sibs"><button type="button" class="veil-curtab" aria-expanded="false" aria-controls="veil-sib-list">${label}${VEIL_CHEV}</button><span class="veil-sib-list" id="veil-sib-list">${others.map(([href, l], i) => html`<a class="veil-s" href="${href}" data-space="${sp}" style="--j:${i}">${l}</a>`)}</span><i class="veil-sl" aria-hidden="true"></i></div>`;
 }
 
-function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
-  const admin = user?.role === 'admin';
+function frameBar(f, user, { banner = [], path = '', brand = null, status = null } = {}) {
   const customize = CUSTOMIZABLE.has(f.type);
-  const here = href => (path === href ? raw('aria-current="page"') : '');
   const v = verbOf(f.space);
-  const tabLabel = v[0] === 'start' ? (path === '/' ? 'Today' : 'What to make') : f.tab ? f.tab[1] : '';
-  const where = v[0] === 'understand' ? SPACE_NAMES[f.space] : v[1];
+  // Atlas sits under Start in the map but is not the start: its pages say "Atlas / Accounts", not "Start / What to make"
+  const atlas = f.space === 'atlas';
+  const tabLabel = v[0] === 'start' && !atlas ? (path === '/' ? 'Today' : 'What to make') : f.tab ? f.tab[1] : '';
+  const where = v[0] === 'understand' || atlas ? SPACE_NAMES[f.space] : v[1];
   return html`<header class="header r16-top veil-top" id="header" data-verb="${v[0]}"><div class="topbar">
     <div class="veil-lefty"><button type="button" class="veil-corner" id="veil-open" popovertarget="veil" aria-label="Open the map of Vetto. You are in ${where}${tabLabel ? `, ${tabLabel}` : ''}">
       <span class="veil-wm">${raw(WORDMARK)}</span><span class="veil-place"><i class="veil-dot"></i>${where}${tabLabel ? html`<span class="veil-sep">/</span>` : ''}</span></button>
-      ${veilSiblings(f, path, tabLabel) || (tabLabel ? html`<b class="veil-tabname">${tabLabel}</b>` : '')}</div>
+      ${(!atlas && veilSiblings(f, path, tabLabel)) || (tabLabel ? html`<b class="veil-tabname">${tabLabel}</b>` : '')}</div>
     <div class="r16-acts">
+      ${status ? vettoDot(status) : ''}
       ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><span class="veil-blabel">Demo</span></a>` : ''}
       ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}<span class="veil-blabel">Customize</span></button>` : ''}
       <button type="button" class="r16-tb icon veil-search" data-cmdk aria-label="Search (⌘K)" title="Search ⌘K">${icon('search')}<span class="veil-slabel">Search <kbd>⌘K</kbd></span></button>
-      <details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, settings, log out" title="${user.name}: account, settings, log out">${icon('user')}</summary>
-        <div class="menu-pop r16-me-pop" id="r16-me" role="menu">
-          <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
-          ${brandSwitch(user, brand)}<p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
-          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin, admin || Boolean(user?.platform_admin)).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
-          <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
-          <form method="post" action="/logout"><button class="link">Log out</button></form>
-          <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
+      ${accountMenu(user, brand, path)}
     </div></div></header>${veilMap(f, path)}`;
 }
-// The brand switcher (D6): only for a person who can open more than one brand. Each brand opens on its own Hub.
-// "Add a brand" is there for everyone (25 Nov 2026: each test is its own brand): a new brand of your own, then its onboarding.
-// The brands, and "+ Add a brand" (25 Nov 2026): it opens the brand's onboarding as a card over the page you are on
-// (public/fx/add-brand.js). A brand of yours not set up yet waits here: "Finish setting up" opens the same card on it.
-function brandSwitch(user, brand) {
-  const list = brandChoices(user);
-  const add = html`<form method="post" action="/onboarding/new-brand"><button class="link">+ Add a brand</button></form><script src="/static/fx/add-brand.js?v=${assetV()}" defer></script>`;
-  const item = b => (b.role === 'owner' && !b.onboarded_at && b.id !== brand?.id
-    ? html`<button type="button" class="link menu-unfinished" data-onb-brand="${b.id}">${b.name}<small>Finish setting up</small></button>`
-    : html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`);
-  if (list.length < 2) return html`<p class="menu-h">Brand</p>${add}`;
-  return html`<p class="menu-h">Brand</p>${list.map(item)}${add}`;
+// The account menu, "Whisper" (25 Nov 2026, picked from the artifact "Vetto Account Menu"): four words and nothing
+// else (Account, Brand, Team, Settings). It opens as a circle from the account button, as Index does from the wordmark,
+// and the page softens behind it. The word you point at opens its pages under it and the others go pale; the page you
+// point at steps forward with its arrow and a small picture of what is inside shows under the list (public/app.js draws
+// it from data-pic). The icon turns into a cross while open. Without a script every group stays open.
+// Brand also holds "+ Add a brand", for everyone (25 Nov 2026: each test is its own brand): it opens the brand's
+// onboarding as a card over the page you are on (public/fx/add-brand.js). A brand of yours not set up yet waits in the
+// list and opens the same card on it ("Finish setting up").
+const ME_GROUPS = (user, brand, admin, staff) => {
+  const brands = brandChoices(user);
+  return [
+    ['account', 'Account', [['/account', 'Password', 'password', 'Change the password you sign in with'],
+      ['/radar/shortcut', 'iOS Shortcut', 'shortcut', 'Save a TikTok or a Reel from the share sheet']]],
+    ['brand', 'Brand', [['/atlas', 'Map of the brand', 'atlas', 'Atlas: the six spaces and how they join'],
+      ...(brands.length > 1 ? brands.map(b => (b.role === 'owner' && !b.onboarded_at && b.id !== brand?.id
+        ? [`/b/${b.slug}/`, b.name, 'brand', 'Not set up yet: its onboarding opens over this page', false, { unfinished: b.id }]
+        : [`/b/${b.slug}/`, b.name, 'brand', b.id === brand?.id ? 'The brand you are in' : 'Open its Hub', b.id === brand?.id])) : []),
+      ['/onboarding/new-brand', '+ Add a brand', 'brand', 'A brand of your own: its onboarding opens over this page', false, { add: true }],
+      ['/connect', 'TikTok', 'tiktok', 'The accounts Vetto posts to'], ['/paid', 'Paid ads', 'paid', 'What the ads spend and bring']]],
+    ['team', 'Team', [...(staff ? [['/admin/people', 'People', 'people', 'Who works on the brand; invite someone']] : []),
+      ...(admin ? [['/admin/users', 'Passwords', 'keys', 'How each person signs in']] : [])]],
+    ['settings', 'Settings', [['/help', 'Glossary', 'glossary', 'What each word in Vetto means'],
+      ...(admin ? [['/design', 'Design system', 'design', 'Colours, type and the parts'], ['/admin/doctor', 'This machine', 'machine', 'How the engine is doing']] : []),
+      ['/?tour=1', 'Take the tour', 'tour', 'A short walk through Vetto']]],
+  ].filter(([, , rows]) => rows.length);
+};
+function accountMenu(user, brand, path) {
+  const admin = user?.role === 'admin';
+  const groups = ME_GROUPS(user, brand, admin, admin || Boolean(user?.platform_admin));
+  const row = ([href, label, pic, say, cur = path === href, kind = {}], k) => kind.add
+    ? html`<form method="post" action="${href}" class="me-form"><button class="me-row" data-pic="${pic}" data-say="${say}" style="--k:${k}"><span class="me-n">${label}</span>${ARROW}</button></form>`
+    : kind.unfinished
+    ? html`<button type="button" class="me-row" data-onb-brand="${kind.unfinished}" data-pic="${pic}" data-say="${say}" style="--k:${k}"><span class="me-n">${label}</span><small class="me-here">Finish setting up</small>${ARROW}</button>`
+    : html`<a class="me-row" href="${href}"${cur ? raw(` aria-current="${path === href ? 'page' : 'true'}"`) : ''}${href === '/?tour=1' ? raw(' data-tour-start') : ''} data-pic="${pic}" data-say="${say}" style="--k:${k}"><span class="me-n">${label}</span>${cur ? html`<small class="me-here">here</small>` : ''}${ARROW}</a>`;
+  return html`<details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, brand, team, settings, log out" title="${user.name}: account, brand, team, settings, log out">${icon('user', 'me-u')}${icon('x', 'me-x')}</summary>
+        <div class="r16-me-pop" id="r16-me">
+          <p class="me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}${brand?.name ? ` · ${brand.name}` : ''}</small></p>
+          <div class="me-list">${groups.map(([id, name, rows], i) => html`<section class="me-grp" data-g="${id}" style="--j:${i + 1}">
+            <button type="button" class="me-head" aria-expanded="true" aria-controls="me-g-${id}"><b>${name}</b><svg class="me-chev" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
+            <div class="me-open" id="me-g-${id}"><div><nav class="me-pages" aria-label="${name}">${rows.map(row)}</nav><div class="me-slot" aria-hidden="true"><div></div></div></div></div></section>`)}</div>
+          <div class="me-foot" style="--j:${groups.length + 1}"><form method="post" action="/logout"><button class="me-out">Log out</button></form>
+            <form method="post" action="/logout/everywhere"><button class="me-out me-all" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></div></details><script src="/static/fx/add-brand.js?v=${assetV()}" defer></script>`;
 }
 
 export function tabs(list, path) {
@@ -564,6 +588,10 @@ export function pageHead({ back, title, pill = '', actions = '', lead = '', titl
 // Ask Vetto, part A (lib/status.js, public/fx/status.js): a pill at the bottom right with one line on what Vetto did or
 // is doing, refreshed from /status.json. The server draws the still version (a dot); the orb comes alive in the browser.
 // A click opens the search (⌘K), so the pill is also a way in.
+// On a phone and on a short screen the pill would cover the page's words: it becomes a dot in the top bar, with the same
+// line for a screen reader and in its title. style.css shows one of the two.
+const vettoDot = s => html`<button type="button" class="r16-tb icon vstatus-bar" data-cmdk data-state="${s.state}" aria-haspopup="dialog" title="${s.lines.join('\n')}">
+  <span class="vstatus-dot" aria-hidden="true"></span><span class="sr-only vstatus-line">${s.line}</span></button>`;
 const vettoPill = s => html`<button type="button" class="vstatus" data-cmdk data-state="${s.state}" aria-haspopup="dialog" title="${s.lines.join('\n')}">
   <span class="vstatus-orb" aria-hidden="true"><span class="vstatus-dot"></span></span><span class="vstatus-line">${s.line}</span></button>`;
 
@@ -574,6 +602,8 @@ const vettoPill = s => html`<button type="button" class="vstatus" data-cmdk data
 export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false, focus = null, type = null, start = false } = {}) {
   const user = req.user;
   const framed = Boolean(user) && !landing && !auth && !bare && !start;
+  // Vetto's status line, drawn twice: a pill at the bottom right, and a dot in the top bar for a phone or a short screen
+  const st = framed ? vettoStatus() : null;
   const f = frameOf(req.path, req.route?.path);
   if (type) f.type = type;
   if (type === 'L') f.kind = 'adjacent';
@@ -630,9 +660,9 @@ ${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas clas
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
-${user ? frameBar(f, user, { banner, path, brand: req.brand }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
+${user ? frameBar(f, user, { banner, path, brand: req.brand, status: st }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
 <main id="main" tabindex="-1">${body}</main>
-${user ? vettoPill(vettoStatus()) : ''}
+${st ? vettoPill(st) : ''}
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
 <dialog class="cmdk" id="cmdk" aria-label="Search and commands">
   <div class="q">${icon('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search pages, saves, pieces or commands" placeholder="Search, #72, or a command…" autocomplete="off" spellcheck="false">

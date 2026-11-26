@@ -82,12 +82,12 @@ people.get(HERE, ...guard, (req, res) => {
 
     <section class="card stack" aria-labelledby="h-waiting"><div class="card-head"><h2 id="h-waiting">Asked for access</h2>
       <span class="pill ${waiting.length ? 'warn' : ''}">${waiting.length} waiting</span></div>
-      ${waiting.length ? html`<table class="tbl"><thead><tr><th>Who</th><th>Their brand</th><th>Asked</th><th>Start them in</th><th></th></tr></thead><tbody>
+      ${waiting.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Who</th><th>Their brand</th><th>Asked</th><th>Start them in</th><th></th></tr></thead><tbody>
       ${waiting.map(r => html`<tr><td><b>${r.name}</b><br><span class="small muted">${r.email}</span></td>
         <td class="small">${r.note || html`<span class="muted">nothing written</span>`}</td><td class="small">${localTime(r.created_at)}</td>
         <td colspan="2"><form method="post" action="${HERE}/requests/${r.id}/accept" class="row">${whereSelect()}<button class="primary">Accept</button></form>
           <form method="post" action="${HERE}/requests/${r.id}/decline" onsubmit="return confirm('Decline ${r.name}? Nothing is sent to them.')"><button class="link danger">Decline</button></form></td></tr>`)}
-      </tbody></table>` : html`<p class="small muted">Nobody is waiting. People ask from the sign-in page: “New to Vetto? … ask for access”.</p>`}
+      </tbody></table></div>` : html`<p class="small muted">Nobody is waiting. People ask from the sign-in page: “New to Vetto? … ask for access”.</p>`}
     </section>
 
     <section class="card stack" aria-labelledby="h-invite"><h2 id="h-invite">Invite someone</h2>
@@ -101,15 +101,15 @@ people.get(HERE, ...guard, (req, res) => {
     </section>
 
     ${open.length ? html`<section class="card stack" aria-labelledby="h-open"><h2 id="h-open">Invitations on their way</h2>
-      <table class="tbl"><thead><tr><th>Email</th><th>Where</th><th>Sent</th><th>Works until</th><th></th></tr></thead><tbody>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Email</th><th>Where</th><th>Sent</th><th>Works until</th><th></th></tr></thead><tbody>
       ${open.map(i => html`<tr><td>${i.email}</td><td class="small">${whereText(i.brand_name, i.role)}</td>
         <td class="small">${localTime(i.created_at)}${i.invited_by_name ? html` · ${i.invited_by_name}` : ''}</td><td class="small">${localTime(i.expires_at)}</td>
         <td><form method="post" action="${HERE}/invite" class="row"><input type="hidden" name="email" value="${i.email}"><input type="hidden" name="where" value="${i.brand_id ? `${i.brand_id}:${i.role}` : 'own'}"><button class="small">New link</button></form>
           <form method="post" action="${HERE}/invitations/${i.id}/cancel"><button class="link danger">Cancel</button></form></td></tr>`)}
-      </tbody></table></section>` : ''}
+      </tbody></table></div></section>` : ''}
 
     <section class="card stack" aria-labelledby="h-all"><h2 id="h-all">Everyone in Vetto</h2>
-      <table class="tbl"><thead><tr><th>Who</th><th>Brands</th><th>Onboarding</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Who</th><th>Brands</th><th>Onboarding</th><th>Last sign-in</th><th></th></tr></thead><tbody>
       ${everyone.map(u => { const places = placesOf(u.id); const self = u.id === req.user.id; return html`<tr>
         <td><b>${u.name || '—'}</b>${u.platform_admin ? html` <span class="pill">admin</span>` : ''}${u.disabled_at ? html` <span class="pill bad">no access</span>` : ''}<br><span class="small muted">${u.email || 'no email yet'}</span></td>
         <td class="small">${places.length ? places.map((p, n) => html`${n ? ', ' : ''}${unnamedBrand(p.slug) ? 'a new brand, not named yet' : p.name} <span class="muted">(${p.role})</span>`) : html`<span class="muted">none</span>`}</td>
@@ -118,7 +118,7 @@ people.get(HERE, ...guard, (req, res) => {
         <td>${self ? '' : u.disabled_at
           ? html`<form method="post" action="${HERE}/${u.id}/enable"><button class="small">Give access back</button></form>`
           : html`<form method="post" action="${HERE}/${u.id}/disable" onsubmit="return confirm('Close ${u.name || 'this person'}\\'s access? They are signed out everywhere. Their work stays.')"><button class="link danger">Close access</button></form>`}</td></tr>`; })}
-      </tbody></table></section>`));
+      </tbody></table></div></section>`));
 });
 
 people.post(`${HERE}/invite`, ...guard, async (req, res) => {

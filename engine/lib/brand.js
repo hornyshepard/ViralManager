@@ -36,6 +36,7 @@ export const BRAND_TABLES = [
   'reservations',
   // other modules
   'account_days',
+  'goal_days',      // the custom goal's totals per day (lib/goal-metrics.js)
   'ad_launches',
   'ad_suggestions',
   'adapt_files',
@@ -115,6 +116,8 @@ export const BRAND_TABLES = [
   'experiments',
   'experiment_arms',
   'experiment_days',   // PRIMARY KEY (arm_id, day)
+  // lib/brand-scan.js (what a brand's website and accounts show about its marketing, 25 Nov 2026)
+  'brand_scans',
 ];
 
 export const PERSON_BRAND_TABLES = [

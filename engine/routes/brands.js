@@ -52,12 +52,12 @@ brandsRouter.get('/radar/brands', requireUser, (req, res) => {
       <section class="card">
         <div class="card-head"><h2>Studied accounts</h2><span class="muted small">${studied.length}</span></div>
         ${studied.length ? html`<form method="post" action="/radar/brands/compare">
-          <table class="tbl">${head(true)}<tbody>${studied.map(a => row(a, true))}</tbody></table>
+          <div class="table-wrap"><table class="tbl">${head(true)}<tbody>${studied.map(a => row(a, true))}</tbody></table></div>
           <div class="row compare-row"><button>Compare the ticked accounts (2-4)</button><span class="small muted">Only accounts with a written profile can be compared.</span></div>
         </form>` : html`<p class="muted">None yet. Study an account above.</p>`}
       </section>
       ${others.length ? html`<details class="card"><summary>Accounts from your saves <span class="muted">· ${others.length}</span></summary>
-        <table class="tbl">${head(false)}<tbody>${others.map(a => row(a, false))}</tbody></table></details>` : ''}`;
+        <div class="table-wrap"><table class="tbl">${head(false)}<tbody>${others.map(a => row(a, false))}</tbody></table></div></details>` : ''}`;
     })()}
     ${comparisons.length ? html`<section class="card"><h2>Comparisons</h2><ul class="plain">${comparisons.map(c => html`<li>
       <a href="/radar/brands/compare/${c.id}">${json(c.keys, []).map(k => brands.splitKey(k).handle).join(' · ')}</a>

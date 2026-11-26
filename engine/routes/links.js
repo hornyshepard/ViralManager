@@ -3,6 +3,7 @@
 //   GET  /links             Signal → Links: every link, its address to copy, its clicks and its App Store downloads
 //   POST /links             a new link; /links/bio makes the bio link of every account that has none; /links/:id/archive
 //   POST /links/downloads   App Store Connect's downloads per code for a period, typed or pasted from its Campaigns CSV
+//   POST /signal/goal.json     the brand's own goal (a number and a last day), set or removed from Signal
 //   POST /signal/numbers.json  what the Signal dashboard types tonight: the day's downloads and each account's numbers,
 //                              into the engine (lib/downloads.js, lib/account-numbers.js), not the browser
 import { Router } from 'express';
@@ -147,8 +148,21 @@ linksRouter.post('/links/downloads/delete', requireUser, linksOn, (req, res) => 
   back(res, '/links#downloads', k ? 'Removed the numbers of that period.' : 'That period had no numbers.', !k);
 });
 
+// ---------------------------------------------------------------- the brand's goal, set on Signal
+// { metric?, name?, value: "1500", until: "YYYY-MM-DD", from? } sets this brand's target (lib/downloads.js saveGoal;
+// metric from lib/goal-metrics.js, name for a goal of its own); { clear: true } removes it. Each brand has its own: a new
+// brand starts with none.
+linksRouter.post('/signal/goal.json', requireUser, (req, res) => {
+  const b = req.body || {};
+  try {
+    if (b.clear) { downloads.clearGoal(); return res.json({ ok: true, goal: null }); }
+    res.json({ ok: true, goal: downloads.saveGoal({ metric: b.metric || undefined, name: b.name, value: b.value, until: b.until, from: b.from }) });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+
 // ---------------------------------------------------------------- what the Signal dashboard types tonight
-// { day?, downloads?: "52" | "", accounts?: { <id>: { followers, vouchers } } }. The fields not sent keep their value:
+// { day?, downloads?: "52" | "", goal?: "120", accounts?: { <id>: { followers, vouchers } } }. goal is the total so far of a
+// goal of the brand's own (lib/downloads.js saveProgress), saved under today. The fields not sent keep their value:
 // the dashboard has no place for store visits or link clicks, so they are never wiped from here.
 linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
   const b = req.body || {};
@@ -160,6 +174,7 @@ linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
       const r = downloads.save({ ...old, day, downloads: b.downloads, source: old.source }, req.user.id);
       saved.downloads = r.downloads;
     }
+    if (b.goal !== undefined && String(b.goal).trim() !== '') saved.goal = downloads.saveProgress(b.goal, req.user.id).value;
     const accs = b.accounts && typeof b.accounts === 'object' ? b.accounts : {};
     saved.accounts = 0;
     for (const [id, v] of Object.entries(accs)) {

@@ -12,6 +12,7 @@ import { core } from './routes/core.js';
 import { dashboards } from './routes/dashboards.js';
 import { radar } from './routes/radar.js';
 import { trendsRouter } from './routes/trends.js';
+import { brandScanRouter } from './routes/brand-scan.js';
 import { cleanRouter } from './routes/clean.js';
 import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
@@ -53,6 +54,7 @@ import { todayRouter } from './routes/today.js';
 import { learningRouter } from './routes/learning.js';
 import { judgeRouter } from './routes/judge.js';
 import * as brands from './lib/brands.js';
+import * as brandScan from './lib/brand-scan.js';
 import * as skilltests from './lib/skilltests.js';
 import * as judgeRun from './lib/judge-run.js';
 import { notFound, appErrors } from './lib/html.js';
@@ -105,7 +107,7 @@ export function createApp() {
   app.use(onboardingGate);
   app.use(apiRouter); // the brand API (routes/api.js): JSON only, before the pages
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
@@ -139,6 +141,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log('');
     jobs.recoverInterrupted();
     brands.recover();
+    if (brandScan.recover()) console.log('[brand scan] a scan interrupted by the restart was marked as stopped');
     if (skilltests.recover()) console.log('[skills test] a test interrupted by the restart was marked as failed');
     if (judgeRun.recover()) console.log('[judge test] a test interrupted by the restart was marked as failed');
     try {

@@ -514,6 +514,14 @@ export function load(brandId, window = DEFAULT_WINDOW, now = Date.now(), { vetto
   });
 }
 
+// TikTok views gained from `from` to `to` (YYYY-MM-DD, both included), counted as the dashboard counts them: the brand's
+// goal when it counts views (lib/goal-metrics.js). null when no view is known in the range.
+export function viewsIn(brandId, from, to, now = Date.now()) {
+  const read = videosAndSnapshots(Number(brandId), { from, to, previous: null }, ms(now), null, { target: false });
+  const { videos, snapshots } = pickSnapshots(read.videos, read.snapshots);
+  return gainIn(gains(videos, snapshots, 'views'), { from, to });
+}
+
 // The Hub's TikTok card (public/r16/spaces/hub.js, via lib/r16-data.js): this week's views against the week before and
 // the post with the most views posted this week. { views: { value, previous, change }, top: { caption, views, label,
 // share_url } | null, demo, href }. Views unknown stay null, never 0. The same numbers as load('7d'), with only what

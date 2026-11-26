@@ -7,6 +7,8 @@
 (() => {
   const pill = document.querySelector('.vstatus');
   if (!pill) return;
+  // the same line as a dot in the top bar (a phone, a short screen: lib/html.js vettoDot); it keeps a still dot, no orb
+  const dot = document.querySelector('.vstatus-bar'), dotLine = dot?.querySelector('.vstatus-line');
   const line = pill.querySelector('.vstatus-line'), host = pill.querySelector('.vstatus-orb');
   const A = window.VettoAlive;
   const gl = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
@@ -25,7 +27,8 @@
 
   let col = null, shown = pill.dataset.state || 'idle', failed = false;
   const orb = (state) => {
-    if (!alive || failed) return;
+    // not while the pill is hidden (a phone, a short screen): the dot in the bar stands for it then
+    if (!alive || failed || getComputedStyle(pill).display === 'none') return;
     col ??= colours();
     A.now(host, 'FluidAgentOrb', { size: 40, state, ...col }).catch(() => { failed = true; }); // the dot stays
   };
@@ -34,6 +37,7 @@
     if (!s || typeof s.line !== 'string') return;
     line.textContent = s.line;
     pill.title = (s.lines || [s.line]).join('\n');
+    if (dot) { dotLine.textContent = s.line; dot.title = pill.title; if (s.state) dot.dataset.state = s.state; }
     if (s.state && s.state !== shown) { shown = s.state; pill.dataset.state = s.state; orb(s.state); }
   };
   const refresh = () => fetch('/status.json', { headers: { accept: 'application/json' }, credentials: 'same-origin' })

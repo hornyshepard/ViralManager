@@ -6,6 +6,9 @@
 //   POST /onboarding/account, /onboarding/brand   JSON, answers { next } or { error }
 //   POST /onboarding/understood   the answers said back as six plain lines (piece 1c) and what Vetto would start with
 //                                 (piece 1d): { rows, needs, states } or { error }; saves nothing
+//   POST /onboarding/scan         { answers, paid? }: scans the website and accounts of question 7 in the background
+//                                 (lib/brand-scan.js): { scan } or { skip } when there is no website; a preview's scan is kept in memory only
+//   GET  /onboarding/scan/:id.json   how it goes, and what we found: { scan, found, paidReady, maxCredits }
 //   GET  /onboarding/tour.json, PUT /onboarding/tour   the tour offered once per person and brand (public/fx/tour.js)
 // Any page with ?onboarding=account|brand opens the preview, for an owner, off the production address.
 import { Router } from 'express';
@@ -14,6 +17,7 @@ import { requireUser } from '../lib/auth.js';
 import * as onb from '../lib/onboarding.js';
 import { run } from '../lib/db.js';
 import { addOwnBrand } from '../lib/invitations.js';
+import * as scans from '../lib/brand-scan.js';
 
 export const onboardingRouter = Router();
 
@@ -87,7 +91,7 @@ onboardingRouter.get('/onboarding/brand', requireUser, (req, res) => {
 onboardingRouter.get('/onboarding/brand.json', requireUser, (req, res) => {
   res.set('Cache-Control', 'no-store');
   const base = { kind: 'brand', inPlace: true, email: req.user.email || '' };
-  if (!req.query.brand) return res.json({ ...base, id: null, name: '', logo: '', answers: {}, fixes: {}, lineOff: onb.LINE_OFF, questions: onb.QUESTIONS });
+  if (!req.query.brand) return res.json({ ...base, id: null, name: '', logo: '', answers: {}, fixes: {}, lineOff: onb.LINE_OFF, foundReasons: onb.FOUND_OFF, questions: onb.QUESTIONS });
   const m = unfinishedOf(req.user, req.query.brand);
   if (!m) return res.status(404).json({ error: 'That brand is set up already, or it is not yours.' });
   res.json({ ...base, ...onb.brandState(req.user, { bid: m.brand_id }) });
@@ -135,6 +139,37 @@ onboardingRouter.post('/onboarding/brand', requireUser, (req, res) => {
 onboardingRouter.post('/onboarding/understood', requireUser, (req, res) => {
   try { const a = onb.answers(req.body?.answers); res.json({ rows: onb.understood(a), needs: onb.needs(a), states: onb.NEED_STATES }); }
   catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// What we found (25 Nov 2026): the brand's owner, while the brand is being set up, or an owner looking at the preview.
+// The scan is free; the paid part (ad libraries, social numbers) only when the owner taps it, and never in a preview.
+// In place (Add a brand), the brand being set up is named in the call (body.brand, ?brand=): not the page's brand.
+function scanner(req) {
+  const named = req.body?.brand ?? req.query.brand;
+  if (named) { const u = unfinishedOf(req.user, named); return u ? { brand: u.brand_id, preview: false } : null; }
+  const m = onb.membershipOf(req.user, req.session);
+  const preview = Boolean(req.body?.preview || req.query.preview === '1') && onb.canPreview(req.user, req.session);
+  if (!m || m.role !== 'owner' || (!preview && m.onboarded_at)) return null;
+  return { brand: m.brand_id, preview };
+}
+onboardingRouter.post('/onboarding/scan', requireUser, async (req, res) => {
+  const who = scanner(req);
+  if (!who) return res.status(403).json({ error: 'Only the brand\'s owner, while setting it up.' });
+  try {
+    const { link, accounts } = onb.scanInput(onb.answers(req.body?.answers));
+    if (!link) return res.json({ skip: 'no website' });
+    const scan = await scans.start(who.brand, { link, handles: accounts, paid: !who.preview && Boolean(req.body?.paid), userId: req.user.id, preview: who.preview });
+    res.json({ scan: { id: scan.id, status: scan.status, handles: scan.handles, paid: scan.paid } });
+  } catch (e) { res.status(e.name === 'SpendCapError' ? 402 : e.status || 400).json({ error: e.message }); }
+});
+onboardingRouter.get('/onboarding/scan/:id.json', requireUser, (req, res) => {
+  const who = scanner(req);
+  const s = who && scans.scan(req.params.id, who.brand);
+  if (!s) return res.status(404).json({ error: 'No such scan.' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ scan: { id: s.id, status: s.status, stages: s.stages, paid: s.paid, error: s.error, input: s.input, writtenStatus: s.writtenStatus,
+    writtenError: s.written?.error || null }, found: scans.found(s),
+    stages: scans.STAGES, paidReady: !who.preview && scans.paidReady(), maxCredits: scans.maxCredits(), paidNote: scans.paidNote() });
 });
 
 // the tour: offered once after an onboarding; the step a person is on stays in their browser (public/fx/tour.js)

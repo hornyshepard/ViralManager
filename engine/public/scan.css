@@ -1,0 +1,53 @@
+/* What we found (routes/brand-scan.js, Core, piece 4 of the brand scan, 25 Nov 2026): the brand's channels with their
+   evidence, the posts and ads found, what changed, what could not be seen, the evidence, and Scan again. Built on the
+   shared pieces (.card, .stats, .pill, .chips, .empty, details.card in style.css); only the rows and the library are new. */
+
+.scan-top { display: flex; align-items: center; gap: var(--g2); margin: 0 0 var(--g2); }
+.scan-top h2 { margin: 0; font: var(--t-20); }
+.scan-top p { margin: 0; }
+.scan-logo { flex: none; width: 48px; height: 48px; object-fit: contain; border-radius: var(--r-sm); background: var(--white); box-shadow: var(--card-ring); }
+.scan-verdict { max-width: 720px; margin: 0 0 var(--g3); font: var(--t-20); font-weight: 400; }
+
+.scan-card { margin: 0 0 var(--g3); }
+.scan-card h2 { margin: 0 0 var(--g-half); font: var(--t-20); }
+.scan-card h3 { margin: var(--g3) 0 var(--g1); font: var(--t-16); font-weight: 500; }
+.scan-card > .muted.small { margin: 0 0 var(--g2); }
+
+/* one row: what, the words, the evidence or the link */
+.scan-rows { margin: 0; padding: 0; list-style: none; }
+.scan-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: var(--g1) var(--g2); align-items: start; padding: var(--g1) 0; border-top: 1px solid var(--line); font: var(--t-14); }
+.scan-row:first-child { border-top: 0; }
+.scan-row-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g-half) var(--g1); min-width: 0; }
+.scan-row-h b { font-weight: 500; }
+.scan-row-text { min-width: 0; overflow-wrap: anywhere; }
+.scan-row-text small { display: block; margin-top: var(--g-half); font: var(--t-12); }
+.scan-row-text .said { color: var(--tint-ink); }
+.scan-row-ev { display: flex; flex-wrap: wrap; gap: var(--g-half) var(--g1); justify-content: flex-end; font: var(--t-12); color: var(--muted); }
+.scan-row.is-none, .scan-row.is-unknown { color: var(--muted); }
+.strength { font: var(--t-12); color: var(--data); letter-spacing: 0.1em; }
+.ev { display: inline-flex; align-items: center; min-height: 24px; color: var(--muted); }
+.delta.up { color: var(--ok); }
+.delta.down { color: var(--bad); }
+.scan-stages { padding: var(--g1) var(--g3); }
+
+/* the library: the posts and ads found, longest-running live ads first */
+.scan-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--g2); margin: var(--g2) 0 0; padding: 0; list-style: none; }
+.scan-item { display: flex; flex-direction: column; gap: var(--g-half); min-width: 0; padding: var(--g1); border-radius: var(--r-sm); background: var(--surface-2); font: var(--t-14); }
+.scan-item p { margin: 0; overflow-wrap: anywhere; }
+.scan-item-h { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); font: var(--t-12); color: var(--muted); }
+.scan-thumb { display: block; aspect-ratio: 4 / 5; border-radius: var(--r-sm); overflow: hidden; background: var(--sunken); }
+.scan-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.scan-ev { margin: 0; padding: 0 0 0 var(--g3); font: var(--t-14); }
+.scan-ev li { padding: var(--g-half) 0; scroll-margin-top: var(--g8); }
+.scan-ev li:target { background: var(--tint); }
+
+.scan-form { display: grid; gap: var(--g2); max-width: 600px; }
+.scan-form h2, .scan-form p { margin: 0; }
+.scan-form .field { display: grid; gap: var(--g-half); font: var(--t-14); }
+.scan-form .row-acts { display: flex; gap: var(--g1); }
+
+@media (max-width: 767px) {
+  .scan-row { grid-template-columns: minmax(0, 1fr); }
+  .scan-row-ev { justify-content: flex-start; }
+}

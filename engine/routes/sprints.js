@@ -759,12 +759,12 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
     </section>
     ${!ev.rows.length && !decisions.length ? '' : html`<section class="card">
       <div class="card-head"><h2>Variants</h2><form method="post" action="/sprints/${s.id}/pull"><button>Pull the metrics from TikTok</button></form></div>
-      <table class="tbl"><thead><tr><th>Variant</th><th>Channel</th><th>Views</th><th>Impressions</th><th>Shares</th><th>Share rate</th><th>Hook rate</th><th>CTR</th><th>Results</th><th>${ev.metric?.label || 'Metric'}</th></tr></thead>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Variant</th><th>Channel</th><th>Views</th><th>Impressions</th><th>Shares</th><th>Share rate</th><th>Hook rate</th><th>CTR</th><th>Results</th><th>${ev.metric?.label || 'Metric'}</th></tr></thead>
       <tbody>${ev.rows.map(x => html`<tr class="${ev.winners?.includes(x.variant.id) ? 'win' : ''}">
         <td><a href="/variants/${x.variant.id}">${x.variant.label}</a></td><td>${x.variant.channel}</td>
         <td>${x.metrics.views ?? '–'}</td><td>${x.metrics.impressions ?? '–'}</td><td>${x.metrics.shares ?? '–'}</td>
         <td>${pct(rate(x.metrics, 'share_rate').value)}</td><td>${pct(rate(x.metrics, 'hook_rate').value)}</td><td>${pct(rate(x.metrics, 'ctr').value)}</td>
-        <td>${x.metrics.results ?? '–'}</td><td><b>${pct(x.r.value)}</b> <span class="small muted">${x.r.num}/${x.r.den}</span></td></tr>`)}</tbody></table>
+        <td>${x.metrics.results ?? '–'}</td><td><b>${pct(x.r.value)}</b> <span class="small muted">${x.r.num}/${x.r.den}</span></td></tr>`)}</tbody></table></div>
       ${ev.groups?.length ? ev.groups.map(g => html`<div class="verdict ${{ winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[g.status] || 'muted'}">${ev.groups.length > 1 ? html`<b>${g.channel}.</b> ` : ''}${g.text}</div>`)
         : html`<div class="verdict ${verdictCls}">${ev.text}</div>`}
       ${ev.groups?.length > 1 ? html`<p class="small muted">Each channel is judged on its own: organic posts and ads reach different people and are counted differently.</p>` : ''}
@@ -837,8 +837,8 @@ sprints.get('/learnings', requireUser, (req, res) => {
     ${tabs(LEARN_TABS, req.path)}
     <section class="card"><h2>What works, by tag</h2>
       <p class="small muted">Share rate of organic variants with at least 500 views, grouped by the concept's tags. Signal, not proof: organic reach is not controlled. This table goes into every new concept generation.</p>
-      ${tagStats().length ? html`<table class="tbl"><thead><tr><th>Tag</th><th>Value</th><th class="num">Variants</th><th class="num">Views</th><th class="num">Share rate</th></tr></thead>
-        <tbody>${tagStats().map(t => html`<tr><td>${t.dimension}</td><td>${t.value}</td><td class="num">${t.variants}</td><td class="num">${t.views.toLocaleString('en')}</td><td class="num">${pct(t.rate)}</td></tr>`)}</tbody></table>`
+      ${tagStats().length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Tag</th><th>Value</th><th class="num">Variants</th><th class="num">Views</th><th class="num">Share rate</th></tr></thead>
+        <tbody>${tagStats().map(t => html`<tr><td>${t.dimension}</td><td>${t.value}</td><td class="num">${t.variants}</td><td class="num">${t.views.toLocaleString('en')}</td><td class="num">${pct(t.rate)}</td></tr>`)}</tbody></table></div>`
       : html`<p class="muted">No tagged variant has 500 views yet.</p>`}
     </section>
     ${list.map(s => {

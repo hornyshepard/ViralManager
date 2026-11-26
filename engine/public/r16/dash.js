@@ -147,10 +147,11 @@
         const top = rows.reduce((m, r, i) => (r[1] > rows[m][1] ? i : m), 0);
         rows.forEach(([l, c], i) => { const w = Math.max(2, (c / tot) * (356 - rows.length * 4)), on = i === top && c > 0; out += `<rect class="growx" ${dl(i, 0.08)} x="${x}" y="22" width="${w}" height="26" rx="3" fill="${on ? A : 'url(#dh)'}" stroke="${on ? A : INK}" stroke-width="1.2" filter="url(#inkf)"/>${t(x, 70, num(c), { hi: on, fill: INK, w: 500, size: 13 })}${w > 30 ? t(x, 86, String(l).length > w / 6 ? String(l).slice(0, Math.max(3, Math.floor(w / 6) - 1)) + '…' : l, {}) : ''}`; x += w + 4; });
         return box(W, H, out); },
-      // a ranking on dotted hairlines, the first in colour. rows [[label, n]]
+      // a ranking on dotted hairlines: every dot in the space's colour, the first full and the rest light (25 Nov 2026:
+      // they were ink, a black accent). rows [[label, n]]
       dots(rows) { const W = 360, H = Math.max(60, 16 + rows.length * 30), max = Math.max(1, ...rows.map((r) => r[1])), x0 = 120, wd = 210;
         return box(W, H, rows.map(([l, c], i) => { const y = 16 + i * 30, on = i === 0 && c > 0, x = x0 + (c / max) * wd;
-          return `${t(0, y + 4, l, { fill: INK, size: 12 })}${L(x0, y, x0 + wd, y, H2, 1, 'stroke-dasharray="1 4"')}<circle class="pop" ${dl(i, 0.07)} cx="${x}" cy="${y}" r="5.5" fill="${on ? A : INK}" stroke="${on ? A : INK}" stroke-width="1.2"/>${t(x + 12, y + 4, num(c), { hi: on, w: 500 })}`; }).join('')); },
+          return `${t(0, y + 4, l, { fill: INK, size: 12 })}${L(x0, y, x0 + wd, y, H2, 1, 'stroke-dasharray="1 4"')}<circle class="pop" ${dl(i, 0.07)} cx="${x}" cy="${y}" r="5.5" fill="${A}" stroke="${A}" stroke-width="1.2"${on ? '' : ' fill-opacity=".3" stroke-opacity=".7"'}/>${t(x + 12, y + 4, num(c), { hi: on, w: 500 })}`; }).join('')); },
       // hatched stages narrowing; the narrowest (the bottleneck) in colour. rows [[label, n]]
       funnel(rows) { const W = 360, H = 10 + rows.length * 52, max = Math.max(1, ...rows.map((r) => r[1])), cx = 220, low = rows.reduce((m, f, i) => (f[1] < rows[m][1] ? i : m), 0);
         let out = `<defs><pattern id="fh" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0V4" stroke="${H1}" stroke-width="1"/></pattern></defs>`;
@@ -300,6 +301,14 @@
     close(); return out;
   }
   const ROW = 80, GAP = 12, hpx = (h) => h * ROW + (h - 1) * GAP;
+  // the tablet (768-1023 px) has two columns: a block wider than half the laptop row takes the whole width, the others
+  // take half, and a half left alone at the end of its run takes the whole width too, so the grid never shows a hole.
+  // dash.css reads this as --wt; the laptop width (--w) and height (--h) apply from 1024 px, the phone stacks.
+  function tabletSpans(ids, P) {
+    const out = {}; let open = null;
+    ids.forEach((id) => { if (P[id][0] >= 7) { if (open) out[open] = 12; open = null; out[id] = 12; } else if (open) { out[open] = out[id] = 6; open = null; } else open = id; });
+    if (open) out[open] = 12; return out;
+  }
 
   // ---------- per-space state for the blocks (verdicts, choices): saved per space, read with ctx.state ----------
   const STATES = {};
@@ -312,7 +321,7 @@
 
   // ---------- rendering ----------
   const seen = new Set(); let arranging = false, first = true;
-  function blockHtml(ref, w, h) {
+  function blockHtml(ref, w, h, wt = 12) {
     const b = blk(ref); if (!b) return '';
     const { def, space } = b, ctx = ctxFor(space, ref), foreign = space !== HERE;
     let body; try { body = def.render(ctx); } catch (e) { console.error(ref, e); body = `<p class="r16-err">This block could not be drawn: ${esc(e.message)}</p>`; }
@@ -321,7 +330,7 @@
     const from = foreign ? `<span class="r16-from"><img src="${icon(space)}" alt="">From ${SPACES[space].name} · <a href="${spaceHref(space)}" data-portal="${space}">open it</a></span>` : '';
     const head = shell === 'card' && title && def.head !== false ?`<header class="b-h"><h3>${esc(title)}${sub ? `<span>${esc(sub)}</span>` : ''}${from}</h3>${def.extra ? def.extra(ctx) : ''}</header>` : from ? `<div style="padding:14px 18px 0">${from}</div>` : '';
     const cls = shell === 'bare' ? 'r16-bare' : `b-card ${shell === 'flush' ? 'flush' : ''}`;
-    return `<section class="r16-b ${cls} ${def.cls || ''} ${pinned ? 'pinned' : ''}" data-id="${esc(ref)}" style="grid-column:span ${w};min-height:${hpx(h)}px" ${arranging ? 'draggable="true"' : ''} aria-label="${esc(title || ref)}">
+    return `<section class="r16-b ${cls} ${def.cls || ''} ${pinned ? 'pinned' : ''}" data-id="${esc(ref)}" style="--w:${w};--wt:${wt};--h:${hpx(h)}px" ${arranging ? 'draggable="true"' : ''} aria-label="${esc(title || ref)}">
       <div class="r16-ctl"><button data-pin="${esc(ref)}" class="${pinned ? 'on' : ''}" title="${pinned ? 'Unpin' : 'Pin: it comes first'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(title || '')}">${svg('pin')}</button><button data-hide="${esc(ref)}" title="Veto this block on this page" aria-label="Veto ${esc(title || '')}">${svg('veto')}</button></div>
       ${head}${body}${arranging ? `<span class="r16-size">${w} × ${h}</span><span class="r16-rs" data-resize="${esc(ref)}" title="Drag to resize"></span>` : ''}</section>`;
   }
@@ -347,9 +356,9 @@
         : `<section class="head"><div class="ht-l"><span class="mlabel">vetto · ${sp.name}</span><h1 id="r16-title">${sp.name}</h1></div><div class="line"><b>${esc(def.line || sp.line)}</b>${fact ? `<br>${esc(fact)}` : ''}</div></section>
       ${figs.length ? `<div class="r16-figs">${figs.map(([l, v, s]) => `<div class="r16-fig glass"><small>${esc(l)}</small>${count(v)}${s ? `<em>${esc(s)}</em>` : ''}</div>`).join('')}</div>` : ''}`}
       ${arranging ? '<p class="r16-hint">Drag a block onto another to move it, or onto a section title to send it there. Drag the corner to resize, two to twelve columns.</p>' : ''}
-      ${groups.length ? groups.map((g, gi) => { const P = pack(g.ids); return `<section class="r5-sec ${gi ? '' : 'first'}" data-sec="${esc(g.id)}"><header class="r5-sh" data-drop="${esc(g.id)}"><h2>${esc(g.title)}</h2><p>${esc(g.line || '')}</p></header>
-        <div class="r16-grid">${g.ids.map((r) => blockHtml(r, ...P[r])).join('')}</div></section>`; }).join('')
-        : `<section class="r5-sec first"><div class="r16-grid"><section class="r16-b b-card in" style="grid-column:span 12">${T.empty({ bold: 'Nothing on this tab.', line: L.vetoed.length ? 'Every block here was vetoed; bring one back below.' : 'Pick another tab, or add a block.' })}</section></div></section>`}
+      ${groups.length ? groups.map((g, gi) => { const P = pack(g.ids), PT = tabletSpans(g.ids, P); return `<section class="r5-sec ${gi ? '' : 'first'}" data-sec="${esc(g.id)}"><header class="r5-sh" data-drop="${esc(g.id)}"><h2>${esc(g.title)}</h2><p>${esc(g.line || '')}</p></header>
+        <div class="r16-grid">${g.ids.map((r) => blockHtml(r, ...P[r], PT[r])).join('')}</div></section>`; }).join('')
+        : `<section class="r5-sec first"><div class="r16-grid"><section class="r16-b b-card in" style="--w:12">${T.empty({ bold: 'Nothing on this tab.', line: L.vetoed.length ? 'Every block here was vetoed; bring one back below.' : 'Pick another tab, or add a block.' })}</section></div></section>`}
       ${L.vetoed.length ? `<div class="r16-tray glass"><span>Vetoed on this page</span>${L.vetoed.filter((r) => blk(r)).map((r) => { const b = blk(r); return `<button data-restore="${esc(r)}">${esc(titleOf(b))} <em>· bring back</em></button>`; }).join('')}</div>` : ''}
     </div>`;
     // each block's own behaviour, after it is in the page
@@ -486,7 +495,7 @@
       const el = hd.closest('.r16-b'), id = hd.dataset.resize, gr = el.parentElement.getBoundingClientRect(), r = el.getBoundingClientRect(), colW = (gr.width - GAP * 11) / 12;
       el.setAttribute('draggable', 'false'); const before = snap();
       const move = (ev) => { const w = Math.max(2, Math.min(12, Math.round((ev.clientX - r.left + GAP) / (colW + GAP)))), h = Math.max(2, Math.min(10, Math.round((ev.clientY - r.top + GAP) / (ROW + GAP))));
-        el.style.gridColumn = `span ${w}`; el.style.minHeight = `${hpx(h)}px`; el.querySelector('.r16-size').textContent = `${w} × ${h}`; L.size[id] = [w, h]; };
+        el.style.setProperty('--w', w); el.style.setProperty('--h', `${hpx(h)}px`); el.querySelector('.r16-size').textContent = `${w} × ${h}`; L.size[id] = [w, h]; };
       const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); changed(`Resized “${titleOf(blk(id))}” to ${L.size[id] ? L.size[id].join(' × ') : 'its size'}.`, before); };
       addEventListener('pointermove', move); addEventListener('pointerup', up);
     }));
@@ -547,10 +556,7 @@
       <linearGradient id="gDark" x1="1" y1="0" x2="0" y2="1">${[6, 5, 4, 3, 2, 1, 0].map((v, i) => `<stop offset="${(i / 6).toFixed(3)}" style="stop-color:var(--d${v})"/>`).join('')}</linearGradient>
       <filter id="inkf" x="-4%" y="-4%" width="108%" height="108%"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="1.8"/></filter></svg>${window.VETTO_ICONS ? VETTO_ICONS.defs() : ''}
       <div class="r16-add" id="r16-add" role="dialog" aria-label="Add a block"><header><b>Add a block</b><small>from any space</small></header><input placeholder="Find a block" aria-label="Find a block"><div class="r16-list"></div></div>
-      <div id="r16-app"></div><div class="r16-toast" id="r16-toast" role="status" aria-live="polite"></div>
-      <style id="r16-chosen">/* desktop only (his correction 1): undo the narrow-window layouts of the copied round 5 CSS; a narrow window scrolls instead */
-        @media (max-width: 1100px) { #r16 .b-say { font-size: 40px; } #r16 .b-thumbs { grid-template-columns: repeat(6, 1fr); } #r16 .b-lane { overflow-x: visible; }
-          #r16 .r5-kc.big > b { font-size: 168px; } #r16 .r5-pulses { grid-template-columns: repeat(3, 1fr); } #r16 .r5-calrow { grid-template-columns: repeat(6, 1fr); } }</style>`);
+      <div id="r16-app"></div><div class="r16-toast" id="r16-toast" role="status" aria-live="polite"></div>`);
     $('#r16-add').onclick = (e) => e.stopPropagation();
     document.addEventListener('click', closeAll);
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAll(); if (arranging) { arranging = false; rerender(); } } });

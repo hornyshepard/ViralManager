@@ -18,6 +18,8 @@
 .header.veil-top { position: sticky; top: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }
 .header.veil-top::before { display: none; }
+/* a short screen (max-height: 560px, a phone on its side): the bar scrolls away with the page, so the page has the height */
+@media (max-height: 560px) { .header.veil-top { position: relative; } }
 .veil-top .topbar { display: flex; align-items: center; gap: var(--g2); min-height: 72px; padding: var(--g2) var(--g3); }
 .veil-top .topbar > * { pointer-events: auto; }
 .veil-corner { display: inline-flex; align-items: center; gap: var(--g2); min-height: 48px; padding: var(--g1) var(--g2) var(--g1) var(--g1);
@@ -70,8 +72,12 @@ html.veil-scrolled .veil-top .demo-chip { gap: 0; min-width: 24px; justify-conte
   transition: max-width var(--dur-4) var(--ease), opacity var(--dur-2) var(--ease), margin var(--dur-4) var(--ease); }
 .veil-slabel kbd { font: var(--t-12); color: var(--muted); }
 /* the page softens under the wordmark: it opens */
-main#main { transition: filter var(--dur-4) var(--ease), transform var(--dur-4) var(--ease), opacity var(--dur-4) var(--ease); }
-html.veil-peek main#main { filter: blur(1.5px); }
+/* The softening is a layer over the page, never a filter on <main>: a filter there would become the box of the page's
+   fixed parts and move them (Start's hill and title jumped and the hill went black, 25 Nov 2026). */
+body::after { content: ''; position: fixed; inset: 0; z-index: var(--z-dock); pointer-events: none;
+  backdrop-filter: blur(0) saturate(1); -webkit-backdrop-filter: blur(0) saturate(1);
+  transition: backdrop-filter var(--dur-4) var(--ease), -webkit-backdrop-filter var(--dur-4) var(--ease); }
+html.veil-peek body::after { backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
 @media (hover: hover) and (pointer: fine) {
   .veil-corner:hover .veil-wm { transform: scale(1.05); }
   .veil-corner:hover { background: var(--glass); }
@@ -85,7 +91,7 @@ html.veil-peek main#main { filter: blur(1.5px); }
 }
 
 /* ---------------------------------------------------------------- open: the page blurs behind, the map comes in */
-html:has(#veil:popover-open) main#main, html.veil-on main#main { filter: blur(18px) saturate(.8); transform: scale(.98); opacity: .85; }
+html:has(#veil:popover-open) body::after, html.veil-on body::after { backdrop-filter: blur(18px) saturate(.8); -webkit-backdrop-filter: blur(18px) saturate(.8); }
 html:has(#veil:popover-open) .veil-top { opacity: 0; }
 .veil { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: auto;
   color: var(--ink); background: color-mix(in oklab, var(--paper) 55%, transparent); backdrop-filter: blur(18px) saturate(.8); -webkit-backdrop-filter: blur(18px) saturate(.8);
@@ -231,12 +237,120 @@ html:not(.veil-js) .veil-js { display: none; }
 .vz-text { display: grid; gap: var(--g1); }
 .vz-text p { margin: 0; font: var(--t-14); animation: veil-reveal .7s var(--ease) both; animation-delay: calc(var(--k) * 240ms + 100ms); }
 
+/* ---------------------------------------------------------------- the account menu, "Whisper" (25 Nov 2026)
+   lib/html.js accountMenu draws it; public/app.js opens a group under the pointer, shows the page's picture and closes
+   the menu with the circle going back into the button. Four words and air; one group open at a time. */
+.r16-me > summary { position: relative; }
+.r16-me > summary .ico { transition: opacity var(--dur-2) var(--ease), transform var(--dur-4) var(--ease); }
+.r16-me .me-x { position: absolute; inset: 0; margin: auto; opacity: 0; transform: rotate(-90deg) scale(.6); }
+.r16-me[open]:not(.shut) .me-u { opacity: 0; transform: scale(.6); }
+.r16-me[open]:not(.shut) .me-x { opacity: 1; transform: none; }
+/* the panel: a circle opening from the button, glass over the softened page */
+.r16-me-pop { position: absolute; right: 0; top: calc(100% + var(--g1)); z-index: var(--z-menu); width: 360px; max-width: calc(100vw - var(--g4));
+  max-height: calc(100dvh - 96px); overflow: auto; overscroll-behavior: contain;
+  display: grid; gap: var(--g4); padding: var(--g4) var(--g4) var(--g3); border-radius: var(--r-lg); color: var(--ink);
+  background: color-mix(in oklab, var(--surface) 88%, transparent); box-shadow: var(--card-ring), var(--shadow-pop);
+  backdrop-filter: blur(24px) saturate(1.2); -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  clip-path: circle(150% at calc(100% - 20px) -28px); transition: clip-path .75s var(--ease); }
+@starting-style { .r16-me[open] .r16-me-pop { clip-path: circle(0 at calc(100% - 20px) -28px); } }
+.r16-me.shut .r16-me-pop { clip-path: circle(0 at calc(100% - 20px) -28px); transition-duration: var(--dur-3); }
+html:has(.r16-me[open]:not(.shut)) body::after { backdrop-filter: blur(8px) saturate(.9); -webkit-backdrop-filter: blur(8px) saturate(.9); }
+.me-who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--g2); margin: 0; }
+.me-who b { font: var(--t-28); }
+.me-who small { font: var(--t-12); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+/* the four words */
+.me-list { display: grid; gap: var(--g1); }
+.r16-me-pop button.me-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; color: var(--ink); text-align: left; cursor: pointer; }
+.me-head b { font: var(--t-28); transition: transform var(--dur-4) var(--ease), opacity var(--dur-3) var(--ease); }
+.me-chev { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.4; opacity: .6; transition: transform var(--dur-4) var(--ease), opacity var(--dur-3) var(--ease); }
+.me-js .me-list:has(.hot) .me-grp:not(.hot) .me-head b { opacity: .32; }
+.me-js .me-grp.hot .me-head b { transform: translateX(4px); }
+.me-js .me-grp.hot .me-chev { transform: rotate(180deg); opacity: 1; }
+.me-head:focus-visible { outline: none; }
+.me-head:focus-visible b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+/* its pages, under it, along a thin line */
+.me-open { display: grid; grid-template-rows: 1fr; }
+.me-js .me-open { grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .55s var(--ease), visibility 0s linear .55s; }
+.me-js .me-grp.hot .me-open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .55s var(--ease); }
+.me-open > div { min-height: 0; overflow: hidden; }
+.me-pages { display: grid; margin-left: var(--g-half); padding: var(--g-half) 0 var(--g2) var(--g2); border-left: 1px solid var(--line); }
+.me-row { display: flex; align-items: center; gap: var(--g1); min-height: 44px; font: var(--t-16); color: var(--muted); text-decoration: none;
+  transition: color var(--dur-2) var(--ease); }
+.me-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: transform var(--dur-3) var(--ease); }
+.me-row[aria-current] { color: var(--ink); }
+.me-row[aria-current] .me-n { font-weight: 500; }
+.me-here { font: var(--t-12); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.me-row.on { color: var(--ink); }
+.me-row.on .me-n { transform: translateX(4px); }
+.me-row.on .veil-arr, .me-row:focus-visible .veil-arr { opacity: 1; transform: none; }
+.me-row:focus-visible { outline: none; color: var(--ink); }
+.me-js .me-grp.hot .me-row { animation: me-in .45s var(--ease) backwards; animation-delay: calc(var(--k) * 40ms + 80ms); }
+@keyframes me-in { from { opacity: 0; transform: translateX(10px); } }
+/* "+ Add a brand" and a brand not set up yet are buttons in the list (public/fx/add-brand.js), drawn like its links */
+.me-form { display: contents; }
+button.me-row { justify-content: flex-start; gap: var(--g1); width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; font: var(--t-16); text-align: left; }
+button.me-row:active { transform: none; background: none; }
+@media (hover: hover) and (pointer: fine) { button.me-row:hover { background: none; } }
+/* the picture of the page you point at, under the list; it goes when you leave */
+.me-slot { display: grid; grid-template-rows: 0fr; margin-left: calc(var(--g2) + var(--g-half)); transition: grid-template-rows var(--dur-4) var(--ease); }
+.me-slot > div { min-height: 0; overflow: hidden; }
+.me-slot.on { grid-template-rows: 1fr; }
+.me-pic { display: flex; align-items: center; gap: var(--g2); padding-bottom: var(--g2); animation: veil-up .4s var(--ease) both; }
+.me-say { flex: 1; min-width: 0; font: var(--t-14); color: var(--muted); }
+.me-say b { display: block; font-weight: 500; color: var(--ink); }
+.mp { flex: none; display: flex; align-items: center; gap: var(--g-half); width: var(--g8); min-height: var(--g6); }
+.mp i { flex: none; width: var(--g1); height: var(--g1); border-radius: 50%; background: var(--data); animation: veil-pop .4s var(--ease) both; animation-delay: calc(var(--k) * 45ms); }
+.mp svg { width: var(--g8); height: var(--g6); overflow: visible; }
+.mp .ln { fill: none; stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; animation: veil-draw .8s var(--ease) .15s forwards; }
+.mp .pt { transform-box: fill-box; transform-origin: center; animation: veil-pop .45s var(--ease) both; animation-delay: calc(var(--k) * 60ms); }
+.mp .pulse { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: veil-draw 1s var(--ease) forwards; }
+.mp .path { fill: none; stroke: var(--muted); stroke-dasharray: 3 4; }
+.mp-phone { width: var(--g4); height: var(--g6); border-radius: var(--r-sm); box-shadow: var(--ring-inset-strong); position: relative; overflow: hidden; }
+.mp-phone::after { content: ''; position: absolute; left: var(--g-half); right: var(--g-half); bottom: var(--g-half); height: var(--g2); border-radius: var(--r-sm); background: var(--data); animation: veil-up .5s var(--ease) both .1s; }
+.mp .ring { width: var(--g3); height: var(--g3); background: var(--sunken); box-shadow: var(--ring-inset-strong); }
+.mp .ring:first-child { background: var(--data); box-shadow: none; }
+.mp .bar { width: var(--g-half); height: var(--h); border-radius: var(--r-pill); background: var(--data); opacity: .35; transform-origin: bottom; animation: veil-grow .5s var(--ease) both; animation-delay: calc(var(--k) * 30ms); }
+.mp .bar:last-child { opacity: 1; }
+.mp-bars { align-items: flex-end; height: var(--g5); min-height: 0; }
+.mp .face { width: var(--g4); height: var(--g4); margin-left: calc(-1 * var(--g1)); background: var(--c); box-shadow: var(--ring-inset-strong); }
+.mp .face:first-child { margin-left: 0; }
+.mp .sw { width: var(--g2); height: var(--g4); border-radius: var(--r-sm); background: var(--c); animation-name: veil-up; }
+.mp .word { font: var(--t-28); }
+.mp .mono { display: grid; place-items: center; width: var(--g6); height: var(--g6); border-radius: var(--r); background: var(--data); color: var(--on-ink); font: var(--t-28); animation: veil-pop .5s var(--ease) both; }
+/* goodbye */
+.me-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); padding-top: var(--g2); border-top: 1px solid var(--line); }
+.me-foot form { margin: 0; }
+.r16-me-pop button.me-out { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: var(--t-14); color: var(--ink); text-decoration: none; cursor: pointer;
+  transition: opacity var(--dur-3) var(--ease); }
+.r16-me-pop button.me-all { color: var(--muted); }
+.r16-me-pop button.me-out:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 4px; }
+.r16-me[open]:not(.shut) .me-who { animation: veil-rise .6s var(--ease) backwards .08s; }
+.r16-me[open]:not(.shut) :is(.me-grp, .me-foot) { animation: me-in .45s var(--ease) backwards; animation-delay: calc(var(--j, 0) * 45ms + 140ms); }
+.r16-me.shut :is(.me-who, .me-list, .me-foot) { opacity: 0; transition: opacity var(--dur-2) var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .r16-me > summary:hover .me-u { transform: scale(1.08); }
+  html:has(.r16-me:not([open]) > summary:hover) body::after { backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
+  .me-chev { transition: transform var(--dur-4) var(--ease), opacity var(--dur-3) var(--ease); }
+  .me-foot:has(.me-out:hover) .me-out:not(:hover) { opacity: .4; }
+}
+@media (max-width: 767px) {
+  .r16-me-pop { position: fixed; left: var(--g2); right: var(--g2); top: calc(64px + env(safe-area-inset-top, 0px)); width: auto; max-width: none; padding: var(--g3);
+    max-height: calc(100dvh - 64px - var(--dock, 64px) - var(--g3) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); clip-path: circle(150% at calc(100% - 28px) -24px); }
+  @starting-style { .r16-me[open] .r16-me-pop { clip-path: circle(0 at calc(100% - 28px) -24px); } }
+  .r16-me.shut .r16-me-pop { clip-path: circle(0 at calc(100% - 28px) -24px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .r16-me-pop, .r16-me .ico, .me-who, .me-grp, .me-head b, .me-chev, .me-open, .me-row, .me-n, .me-slot, .me-pic, .mp *, .me-foot, .me-out { transition: none !important; animation: none !important; }
+  .r16-me-pop { clip-path: none !important; }
+}
+
 @media (max-width: 767px) {
   .veil-body { grid-template-columns: 1fr; padding: var(--g2) var(--g3) var(--g8); }
   .veil-col { position: static; opacity: 1; visibility: visible; pointer-events: auto; transform: none; margin-top: var(--g3); }
-  .veil-third, .veil-wire, .veil-hint, .veil-place, .veil-slabel, .veil-sibs { display: none; }
+  .veil-third, .veil-wire, .veil-hint, .veil-place, .veil-slabel, .veil-sibs, .veil-tabname { display: none; }
   .veil-top .topbar { padding: var(--g1) var(--g2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .veil, .veil-verb, .veil-col, .veil-rows a, .veil-rh, .veil-group, .veil-card, .veil-cbox, .veil-n, .veil-blabel, .veil-w, .veil-w .ch, .veil-wire path, .veil-s, main#main { transition: none !important; animation: none !important; }
+  .veil, .veil-verb, .veil-col, .veil-rows a, .veil-rh, .veil-group, .veil-card, .veil-cbox, .veil-n, .veil-blabel, .veil-w, .veil-w .ch, .veil-wire path, .veil-s, body::after { transition: none !important; animation: none !important; }
 }

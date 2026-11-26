@@ -178,7 +178,8 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
 .fl-space-row b, .fl-name { view-transition-name: var(--vt, none); }
 
 /* the Locus of a space: at the bottom, its hints open above it */
-.fl-locus-bar { position: fixed; left: 50%; bottom: var(--g3); transform: translateX(-50%); width: min(640px, calc(100vw - var(--g4))); box-sizing: border-box;
+/* above the tab bar on a phone (--float-bottom, style.css), as every floating thing */
+.fl-locus-bar { position: fixed; left: 50%; bottom: max(var(--g3), var(--float-bottom)); transform: translateX(-50%); width: min(640px, calc(100vw - var(--g4))); box-sizing: border-box;
   z-index: var(--z-dock); }
 .fl-locus-bar input { font: var(--t-16); }
 .fl-hints { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--g1)); display: none; flex-wrap: wrap; justify-content: center; gap: var(--g1); }

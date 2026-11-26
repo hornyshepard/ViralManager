@@ -132,10 +132,13 @@
   document.addEventListener('vetto:brand-made', e => {
     const form = document.querySelector('form[action="/onboarding/new-brand"]');
     if (!form || document.querySelector(`[data-onb-brand="${e.detail.id}"]`)) return;
+    // the same row as the account menu draws for it (lib/html.js, accountMenu)
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'link menu-unfinished'; b.dataset.onbBrand = e.detail.id;
-    b.append(e.detail.name);
-    const small = document.createElement('small'); small.textContent = 'Finish setting up'; b.append(small);
+    b.type = 'button'; b.className = 'me-row'; b.dataset.onbBrand = e.detail.id;
+    b.dataset.pic = 'brand'; b.dataset.say = 'Not set up yet: its onboarding opens over this page';
+    const n = document.createElement('span'); n.className = 'me-n'; n.textContent = e.detail.name;
+    const small = document.createElement('small'); small.className = 'me-here'; small.textContent = 'Finish setting up';
+    b.append(n, small);
     form.before(b);
   });
 

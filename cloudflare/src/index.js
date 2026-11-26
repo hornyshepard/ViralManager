@@ -90,8 +90,3 @@ export default {
     ctx.waitUntil(sendToEngine(() => getContainer(env.ENGINE), new Request('http://engine/health'), env.VERSION?.timestamp));
   },
 };
-
-// Required by @cloudflare/containers whenever a container has outbound interception, including a configuration that
-// an earlier deploy saved in the Durable Object (25 Nov 2026: staging kept the one from the email-sending branch, and
-// without this export the container refused to start). Harmless when nothing is intercepted.
-export { ContainerProxy } from '@cloudflare/containers';

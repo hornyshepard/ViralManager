@@ -547,8 +547,8 @@ function analysisView(a, mode, i) {
         ${a.performance ? html`<dt>Performance</dt><dd>${a.performance}</dd>` : ''}
         ${a.weak_points?.length ? html`<dt>Weak points</dt><dd>${a.weak_points.join(' · ')}</dd>` : ''}
       </dl></details>
-    ${a.structure?.length ? html`<details class="a-more"><summary>Structure, beat by beat (${a.structure.length})</summary><table class="tbl"><thead><tr><th>Time</th><th>Block</th><th>What happens</th><th>Job</th></tr></thead>
-      <tbody>${a.structure.map(b => html`<tr><td>${b.t}</td><td>${b.block}</td><td>${b.what}</td><td>${b.job}</td></tr>`)}</tbody></table></details>` : ''}
+    ${a.structure?.length ? html`<details class="a-more"><summary>Structure, beat by beat (${a.structure.length})</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Time</th><th>Block</th><th>What happens</th><th>Job</th></tr></thead>
+      <tbody>${a.structure.map(b => html`<tr><td>${b.t}</td><td>${b.block}</td><td>${b.what}</td><td>${b.job}</td></tr>`)}</tbody></table></div></details>` : ''}
     ${a.anatomy ? html`<details class="a-more"><summary>Labels</summary>${labelsView(a.anatomy)}</details>` : ''}
     <p class="small muted">Basis: ${a.basis || 'caption + curator note'} (${mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`;
 }

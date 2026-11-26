@@ -110,6 +110,14 @@ html:is(.hz-night, .hz-up) .veil-top .r16-tb { border-color: color-mix(in oklch,
   .hz-plan .fl-strip { display: none; }
   html.hz-night main .hz-made h2, .hz-made h2 { font: var(--t-40); }
 }
+/* a short screen (a phone on its side, 390 px tall): at 38vh the middle of the ask sat under the top bar. The ask starts
+   under the bar instead, its title at 40 px, so the field and the four starts are all on the screen above the hill */
+@media (max-height: 560px) {
+  .hz-hero { top: var(--bar-h); transform: translateX(-50%); gap: var(--g2); }
+  .hz-hero.away { transform: translate(-50%, calc(-1 * var(--g4))); }
+  html body.app main .hz h1, html.hz-night body.app main .hz h1 { margin: 0; font: var(--t-40); }
+  .hz-read:empty { display: none; }   /* its room, kept for a line that is not there, pushed the starts onto the hill */
+}
 @media (prefers-reduced-motion: reduce) {
   .hz h1.enter .w, .hz-rise, .hz-made.on h2 .w { animation: none; opacity: 1; transform: none; filter: none; }
 }

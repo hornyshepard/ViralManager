@@ -26,7 +26,9 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-stage { position: fixed; top: 0; bottom: 0; left: 0; right: calc(var(--onb-pw) + var(--onb-gap)); pointer-events: none; }
 .onb-heat { position: absolute; inset: 0; opacity: 0; }
 .onb-frame { position: fixed; top: var(--onb-gy); bottom: var(--onb-gy); right: var(--onb-gap); width: var(--onb-pw); display: flex; flex-direction: column;
-  overflow: auto; padding: var(--g3); box-sizing: border-box; scrollbar-width: none; }
+  overflow: auto; padding: var(--g3); box-sizing: border-box;
+  /* a thin scrollbar that shows (as on the sign-in): a step taller than the glass is seen to go on below */
+  scrollbar-width: thin; scrollbar-color: color-mix(in oklch, var(--white) 50%, transparent) transparent; }
 .onb-top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--g2); min-height: 48px; }
 .onb-lockup { font: var(--t-28); letter-spacing: var(--tracking-tight); color: var(--si-ink); }
 .onb-preview { margin-left: auto; padding: var(--g-half) var(--g2); border-radius: var(--r-pill); background: var(--tint); color: var(--tint-ink); font: var(--t-12); font-weight: 500; white-space: nowrap; }
@@ -41,6 +43,21 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
   #onb-glass { --onb-gap: 4vw; --onb-top: 32vh; }
   .onb-stage { right: 0; bottom: auto; height: var(--onb-top); }
   .onb-frame { top: var(--onb-top); bottom: var(--onb-gap); left: var(--onb-gap); right: var(--onb-gap); width: auto; padding: var(--g2); }
+}
+/* a tablet held upright: a 360 px strip beside a tall empty stage read as a mistake. The heat on top and the glass under
+   it, as on a phone, the glass at most 560 px wide and centred */
+@media (min-width: 768px) and (max-width: 1023px) and (orientation: portrait) {
+  #onb-glass { --onb-top: 32vh; --onb-pw: min(560px, calc(100vw - 2 * var(--onb-gap))); }
+  .onb-stage { right: 0; bottom: auto; height: var(--onb-top); }
+  .onb-frame { top: var(--onb-top); left: 50%; right: auto; translate: -50% 0; }
+}
+/* a short screen (a phone on its side): the glass beside the heat again, from top to bottom and wide enough for the
+   title to hold one line; less air between the parts, so the step's button is close to the first screen */
+@media (max-height: 560px) {
+  #onb-glass { --onb-pw: min(480px, 56vw); --onb-gap: var(--g2); --onb-gy: var(--g2); }
+  .onb-stage { right: calc(var(--onb-pw) + var(--onb-gap)); bottom: 0; height: auto; }
+  .onb-frame { top: var(--onb-gy); bottom: var(--onb-gy); left: auto; right: var(--onb-gap); width: var(--onb-pw); padding: var(--g2) var(--g3); translate: none; }
+  #onb-glass .onb-frame .onb-card { gap: var(--g3); }
 }
 .onb-card.wide { max-width: 600px; }
 .onb-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -146,6 +163,16 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-state { flex: none; padding: var(--g-half) var(--g2); border-radius: var(--r-pill); font: var(--t-12); font-style: normal; font-weight: 500; background: var(--sunken); color: var(--muted); }
 .onb-state.is-start { background: var(--tint); color: var(--tint-ink); }
 .onb-state.is-no { background: none; box-shadow: var(--ring-inset); }
+
+/* the line lists: what we understood and what we found. Label, line, and its action, one row each (back since 25 Nov
+   2026: the needs step, 10bd08e, took these rules out with the old summary, and the lists lost their rows) */
+.onb-sum { list-style: none; margin: 0; padding: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.onb-sum li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; padding: var(--g1) var(--g2); border-top: 1px solid var(--line); font: var(--t-14); }
+.onb-sum li:first-child { border-top: 0; }
+.onb-sum li b { font: var(--t-12); font-weight: 500; }
+.onb-sum li > span { color: var(--ink); overflow-wrap: anywhere; }
+.onb-sum li.empty > span { color: var(--muted); }
+.onb-sum li em { display: flex; gap: var(--g2); font-style: normal; }
 
 /* what we understood (piece 1c): "Your words" under a line the person wrote; a line being rewritten gets the field */
 .onb-sum li > span small { display: block; margin-top: var(--g-half); color: var(--muted); font: var(--t-12); }

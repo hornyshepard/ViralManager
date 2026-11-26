@@ -11,8 +11,10 @@
 //      vetto-nodes/plan-onboarding.html, piece 1a), then "What we understood": the answers said back as six plain
 //      lines, each with "Not right" to write it your way (piece 1c), then what Vetto would start with: Brand, Content
 //      and Growth, each Start here, Later or Not needed, suggested from the answers and changed with a tap (piece 1d).
-//      Saved to brands (name, onboarded_at) and brand_settings (logo, answers, understood, needs, and link: the website
-//      named in question 7). FeedMe (brand 1) was made before onboarding existed: it is marked onboarded here.
+//      Saved to brands (name, onboarded_at) and brand_settings (logo, answers, understood, needs, link: the website
+//      named in question 7, and found: what the brand scan found, with the lines said to be off). Since 25 Nov 2026 the
+//      website and accounts of question 7 are scanned while the rest is answered (lib/brand-scan.js), and "What we
+//      found" comes after "What we understood". FeedMe (brand 1) was made before onboarding existed: it is marked onboarded here.
 //   3. the tour on the Hub (public/fx/tour.js), offered once per person and brand after the onboarding, replayable from
 //      the account menu. Kept in user_settings (user, brand, 'tour'): { offered, finished }.
 // Existing people were onboarded before this existed: the column is filled for them once, when it is added.
@@ -21,6 +23,7 @@ import { config } from './config.js';
 import { FEEDME_BRAND_ID } from './brand.js';
 import { SLUG } from './brand-request.js';
 import { unnamedBrand } from './invitations.js';
+import * as scans from './brand-scan.js';
 
 // ---------------------------------------------------------------- columns, once
 const userCols = () => db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
@@ -77,7 +80,10 @@ export const QUESTIONS = [
     text: { label: 'In your words', placeholder: 'What you want', max: 160, when: 'other' } },
   { key: 'have', short: 'What you have', q: 'What do you already have?', why: 'We use what you have. Nothing here is required.', feeds: ['brand', 'growth'],
     options: [['website', 'Website'], ['logo', 'Logo and colours'], ['social', 'Social accounts'], ['ads', 'Ads running'], ['customers', 'Customer list'], ['nothing', 'Nothing yet']],
-    exclusive: ['nothing'], text: { label: 'Your website', placeholder: 'brand.com', max: 200, when: 'website', link: true } },
+    exclusive: ['nothing'], text: { label: 'Your website', placeholder: 'brand.com', max: 200, when: 'website', link: true },
+    // the brand's own accounts (25 Nov 2026): with the website, Vetto looks at what they already show (lib/brand-scan.js)
+    more: { key: 'accounts', label: 'Your accounts', placeholder: 'tiktok.com/@yourbrand, instagram.com/yourbrand', max: 400, when: 'social',
+      hint: 'Links or @names, as many as you like. Vetto only reads what is public.' } },
   { key: 'channels', short: 'Your channels', q: 'Where are your people?', why: 'The plan only makes pieces for these channels.', feeds: ['content', 'growth'],
     options: [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['elsewhere', 'Somewhere else'], ['unsure', 'Not sure, help me pick']], exclusive: ['unsure'],
     text: { label: 'Where', placeholder: 'For example: YouTube, a newsletter, a forum', max: 120, when: 'elsewhere' } },
@@ -144,7 +150,8 @@ export function brandState(user, session = {}) {
   if (site && !answers.have) answers.have = { pick: ['website'], text: site };
   const fixed = Object.fromEntries((parse(brandSetting(m.brand_id, 'understood'), []) || []).filter(l => l.by === 'you' || l.why)
     .map(l => [l.key, { text: l.by === 'you' ? l.text : '', why: l.why || [] }]));
-  return { id: m.brand_id, name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, lineOff: LINE_OFF, questions: QUESTIONS };
+  return { id: m.brand_id, name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, lineOff: LINE_OFF, foundReasons: FOUND_OFF,
+    paidReady: scans.paidReady(), maxCredits: scans.maxCredits(), questions: QUESTIONS };
 }
 
 // ---------------------------------------------------------------- checking what comes in
@@ -178,7 +185,8 @@ export function answers(v) {
       text = q.text.long ? cleanLong(a.text, q.text.max) : clean(a.text, q.text.max);
       if (text && q.text.link) text = link(text);
     }
-    if (pick.length || text) out[q.key] = { pick, text };
+    const more = q.more && pick.includes(q.more.when) ? clean(a[q.more.key], q.more.max) : '';
+    if (pick.length || text) out[q.key] = { pick, text, ...(more ? { [q.more.key]: more } : {}) };
   }
   return out;
 }
@@ -312,6 +320,30 @@ export function fixes(v) {
   return out;
 }
 
+// ---------------------------------------------------------------- what we found (the brand scan, 25 Nov 2026)
+// The website and the accounts of question 7, looked at while the person answers the rest (lib/brand-scan.js): a line
+// of what was found that is off says why, like the lines of what we understood. Kept with the brand as { scan, off }.
+export const FOUND_OFF = ['Not ours', 'Out of date', 'Numbers look wrong', 'We stopped this'];
+// What the onboarding scans: the website of question 7 (a scan needs one) and the accounts written with it.
+export function scanInput(a = {}) {
+  const have = a.have || {};
+  return { link: (have.pick || []).includes('website') ? have.text || '' : '', accounts: (have.pick || []).includes('social') ? have.accounts || '' : '' };
+}
+export function foundChoice(v, brandId) {
+  const f = v && typeof v === 'object' ? v : {};
+  const id = Number(f.scan);
+  if (!id || !one('SELECT id FROM brand_scans WHERE id = ? AND brand_id = ?', id, brandId)) return null;
+  // { line key: { why: [reasons], text } }, only the reasons offered, short; a line with neither is not kept
+  const off = {};
+  for (const [k, raw] of Object.entries(f.off && typeof f.off === 'object' ? f.off : {})) {
+    if (!/^[a-z_]{2,40}$/.test(k) || !raw || typeof raw !== 'object') continue;
+    const why = [...new Set((Array.isArray(raw.why) ? raw.why : []).map(String))].filter(x => FOUND_OFF.includes(x));
+    const text = cleanLong(raw.text, 300);
+    if (why.length || text) off[k] = { why, text };
+  }
+  return { scan: id, off };
+}
+
 // ---------------------------------------------------------------- saving
 // The account onboarding. Returns where to go next.
 export function saveAccount(user, body = {}, session = {}) {
@@ -355,7 +387,7 @@ export function saveBrand(user, body = {}, session = {}) {
     return { key, label, text: f.text || text, by: f.text ? 'you' : 'vetto', ...(f.why.length ? { why: f.why } : {}) };
   });
   const values = { logo: image(body.logo, 'The logo'), answers: Object.keys(a).length ? a : null, link: a.have?.text || '',
-    understood: lines.some(l => l.text) ? lines : null, needs: picked };
+    understood: lines.some(l => l.text) ? lines : null, needs: picked, found: foundChoice(body.found, m.brand_id) };
   const put = db.prepare('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value');
   const drop = db.prepare('DELETE FROM brand_settings WHERE brand_id = ? AND key = ?');
   db.exec('BEGIN');

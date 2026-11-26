@@ -5,9 +5,10 @@
 // numbers win.
 import { db, one, all, run, today } from './db.js';
 import { B } from './brand-context.js';
-import { brandCtx } from './brand-kit-store.js';
+import { brandCtx, getBrandContext, saveKitGroup } from './brand-kit-store.js';
 import { todayIn } from './market.js';
 import { parseCount } from './platforms.js';
+import { METRICS, isDaily, progressOf } from './goal-metrics.js';
 
 // One row per day and per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`CREATE TABLE IF NOT EXISTS daily_downloads (
@@ -16,11 +17,64 @@ db.exec(`CREATE TABLE IF NOT EXISTS daily_downloads (
   brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
 
 // The month's target from the kit (goal.target): counted from `from` to `until`, both days included. null when the kit
-// has no target or the brand does not count downloads (capabilities.downloads): then no goal card and no goal line.
+// has no target, or its number is typed on Downloads (a daily metric) and the brand does not count downloads
+// (capabilities.downloads): then no goal card and no goal line. `daily`: the progress is a sum of typed days.
 export function goalOf(ctx = brandCtx()) {
   const t = ctx.goal?.target || {};
-  if (!t.metric || !t.value || !t.from || !t.until || !ctx.capabilities?.downloads) return null;
-  return { metric: t.metric, label: t.label, room: t.room, unit: t.unit, target: t.value, from: t.from, until: t.until };
+  if (!t.metric || !t.value || !t.from || !t.until || (isDaily(t.metric) && !ctx.capabilities?.downloads)) return null;
+  return { metric: t.metric, label: t.label, room: t.room, unit: t.unit, target: t.value, from: t.from, until: t.until, daily: isDaily(t.metric) };
+}
+// Where the brand's goal stands (lib/goal-metrics.js progressOf): a number, or null when nothing has come in yet.
+export function progress({ now = new Date(), ctx = brandCtx(), goal = goalOf(ctx) } = {}) {
+  return goal ? progressOf(goal, { brandId: ctx.core.id, today: dayOf(now, ctx), now }) : null;
+}
+// The brand's day today.
+export const todayOf = (now = new Date(), ctx = brandCtx()) => dayOf(now, ctx);
+
+// The team sets the brand's own target on Signal (POST /signal/goal.json): what it counts (lib/goal-metrics.js
+// METRICS, or a name of its own: metric "custom"), a number and a last day. It starts today, in the brand's day;
+// changing a target that is still running keeps its first day. The labels come from the brand's name and the metric, so
+// a new brand never reads another brand's goal. A goal typed on Downloads turns that page on (capabilities.downloads).
+// Returns goalOf().
+export function saveGoal({ metric = 'downloads', name, value, until, from } = {}, { brandId = B(), now = new Date() } = {}) {
+  const ctx = getBrandContext(brandId);
+  const m = METRICS[metric];
+  if (!m) throw new Error('Pick what the goal counts.');
+  const own = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (metric === 'custom' && (own.length < 2 || own.length > 60)) throw new Error('Name what the goal counts, such as newsletter sign-ups (2 to 60 characters).');
+  const n = countOf(value, 'The goal');
+  if (!n) throw new Error('Type the goal as a whole number above 0, such as 1500.');
+  const t = dayOf(now, ctx), u = String(until || '').trim();
+  if (!isDay(u)) throw new Error('Pick the last day of the goal, as on the calendar.');
+  if (u < t) throw new Error('The last day has passed. Pick today or a day after it.');
+  const old = ctx.goal?.target || {};
+  const running = old.from && old.until && old.from <= t && t <= old.until && old.metric === metric;
+  const f = isDay(String(from || '')) ? String(from) : running ? old.from : t;
+  if (f > u) throw new Error('The first day comes after the last day.');
+  const brand = ctx.core.name;
+  const words = metric === 'custom' ? { label: own.charAt(0).toUpperCase() + own.slice(1), room: own, unit: own.toLowerCase() }
+    : old.metric === metric && old.label ? { label: old.label, room: old.room, unit: old.unit }
+    : metric === 'downloads' ? { label: `${brand} downloads`, room: `${brand} app downloads`, unit: 'downloads' }
+    : { label: m.label, room: `${brand} ${m.unit}`, unit: m.unit };
+  saveKitGroup(brandId, 'goal', { ...ctx.goal, target: { metric, ...words, value: n, from: f, until: u } });
+  if (isDaily(metric) && !ctx.capabilities?.downloads) saveKitGroup(brandId, 'capabilities', { ...ctx.capabilities, downloads: true });
+  return goalOf(getBrandContext(brandId));
+}
+// No target: the pages say "No goal yet" and offer to set one. The Downloads page and the typed days stay.
+export function clearGoal({ brandId = B() } = {}) {
+  const ctx = getBrandContext(brandId);
+  saveKitGroup(brandId, 'goal', { ...ctx.goal, target: {} });
+}
+// A goal of the brand's own (metric "custom"): the total so far, typed for today (the latest day counts).
+export function saveProgress(value, userId = null, { brandId = B(), now = new Date() } = {}) {
+  const ctx = getBrandContext(brandId), g = goalOf(ctx);
+  if (!g || g.metric !== 'custom') throw new Error('Only a goal of your own is typed here; the others are read by Vetto.');
+  const n = countOf(value, g.label);
+  if (n === null) throw new Error(`Type ${g.unit} so far, as a whole number.`);
+  const day = dayOf(now, ctx);
+  run(`INSERT INTO goal_days (brand_id, day, value, entered_by) VALUES (?, ?, ?, ?)
+       ON CONFLICT(brand_id, day) DO UPDATE SET value = excluded.value, entered_by = excluded.entered_by, entered_at = CURRENT_TIMESTAMP`, brandId, day, n, userId);
+  return { day, value: n };
 }
 // Where the numbers were read. App Store Connect only for a brand with store analytics (capabilities.analytics).
 export const sourcesOf = (ctx = brandCtx()) => ({ ...(ctx.capabilities?.analytics ? { asc: 'App Store Connect' } : {}), own: `${ctx.core.name} data` });
@@ -76,11 +130,12 @@ export const list = (n = 62) => all(`SELECT d.*, u.name AS entered_by_name FROM 
 // the average of the days typed (null before the first day). null when the brand has no goal (goalOf). "Today" is the
 // brand's day (market.timezone); ctx is the brand context (a test hands its own).
 export function summary({ now = new Date(), ctx = brandCtx(), goal = goalOf(ctx) } = {}) {
-  if (!goal) return null;
+  const col = goal && (goal.metric ? METRICS[goal.metric]?.col : 'downloads');
+  if (!col) return null;   // no goal, or one Vetto reads elsewhere (followers, taps, views, a goal of the brand's own)
   const t = dayOf(now, ctx);
   const rows = all('SELECT * FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ? ORDER BY day', B(), goal.from, goal.until);
   const sum = k => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
-  const total = sum('downloads');
+  const total = sum(col);
   const left = Math.max(0, goal.target - total);
   const todayIn = rows.some(r => r.day === t);
   const start = [todayIn ? next(t) : t, goal.from].sort().pop();
@@ -92,7 +147,7 @@ export function summary({ now = new Date(), ctx = brandCtx(), goal = goalOf(ctx)
   const average = rows.length ? total / rows.length : null;
   const last = rows[rows.length - 1] || null;
   return {
-    label: goal.label, target: goal.target, from: goal.from, until: goal.until, today: t, total, left, daysLeft, perDay, todayIn, missing,
+    label: goal.label, unit: goal.unit || 'downloads', target: goal.target, from: goal.from, until: goal.until, today: t, total, left, daysLeft, perDay, todayIn, missing,
     days: rows.length, average: average === null ? null : Math.round(average * 10) / 10,
     pace: average === null ? null : Math.round(total + average * daysLeft),
     last: last ? { day: last.day, downloads: last.downloads } : null,

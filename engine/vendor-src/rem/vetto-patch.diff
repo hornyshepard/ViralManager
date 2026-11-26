@@ -1,0 +1,126 @@
+diff --git a/src/index.ts b/src/index.ts
+index f51c89a..1228069 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -32,6 +32,7 @@ const RUN_LABELS: Record<Area, string[]> = {
+ export interface RunOptions {
+   /** Limit to some areas (website always runs: it discovers handles for the rest). */
+   only?: Area[];
++  /** Scrape Creators credit budget for this run. 0 runs only the free sources: no paid call is tried (Vetto patch). */
+   maxCredits?: number;
+   /** Override discovered handles, e.g. { tiktok: "notionhq" }. */
+   handles?: Ctx["found"]["socials"];
+@@ -51,7 +52,8 @@ export interface EvidenceBundle {
+   evidence: Evidence[];
+   unknowns: Unknown[];
+   sources: SourceRun[];
+-  credits: { scrapecreators: number | null };
++  /** Scrape Creators calls; usd and via when they went through treg (Vetto patch). */
++  credits: { scrapecreators: number | null; usd?: number | null; via?: string | null };
+   /** Posts, videos, ads and threads to review (not sent to the LLM). */
+   content: ContentItem[];
+   /** Brand logo (best first, UI falls through on load errors) and ranked founders. */
+@@ -63,7 +65,7 @@ export const VERSION = "0.1.0";
+ export async function reverseEngineer(input: string, opts: RunOptions = {}): Promise<EvidenceBundle> {
+   const target = parseTarget(input);
+   const store = new EvidenceStore();
+-  const sc = scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
++  const sc = opts.maxCredits === 0 ? null : scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
+   const log = opts.log ?? (() => {});
+   const ctx: Ctx = { target, store, sc, log, content: [], found: { socials: { ...opts.handles }, people: [], appStoreIds: [], playIds: [], logos: [], founderHints: [] } };
+   const want = (a: Area) => !opts.only?.length || opts.only.includes(a);
+@@ -118,7 +120,7 @@ export async function reverseEngineer(input: string, opts: RunOptions = {}): Pro
+     evidence: store.items,
+     unknowns: store.unknowns,
+     sources: store.runs,
+-    credits: { scrapecreators: sc ? sc.spent : null },
++    credits: { scrapecreators: sc ? sc.spent : null, usd: sc ? Math.round(sc.costUsd * 1e6) / 1e6 : null, via: sc ? sc.via : null },
+     content: ctx.content,
+     identity: {
+       logo: logos[0]?.url,
+diff --git a/src/sources/scrapecreators.ts b/src/sources/scrapecreators.ts
+index 4243a4e..e90feb7 100644
+--- a/src/sources/scrapecreators.ts
++++ b/src/sources/scrapecreators.ts
+@@ -6,37 +6,71 @@ const BASE = "https://api.scrapecreators.com";
+  * Thin Scrape Creators client with a hard credit budget. Every call costs ~1
+  * credit, so collectors ask `can()` before optional calls and the run reports
+  * how many were spent.
++ *
++ * Vetto patch: with a treg token (TREG_TOKEN), the same paths go through treg
++ * (https://treg.to/call/scrapecreators/<path>), which serves Scrape Creators'
++ * own endpoints and answers verbatim, priced per call (X-Treg-Cost-Micro).
++ * A path treg does not list (404 with X-Treg-Error: 1) goes straight to
++ * Scrape Creators when that key is set too.
+  */
+ export class ScrapeCreators {
+   spent = 0;
++  /** USD billed by treg for this run (0 when every call went straight to Scrape Creators). */
++  costUsd = 0;
++  /** How the calls went: "treg", "direct", or "both" when some fell back. */
++  via: "treg" | "direct" | "both" | null = null;
+   constructor(
+     private readonly apiKey: string,
+     readonly budget: number,
++    private readonly tregToken = "",
+   ) {}
+ 
+   can(n = 1): boolean {
+     return this.spent + n <= this.budget;
+   }
+ 
++  private mark(how: "treg" | "direct") {
++    this.via = this.via && this.via !== how ? "both" : how;
++  }
++
+   async get<T = any>(path: string, params: Record<string, string | number | undefined>): Promise<T | null> {
+     const qs = new URLSearchParams();
+     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
+-    const url = `${BASE}${path}?${qs}`;
+-    return cached(`sc:${url}`, async () => {
++    return cached(`sc:${path}?${qs}`, async () => {
+       if (!this.can()) throw new Error(`Scrape Creators credit budget (${this.budget}) reached`);
+       this.spent++;
+-      const res = await fetch(url, { headers: { "x-api-key": this.apiKey }, signal: AbortSignal.timeout(45_000) });
+-      const json = (await res.json().catch(() => null)) as any;
+-      if (!res.ok || json?.success === false) {
+-        const msg = json?.message || json?.error || `HTTP ${res.status}`;
+-        throw new Error(`scrapecreators ${path}: ${msg}`);
++      if (this.tregToken) {
++        const base = `${process.env.TREG_BASE_URL || "https://treg.to"}/call/scrapecreators`;
++        const res = await fetch(`${base}${path}?${qs}`, {
++          headers: { "X-Treg-Token": this.tregToken, "X-Treg-Route-Max-Cost": process.env.REM_TREG_MAX_COST || "0.02", accept: "application/json" },
++          signal: AbortSignal.timeout(45_000),
++        });
++        const micro = Number(res.headers.get("x-treg-cost-micro") ?? 0);
++        if (Number.isFinite(micro) && micro > 0) this.costUsd += micro / 1e6;
++        const unlisted = res.status === 404 && res.headers.get("x-treg-error") === "1";
++        if (!unlisted || !this.apiKey) {
++          this.mark("treg");
++          return read<T>(res, path, unlisted ? "treg does not list this path" : "");
++        }
+       }
+-      return json as T;
++      this.mark("direct");
++      const res = await fetch(`${BASE}${path}?${qs}`, { headers: { "x-api-key": this.apiKey }, signal: AbortSignal.timeout(45_000) });
++      return read<T>(res, path, "");
+     });
+   }
+ }
+ 
++async function read<T>(res: Response, path: string, why: string): Promise<T> {
++  const json = (await res.json().catch(() => null)) as any;
++  if (!res.ok || json?.success === false) {
++    const msg = why || json?.message || json?.error || `HTTP ${res.status}`;
++    throw new Error(`scrapecreators ${path}: ${msg}`);
++  }
++  return json as T;
++}
++
+ export function scrapeCreatorsFromEnv(budget: number): ScrapeCreators | null {
+-  const key = process.env.SCRAPECREATORS_API_KEY || process.env.SCRAPE_CREATORS_API_KEY;
+-  return key ? new ScrapeCreators(key, budget) : null;
++  const key = process.env.SCRAPECREATORS_API_KEY || process.env.SCRAPE_CREATORS_API_KEY || "";
++  const treg = process.env.REM_PAID_VIA === "direct" ? "" : process.env.TREG_TOKEN || "";
++  return key || treg ? new ScrapeCreators(key, budget, treg) : null;
+ }

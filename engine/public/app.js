@@ -14,6 +14,22 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 // A row of tabs or a choice scrolls sideways on a phone: bring the current one into view.
 // Only sideways: the page itself does not move (a page opened at #section stays there).
 for (const t of document.querySelectorAll('.tabs a[aria-current], .seg a[aria-current]')) { const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }
+// ...and fades at an edge while there is more past it (style.css, data-more); a table on a phone too. One listener for
+// every row, so rows a live update brings in (swap.js) are marked as well.
+{
+  const ROWS = '.tabs, .seg, .table-wrap, .tbl';
+  const ends = row => {
+    const max = row.scrollWidth - row.clientWidth;
+    const more = max > 1 ? [row.scrollLeft > 4 && 'left', row.scrollLeft < max - 4 && 'right'].filter(Boolean).join(' ') : '';
+    if (row.dataset.more !== more) row.dataset.more = more;
+  };
+  const all = () => document.querySelectorAll(ROWS).forEach(ends);
+  all();
+  document.addEventListener('scroll', e => { if (e.target instanceof Element && e.target.matches(ROWS)) ends(e.target); }, { capture: true, passive: true });
+  addEventListener('resize', all, { passive: true });
+  addEventListener('load', all);
+  document.addEventListener('vetto:swapped', all);
+}
 
 // Swipe cards: drag right = yes, left = no. Buttons stay the accessible path and switch instantly.
 // A vote counts on distance (35% of the card) or on a quick flick (> 0.11 px/ms); one finger only;
@@ -140,15 +156,74 @@ if (gate1) {
 
 // The menus in the bar ("+ Create", the account with Tests and settings) close on a click elsewhere, on Escape, or when
 // the other one opens: one open at a time. They are <details>, so they work without this script too.
+// The account menu, "Whisper" (lib/html.js accountMenu, public/veil.css): the word under the pointer (or the focus)
+// opens its pages after a short pause, so a pass over the words does not flicker; it opens on the group of the page you
+// are on. The page you point at shows a small picture of what is inside under the list; it goes when you leave.
+{
+  const me = document.querySelector('.r16-me');
+  if (me) {
+    me.classList.add('me-js');
+    const grps = [...me.querySelectorAll('.me-grp')];
+    const slotOf = g => g.querySelector('.me-slot');
+    const S = 'style';
+    const dots = (n, c = '') => Array.from({ length: n }, (_, k) => `<i ${S}="--k:${k}${c}"></i>`).join('');
+    const SP = ['core', 'lens', 'studio', 'signal', 'stage', 'atlas'];
+    const PICS = {
+      password: () => `<span class="mp">${dots(6)}</span>`,
+      shortcut: () => '<span class="mp"><span class="mp-phone"></span></span>',
+      atlas: () => `<span class="mp"><svg viewBox="0 0 64 48"><path class="ln" pathLength="1" d="M6 34 20 12 34 26 48 8 60 30 34 26 30 42"/>${[[6, 34], [20, 12], [34, 26], [48, 8], [60, 30], [30, 42]].map(([x, y], k) => `<circle class="pt" ${S}="--k:${k}" cx="${x}" cy="${y}" r="4" fill="var(--space-${SP[k]}-2)"/>`).join('')}</svg></span>`,
+      brand: a => `<span class="mp"><span class="mono">${(a.querySelector('.me-n')?.textContent || '?').trim()[0]}</span></span>`,
+      tiktok: () => `<span class="mp">${dots(4).replaceAll('<i ', '<i class="ring" ')}</span>`,
+      paid: () => `<span class="mp mp-bars">${[30, 45, 25, 60, 50, 70, 40, 90].map((h, k) => `<i class="bar" ${S}="--k:${k};--h:${h}%"></i>`).join('')}</span>`,
+      people: () => `<span class="mp">${['core', 'studio', 'signal'].map((c, k) => `<i class="face" ${S}="--k:${k};--c:var(--space-${c}-2)"></i>`).join('')}</span>`,
+      keys: () => `<span class="mp">${dots(3, ';background:var(--muted)')}</span>`,
+      glossary: () => '<span class="mp"><span class="word">Hook</span></span>',
+      design: () => `<span class="mp">${SP.map((c, k) => `<i class="sw" ${S}="--k:${k};--c:var(--space-${c}-2)"></i>`).join('')}</span>`,
+      machine: () => '<span class="mp"><svg viewBox="0 0 64 48"><path class="pulse" pathLength="1" d="M0 28h14l5-14 7 24 6-16 5 6h27"/></svg></span>',
+      tour: () => `<span class="mp"><svg viewBox="0 0 64 48"><path class="path" d="M4 36C20 36 18 12 32 12s14 24 28 24"/>${[[4, 36], [18, 22], [32, 12], [46, 22], [60, 36]].map(([x, y], k) => `<circle class="pt" ${S}="--k:${k}" cx="${x}" cy="${y}" r="3.5" fill="var(--data)"/>`).join('')}</svg></span>`,
+    };
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const openG = g => grps.forEach(x => { const on = x === g; x.classList.toggle('hot', on); x.querySelector('.me-head').setAttribute('aria-expanded', String(on)); if (!on) hide(x); });
+    const hide = g => { g.querySelectorAll('.me-row.on').forEach(a => a.classList.remove('on')); slotOf(g).classList.remove('on'); };
+    const show = (g, a) => {
+      g.querySelectorAll('.me-row').forEach(x => x.classList.toggle('on', x === a));
+      const s = slotOf(g);
+      s.firstElementChild.innerHTML = `<span class="me-pic">${(PICS[a.dataset.pic] || PICS.keys)(a)}<span class="me-say"><b>${esc(a.querySelector('.me-n').textContent)}</b>${esc(a.dataset.say || '')}</span></span>`;
+      s.classList.add('on');
+    };
+    openG(grps.find(g => g.querySelector('[aria-current]')) || grps[0]);
+    me.addEventListener('toggle', () => { if (me.open) openG(grps.find(g => g.querySelector('[aria-current]')) || grps[0]); });
+    let wait = 0;
+    grps.forEach(g => {
+      const head = g.querySelector('.me-head');
+      g.addEventListener('mouseenter', () => { clearTimeout(wait); wait = setTimeout(() => openG(g), 120); });
+      g.addEventListener('mouseleave', () => clearTimeout(wait));
+      head.addEventListener('click', () => openG(g));
+      head.addEventListener('focus', () => openG(g));
+      g.querySelectorAll('.me-row').forEach(a => { a.addEventListener('mouseenter', () => show(g, a)); a.addEventListener('focus', () => show(g, a)); });
+      g.querySelector('.me-pages').addEventListener('mouseleave', () => hide(g));
+    });
+  }
+}
+
+// The account menu closes the way it opened: its circle goes back into the button (.shut, public/veil.css), then it shuts.
 {
   const menus = [...document.querySelectorAll('.header details.menu')];
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const shut = d => {
+    if (!d.open || d.classList.contains('shut')) return;
+    if (!d.classList.contains('r16-me') || still.matches) { d.open = false; return; }
+    d.classList.add('shut');
+    setTimeout(() => { d.open = false; d.classList.remove('shut'); }, 280);
+  };
   menus.forEach(d => {
-    d.addEventListener('toggle', () => { if (d.open) menus.forEach(o => { if (o !== d) o.open = false; }); });
-    d.addEventListener('focusout', e => { if (d.open && e.relatedTarget && !d.contains(e.relatedTarget)) d.open = false; });
+    d.addEventListener('toggle', () => { if (d.open) menus.forEach(o => { if (o !== d) shut(o); }); });
+    d.addEventListener('focusout', e => { if (d.open && e.relatedTarget && !d.contains(e.relatedTarget)) shut(d); });
+    d.querySelector('summary').addEventListener('click', e => { if (d.open && d.classList.contains('r16-me')) { e.preventDefault(); shut(d); } });
   });
-  document.addEventListener('click', e => menus.forEach(d => { if (d.open && !d.contains(e.target)) d.open = false; }));
-  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const d = menus.find(m => m.open); if (d) { d.open = false; d.querySelector('summary').focus(); } });
-  addEventListener('pageshow', () => menus.forEach(d => { d.open = false; })); // back with the Back button: nothing left open
+  document.addEventListener('click', e => menus.forEach(d => { if (d.open && !d.contains(e.target)) shut(d); }));
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const d = menus.find(m => m.open); if (d) { shut(d); d.querySelector('summary').focus(); } });
+  addEventListener('pageshow', () => menus.forEach(d => { d.open = false; d.classList.remove('shut'); })); // back with the Back button: nothing left open
 }
 
 // "i" and other popovers (.tip, Popover API): the browser opens and closes them; here they are placed next to their

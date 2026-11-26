@@ -86,7 +86,9 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     }
   }
   const css = fs.readFileSync(path.join(ROOT, 'public', 'veil.css'), 'utf8');
-  assert.match(css, /html:has\(#veil:popover-open\) main#main/, 'the page blurs behind the map, without JavaScript too');
+  assert.match(css, /html:has\(#veil:popover-open\) body::after/, 'the page blurs behind the map, without JavaScript too');
+  // a layer over the page, never a filter on <main>: that moved Start's fixed hill and title and turned the hill black
+  assert.doesNotMatch(css, /main#main \{ filter/, 'no filter on <main>');
   assert.match(await get('/radar', admin), /<script src="\/static\/fx\/veil\.js\?v=\w+" defer><\/script>/);
   // the figures and the cards: signed-in only
   const r = await fetch(`${base}/veil.json`, { headers: { cookie: editor } });
@@ -101,7 +103,7 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     assert.equal(r.status, 200, short);
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
-  for (const [space, tabs] of [['core', ['/core', '/brand', '/characters']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
+  for (const [space, tabs] of [['core', ['/core', '/brand', '/characters', '/core/scan']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
     ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/experiments', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests', '/stage/spend']],
   ]) {
     const t = await get(`/${space}`, admin);
@@ -165,10 +167,14 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   const a = me(await get('/radar', admin));
   assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Dumitru/);
   // the clear map (16 Nov 2026) has no place for Atlas in the bar: the map of the brand moved to the account menu
-  assert.deepEqual(hrefs(a), ['/atlas', '/account', '/radar/shortcut', '/connect', '/paid', '/help', '/admin/people', '/design', '/admin/users', '/admin/doctor', '/?tour=1']);
-  assert.match(a, /<p class="menu-h">Account<\/p>[\s\S]*<p class="menu-h">Settings<\/p>[\s\S]*<form method="post" action="\/logout"><button class="link">Log out<\/button><\/form>/);
+  // "Whisper" since 25 Nov 2026: four words (Account, Brand, Team, Settings), each opening its pages; Log out under them
+  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/admin/people', '/admin/users', '/help', '/design', '/admin/doctor', '/?tour=1']);
+  assert.deepEqual([...a.matchAll(/class="me-head"[^>]*><b>(\w+)<\/b>/g)].map(m => m[1]), ['Account', 'Brand', 'Team', 'Settings']);
+  assert.match(a, /<form method="post" action="\/logout"><button class="me-out">Log out<\/button><\/form>/);
+  assert.match(a, /<a class="me-row" href="\/atlas" data-pic="atlas" data-say="Atlas: the six spaces and how they join" style="--k:0"><span class="me-n">Map of the brand<\/span>/, 'each page carries its picture and its line');
   const e = me(await get('/radar', editor));
-  assert.deepEqual(hrefs(e), ['/atlas', '/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
+  assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
+  assert.doesNotMatch(e, /<b>Team<\/b>/, 'no Team word when there is nothing in it');
   // The sprint tests left Signal's tabs (Q12): their own two tabs on their pages; Drops is Stage's (in the bar)
   assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
   assert.ok(!topTabs(await get('/learnings', admin)).includes('/sprints'));
@@ -205,7 +211,10 @@ test('no count on the bar', async () => {
 
 test('search: a native dialog with the places and the commands; saves and pieces from /search.json', async () => {
   const t = await get('/radar', editor);
-  assert.equal((header(t).match(/data-cmdk/g) || []).length, 1, 'one Search button next to the account (24 Nov 2026), and ⌘K');
+  assert.equal((header(t).match(/class="r16-tb icon veil-search" data-cmdk/g) || []).length, 1, 'one Search button next to the account (24 Nov 2026), and ⌘K');
+  // the status line as a dot in the bar (a phone, a short screen; 25 Nov 2026) opens the same search; nothing else does
+  assert.equal((header(t).match(/data-cmdk/g) || []).length, 2);
+  assert.match(header(t), /class="r16-tb icon vstatus-bar" data-cmdk data-state="\w+"[^>]*>\s*<span class="vstatus-dot" aria-hidden="true"><\/span><span class="sr-only vstatus-line">[^<]+<\/span>/);
   const dlg = t.match(/<dialog class="cmdk" id="cmdk"[\s\S]*?<\/dialog>/)[0];
   assert.match(dlg, /role="combobox"/);
   for (const href of [...PLACE_HREFS, '/radar/patterns', '/footage', '/characters/put', '/radar/download', '/radar?add=1', '/to-post/tonight', '/to-post']) assert.ok(hrefs(dlg).includes(href), href);
