@@ -65,6 +65,21 @@ test('the vendored REM bundle loads without the Anthropic SDK and finds its anal
   assert.ok(fs.existsSync(path.join(import.meta.dirname, '..', 'vendor', 'rem', 'LICENSE')), 'the MIT licence travels with the code');
 });
 
+test('store and social links a page sets from its own scripts are found; a real link wins; outside scripts stay out', async () => {
+  const { linksInScripts, extractAppIds, extractSocials } = await import('../vendor/rem/rem.js');
+  const page = `<a href="https://www.tiktok.com/@realone">TikTok</a>
+<script>const STORE = { ios: 'https://apps.apple.com/us/app/acme/id6700000001', play: 'https://play.google.com/store/apps/details?id=com.acme.app&utm_source=x' };
+const IG = "https:\\/\\/www.instagram.com\\/acme.app"; const T = 'https://www.tiktok.com/@fromscript'; const C = \`https://calendar.google.com/x?t=\${title}\`;</script>
+<script src="https://widget.example/w.js">var x = 'https://www.instagram.com/widgetco';</script>`;
+  const scripted = linksInScripts(page);
+  assert.deepEqual(extractAppIds(scripted), { apple: ['6700000001'], play: ['com.acme.app'] });
+  assert.ok(!scripted.some(u => u.includes('widgetco')), 'a script with src is not read');
+  assert.ok(!scripted.some(u => u.includes('$')), 'a template placeholder ends the link');
+  const socials = { ...extractSocials(scripted), ...extractSocials(['https://www.tiktok.com/@realone']) };
+  assert.equal(socials.instagram, 'acme.app', 'escaped slashes are read');
+  assert.equal(socials.tiktok, 'realone', 'the anchor beats the script');
+});
+
 test('brand_scans is a brand table, in Core', () => {
   assert.ok(BRAND_TABLES.includes('brand_scans'));
   assert.equal(TABLE_SPACE.brand_scans, 'core');

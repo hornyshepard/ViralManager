@@ -5040,6 +5040,13 @@ function extractPeople(links) {
   }
   return [...out].slice(0, 10);
 }
+function linksInScripts(html) {
+  const out = /* @__PURE__ */ new Set();
+  for (const m of html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+    for (const u of (m[1] ?? "").replace(/\\\//g, "/").matchAll(/https?:\/\/[^\s"'`<>\\)\]{}$]+/g)) out.add(u[0].replace(/[.,;]+$/, ""));
+  }
+  return [...out];
+}
 function extractAppIds(links) {
   const apple = /* @__PURE__ */ new Set();
   const play = /* @__PURE__ */ new Set();
@@ -6220,9 +6227,10 @@ async function collectWebsite(ctx) {
   for (const f of facts.jsonLdFounders) ctx.found.founderHints.push({ name: f.name, role: f.role, source: "jsonld", url: finalUrl, linkedin: f.url?.includes("linkedin.com/in/") ? f.url : void 0 });
   for (const f of extractFounderNames(text, ctx.found.brandName)) ctx.found.founderHints.push({ ...f, source: "website_text", url: finalUrl });
   const allLinks = [...facts.links, ...facts.sameAs];
-  ctx.found.socials = { ...extractSocials(allLinks), ...ctx.found.socials };
+  const scripted = linksInScripts(home.body);
+  ctx.found.socials = { ...extractSocials(scripted), ...extractSocials(allLinks), ...ctx.found.socials };
   ctx.found.people = [.../* @__PURE__ */ new Set([...ctx.found.people, ...extractPeople(allLinks)])];
-  const apps = extractAppIds(allLinks);
+  const apps = extractAppIds([...allLinks, ...scripted]);
   ctx.found.appStoreIds = [.../* @__PURE__ */ new Set([...ctx.found.appStoreIds, ...apps.apple])];
   ctx.found.playIds = [.../* @__PURE__ */ new Set([...ctx.found.playIds, ...apps.play])];
   store.add({
@@ -6628,7 +6636,9 @@ export {
   ScrapeCreators,
   VERSION,
   diffRuns,
+  extractAppIds,
   extractSocials,
+  linksInScripts,
   loadHarness,
   parseTarget,
   renderDiff,

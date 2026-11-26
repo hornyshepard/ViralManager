@@ -12,6 +12,7 @@ Only `lib/brand-scan.js` loads it. What it uses:
 - `reverseEngineer(link, { handles, brandName, maxCredits, onStage })`, the evidence collection;
 - `ScrapeCreators`, the paid client (treg or Scrape Creators), for its tests;
 - `extractSocials(links)`, REM's own rules for reading TikTok, Instagram, YouTube, X, LinkedIn… accounts from links;
+- `extractAppIds`, `linksInScripts`, for their tests;
 - `loadHarness`, `renderMarkdown`, `validateReport`, `diffRuns` / `renderDiff`, `parseTarget`, for the later pieces.
 
 REM's own report writer (`analyze/synthesize.ts`) is left out: `no-anthropic.ts` stands in for `@anthropic-ai/sdk`, so
@@ -19,7 +20,7 @@ the bundle carries no SDK. Vetto writes with `lib/claude.js`.
 
 ## Built from
 
-- REM at commit `5b78198` (18 Oct 2026), plus `vetto-patch.diff`. The patch does three things:
+- REM at commit `5b78198` (18 Oct 2026), plus `vetto-patch.diff`. The patch does four things:
   - `maxCredits: 0` means "no Scrape Creators client at all". Without it, a run with the key set and a budget of 0 still
     tries the first paid calls and marks those areas as errors. With it, the free scan tries no paid call and those
     areas come back as unknowns.
@@ -32,6 +33,10 @@ the bundle carries no SDK. Vetto writes with `lib/claude.js`.
   - `reverseEngineer(link, { brandName })` (26 Nov 2026): the name the brand goes by, given by its team, beats the name
     read from the site (og:site_name, title) for every search by name. A site titled "Feed Me" matched strangers'
     founders, X posts and Reddit threads; the brand goes by "feedmeplzthanks".
+  - `linksInScripts(html)` (26 Nov 2026): the website collector also reads the store and social links a page sets in its
+    own inline scripts (not scripts with `src`), and a real `<a href>` still wins. toqi.life sets its App Store and Google
+    Play buttons from JavaScript, so the scan found no app; the App Store search fallback found the app but drops it,
+    because its listing has no seller URL to match the domain (another app has the same name).
 - `entry.ts` here: what the bundle exports.
 
 ## Rebuild

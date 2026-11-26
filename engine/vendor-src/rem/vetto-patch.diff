@@ -50,6 +50,30 @@ index f51c89a..e76069b 100644
      content: ctx.content,
      identity: {
        logo: logos[0]?.url,
+diff --git a/src/sources/html.ts b/src/sources/html.ts
+index 081b94d..ed68fed 100644
+--- a/src/sources/html.ts
++++ b/src/sources/html.ts
+@@ -189,6 +189,19 @@ export function extractPeople(links: string[]): string[] {
+   return [...out].slice(0, 10);
+ }
+ 
++/**
++ * Links a page writes in its own inline scripts instead of in `<a href>` (Vetto patch, 26 Nov 2026): a store button
++ * whose URL is set by JavaScript (`const STORE = { ios: "https://apps.apple.com/..." }`) is invisible to the anchor
++ * scan. Only inline scripts (no `src`), so a third-party widget's own accounts stay out. Callers let real anchors win.
++ */
++export function linksInScripts(html: string): string[] {
++  const out = new Set<string>();
++  for (const m of html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)) {
++    for (const u of (m[1] ?? "").replace(/\\\//g, "/").matchAll(/https?:\/\/[^\s"'`<>\\)\]{}$]+/g)) out.add(u[0].replace(/[.,;]+$/, ""));
++  }
++  return [...out];
++}
++
+ export function extractAppIds(links: string[]): { apple: string[]; play: string[] } {
+   const apple = new Set<string>();
+   const play = new Set<string>();
 diff --git a/src/sources/scrapecreators.ts b/src/sources/scrapecreators.ts
 index 4243a4e..e90feb7 100644
 --- a/src/sources/scrapecreators.ts
@@ -137,9 +161,18 @@ index 4243a4e..e90feb7 100644
 +  return key || treg ? new ScrapeCreators(key, budget, treg) : null;
  }
 diff --git a/src/sources/website.ts b/src/sources/website.ts
-index d48beca..c8e3812 100644
+index d48beca..6b848ce 100644
 --- a/src/sources/website.ts
 +++ b/src/sources/website.ts
+@@ -1,7 +1,7 @@
+ import type { Ctx } from "../context.js";
+ import { clip, fetchText } from "../http.js";
+ import { brandFromDomain } from "../target.js";
+-import { extractAppIds, extractFounderNames, extractPeople, extractSocials, extractUtms, pageFacts, pickKeyPages, pricingSignals, visibleText } from "./html.js";
++import { extractAppIds, extractFounderNames, extractPeople, extractSocials, extractUtms, linksInScripts, pageFacts, pickKeyPages, pricingSignals, visibleText } from "./html.js";
+ import { detectTags, mergeTags, type DetectedTag } from "./tracking.js";
+ 
+ const PROOF = [
 @@ -35,7 +35,8 @@ export async function collectWebsite(ctx: Ctx): Promise<void> {
    // The way the site itself writes the domain label ("DansUGC", not "Dansugc") beats our guess.
    const label = target.domain!.split(".")[0]!;
@@ -150,3 +183,17 @@ index d48beca..c8e3812 100644
    target.brand = ctx.found.brandName;
  
    ctx.found.logos.push(...facts.logos);
+@@ -43,9 +44,11 @@ export async function collectWebsite(ctx: Ctx): Promise<void> {
+   for (const f of extractFounderNames(text, ctx.found.brandName)) ctx.found.founderHints.push({ ...f, source: "website_text", url: finalUrl });
+ 
+   const allLinks = [...facts.links, ...facts.sameAs];
+-  ctx.found.socials = { ...extractSocials(allLinks), ...ctx.found.socials };
++  // Store and social links set by the page's own scripts count too; a real anchor wins (Vetto patch).
++  const scripted = linksInScripts(home.body);
++  ctx.found.socials = { ...extractSocials(scripted), ...extractSocials(allLinks), ...ctx.found.socials };
+   ctx.found.people = [...new Set([...ctx.found.people, ...extractPeople(allLinks)])];
+-  const apps = extractAppIds(allLinks);
++  const apps = extractAppIds([...allLinks, ...scripted]);
+   ctx.found.appStoreIds = [...new Set([...ctx.found.appStoreIds, ...apps.apple])];
+   ctx.found.playIds = [...new Set([...ctx.found.playIds, ...apps.play])];
+ 
