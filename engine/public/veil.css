@@ -287,6 +287,11 @@ html:has(.r16-me[open]:not(.shut)) body::after { backdrop-filter: blur(8px) satu
 .me-row:focus-visible { outline: none; color: var(--ink); }
 .me-js .me-grp.hot .me-row { animation: me-in .45s var(--ease) backwards; animation-delay: calc(var(--k) * 40ms + 80ms); }
 @keyframes me-in { from { opacity: 0; transform: translateX(10px); } }
+/* "+ Add a brand" and a brand not set up yet are buttons in the list (public/fx/add-brand.js), drawn like its links */
+.me-form { display: contents; }
+button.me-row { justify-content: flex-start; gap: var(--g1); width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; font: var(--t-16); text-align: left; }
+button.me-row:active { transform: none; background: none; }
+@media (hover: hover) and (pointer: fine) { button.me-row:hover { background: none; } }
 /* the picture of the page you point at, under the list; it goes when you leave */
 .me-slot { display: grid; grid-template-rows: 0fr; margin-left: calc(var(--g2) + var(--g-half)); transition: grid-template-rows var(--dur-4) var(--ease); }
 .me-slot > div { min-height: 0; overflow: hidden; }

@@ -45,6 +45,8 @@ import { boardRouter } from './routes/board.js';
 import { onboardingRouter, onboardingGate } from './routes/onboarding.js';
 import { people } from './routes/people.js';
 import { linksRouter } from './routes/links.js';
+import { experimentsRouter } from './routes/experiments.js';
+import { apiRouter } from './routes/api.js';
 import { flowsRouter } from './routes/flows.js';
 import { connectionsRouter } from './routes/connections.js';
 import { tiktokRouter } from './routes/tiktok.js';
@@ -103,8 +105,9 @@ export function createApp() {
   app.use(brandMiddleware(notFound));
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
+  app.use(apiRouter); // the brand API (routes/api.js): JSON only, before the pages
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

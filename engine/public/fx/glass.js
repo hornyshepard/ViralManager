@@ -39,9 +39,9 @@ void main() {
 }`;
 
 const FRAGMENT = flutedGlassFragmentShader
-  .replace('uniform float u_grainOverlay;', 'uniform float u_grainOverlay;\nuniform float u_dim;\nuniform float u_wash;')
+  .replace('uniform float u_grainOverlay;', 'uniform float u_grainOverlay;\nuniform float u_dim;\nuniform float u_wash;\nuniform float u_cut;')
   .replace('fragColor = vec4(color, opacity);',
-    'color += texture(u_image, v_imageUV).rgb * (1. - opacity);\n  opacity = 1.;\n  color *= 1. - u_dim * mask;\n  color = mix(color, vec3(1.), u_wash * mask);\n  fragColor = vec4(color, opacity);');
+    'color += texture(u_image, v_imageUV).rgb * (1. - opacity);\n  opacity = 1.;\n  color *= 1. - u_dim * mask;\n  color = mix(color, vec3(1.), u_wash * mask);\n  float keep = mix(1., maskOuter, u_cut);\n  fragColor = vec4(color * keep, keep);');
 
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -63,6 +63,8 @@ export function lastPlace() {
 }
 
 // source: { kind, paint(mx, mix) → true once there is a picture, save() → its place, onSize?(mix), glass?: uniforms }.
+// glass.u_cut = 1: only the glass rectangle is drawn, the rest of the canvas is see-through (the Add a brand card over a
+// page, fx/add-brand.js). Returns { was, stop() } (stop: no more frames, no more listeners), or null without WebGL 2.
 export function startGlass(root, canvas, source) {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
@@ -145,8 +147,9 @@ export function startGlass(root, canvas, source) {
     return true;
   };
 
-  let last = 0, shown = false;
+  let last = 0, shown = false, stopped = false;
   const frame = ts => {
+    if (stopped) return;
     requestAnimationFrame(frame);
     if (ts - last < 33) return;
     last = ts;
@@ -155,7 +158,7 @@ export function startGlass(root, canvas, source) {
 
   // leaving: the place, and a small copy of what the glass shows (drawn now, so it is there to copy)
   const keep = () => {
-    if (!shown || still()) return;
+    if (!shown || still() || source.keep === false) return;   // a card over a page leaves nothing for the next one
     try {
       draw();
       const small = document.createElement('canvas');
@@ -173,5 +176,9 @@ export function startGlass(root, canvas, source) {
   // light or dark changes with the device: the page's CSS changes the glass's numbers and the source its colours
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { size(); source.onTheme?.(); });
   requestAnimationFrame(frame);
-  return { was };
+  const stop = () => {
+    stopped = true;
+    removeEventListener('pageswap', keep); removeEventListener('pagehide', keep); removeEventListener('resize', size);
+  };
+  return { was, stop };
 }

@@ -11,9 +11,12 @@
    One question per screen (17 Nov 2026, his ask: the card was too full, more steps are fine).
    One primary action per screen; every step can be taken back (Back, the browser's Back, Undo on a veto). The answers
    wait in this tab (sessionStorage) until the last step sends them; nothing is saved before. A preview (?preview=1)
-   sends nothing that is kept. The data the steps start from is in #onb-data. */
+   sends nothing that is kept. The data the steps start from is in #onb-data.
+   In place (25 Nov 2026): "+ Add a brand" opens these steps as a card over the page you are on (public/fx/add-brand.js
+   calls window.vettoOnboarding with the data and a signal that ends them). Then the address never changes (Back still
+   walks the steps), the brand is made when its name is given (POST /onboarding/new-brand), and each call names it. */
 (() => {
-  const DATA = JSON.parse(document.getElementById('onb-data')?.textContent || '{}');
+function start(DATA, { signal } = {}) {
   const card = document.getElementById('onb-card'); if (!card || !DATA.kind) return;
   const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -25,11 +28,13 @@
 
   // ---------- the draft: in this tab until the last step sends it ----------
   // per person: a second account signed in in the same tab never starts from the first one's draft
-  const KEY = `vetto-onb-${DATA.kind}${DATA.preview ? '-preview' : ''}-${DATA.email || ''}`;
+  // in place, per brand: a brand not made yet always starts empty
+  const keyOf = () => `vetto-onb-${DATA.kind}${DATA.preview ? '-preview' : ''}-${DATA.email || ''}${DATA.inPlace ? `-${DATA.id || 'new'}` : ''}`;
+  let KEY = keyOf();
   const fresh = () => (DATA.kind === 'account'
     ? { name: DATA.name || '', photo: DATA.photo || '' }
     : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {}, needs: {}, scan: null, foundOff: {} });
-  let D = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') || fresh(); } catch (e) { return fresh(); } })();
+  let D = (() => { if (DATA.inPlace && !DATA.id) return fresh(); try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') || fresh(); } catch (e) { return fresh(); } })();
   const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* a private window: this page only */ } };
   const forget = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing kept */ } };
 
@@ -176,14 +181,15 @@
   const haveNow = () => { const h = ans('have'), p = h.pick || [];
     return { link: p.includes('website') ? (h.text || '').trim() : '', accounts: p.includes('social') ? (h.accounts || '').trim() : '' }; };
   const scanWanted = () => !!haveNow().link;
-  const preQ = DATA.preview ? '?preview=1' : '';
+  // in place, the brand being set up is named (it is not the page's brand); it is made at the name, before question 7
+  const preQ = () => (DATA.preview ? '?preview=1' : DATA.inPlace && DATA.id ? `?brand=${encodeURIComponent(DATA.id)}` : '');
   // Starts a scan when the website or the accounts changed since the last one (paid: the owner's tap). Resolves to D.scan.
   function startScan(paid = false) {
     const k = JSON.stringify(haveNow());
     if (!scanWanted()) { if (D.scan) { D.scan = null; D.foundOff = {}; keep(); } return Promise.resolve(null); }
     if (!paid && D.scan && D.scan.key === k) return Promise.resolve(D.scan);
     return fetch('/onboarding/scan', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ answers: D.answers || {}, paid, preview: !!DATA.preview }) })
+      body: JSON.stringify({ answers: D.answers || {}, paid, preview: !!DATA.preview, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) })
       .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not look at the website.');
         D.scan = j.scan ? { id: j.scan.id, key: k } : null; D.foundOff = {}; keep(); return D.scan; }));
   }
@@ -209,7 +215,9 @@
       const f = $('#onb-f', card), btn = $('.onb-primary', f), name = $('input[name=name]', f);
       const check = () => { btn.disabled = !name.value.trim(); D.name = name.value; keep(); };
       name.oninput = check; check();
-      f.onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return; go('logo'); };
+      f.onsubmit = async (e) => { e.preventDefault(); if (btn.disabled) return;
+        if (DATA.inPlace && !DATA.id && !(await make(name, btn))) return;
+        go('logo'); };
       setTimeout(() => name.focus({ preventScroll: true }), 60);
     },
     logo() {
@@ -310,7 +318,7 @@
         if (!list.isConnected) return;
         if (!D.scan) { startScan().then((sc) => (sc ? poll() : go('needs', true))).catch((e) => say(e.message)); return; }
         const id = D.scan.id;
-        fetch(`/onboarding/scan/${encodeURIComponent(id)}.json${preQ}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        fetch(`/onboarding/scan/${encodeURIComponent(id)}.json${preQ()}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
           .then((r) => r.json().then((j) => {
             if (!list.isConnected || !D.scan || D.scan.id !== id) return;
             // a scan the server no longer has (a preview's, after a restart): look again, once
@@ -388,12 +396,27 @@
     if (first) setTimeout(() => first.focus({ preventScroll: true }), 60);
   }
 
+  // in place: the brand is made when its name is given; closed after this, it waits in the account menu
+  async function make(name, btn) {
+    const was = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Making the brand…';
+    try {
+      const r = await fetch('/onboarding/new-brand', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ name: name.value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'The brand was not made. Try again.');
+      forget(); DATA.id = j.id; KEY = keyOf(); keep();
+      document.dispatchEvent(new CustomEvent('vetto:brand-made', { detail: { id: j.id, name: j.name } }));
+      return true;
+    } catch (e) { setHint(name, e.message, 'error'); return false; }
+    finally { btn.disabled = false; btn.textContent = was; }
+  }
+
   // the last step of a part: send it; the server says where to go next (the brand steps, or the Hub)
   async function send(body, btn) {
     const err = $('#onb-err', card), was = btn.textContent;
     btn.disabled = true; btn.textContent = DATA.preview ? 'Finishing…' : 'Saving…';
     try {
-      const r = await fetch(`/onboarding/${DATA.kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...body, preview: !!DATA.preview }) });
+      const r = await fetch(`/onboarding/${DATA.kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...body, preview: !!DATA.preview, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'That did not save. Try again.');
       forget(); location.href = j.next || '/';
@@ -451,12 +474,17 @@
   function go(step, replace = false) {
     // no website, nothing was looked at: "What we found" is stepped over, both ways
     if (step === 'found' && !scanWanted()) step = at > ORDER.indexOf('found') ? 'understood' : 'needs';
-    const u = new URL(location.href); u.searchParams.set('step', step);
+    const u = new URL(location.href); if (!DATA.inPlace) u.searchParams.set('step', step);
     history[replace ? 'replaceState' : 'pushState']({ step }, '', u); draw(step);
   }
-  addEventListener('popstate', (e) => { const s = (e.state && e.state.step) || new URLSearchParams(location.search).get('step'); draw(ORDER.includes(s) ? s : ORDER[0]); });
-  const asked = new URLSearchParams(location.search).get('step');
+  addEventListener('popstate', (e) => { if (DATA.inPlace && !(e.state && e.state.step)) return;
+    const s = (e.state && e.state.step) || new URLSearchParams(location.search).get('step'); draw(ORDER.includes(s) ? s : ORDER[0]); }, { signal });
+  const asked = DATA.inPlace ? null : new URLSearchParams(location.search).get('step');
   // a later step opened straight (a reload) needs the steps before it: the name first
   const first = ORDER.includes(asked) && (asked === ORDER[0] || (D.name || '').trim()) ? asked : ORDER[0];
   go(first, true);
+}
+window.vettoOnboarding = start;
+const tag = document.getElementById('onb-data');
+if (tag) start(JSON.parse(tag.textContent || '{}'));
 })();

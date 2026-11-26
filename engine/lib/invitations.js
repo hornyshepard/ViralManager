@@ -65,12 +65,26 @@ export function nameProblem(name) {
 }
 
 // A brand for a brand-less invitation: a slug nobody has, a working name the brand onboarding replaces.
-function newBrand(user, now) {
-  let slug;
-  do slug = `${NEW_BRAND_PREFIX}${crypto.randomBytes(4).toString('hex')}`; while (one('SELECT id FROM brands WHERE slug = ?', slug));
-  const name = `${String(user.name || '').trim() || 'New'}'s brand`.slice(0, 60);
+function newBrand(user, now, named = null) {
+  let slug = named?.slug;
+  if (!slug) do slug = `${NEW_BRAND_PREFIX}${crypto.randomBytes(4).toString('hex')}`; while (one('SELECT id FROM brands WHERE slug = ?', slug));
+  const name = named?.name || `${String(user.name || '').trim() || 'New'}'s brand`.slice(0, 60);
   const id = run('INSERT INTO brands (slug, name, created_by, created_at) VALUES (?, ?, ?, ?)', slug, name, user.id, iso(now)).lastInsertRowid;
-  return { id: Number(id), slug };
+  return { id: Number(id), slug, name };
+}
+
+// A brand of their own for a person already in Vetto (25 Nov 2026: each test is its own brand): they own it and set it
+// up through the whole brand onboarding (name, logo, the ten questions, what we understood, what Vetto starts with).
+// named { name, slug }: made from the card's first step, with the name given (routes/onboarding.js); without it, a
+// working name. open: it becomes the brand they last used (the page's own onboarding); the card opens it only at the end.
+// Returns { id, slug, name }.
+export function addOwnBrand(user, { now = Date.now(), named = null, open = true } = {}) {
+  return tx(() => {
+    const b = newBrand(user, now, named);
+    run('INSERT INTO memberships (user_id, brand_id, role, created_at) VALUES (?, ?, ?, ?)', user.id, b.id, 'owner', iso(now));
+    if (open) run('UPDATE users SET last_brand_id = ? WHERE id = ?', b.id, user.id);
+    return b;
+  });
 }
 
 // After the right join code: the person (made now, or the email's own account), their place in the brand (or their

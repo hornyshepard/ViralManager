@@ -15,6 +15,8 @@ import { Router } from 'express';
 import { html, raw, page, assetV } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as onb from '../lib/onboarding.js';
+import { run } from '../lib/db.js';
+import { addOwnBrand } from '../lib/invitations.js';
 import * as scans from '../lib/brand-scan.js';
 
 export const onboardingRouter = Router();
@@ -51,6 +53,21 @@ ${dataTag(data)}
 <script src="/static/onboarding.js?v=${assetV()}" defer></script>
 <script type="module" src="/static/fx/onboarding-glass.js?v=${assetV()}"></script>`, { start: true });
 
+// Add a brand in place (25 Nov 2026, his ask: "why a page the person never sees?"): from the account menu the brand's
+// onboarding opens as the sign-up's glass card over the page you are on (public/fx/add-brand.js), and nothing behind it
+// changes. The brand is made when you give its name; closed half way, it waits in the menu ("Finish setting up") and holds
+// nothing back; at the last step the session opens it. The brand being set up is named in each call (?brand=, body.brand).
+const unfinishedOf = (user, id) => {
+  const m = onb.membershipOf(user, { bid: Number(id) });
+  return m && m.brand_id === Number(id) && m.role === 'owner' && !m.onboarded_at ? m : null;
+};
+const openBrand = (req, id) => {
+  if (req.session?.sid) run('UPDATE sessions SET brand_id = ? WHERE id = ?', id, req.session.sid);
+  if (req.session) req.session.bid = id;
+  run('UPDATE users SET last_brand_id = ? WHERE id = ?', id, req.user.id);
+};
+const wantsJson = req => /application\/json/.test(req.get('accept') || '');
+
 const isPreview = req => req.query.preview === '1' && onb.canPreview(req.user, req.session);
 const answer = (res, f) => {
   try { res.json({ next: f() }); } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
@@ -64,8 +81,36 @@ onboardingRouter.get('/onboarding/account', requireUser, (req, res) => {
 
 onboardingRouter.get('/onboarding/brand', requireUser, (req, res) => {
   const preview = isPreview(req), d = onb.due(req.user, req.session);
-  if (!preview && d !== 'brand') return res.redirect(d === 'account' ? '/onboarding/account' : '/');
+  // a brand added beside others is not due (it holds nothing back), but its owner can still set it up on this page
+  const added = d === null && unfinishedOf(req.user, onb.membershipOf(req.user, req.session)?.brand_id);
+  if (!preview && d !== 'brand' && !added) return res.redirect(d === 'account' ? '/onboarding/account' : '/');
   res.send(shell(req, 'Your brand', { kind: 'brand', preview, ...onb.brandState(req.user, req.session) }));
+});
+
+// What the card starts from: a brand not made yet (no ?brand), or one of yours not finished (?brand=<id>).
+onboardingRouter.get('/onboarding/brand.json', requireUser, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const base = { kind: 'brand', inPlace: true, email: req.user.email || '' };
+  if (!req.query.brand) return res.json({ ...base, id: null, name: '', logo: '', answers: {}, fixes: {}, lineOff: onb.LINE_OFF, foundReasons: onb.FOUND_OFF, questions: onb.QUESTIONS });
+  const m = unfinishedOf(req.user, req.query.brand);
+  if (!m) return res.status(404).json({ error: 'That brand is set up already, or it is not yours.' });
+  res.json({ ...base, ...onb.brandState(req.user, { bid: m.brand_id }) });
+});
+
+// Add a brand: a new brand of your own, with the name you gave (JSON, from the card; the page you are on stays). Without
+// JavaScript the form posts here: the brand opens now and its onboarding is its own page.
+onboardingRouter.post('/onboarding/new-brand', requireUser, (req, res) => {
+  if (!wantsJson(req)) {
+    const b = addOwnBrand(req.user);
+    openBrand(req, b.id);
+    return res.redirect('/onboarding/brand');
+  }
+  const name = String(req.body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'The brand needs a name.' });
+  try {
+    const b = addOwnBrand(req.user, { named: { name, slug: onb.slugFor(name, 0) }, open: false });
+    res.json({ id: b.id, name: b.name });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
 onboardingRouter.post('/onboarding/account', requireUser, (req, res) => {
@@ -76,10 +121,18 @@ onboardingRouter.post('/onboarding/account', requireUser, (req, res) => {
 
 onboardingRouter.post('/onboarding/brand', requireUser, (req, res) => {
   if (req.body?.preview && onb.canPreview(req.user, req.session)) return res.json({ next: '/', preview: true });
-  const m = onb.membershipOf(req.user, req.session);
+  // the card names its brand; the page's own onboarding is the session's brand
+  const named = req.body?.brand != null && req.body.brand !== '';
+  const session = named ? { ...req.session, bid: Number(req.body.brand) } : req.session;
+  const m = onb.membershipOf(req.user, session);
+  if (named && m?.brand_id !== Number(req.body.brand)) return res.status(404).json({ error: 'That brand is not yours.' });
   if (!m || m.role !== 'owner') return res.status(403).json({ error: 'Only the brand\'s owner sets it up.' });
   if (m.onboarded_at) return res.status(409).json({ error: `${m.name} is already set up.` });
-  answer(res, () => onb.saveBrand(req.user, req.body || {}, req.session));
+  answer(res, () => {
+    const next = onb.saveBrand(req.user, req.body || {}, session);
+    if (named) openBrand(req, m.brand_id);
+    return next;
+  });
 });
 
 // What we understood (piece 1c): the draft answers in, the six lines out. Nothing is saved; free (no Claude call).
@@ -90,7 +143,10 @@ onboardingRouter.post('/onboarding/understood', requireUser, (req, res) => {
 
 // What we found (25 Nov 2026): the brand's owner, while the brand is being set up, or an owner looking at the preview.
 // The scan is free; the paid part (ad libraries, social numbers) only when the owner taps it, and never in a preview.
+// In place (Add a brand), the brand being set up is named in the call (body.brand, ?brand=): not the page's brand.
 function scanner(req) {
+  const named = req.body?.brand ?? req.query.brand;
+  if (named) { const u = unfinishedOf(req.user, named); return u ? { brand: u.brand_id, preview: false } : null; }
   const m = onb.membershipOf(req.user, req.session);
   const preview = Boolean(req.body?.preview || req.query.preview === '1') && onb.canPreview(req.user, req.session);
   if (!m || m.role !== 'owner' || (!preview && m.onboarded_at)) return null;

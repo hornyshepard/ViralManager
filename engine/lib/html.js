@@ -269,7 +269,7 @@ export const unitTabs = () => UNIT_TABS;
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters'], ['/core/scan', 'What we found']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
-export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/signal/diagnosis', 'Diagnosis']];
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];
 export function signalTabs() {
   const off = offPages();
   const list = SIGNAL_TABS.filter(([h]) => !off.has(h));
@@ -418,13 +418,19 @@ function frameBar(f, user, { banner = [], path = '', brand = null, status = null
 // and the page softens behind it. The word you point at opens its pages under it and the others go pale; the page you
 // point at steps forward with its arrow and a small picture of what is inside shows under the list (public/app.js draws
 // it from data-pic). The icon turns into a cross while open. Without a script every group stays open.
+// Brand also holds "+ Add a brand", for everyone (25 Nov 2026: each test is its own brand): it opens the brand's
+// onboarding as a card over the page you are on (public/fx/add-brand.js). A brand of yours not set up yet waits in the
+// list and opens the same card on it ("Finish setting up").
 const ME_GROUPS = (user, brand, admin, staff) => {
   const brands = brandChoices(user);
   return [
     ['account', 'Account', [['/account', 'Password', 'password', 'Change the password you sign in with'],
       ['/radar/shortcut', 'iOS Shortcut', 'shortcut', 'Save a TikTok or a Reel from the share sheet']]],
     ['brand', 'Brand', [['/atlas', 'Map of the brand', 'atlas', 'Atlas: the six spaces and how they join'],
-      ...(brands.length > 1 ? brands.map(b => [`/b/${b.slug}/`, b.name, 'brand', b.id === brand?.id ? 'The brand you are in' : 'Open its Hub', b.id === brand?.id]) : []),
+      ...(brands.length > 1 ? brands.map(b => (b.role === 'owner' && !b.onboarded_at && b.id !== brand?.id
+        ? [`/b/${b.slug}/`, b.name, 'brand', 'Not set up yet: its onboarding opens over this page', false, { unfinished: b.id }]
+        : [`/b/${b.slug}/`, b.name, 'brand', b.id === brand?.id ? 'The brand you are in' : 'Open its Hub', b.id === brand?.id])) : []),
+      ['/onboarding/new-brand', '+ Add a brand', 'brand', 'A brand of your own: its onboarding opens over this page', false, { add: true }],
       ['/connect', 'TikTok', 'tiktok', 'The accounts Vetto posts to'], ['/paid', 'Paid ads', 'paid', 'What the ads spend and bring']]],
     ['team', 'Team', [...(staff ? [['/admin/people', 'People', 'people', 'Who works on the brand; invite someone']] : []),
       ...(admin ? [['/admin/users', 'Passwords', 'keys', 'How each person signs in']] : [])]],
@@ -436,7 +442,11 @@ const ME_GROUPS = (user, brand, admin, staff) => {
 function accountMenu(user, brand, path) {
   const admin = user?.role === 'admin';
   const groups = ME_GROUPS(user, brand, admin, admin || Boolean(user?.platform_admin));
-  const row = ([href, label, pic, say, cur = path === href], k) => html`<a class="me-row" href="${href}"${cur ? raw(` aria-current="${path === href ? 'page' : 'true'}"`) : ''}${href === '/?tour=1' ? raw(' data-tour-start') : ''} data-pic="${pic}" data-say="${say}" style="--k:${k}"><span class="me-n">${label}</span>${cur ? html`<small class="me-here">here</small>` : ''}${ARROW}</a>`;
+  const row = ([href, label, pic, say, cur = path === href, kind = {}], k) => kind.add
+    ? html`<form method="post" action="${href}" class="me-form"><button class="me-row" data-pic="${pic}" data-say="${say}" style="--k:${k}"><span class="me-n">${label}</span>${ARROW}</button></form>`
+    : kind.unfinished
+    ? html`<button type="button" class="me-row" data-onb-brand="${kind.unfinished}" data-pic="${pic}" data-say="${say}" style="--k:${k}"><span class="me-n">${label}</span><small class="me-here">Finish setting up</small>${ARROW}</button>`
+    : html`<a class="me-row" href="${href}"${cur ? raw(` aria-current="${path === href ? 'page' : 'true'}"`) : ''}${href === '/?tour=1' ? raw(' data-tour-start') : ''} data-pic="${pic}" data-say="${say}" style="--k:${k}"><span class="me-n">${label}</span>${cur ? html`<small class="me-here">here</small>` : ''}${ARROW}</a>`;
   return html`<details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, brand, team, settings, log out" title="${user.name}: account, brand, team, settings, log out">${icon('user', 'me-u')}${icon('x', 'me-x')}</summary>
         <div class="r16-me-pop" id="r16-me">
           <p class="me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}${brand?.name ? ` · ${brand.name}` : ''}</small></p>
@@ -444,7 +454,7 @@ function accountMenu(user, brand, path) {
             <button type="button" class="me-head" aria-expanded="true" aria-controls="me-g-${id}"><b>${name}</b><svg class="me-chev" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
             <div class="me-open" id="me-g-${id}"><div><nav class="me-pages" aria-label="${name}">${rows.map(row)}</nav><div class="me-slot" aria-hidden="true"><div></div></div></div></div></section>`)}</div>
           <div class="me-foot" style="--j:${groups.length + 1}"><form method="post" action="/logout"><button class="me-out">Log out</button></form>
-            <form method="post" action="/logout/everywhere"><button class="me-out me-all" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></div></details>`;
+            <form method="post" action="/logout/everywhere"><button class="me-out me-all" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></div></details><script src="/static/fx/add-brand.js?v=${assetV()}" defer></script>`;
 }
 
 export function tabs(list, path) {

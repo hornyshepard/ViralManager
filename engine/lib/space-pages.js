@@ -7,14 +7,14 @@ export const PAGES = {
     '/legal/terms', '/legal/terms.html', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
     '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour',
-    '/onboarding/scan', '/onboarding/scan/:id.json', '/light', '/flows', '/flows/:id', '/flows/api/:id'], // Vetto light (routes/flows.js)
+    '/onboarding/brand.json', '/onboarding/new-brand', '/onboarding/scan', '/onboarding/scan/:id.json', '/light', '/flows', '/flows/:id', '/flows/api/:id'], // Vetto light (routes/flows.js)
   core: ['/core', '/core/scan', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
   lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
     '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge', '/publications/:id'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
-    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok'],
+    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok', '/experiments'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
   atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
 };
@@ -57,7 +57,7 @@ export const TYPES = {
   // Signal
   '/signal': 'A', '/to-post/posted': 'C', '/to-post/tonight': 'F', '/downloads': 'F', '/learnings': 'H', '/sprints': 'C',
   '/sprints/new': 'F', '/sprints/:id': 'G', '/sprints/:id/lab': 'G', '/variants/:id': 'E', '/gates': 'G', '/gates/panel': 'G',
-  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B',
+  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B', '/experiments': 'B',
   // Stage
   '/stage': 'A', '/campaigns': 'C', '/campaigns/new': 'F', '/campaigns/:id': 'G', '/drops': 'C', '/drops/new': 'F', '/units/:id/ad-plan': 'G',
   '/stage/store': 'B', '/stage/tests': 'B', '/stage/spend': 'B',
@@ -67,7 +67,7 @@ export const TYPES = {
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
-  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/onboarding/tour.json', '/onboarding/tour', '/onboarding/scan', '/onboarding/scan/:id.json',
+  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/onboarding/tour.json', '/onboarding/tour', '/onboarding/brand.json', '/onboarding/new-brand', '/onboarding/scan', '/onboarding/scan/:id.json',
   '/publications/:id', '/flows/api/:id'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);

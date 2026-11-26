@@ -112,6 +112,10 @@ export const BRAND_TABLES = [
   'trend_videos',      // PRIMARY KEY (brand_id, id)
   'trend_snapshots',
   'trend_scans',
+  // lib/experiments.js (the three tests on one number, 25 Nov 2026)
+  'experiments',
+  'experiment_arms',
+  'experiment_days',   // PRIMARY KEY (arm_id, day)
   // lib/brand-scan.js (what a brand's website and accounts show about its marketing, 25 Nov 2026)
   'brand_scans',
 ];
