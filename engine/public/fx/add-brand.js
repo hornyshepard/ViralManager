@@ -1,8 +1,8 @@
 /* Add a brand, in place (25 Nov 2026, his asks: In focus's moment; "blur, not the reeded glass, too much glass"; "why a
    page the person never sees?"). "+ Add a brand" in the account menu, or "Finish setting up" beside a brand of yours not
-   set up yet, opens that brand's onboarding over the page you are on: the page goes soft under a little paper, then the
+   set up yet, opens that brand's onboarding over the page you are on: the page goes soft and a little darker, then the
    sign-up's glass card comes up in the middle (onboarding.css, "in place"), with the seven Vetto colours drifting
-   through its flutes (fx/glass.js). The steps are public/onboarding.js; the brand is made at its name, and the last step
+   through its flutes on a slate ground (fx/glass.js; his pick K1, 26 Nov). The steps are public/onboarding.js; the brand is made at its name, and the last step
    opens it. Close (×, Esc) and the page is as it was; a brand already named waits in the menu. Without JavaScript the
    form posts and the onboarding is its own page. */
 (() => {
@@ -30,17 +30,28 @@
     const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
     return `${r}, ${g}, ${b}`;
   };
-  // What the card's glass shows: three soft lights of the Vetto colours on night, drifting slowly, each moving on to the
-  // next colour every ten seconds. Only the card is drawn (u_cut); the page shows around it, blurred.
-  function colours() {
+  // a colour the page's CSS works out (a mix, a var) as the browser resolves it on the element
+  const resolved = (el, value) => {
+    const probe = document.createElement('i');
+    probe.style.cssText = `position:absolute;visibility:hidden;color:${value}`;
+    el.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  };
+  // What the card's glass shows: three soft lights of the Vetto colours on a slate ground (--onb-ground), drifting
+  // slowly, each moving on to the next colour every ten seconds. Only the card is drawn (u_cut); the page shows around
+  // it, blurred and a little darker.
+  function colours(root) {
     const spectrum = SPECTRUM.map(rgb), t0 = performance.now();
+    const ground = resolved(root, 'var(--onb-ground)');
     const at = p => spectrum[((Math.floor(p) % spectrum.length) + spectrum.length) % spectrum.length];
     return {
       kind: 'add-brand', keep: false, glass: { u_cut: 1 }, save: () => ({}),
       paint(c, mix) {
         const W = mix.width, H = mix.height, s = STILL ? 0 : (performance.now() - t0) / 1000, p = s / 10;
         c.globalCompositeOperation = 'source-over';
-        c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+        c.fillStyle = ground; c.fillRect(0, 0, W, H);
         c.globalCompositeOperation = 'screen';
         const light = (x, y, r, k) => {
           const g = c.createRadialGradient(x, y, 0, x, y, r);
@@ -90,7 +101,7 @@
       const live = () => {
         if (open?.root !== root || open.glass) return;
         import(`/static/fx/glass.js${V}`).then(({ startGlass }) => {
-          if (open?.root === root) open.glass = startGlass(root, root.querySelector('.si-bg'), colours());
+          if (open?.root === root) open.glass = startGlass(root, root.querySelector('.si-bg'), colours(root));
         }).catch(e => console.warn('[add-brand] the glass did not start:', e.message));
         open.glass = open.glass || 'starting';
       };

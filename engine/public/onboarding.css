@@ -210,14 +210,19 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 
 /* ---------- in place (25 Nov 2026, his asks: In focus's moment, then "blur, not the reeded glass, too much glass", then
    "why a page the person never sees?"): "+ Add a brand" in the account menu opens the brand's onboarding over the page
-   you are on (public/fx/add-brand.js). The page goes soft under a little paper (.onb-haze), then the same glass card as
-   the sign-up comes up in the middle, the seven Vetto colours drifting through its flutes (no Heatmap shapes). The card
-   arrives darkened, as before the glass draws on any page, and the glass comes alive once it has landed. Closing it
+   you are on (public/fx/add-brand.js). The page goes soft and 25% darker (.onb-haze), then the same glass card as the
+   sign-up comes up in the middle, the seven Vetto colours drifting through its flutes (no Heatmap shapes). 26 Nov, his
+   pick K1 ("why so black?"): the glass draws on a slate ground (--onb-ground), not black, and is darkened 42%, not 62%;
+   the card rises already in that slate, so it is never grey, and the glass comes alive once it has landed. Closing it
    reverses the moment. ---------- */
-#onb-glass.onb-inplace { position: fixed; inset: 0; z-index: var(--z-portal); min-height: 0; background: none; }
-.onb-haze { position: fixed; inset: 0; background: color-mix(in oklch, var(--paper) 0%, transparent);
+#onb-glass.onb-inplace { position: fixed; inset: 0; z-index: var(--z-portal); min-height: 0; background: none; --si-dim: .42;
+  --onb-ground: color-mix(in oklch, color-mix(in oklch, var(--night) 80%, var(--white)) 94%, var(--v-indigo)); }
+#onb-glass.onb-inplace .onb-frame { background-color: color-mix(in oklch, var(--onb-ground) 58%, var(--night)); }
+#onb-glass.onb-inplace.si-live .onb-frame { background-color: transparent; }
+.onb-haze { position: fixed; inset: 0; background: transparent;
   transition: backdrop-filter var(--dur-4) var(--ease-out), -webkit-backdrop-filter var(--dur-4) var(--ease-out), background-color var(--dur-4) var(--ease-out); }
-.onb-inplace.is-open .onb-haze { background: color-mix(in oklch, var(--paper) 35%, transparent);
+/* ds-ok: his pick K1 (26 Nov): the page behind the card dims 25% with the blur, a shade, not a fill */
+.onb-inplace.is-open .onb-haze { background: color-mix(in oklch, var(--night) 25%, transparent);
   backdrop-filter: blur(22px) saturate(115%); -webkit-backdrop-filter: blur(22px) saturate(115%); }
 #onb-glass.onb-inplace .onb-frame { left: 0; right: 0; margin: 0 auto; opacity: 0; transform: translateY(var(--g2)) scale(.98);
   transition: opacity var(--dur-4) var(--ease-out), transform var(--dur-4) var(--ease-out), background-color var(--dur-4) var(--ease); }
