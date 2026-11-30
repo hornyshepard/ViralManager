@@ -88,7 +88,7 @@ test('a viewer reads and cannot write', async () => {
 });
 
 test('the MCP server: lists its tools and reads the scoreboard through the API', async () => {
-  const child = spawn(process.execPath, [MCP], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS: `feedme=${key}` }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, [MCP], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS: `feedme=${key}`, VETTO_KEYS_FILE: path.join(dir, "keys.json") }, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = [];
   let wake = null;
   child.stdout.on('data', d => { lines.push(...String(d).split('\n').filter(Boolean)); wake?.(); });

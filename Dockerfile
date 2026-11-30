@@ -64,6 +64,8 @@ COPY method method
 COPY .agents .agents
 COPY system system
 COPY creative creative
+# The MCP server and its skill, which the engine hands to outside developers (routes/api.js, /api/v1/mcp/*)
+COPY tools/vetto-mcp tools/vetto-mcp
 COPY cloudflare/container/start.sh /usr/local/bin/vetto-start
 COPY cloudflare/container/litestream.yml /etc/litestream.yml
 

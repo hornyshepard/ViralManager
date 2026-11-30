@@ -1,0 +1,11 @@
+{
+  "name": "vetto-mcp",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Vetto's brand API as MCP tools for Claude, over stdio. No dependencies.",
+  "type": "module",
+  "bin": { "vetto-mcp": "server.mjs" },
+  "files": ["server.mjs", "skill/SKILL.md", "README.md"],
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}

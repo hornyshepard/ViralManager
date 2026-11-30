@@ -21,6 +21,13 @@
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
+// A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
+//   GET  /api/v1/questions                the onboarding questions, their options and what may be written
+//   POST /api/v1/brands                   { name, answers, website?, accounts? }: the brand, its onboarding, its own key
+// The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
+//   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md
+// Limits: 600 calls a minute from one address before the key is checked, 120 a minute per key. A key may have its own
+// monthly cap (memberships.api_cap_usd, lib/api-keys.js) on top of the brand's: a paid call past it answers 402.
 // Viewers read; owners and editors write. Nothing here posts or starts an ad; money is spent only by the paid scan,
 // and only on the owner's word.
 // Cloudflare Access must let /api/v1/* through (system/CLOUDFLARE.md, the public paths): the key is the lock.
@@ -36,6 +43,9 @@ import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
+import * as keys from '../lib/api-keys.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export const apiRouter = Router();
 
@@ -44,12 +54,27 @@ const keyOf = req => /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '')?.[
 export function keyMember(req) {
   const t = keyOf(req);
   if (!t) return null;
-  return one(`SELECT m.user_id, m.role, u.name FROM memberships m JOIN users u ON u.id = m.user_id
+  return one(`SELECT m.id AS membership_id, m.user_id, m.role, u.name FROM memberships m JOIN users u ON u.id = m.user_id
     WHERE m.api_token = ? AND m.brand_id = ? AND m.removed_at IS NULL AND u.disabled_at IS NULL`, t, B()) || null;
 }
 const WRITERS = new Set(['owner', 'editor']);
 
-apiRouter.use('/api/v1', limit({ name: 'api-v1', max: 120, windowMs: 60 * 1000, message: 'Too many calls: at most 120 a minute.' }), (req, res, next) => {
+// The MCP server and its skill (tools/vetto-mcp), before the key: an outside developer downloads them from here, since
+// the repository is private. In the image they are at /app/tools/vetto-mcp (Dockerfile).
+const MCP_DIR = path.resolve(import.meta.dirname, '..', '..', 'tools', 'vetto-mcp');
+const MCP_FILES = { 'server.mjs': ['server.mjs', 'text/javascript; charset=utf-8'], 'SKILL.md': ['skill/SKILL.md', 'text/markdown; charset=utf-8'] };
+apiRouter.get('/api/v1/mcp/:file', (req, res, next) => {
+  const f = MCP_FILES[req.params.file];
+  if (!f) return next();
+  const file = path.join(MCP_DIR, f[0]);
+  if (!fs.existsSync(file)) return res.status(404).json({ ok: false, error: 'The MCP files are not in this build.' });
+  res.type(f[1]).set('Cache-Control', 'no-cache').send(fs.readFileSync(file, 'utf8'));
+});
+
+// Two fences (lib/ratelimit.js, by req.ip: the visitor's address, which the Worker sets from CF-Connecting-IP and the
+// engine trusts one hop for, ENGINE_TRUST_PROXY=1): many calls from one address before the key is known stop guessing;
+// each key has its own 120 a minute, so a team behind one address does not share one.
+apiRouter.use('/api/v1', limit({ name: 'api-v1-ip', max: 600, windowMs: 60 * 1000, message: 'Too many calls from this address: at most 600 a minute.' }), (req, res, next) => {
   let m = null;
   try { m = keyMember(req); } catch { m = null; }  // no brand for the key: lib/brand-request.js let it through without one
   if (!m) return res.status(401).json({ ok: false, error: 'No valid key. Make one on Signal → Experiments, then send it as Authorization: Bearer <key>.' });
@@ -57,11 +82,11 @@ apiRouter.use('/api/v1', limit({ name: 'api-v1', max: 120, windowMs: 60 * 1000, 
   req.member = m;
   res.set('Cache-Control', 'no-store');
   next();
-});
+}, limit({ name: 'api-v1-key', max: 120, windowMs: 60 * 1000, key: req => req.member.membership_id, message: 'Too many calls: at most 120 a minute for one key.' }));
 
 const ok = (res, body) => res.json({ ok: true, ...body });
 const wrap = fn => async (req, res) => {
-  try { await fn(req, res); } catch (e) { res.status(e.name === 'SpendCapError' ? 402 : e.status || 400).json({ ok: false, error: e.message }); }
+  try { await fn(req, res); } catch (e) { res.status(e.name === 'SpendCapError' || e.name === 'KeyCapError' ? 402 : e.status || 400).json({ ok: false, error: e.message }); }
 };
 
 // ---------------------------------------------------------------- what the numbers look like outside
@@ -85,7 +110,7 @@ export const reportOut = r => ({
 apiRouter.get('/api/v1/brand', (req, res) => {
   const ctx = brandCtx();
   ok(res, { brand: { id: B(), slug: req.brand?.slug, name: req.brand?.name, currency: ctx.market?.currency || 'USD', today: today() },
-    you: { name: req.member.name, role: req.member.role },
+    you: { name: req.member.name, role: req.member.role, key_cap: keys.keyCap(req.member.membership_id) },
     tracked_links: Boolean(ctx.capabilities?.tracked_links), default_link_target: ctx.links?.target || null,
     ab_rule: { min_impressions_per_arm: ex.RULE.minImpressions, clicks_per_dollar_ratio: ex.RULE.ratio },
     onboarding: onboardingOut() });
@@ -139,12 +164,17 @@ apiRouter.get('/api/v1/stages/:stage', wrap((req, res) => {
 }));
 // Every write answers with what Vetto sees about it now (vetto_says), so Vetto speaks in the chat after each step.
 const says = about => { try { return insights.list({ about }).filter(i => i.level !== 'good' || about === 'experiments').slice(0, 5); } catch { return []; } };
+// What a paid call through a key is about to cost, for the key's own cap (lib/api-keys.js): Vetto writing a stage is one
+// Claude call (a few cents, counted at what it cost after); the paid part of a scan is about $0.10.
+const RECOMMEND_USD = 0.15, PAID_SCAN_USD = 0.10;
 apiRouter.post('/api/v1/stages/:stage', wrap((req, res) => {
+  if (Number(req.body?.cost_usd) > 0) keys.guard(req.member.membership_id, Number(req.body.cost_usd));
   const r = stages.save(req.params.stage, req.body || {}, req.member.user_id);
   ok(res, { ...r, vetto_says: says(req.params.stage === 'content' ? 'content' : 'stages') });
 }));
 apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
   const b = req.body || {};
+  keys.guard(req.member.membership_id, RECOMMEND_USD);
   const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
   ok(res, { ...r, vetto_says: says('stages') });
 }));
@@ -155,9 +185,19 @@ apiRouter.get('/api/v1/insights', (req, res) => {
 apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => ok(res, stages.decide(req.params.stage, req.body || {}, req.member.user_id))));
 
 // ---------------------------------------------------------------- money
-apiRouter.get('/api/v1/spend', (req, res) => ok(res, { ...stages.overview().spend_this_month, costs: stages.costs() }));
-apiRouter.post('/api/v1/spend/check', wrap((req, res) => ok(res, stages.canSpend(req.body?.usd))));
-apiRouter.post('/api/v1/costs', wrap((req, res) => ok(res, { cost: stages.addCost(req.body || {}, req.member.user_id) })));
+apiRouter.get('/api/v1/spend', (req, res) => ok(res, { ...stages.overview().spend_this_month, key_cap: keys.keyCap(req.member.membership_id), costs: stages.costs() }));
+apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
+  const r = stages.canSpend(req.body?.usd);
+  const k = keys.keyCap(req.member.membership_id);
+  if (k && r.allowed && k.spent_usd + Number(req.body.usd) > k.cap_usd + 1e-9) {
+    return ok(res, { allowed: false, why: `This key's own cap: $${k.spent_usd.toFixed(2)} of $${k.cap_usd.toFixed(2)} spent this month. Ask the Vetto team to raise it.`, key_cap: k });
+  }
+  ok(res, { ...r, ...(k ? { key_cap: k } : {}) });
+}));
+apiRouter.post('/api/v1/costs', wrap((req, res) => {
+  keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
+  ok(res, { cost: stages.addCost(req.body || {}, req.member.user_id) });
+}));
 
 // ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)
 const scanOut = s => s && ({ ...s, found: scans.found(s) });
@@ -165,6 +205,7 @@ apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   const b = req.body || {};
   const paid = b.paid === true;
   if (paid && req.member.role !== 'owner') return res.status(403).json({ ok: false, error: 'Only the brand\'s owner turns on the paid part of a scan.' });
+  if (paid) keys.guard(req.member.membership_id, PAID_SCAN_USD);
   const scan = await scans.start(B(), { link: b.link || brandSetting(B(), 'link'), handles: b.handles || null, name: b.name || req.brand?.name || '', paid, userId: req.member.user_id });
   ok(res, { scan: scanOut(scan), paid_ready: scans.paidReady(), paid_note: scans.paidNote() });
 }));
@@ -180,5 +221,13 @@ apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
     then: 'After the marks, POST /api/v1/scan/:id/update has Vetto write what it found again without what was vetoed.' });
 }));
 apiRouter.post('/api/v1/scan/:id/update', wrap((req, res) => ok(res, { scan: scanOut(scans.rewrite(req.params.id, B())) })));
+
+// ---------------------------------------------------------------- a new brand (lib/api-keys.js)
+apiRouter.get('/api/v1/questions', (req, res) => ok(res, { questions: keys.questions(),
+  note: 'answers: { key: { pick: [option values], text } }. Leave out what the person did not answer. The website and the accounts may also come apart, as website and accounts.' }));
+apiRouter.post('/api/v1/brands', wrap((req, res) => {
+  const r = keys.createBrand(req.member, req.body || {});
+  ok(res, { ...r, next: 'Use the new key for this brand. Then the brand scan (POST /api/v1/scan) and the test file (GET /api/v1/stages).' });
+}));
 
 apiRouter.use('/api/v1', (req, res) => res.status(404).json({ ok: false, error: `No call ${req.method} ${req.originalUrl}.` }));

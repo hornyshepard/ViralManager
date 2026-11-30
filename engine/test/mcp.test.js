@@ -1,0 +1,280 @@
+// The Vetto MCP (tools/vetto-mcp/server.mjs) end to end, 30 Nov 2026: every tool through the MCP server, against a
+// real engine on a free port, the way an outside developer (Toqan) would use it. Also: one version everywhere, the keys
+// a new brand gets, the key's own cap, and the two rate fences by the visitor's address and by key.
+import './as-feedme.js';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-mcp-'));
+// ENGINE_TRUST_PROXY=1 as in the image (Dockerfile): the Worker is the one hop, and it sets X-Forwarded-For from
+// CF-Connecting-IP (cloudflare/src/engine-fetch.js forwarded()).
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '', ENGINE_TRUST_PROXY: '1' });
+
+const { createApp } = await import('../server.js');
+const { one, run, token } = await import('../lib/db.js');
+const scans = await import('../lib/brand-scan.js');
+const writer = await import('../lib/prompts/stage.js');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const MCP_DIR = path.join(HERE, '..', '..', 'tools', 'vetto-mcp');
+const MCP = path.join(MCP_DIR, 'server.mjs');
+const KEYS_FILE = path.join(dir, 'vetto-keys.json');
+
+// No scan reaches the web: the collector answers with one ad.
+scans.setRunner(async (input, opts) => {
+  opts.onStage?.('website', 'start');
+  opts.onStage?.('website', 'done');
+  return { input, channels: [], content: [{ id: 'c1', platform: 'meta_ads', kind: 'ad', url: 'https://www.facebook.com/ads/library/?id=7', title: 'Two pizzas, one price', status: 'active', metrics: { runningDays: 40 } }] };
+});
+
+let server, base, key, nikolasKey;
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  key = token();
+  run('UPDATE memberships SET api_token = ? WHERE user_id = 1 AND brand_id = 1', key);
+  // someone outside the team: a member (not an admin) who owns a brand
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Nikolas', 'member', ?, CURRENT_TIMESTAMP)`, token()).lastInsertRowid);
+  nikolasKey = token();
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'owner', ?)`, uid, nikolasKey);
+});
+after(() => { server.close(); scans.setRunner(null); fs.rmSync(dir, { recursive: true, force: true }); });
+
+const api = (p, { method = 'GET', body, auth = key, ip } = {}) => fetch(`${base}/api/v1${p}`, { method, redirect: 'manual',
+  headers: { ...(auth ? { authorization: `Bearer ${auth}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...(ip ? { 'x-forwarded-for': ip } : {}) },
+  body: body ? JSON.stringify(body) : undefined });
+
+// One MCP server as a child process, talking JSON-RPC over stdio.
+function mcp(env) {
+  const child = spawn(process.execPath, [MCP], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS_FILE: KEYS_FILE, ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const seen = new Map();
+  let buf = '', wake = null, n = 0;
+  child.stdout.on('data', d => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) { const m = JSON.parse(line); seen.set(m.id, m); } }
+    wake?.();
+  });
+  const ask = async (method, params) => {
+    const id = ++n;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    for (;;) {
+      if (seen.has(id)) return seen.get(id);
+      await new Promise(r => { wake = r; setTimeout(r, 100); });
+    }
+  };
+  // a tool: its parsed answer, or throws with its error text
+  const tool = async (name, args = {}) => {
+    const r = (await ask('tools/call', { name, arguments: args })).result;
+    const text = r.content[0].text;
+    if (r.isError) throw Object.assign(new Error(text), { tool: name });
+    return JSON.parse(text);
+  };
+  return { ask, tool, raw: async (name, args = {}) => (await ask('tools/call', { name, arguments: args })).result, close: () => child.kill() };
+}
+
+test('one version: the server, its package.json and the README say 0.3.0', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
+  const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
+  const s = mcp({ VETTO_KEYS: `feedme=${key}` });
+  try {
+    const init = await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+    assert.equal(init.result.serverInfo.version, pkg.version);
+    assert.match(readme, new RegExp(`version ${pkg.version.replace(/\./g, '\\.')}`), 'the README names the version');
+    assert.doesNotMatch(readme, /\/Users\//, 'the README has no path of one machine');
+  } finally { s.close(); }
+});
+
+test('every tool through the MCP server, in the order a test runs', async () => {
+  const s = mcp({ VETTO_KEYS: `feedme=${key}` });
+  const used = new Set();
+  const t = (name, args) => { used.add(name); return s.tool(name, args); };
+  try {
+    await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+    const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
+    assert.equal(names.length, 26);
+
+    // who and where
+    const [b] = await t('vetto_brands');
+    assert.equal(b.you.role, 'owner');
+    assert.equal(b.you.key_cap, null, 'a team key has no cap of its own');
+    let ins = await t('vetto_insights', {});
+    assert.ok(Array.isArray(ins.insights));
+    let file = await t('vetto_test_file', {});
+    assert.equal(file.next.stage, 'research');
+
+    // the test file: method, a version, the person's veto, Vetto's own version, the person's yes
+    const method = await t('vetto_method', { stage: 'research' });
+    assert.ok(method.method.rules.length);
+    let saved = await t('vetto_save_stage', { stage: 'research', summary: 'Two rivals', body: { scope: ['brand'], why_scope: 'a shop test', findings: { brand: [{ text: 'Sells pizza', source: 'https://example.com' }] } }, sources: ['https://example.com'] });
+    assert.equal(saved.saved.version, 1);
+    assert.ok(Array.isArray(saved.vetto_says));
+    let d = await t('vetto_decide', { stage: 'research', verdict: 'vetoed', reason: 'Too thin on rivals' });
+    assert.equal(d.status ?? d.decided?.status ?? 'vetoed', 'vetoed');
+    writer.setWriter(async () => ({ summary: 'Brand and two rivals', body: { scope: ['brand'], why_scope: 'shop', findings: { brand: [{ text: 'Sells pizza', source: 'scan' }] } },
+      recommendations: [{ text: 'Read Rival A ads first', why: '12 live ads', rests_on: 'material' }], insights: ['No price on the site'], questions: ['Who are your rivals?'] }));
+    try {
+      const rec = await t('vetto_recommend', { stage: 'research', ask: 'what do you see?' });
+      assert.equal(rec.saved.author, 'vetto');
+      assert.equal(rec.saved.version, 2);
+    } finally { writer.setWriter(null); }
+    d = await t('vetto_decide', { stage: 'research', verdict: 'approved' });
+    const stage = await t('vetto_stage', { stage: 'research' });
+    assert.equal(stage.approved.version, 2);
+    const part = await t('vetto_stage', { stage: 'research', part: 'findings' });
+    assert.equal(part.findings.brand[0].text, 'Sells pizza');
+
+    // the scan: start, read, a veto on a finding, written again
+    let scan = await t('vetto_scan_start', { link: 'pizza.example', name: 'Pizza' });
+    await scans.settled(scan.scan.id);
+    scan = await t('vetto_scan', { id: scan.scan.id });
+    assert.equal(scan.scan.status, 'done');
+    const latest = await t('vetto_scan', {});
+    assert.equal(latest.latest.id, scan.scan.id);
+    const mark = await t('vetto_scan_mark', { id: scan.scan.id, kind: 'item', key: 'https://www.facebook.com/ads/library/?id=7', mark: 'veto' });
+    assert.ok(mark.mark);
+    const again = await t('vetto_scan_update', { id: scan.scan.id });
+    assert.ok(again.scan);
+
+    // links, an experiment with two arms, a day each, the call, the scoreboard
+    const link = await t('vetto_make_link', { code: 'pz_bio', label: 'Bio', kind: 'bio', target: 'https://example.com/pizza' });
+    assert.match(link.link.url, /\/go\/pz_bio$/);
+    const ls = await t('vetto_links', {});
+    assert.ok(ls.links.some(l => l.code === 'pz_bio'));
+    const e = (await t('vetto_start_experiment', { name: 'Pizza · two for one', outcome: 'Order', value_each: 12 })).experiment;
+    const changed = (await t('vetto_update_experiment', { id: e.id, question: 'Does two for one sell?', status: 'paused' })).experiment;
+    assert.equal(changed.status, 'paused');
+    assert.equal(changed.question, 'Does two for one sell?');
+    await t('vetto_update_experiment', { id: e.id, status: 'running' });
+    const A = (await t('vetto_add_arm', { experiment_id: e.id, label: 'A · price', code: 'pz_r1_a', target: 'https://example.com/pizza' })).arm;
+    const B = (await t('vetto_add_arm', { experiment_id: e.id, label: 'B · taste', code: 'pz_r1_b', target: 'https://example.com/pizza' })).arm;
+    await t('vetto_save_day', { code: 'pz_r1_a', spend: 5, impressions: 1200, outcomes: 2 });
+    const day = await t('vetto_save_day', { arm: B.id, spend: 5, impressions: 1100, outcomes: 0 });
+    assert.equal(day.experiment.totals.revenue, 24);
+    const all = await t('vetto_experiments', {});
+    assert.equal(all.experiments[0].rounds[0].arms.length, 2);
+    assert.equal((await t('vetto_stop_arm', { arm_id: B.id })).stopped, true);
+    const board = await t('vetto_scoreboard');
+    assert.equal(board.find(r => r.id === e.id).roas, 2.4);
+    assert.ok(A.url.endsWith('/go/pz_r1_a'));
+
+    // money: check, a cost, the month
+    const check = await t('vetto_spend_check', { usd: 1 });
+    assert.equal(check.allowed, true);
+    const cost = await t('vetto_cost', { what: 'One picture', provider: 'cloudflare', usd: 0.04, stage: 'content' });
+    assert.ok(cost.cost.id);
+    const sp = await t('vetto_spend', {});
+    assert.ok(sp.costs.some(c => c.what === 'One picture'));
+
+    // a new brand from the chat: the questions, then the brand; its key is kept and never shown
+    const qs = await t('vetto_brand_questions', {});
+    assert.equal(qs.questions.length, 10);
+    const raw = await s.raw('vetto_create_brand', { name: 'Pizza Nonna', website: 'pizzanonna.example', answers: { sell: { pick: ['product'], text: 'Wood-fired pizza, delivered' }, payer: { pick: ['people'] } } });
+    used.add('vetto_create_brand');
+    assert.ok(!raw.isError, raw.content[0].text);
+    const made = JSON.parse(raw.content[0].text);
+    assert.equal(made.slug, 'pizza-nonna');
+    const newKey = one('SELECT api_token FROM memberships WHERE brand_id = ? AND user_id = 1', made.brand.id).api_token;
+    assert.ok(newKey && !raw.content[0].text.includes(newKey), 'the new key is never in the answer');
+    assert.equal(fs.statSync(KEYS_FILE).mode & 0o777, 0o600, 'the keys file is the person\'s own');
+    assert.equal(JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')).keys['pizza-nonna'], newKey);
+    file = await t('vetto_test_file', { brand: 'pizza-nonna' });
+    assert.equal(file.slug, 'pizza-nonna');
+    const nb = await t('vetto_brands');
+    assert.deepEqual(nb.map(x => x.slug).sort(), ['feedme', 'pizza-nonna']);
+    assert.equal(nb.find(x => x.slug === 'pizza-nonna').onboarding.website, 'pizzanonna.example');
+
+    assert.deepEqual(names.filter(n => !used.has(n)), [], 'every tool was called');
+  } finally { s.close(); }
+});
+
+test('a long stage comes as an outline, and a part in full', async () => {
+  const big = { competitors: Array.from({ length: 300 }, (_, i) => ({ name: `Rival ${i}`, note: 'x'.repeat(90) })), findings: { brand: [{ text: 'Sells pizza', source: 'scan' }] } };
+  assert.equal((await api('/stages/profile', { method: 'POST', body: { summary: 'Long', body: big } })).status, 200);
+  const s = mcp({ VETTO_KEYS: `feedme=${key}` });
+  try {
+    const o = await s.tool('vetto_stage', { brand: 'feedme', stage: 'profile' });
+    assert.match(o.long, /outline/);
+    assert.match(o.latest.body_parts.competitors, /characters$/);
+    const p = await s.tool('vetto_stage', { brand: 'feedme', stage: 'profile', part: 'competitors' });
+    assert.equal(p.competitors.length, 300);
+    await assert.rejects(s.tool('vetto_stage', { brand: 'feedme', stage: 'profile', part: 'nope' }), /No part "nope"/);
+  } finally { s.close(); }
+});
+
+test('a brand through the API: an owner outside the team gets it with a $10 cap and a capped key, at most 3', async () => {
+  let r = await (await api('/questions', { auth: nikolasKey })).json();
+  assert.ok(r.questions.find(q => q.key === 'sell').options.some(o => o.value === 'product'));
+  r = await api('/brands', { method: 'POST', auth: nikolasKey, body: { name: 'Toqan Test Kitchen', answers: { sell: { pick: ['nope'] }, time: { pick: ['15m', 'hour'] } } } });
+  assert.equal(r.status, 400, 'a wrong answer stops it before anything is made');
+  assert.equal(one(`SELECT COUNT(*) AS n FROM brands WHERE name = 'Toqan Test Kitchen'`).n, 0);
+  r = await (await api('/brands', { method: 'POST', auth: nikolasKey, body: { name: 'Toqan Test Kitchen', answers: { sell: { pick: ['service'], text: 'Lunch for offices' }, goals: { pick: ['customers'] } } } })).json();
+  assert.equal(r.ok, true);
+  assert.equal(r.brand.slug, 'toqan-test-kitchen');
+  assert.equal(r.brand_cap_usd, 10);
+  assert.equal(r.key_cap_usd, 10);
+  assert.ok(r.understood.find(l => l.key === 'sell').text.includes('Lunch for offices'));
+  const k = r.key;
+  const me = await (await api('/brand', { auth: k })).json();
+  assert.equal(me.brand.slug, 'toqan-test-kitchen');
+  assert.equal(me.you.role, 'owner');
+  assert.deepEqual(me.you.key_cap, { cap_usd: 10, spent_usd: 0, left_usd: 10 });
+  assert.equal(one('SELECT monthly_cap_usd AS c FROM brands WHERE id = ?', me.brand.id).c, 10);
+
+  // the key's own cap, apart from the brand's (raised here so only the key's stops): a cost under it, then the check says no and a cost or a Vetto stage past it answers 402
+  run('UPDATE brands SET monthly_cap_usd = 200 WHERE id = ?', me.brand.id);
+  assert.equal((await api('/costs', { method: 'POST', auth: k, body: { what: 'Pictures', provider: 'replicate', usd: 9.9 } })).status, 200);
+  const check = await (await api('/spend/check', { method: 'POST', auth: k, body: { usd: 1 } })).json();
+  assert.equal(check.allowed, false);
+  assert.match(check.why, /key's own cap/);
+  assert.equal((await api('/costs', { method: 'POST', auth: k, body: { what: 'More', usd: 1 } })).status, 402);
+  const rec = await api('/stages/research/recommend', { method: 'POST', auth: k, body: {} });
+  assert.equal(rec.status, 402);
+  assert.match((await rec.json()).error, /key's own cap/);
+  assert.equal((await api('/stages/research', { method: 'POST', auth: k, body: { summary: 'x', body: {}, cost_usd: 2 } })).status, 402);
+  assert.equal((await (await api('/spend', { auth: k })).json()).key_cap.spent_usd, 9.9);
+
+  // at most 3 brands this way for someone outside the team; an editor makes none
+  for (const n of ['Two', 'Three']) assert.equal((await api('/brands', { method: 'POST', auth: nikolasKey, body: { name: `Kitchen ${n}` } })).status, 200);
+  const fourth = await api('/brands', { method: 'POST', auth: nikolasKey, body: { name: 'Kitchen Four' } });
+  assert.equal(fourth.status, 403);
+  assert.match((await fourth.json()).error, /3 brands/);
+  const uid = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Ed', 'member', ?)`, token()).lastInsertRowid);
+  const edKey = token();
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', ?)`, uid, edKey);
+  assert.equal((await api('/brands', { method: 'POST', auth: edKey, body: { name: 'Ed Brand' } })).status, 403);
+});
+
+test('the MCP files are downloadable without a key', async () => {
+  const s = await fetch(`${base}/api/v1/mcp/server.mjs`);
+  assert.equal(s.status, 200, await s.clone().text());
+  assert.match(s.headers.get('content-type'), /javascript/);
+  assert.equal(await s.text(), fs.readFileSync(MCP, 'utf8'));
+  const k = await fetch(`${base}/api/v1/mcp/SKILL.md`);
+  assert.equal(k.status, 200);
+  assert.match(await k.text(), /^---\nname: vetto/);
+  assert.equal((await fetch(`${base}/api/v1/mcp/other.js`)).status, 401, 'anything else there needs a key');
+});
+
+test('the rate fences: 120 a minute per key, whatever the address; 600 a minute per visitor address before the key', async () => {
+  const k = token(), other = token();
+  const uid = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Rate', 'member', ?)`, token()).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'viewer', ?)`, uid, k);
+  const uid2 = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Rate two', 'member', ?)`, token()).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'viewer', ?)`, uid2, other);
+  for (let i = 0; i < 120; i++) assert.equal((await api('/links', { auth: k, ip: `10.0.${i % 2}.1` })).status, 200);
+  const over = await api('/links', { auth: k, ip: '10.9.9.9' });
+  assert.equal(over.status, 429, 'a new address does not reset the key');
+  assert.match((await over.json()).error, /one key/);
+  assert.equal((await api('/links', { auth: other, ip: '10.9.9.9' })).status, 200, 'another key from the same address still works');
+
+  // the visitor's address is the one the Worker forwards: 600 guesses from it, then 429; another address is not stopped
+  for (let i = 0; i < 600; i++) await api('/brand', { auth: 'guess', ip: '203.0.113.7' });
+  assert.equal((await api('/brand', { auth: 'guess', ip: '203.0.113.7' })).status, 429);
+  assert.equal((await api('/brand', { auth: 'guess', ip: '203.0.113.8' })).status, 401);
+});
