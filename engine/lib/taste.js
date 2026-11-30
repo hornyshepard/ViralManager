@@ -61,6 +61,7 @@ export const KINDS = {
   store_text: 'a proposed App Store text',
   hook: 'a hook from the hook matrix',
   brand_stage: 'a stage of the test file (research to content)',
+  studio_piece: 'a Studio picture or clip (made from the chat, Vetto MCP)',
 };
 const VERB = { no: 'No to', edit: 'Changed', yes: 'Yes to' };
 

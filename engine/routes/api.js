@@ -21,11 +21,18 @@
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
+// The brand's creative material (lib/brand-material.js, 30 Nov 2026), what the Vetto MCP mirrors for the creative skills:
+//   GET  /api/v1/material                 every file: { path, size, updated }, and the folders it may hold
+//   GET  /api/v1/material/file?path=…     one file;  PUT the same address with the bytes: a new file or version;  DELETE it
+// The taste log (lib/taste.js) for the chat: what the team said yes or no to, and why.
+//   GET  /api/v1/taste                    { lines: the recent reasons, rows: one kind's verdicts (?kind=studio_piece) }
+//   POST /api/v1/taste                    { verdict: yes|no|edit, what, reason?, kind? (default studio_piece) }
 // Viewers read; owners and editors write. Nothing here posts or starts an ad; money is spent only by the paid scan,
 // and only on the owner's word.
 // Cloudflare Access must let /api/v1/* through (system/CLOUDFLARE.md, the public paths): the key is the lock.
-import { Router } from 'express';
-import { one, today } from '../lib/db.js';
+import fs from 'node:fs';
+import { Router, raw } from 'express';
+import { one, all, today } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
@@ -36,6 +43,8 @@ import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
+import * as material from '../lib/brand-material.js';
+import * as taste from '../lib/taste.js';
 
 export const apiRouter = Router();
 
@@ -49,7 +58,10 @@ export function keyMember(req) {
 }
 const WRITERS = new Set(['owner', 'editor']);
 
-apiRouter.use('/api/v1', limit({ name: 'api-v1', max: 120, windowMs: 60 * 1000, message: 'Too many calls: at most 120 a minute.' }), (req, res, next) => {
+// Files have their own, larger allowance: mirroring a brand's material is hundreds of small reads.
+const callLimit = limit({ name: 'api-v1', max: 120, windowMs: 60 * 1000, message: 'Too many calls: at most 120 a minute.' });
+const fileLimit = limit({ name: 'api-v1-files', max: 1200, windowMs: 60 * 1000, message: 'Too many file calls: at most 1,200 a minute.' });
+apiRouter.use('/api/v1', (req, res, next) => (req.path === '/material/file' ? fileLimit : callLimit)(req, res, next), (req, res, next) => {
   let m = null;
   try { m = keyMember(req); } catch { m = null; }  // no brand for the key: lib/brand-request.js let it through without one
   if (!m) return res.status(401).json({ ok: false, error: 'No valid key. Make one on Signal → Experiments, then send it as Authorization: Bearer <key>.' });
@@ -180,5 +192,37 @@ apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
     then: 'After the marks, POST /api/v1/scan/:id/update has Vetto write what it found again without what was vetoed.' });
 }));
 apiRouter.post('/api/v1/scan/:id/update', wrap((req, res) => ok(res, { scan: scanOut(scans.rewrite(req.params.id, B())) })));
+
+// ---------------------------------------------------------------- the creative material and the taste log
+apiRouter.get('/api/v1/material', wrap((req, res) => {
+  const files = material.list(B());
+  ok(res, { files, count: files.length, bytes: files.reduce((n, f) => n + f.size, 0), folders: material.ROOTS, max_file_bytes: material.MAX_FILE });
+}));
+apiRouter.get('/api/v1/material/file', wrap((req, res) => {
+  const file = material.fileFor(req.query.path, B());
+  if (!fs.existsSync(file)) return res.status(404).json({ ok: false, error: 'No such file.' });
+  res.set('Content-Type', 'application/octet-stream');
+  res.set('Content-Disposition', 'attachment');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.sendFile(file, { dotfiles: 'deny', headers: { 'Cache-Control': 'no-store' } });
+}));
+apiRouter.put('/api/v1/material/file', raw({ type: () => true, limit: material.MAX_FILE }), wrap((req, res) => {
+  ok(res, { saved: material.save(req.query.path, req.body, B()) });
+}));
+apiRouter.delete('/api/v1/material/file', wrap((req, res) => ok(res, { removed: material.remove(req.query.path, B()) })));
+
+apiRouter.get('/api/v1/taste', wrap((req, res) => {
+  const kind = String(req.query.kind || 'studio_piece').slice(0, 40);
+  const n = Math.min(Math.max(Number(req.query.limit) || 30, 1), 200);
+  const rows = all(`SELECT t.id, t.verdict, t.what, t.reason, t.created_at AS at, u.name AS who FROM taste_reasons t LEFT JOIN users u ON u.id = t.user_id
+    WHERE t.brand_id = ? AND t.kind = ? ORDER BY t.id DESC LIMIT ?`, B(), kind, n);
+  ok(res, { lines: taste.lines({ limit: n }), kind, rows });
+}));
+apiRouter.post('/api/v1/taste', wrap((req, res) => {
+  const b = req.body || {};
+  if (!String(b.what || '').trim()) throw Object.assign(new Error('Say what was judged (what): the file or the piece, in a few words.'), { status: 400 });
+  const id = taste.record({ kind: b.kind || 'studio_piece', verdict: b.verdict || 'no', what: b.what, reason: b.reason || '', userId: req.member.user_id });
+  ok(res, { recorded: { id, verdict: b.verdict || 'no', what: String(b.what).trim() } });
+}));
 
 apiRouter.use('/api/v1', (req, res) => res.status(404).json({ ok: false, error: `No call ${req.method} ${req.originalUrl}.` }));

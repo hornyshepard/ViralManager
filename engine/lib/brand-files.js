@@ -16,7 +16,7 @@ export const BRANDS_DIR = path.join(DATA_DIR, 'brands');
 // read fallback during the one-week window use it; nothing makes it or writes to it.
 export const LEGACY_UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 // The kinds of file a brand owns, one folder each.
-export const KINDS = ['uploads', 'characters', 'look', 'radar', 'thumbs'];
+export const KINDS = ['uploads', 'characters', 'look', 'radar', 'thumbs', 'material'];
 
 // A brand file that may not be reached: a bad kind, id or name. Routes answer 404.
 export class BrandFileError extends Error {
@@ -63,6 +63,19 @@ export function brandFileForRead(kind, name, id = B()) {
 
 // The brand's uploads folder: renders, finals, statics, slides and every file a person uploads.
 export const uploadDir = (id = B()) => brandDir('uploads', id);
+
+// One file of the brand's creative material (lib/brand-material.js, 30 Nov 2026): unlike the other kinds it keeps the folders
+// the team's skills know (system/characters/frank-mey/face.jpg), so its name is a relative path. Every part of it is
+// checked like a name; the result stays inside brands/<id>/material/.
+export function materialFile(rel, id = B()) {
+  const parts = String(rel ?? '').split('/');
+  if (!parts.length || parts.length > 8) throw new BrandFileError('Not a material path.');
+  parts.forEach(p => { checkName(p); if (p.startsWith('.')) throw new BrandFileError('Not a material path.'); });
+  const base = path.join(root(checkId(id)), 'material');
+  const file = path.join(base, ...parts);
+  if (!path.resolve(file).startsWith(base + path.sep) || !owns(file, id)) throw new BrandFileError('Not a file of this brand.');
+  return file;
+}
 
 // The R2 key of a brand file: brands/<id>/<kind>/<name>.
 export function keyOf(kind, name, id) {
