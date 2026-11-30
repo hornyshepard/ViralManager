@@ -59,9 +59,9 @@
         "PUBLIC_BASE_URL": "https://staging.vetto.world",
         "R2_BUCKET": "vetto-staging",
         "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
-        // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token
-        // (the secret ENGINE_KB_TOKEN, for the English edition; without it the Romanian one is read).
-        "ENGINE_KB_SYNC": "off",
+        // No TikTok keys are set on staging, so it never posts. The ADC knowledge base is pulled from GitHub (both editions
+        // are public since Nov 2026, so no token): the test file's method per stage and Vetto's proposals read its notes.
+        "ENGINE_KB_SYNC": "on",
         "ENGINE_CAP_200_MOVE": "on",
         "EMAIL_FROM": "Vetto <login@mail.vetto.world>",
         // Email goes out through Cloudflare Email Sending (src/mail-relay.js), not Resend: no EMAIL_API_KEY needed.
