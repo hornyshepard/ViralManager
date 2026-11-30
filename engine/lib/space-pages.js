@@ -8,7 +8,7 @@ export const PAGES = {
     '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour',
     '/onboarding/brand.json', '/onboarding/new-brand', '/onboarding/scan', '/onboarding/scan/:id.json', '/light', '/flows', '/flows/:id', '/flows/api/:id'], // Vetto light (routes/flows.js)
-  core: ['/core', '/core/scan', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
+  core: ['/core', '/core/scan', '/core/test', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
   lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
@@ -45,7 +45,7 @@ export const TYPES = {
   '/onboarding/account': 'J', '/onboarding/brand': 'J',
   '/light': 'C', '/flows': 'C', '/flows/:id': 'G',
   // Core
-  '/core': 'A', '/core/scan': 'H', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
+  '/core': 'A', '/core/scan': 'H', '/core/test': 'H', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
   '/characters': 'B', '/characters/:id': 'E',
   // Lens
   '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/trends': 'C', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',

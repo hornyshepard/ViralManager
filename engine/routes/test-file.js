@@ -1,0 +1,185 @@
+// The test file in the app (lib/stages.js, 30 Nov 2026): the brand's eight stages from research to content, written from
+// Claude (routes/api.js, tools/vetto-mcp), read and decided here. It sits in Core, after "What we found": the research
+// stage starts from the brand scan, and the stages say who the brand is and how its test runs. Measure (the ninth row)
+// is Signal → Experiments, where the numbers are.
+//   GET  /core/test                  one row per stage (status as a dot and a word, version, summary, what is missing, the
+//                                    last update, who saved it); a row opens to the latest version, readable, and its history
+//                                    with every veto's reason (?open=<stage> opens one)
+//   POST /core/test/:stage/decide    { verdict: approved|vetoed, reason, version }: the team's word, through the same
+//                                    stages.decide the API uses, so a veto goes to the taste log. Owner, editor or staff.
+import fs from 'node:fs';
+import path from 'node:path';
+import { Router } from 'express';
+import { requireUser } from '../lib/auth.js';
+import { html, raw, page, pageHead, tabs, BRAND_TABS, flash, chip, localTime } from '../lib/html.js';
+import { one } from '../lib/db.js';
+import * as stages from '../lib/stages.js';
+import * as ex from '../lib/experiments.js';
+
+export const testFileRouter = Router();
+
+const roleOf = req => req.membership?.role ?? null;
+const canDecide = req => ['owner', 'editor', 'staff'].includes(roleOf(req));
+
+const CSS_FILE = path.join(import.meta.dirname, '..', 'public', 'test-file.css');
+const cssVersion = () => { try { return Math.round(fs.statSync(CSS_FILE).mtimeMs).toString(36); } catch { return '0'; } };
+const css = () => raw(`<link rel="stylesheet" href="/static/test-file.css?v=${cssVersion()}">`);
+
+// The state of a stage, as a dot and a word (DESIGN.md, "The Dot And Word Rule").
+const STATUS = { empty: ['', 'Empty'], proposed: ['warn', 'Proposed'], approved: ['ok', 'Approved'], vetoed: ['bad', 'Vetoed'] };
+const statusChip = s => { const [tone, word] = STATUS[s] || ['', s]; return html`<span class="tf-status">${chip(tone, word)}</span>`; };
+
+const LINK = /^https?:\/\/[^\s]+$/i;
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+const ext = href => html`<a href="${href}" target="_blank" rel="noopener noreferrer">${host(href)} ↗</a>`;
+const words = k => { const s = String(k).replace(/_/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : s; };
+const nameOf = id => (id ? one('SELECT name FROM users WHERE id = ?', Number(id))?.name || null : null);
+const savedBy = v => (v.author === 'vetto' ? 'Vetto, its own proposal' : `From the chat${nameOf(v.made_by) ? `, ${nameOf(v.made_by)}` : ''}`);
+
+// ---------------------------------------------------------------- a body, readable
+// Lists and objects become sections, a link becomes a link, a finding is its text with its source after it. Nothing
+// is shown as JSON, past a depth the rest is cut.
+function value(v, depth = 0) {
+  if (v === null || v === undefined || v === '') return html`<span class="muted">–</span>`;
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (typeof v === 'number') return v.toLocaleString('en-GB');
+  if (typeof v === 'string') return LINK.test(v.trim()) ? ext(v.trim()) : v;
+  if (depth > 5) return html`<span class="muted">…</span>`;
+  if (Array.isArray(v)) {
+    if (!v.length) return html`<span class="muted">none</span>`;
+    return html`<ul class="tf-list">${v.map(x => html`<li>${item(x, depth + 1)}</li>`)}</ul>`;
+  }
+  return fields(v, depth + 1);
+}
+function item(x, depth) {
+  if (x && typeof x === 'object' && !Array.isArray(x)) {
+    const keys = Object.keys(x);
+    // a finding, an ad message: the words, then where they come from
+    if ('text' in x && keys.every(k => ['text', 'source', 'brand'].includes(k))) {
+      return html`${x.brand ? html`<b>${x.brand}</b>: ` : ''}${value(x.text, depth)}${x.source ? html` <span class="tf-src">${value(x.source, depth)}</span>` : ''}`;
+    }
+    return fields(x, depth);
+  }
+  return value(x, depth);
+}
+function fields(o, depth) {
+  const entries = Object.entries(o);
+  if (!entries.length) return html`<span class="muted">–</span>`;
+  return html`<dl class="tf-fields">${entries.map(([k, v]) => html`<dt>${words(k)}</dt><dd>${value(v, depth)}</dd>`)}</dl>`;
+}
+const countOf = v => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : null);
+// The top parts of a body, each its own fold. A long body (a research with many findings) opens with every part closed.
+function bodyParts(body) {
+  const entries = Object.entries(body || {});
+  if (!entries.length) return html`<p class="muted">The body is empty.</p>`;
+  const long = JSON.stringify(body).length > 3000;
+  return entries.map(([k, v]) => {
+    const n = countOf(v);
+    return html`<details class="tf-part" ${long ? '' : raw('open')}><summary><b>${words(k)}</b>${n !== null ? html` <span class="muted">${n}</span>` : ''}</summary>
+      <div class="tf-part-body">${Array.isArray(v) || (v && typeof v === 'object') ? value(v) : html`<p>${value(v)}</p>`}</div></details>`;
+  });
+}
+
+// What Vetto added to a version it wrote itself (lib/prompts/stage.js): its recommendations, what it noticed, what it asks.
+function vettoSaid(v) {
+  const x = v.vetto || {};
+  const recs = x.recommendations || [], ins = x.insights || [], qs = x.questions || [];
+  if (!recs.length && !ins.length && !qs.length) return '';
+  return html`<div class="tf-vetto">
+    ${recs.length ? html`<h4>Vetto recommends</h4><ul class="tf-list">${recs.map(r => html`<li>${r.text}${r.why ? html`<small class="muted">Why: ${r.why}</small>` : ''}${r.rests_on ? html`<small class="muted">Rests on: ${r.rests_on}</small>` : ''}</li>`)}</ul>` : ''}
+    ${ins.length ? html`<h4>Vetto noticed</h4><ul class="tf-list">${ins.map(s => html`<li>${s}</li>`)}</ul>` : ''}
+    ${qs.length ? html`<h4>Vetto asks</h4><ul class="tf-list">${qs.map(s => html`<li>${s}</li>`)}</ul>` : ''}
+  </div>`;
+}
+
+// The yes and the veto, on the version shown (so a version saved meanwhile is never decided by mistake).
+function decideForms(req, k, v) {
+  if (!canDecide(req)) return html`<p class="small muted">An owner or an editor approves or vetoes a stage.</p>`;
+  const label = stages.STAGES[k].label;
+  return html`<div class="tf-decide">
+    ${v.status !== 'approved' ? html`<form method="post" action="/core/test/${k}/decide"><input type="hidden" name="version" value="${v.version}">
+      <button type="submit" name="verdict" value="approved" class="small" aria-label="Approve ${label} version ${v.version}">Approve v${v.version}</button></form>` : ''}
+    ${v.status !== 'vetoed' ? html`<form method="post" action="/core/test/${k}/decide" class="tf-veto"><input type="hidden" name="version" value="${v.version}"><input type="hidden" name="verdict" value="vetoed">
+      <label class="tf-why"><span>Why not</span><input name="reason" required maxlength="500" placeholder="In your own words" autocomplete="off"></label>
+      <button type="submit" class="small danger" aria-label="Veto ${label} version ${v.version}">Veto v${v.version}</button></form>` : ''}
+  </div>`;
+}
+
+function historyList(hist) {
+  if (hist.length < 2 && !hist.some(h => h.reason)) return '';
+  return html`<details class="tf-part"><summary><b>History</b> <span class="muted">${hist.length} ${hist.length === 1 ? 'version' : 'versions'}</span></summary>
+    <ol class="tf-history">${hist.map(h => html`<li>
+      <span class="tf-hist-h"><b>v${h.version}</b>${statusChip(h.status)}<span class="meta">${localTime(h.created_at)} · ${savedBy(h)}</span></span>
+      ${h.summary ? html`<span>${h.summary}</span>` : ''}
+      ${h.decided_at ? html`<small class="muted">${STATUS[h.status]?.[1] || h.status} ${localTime(h.decided_at)}${nameOf(h.decided_by) ? ` by ${nameOf(h.decided_by)}` : ''}</small>` : ''}
+      ${h.reason ? html`<small class="tf-reason">Why: ${h.reason}</small>` : ''}
+    </li>`)}</ol></details>`;
+}
+
+// One stage: the row, and when it opens, the latest version and its history.
+function stageRow(req, s, open) {
+  const k = s.stage;
+  const hist = s.status === 'empty' ? [] : stages.history(k);
+  const v = hist[0] || null;
+  const head = html`<span class="tf-n">${s.n}</span>
+    <span class="tf-h"><b>${s.label}</b>${statusChip(s.status)}${s.version ? html`<span class="meta">v${s.version}${s.approved_version && s.approved_version !== s.version ? ` · v${s.approved_version} approved` : ''}</span>` : ''}</span>
+    <span class="tf-sum">${s.summary || html`<span class="muted">${s.status === 'empty' ? 'Nothing saved yet. Claude writes it in the chat.' : 'No summary.'}</span>`}
+      ${v ? html`<small class="muted">${localTime(s.updated_at)} · ${savedBy(v)}</small>` : ''}
+      ${v && v.status === 'vetoed' && v.reason ? html`<small class="tf-reason">Vetoed: ${v.reason}</small>` : ''}
+      ${v && s.missing.length ? html`<small class="tf-missing">Missing: ${s.missing.join(' · ')}</small>` : ''}</span>`;
+  if (!v) return html`<li class="tf-row is-empty" id="s-${k}"><div class="tf-line"><span class="tf-gap"></span>${head}</div></li>`;
+  return html`<li class="tf-row is-${s.status}" id="s-${k}"><details ${open ? raw('open') : ''}><summary class="tf-line">${head}</summary>
+    <div class="tf-open">
+      ${decideForms(req, k, v)}
+      ${s.missing.length ? html`<div class="tf-gaps"><h4>What is missing</h4><ul class="tf-list">${s.missing.map(m => html`<li>${m}</li>`)}</ul></div>` : ''}
+      <h3>Version ${v.version}</h3>
+      ${bodyParts(v.body)}
+      ${vettoSaid(v)}
+      ${v.sources?.length ? html`<details class="tf-part"><summary><b>Sources</b> <span class="muted">${v.sources.length}</span></summary><div class="tf-part-body">${value(v.sources)}</div></details>` : ''}
+      ${v.notes?.length ? html`<p class="small muted">Method notes used: ${v.notes.join(', ')}</p>` : ''}
+      ${v.cost_usd ? html`<p class="small muted">Making it cost ${v.cost_usd.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}.</p>` : ''}
+      ${historyList(hist)}
+    </div></details></li>`;
+}
+
+function measureRow() {
+  let n = 0;
+  try { n = ex.reports().length; } catch { n = 0; }
+  return html`<li class="tf-row" id="s-measure"><div class="tf-line"><span class="tf-gap"></span><span class="tf-n">9</span>
+    <span class="tf-h"><b>Measure</b></span>
+    <span class="tf-sum">Revenue per ad dollar for each batch's arms, and the A/B call of each round.
+      <small class="muted">${n ? `${n} ${n === 1 ? 'experiment' : 'experiments'} in this brand · ` : ''}<a href="/experiments">Open Experiments in Signal</a></small></span></div></li>`;
+}
+
+testFileRouter.get('/core/test', requireUser, (req, res) => {
+  const o = stages.overview();
+  const open = String(req.query.open || '');
+  const count = st => o.stages.filter(s => s.status === st).length;
+  const body = html`${css()}${tabs(BRAND_TABS, req.path)}
+    ${pageHead({ title: 'Test file', lead: 'The brand\'s way from research to content, in eight stages. Claude writes each stage in the chat; here the team reads the latest version and approves or vetoes it. A veto always says why.' })}
+    ${flash(req)}
+    <div class="stats">
+      <div class="stat"><b>${count('approved')} of ${o.stages.length}</b><span>stages approved</span></div>
+      <div class="stat"><b>${count('proposed')}</b><span>waiting for a decision</span></div>
+      <div class="stat"><b>${o.next ? o.next.label : 'None'}</b><span>${o.next ? 'next to work on' : 'every stage approved'}</span></div>
+    </div>
+    <ol class="card tf-rows">${o.stages.map(s => stageRow(req, s, open === s.stage))}${measureRow()}</ol>
+    <p class="small muted">Stages are written from Claude with the Vetto MCP (<code>vetto_save_stage</code>). ${canDecide(req) ? 'A decision here is the same as one in the chat: a veto goes to the taste log, so the next version starts from it.' : 'You can read the file; an owner or an editor decides.'}</p>`;
+  res.send(page(req, 'Test file', body));
+});
+
+testFileRouter.post('/core/test/:stage/decide', requireUser, (req, res) => {
+  const k = String(req.params.stage || '').toLowerCase();
+  const to = (kind, msg) => res.redirect(`/core/test?${stages.STAGES[k] ? `open=${k}&` : ''}${kind}=${encodeURIComponent(msg)}${stages.STAGES[k] ? `#s-${k}` : ''}`);
+  if (!canDecide(req)) return to('err', 'Only the brand\'s owner or an editor approves or vetoes a stage.');
+  const b = req.body || {};
+  try {
+    const r = stages.decide(k, { verdict: b.verdict, reason: b.reason, version: b.version || null }, req.user.id);
+    const d = r.decided;
+    const label = stages.STAGES[k].label;
+    if (d.status === 'vetoed') return to('ok', `Vetoed ${label} v${d.version}. The reason is in the taste log.`);
+    to('ok', `Approved ${label} v${d.version}.${r.approved_with_gaps ? ` Still missing: ${r.approved_with_gaps.length}.` : ''}`);
+  } catch (e) {
+    to('err', e.message || 'The decision was not saved.');
+  }
+});
