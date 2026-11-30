@@ -72,7 +72,9 @@ the job folder instead of doing those steps yourself; paid calls always stay in 
 ## Hard limits
 
 - **No paid call without a yes in chat for that call.** The script refuses to call without `--go`. Report the real
-  total after (`studio.py spend`). A retry that fixes your own prompt mistake is part of the same yes; say so.
+  total after (`studio.py spend`). Name the brand (`--brand SLUG`, once per job): with `--go` the script asks Vetto
+  whether the brand's cap allows the call and writes the cost into Vetto after it (`system/COST-RECORD.md`). If Vetto
+  says no, or cannot be reached, stop and tell the team; `VETTO_COST=off` only after their yes for that. A retry that fixes your own prompt mistake is part of the same yes; say so.
 - **Real people:** Seedance refuses inputs that show a real person. Do not blur, mask or disguise a person to get
   past a filter (decided twice, 11 and 15 Oct 2026). Use `swap` (Kling) or a still frame instead.
 - Someone else's video as a source: say in one line if it is not clear we may use it; suggest the TikTok library

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Vetto Studio: a reference in, pictures and video out, built on what we already have.
 
-One folder per job in creative/studio/<date>-<slug>/ (main checkout, not in git):
+One folder per job in creative/studio/<date>-<slug>/ (main checkout; notes and job.json in git, media stays local):
   ref/       what the team sent (photos, videos, a downloaded TikTok/IG link)
   look/      free, local: video info, a contact sheet, key frames
   out/       what was generated
   job.json   brief, every call (model, prompt, refs, cost), every yes/no
 
 Free commands:
-  studio.py new  REF [REF ...] --brief "..." [--slug name]   start a job (REF = file or https link)
+  studio.py new  REF [REF ...] --brief "..." [--slug name] [--brand SLUG]   start a job (REF = file or https link)
   studio.py look JOB                                          info + contact sheet + key frames of every video in ref/
   studio.py frame JOB VIDEO SECONDS                           one full-size frame into look/
   studio.py assets [--all]                                    what is already built: characters, props, approved refs, past picks, past no's
@@ -17,7 +17,11 @@ Free commands:
   studio.py spend                                             what the studio spent, today and this month
   studio.py jobs                                              recent jobs and where each stands
 
-Paid commands print the estimate and stop. They call the provider ONLY with --go, after a yes in chat:
+Paid commands print the estimate and stop. They call the provider ONLY with --go, after a yes in chat. With --go they
+first ask Vetto whether the brand's monthly cap allows it, and after the call write the cost into Vetto (one cost record,
+system/COST-RECORD.md; tools/vetto-cost). The brand: --brand SLUG (kept in job.json), or VETTO_BRAND. VETTO_URL and
+VETTO_KEYS come from the environment or engine/.env. VETTO_COST=off runs without the check; the cost then waits for
+`vetto_cost.py flush`.
   studio.py image JOB --prompt "..." [--ref PATH ...] [--ratio 9:16] [--n 1] [--tag v1] [--go]
       google/nano-banana-pro on Cloudflare, about 0.15 USD per picture, up to 14 refs (keep it to 2-5).
   studio.py video JOB --prompt "..." [--first IMG] [--last IMG] [--ref IMG ...] [--seconds 5] [--model mini|fast|full]
@@ -144,7 +148,27 @@ def next_name(jd, tag, ext):
     return f"{base}-{i}{ext}"
 
 
-def record(jd, entry, usd):
+def vetto_cost():
+    """Vetto's one cost record (system/COST-RECORD.md), from this checkout's tools/vetto-cost."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/vetto-cost"))
+    try:
+        import vetto_cost as vc
+    except ImportError:
+        die("tools/vetto-cost/vetto_cost.py is missing in this checkout: update it before a paid call")
+    return vc
+
+
+def brand_of(a, jd):
+    """The brand the job pays for: --brand (kept in job.json), then job.json, then VETTO_BRAND."""
+    j = load(jd)
+    if getattr(a, "brand", None) and j.get("brand") != a.brand:
+        j["brand"] = a.brand
+        save(jd, j)
+    return getattr(a, "brand", None) or j.get("brand") or os.environ.get("VETTO_BRAND")
+
+
+def record(jd, entry, usd, billed=None):
+    """billed: the provider may have charged for this call (default: it gave a result). Only then Vetto counts it."""
     j = load(jd)
     j.setdefault("calls", []).append(entry)
     save(jd, j)
@@ -152,14 +176,33 @@ def record(jd, entry, usd):
     with open(SPEND, "a") as f:
         f.write(json.dumps({"at": now(), "job": os.path.basename(jd), "model": entry["model"], "usd": round(usd, 3),
                             "ok": "error" not in entry}) + "\n")
+    if billed is None:
+        billed = "error" not in entry
+    if billed:
+        provider = "replicate" if entry.get("kind") == "swap" else "cloudflare"
+        ans = vetto_cost().record(j.get("brand") or os.environ.get("VETTO_BRAND"),
+                                  f"studio: {os.path.basename(jd)} {entry.get('kind', 'call')} ({entry['model']})",
+                                  provider, usd)
+        print("Vetto: cost waits in ~/.vetto/cost-pending.jsonl (run vetto_cost.py flush)" if ans.get("pending")
+              else f"Vetto: counted, this month {(ans.get('cost') or {}).get('month_usd', '?')} USD for the brand")
 
 
-def estimate_and_maybe_stop(a, lines, usd):
+def estimate_and_maybe_stop(a, lines, usd, jd=None):
     print("\n".join(lines))
     print(f"\nESTIMATE: about {usd:.2f} USD")
     if not a.go:
         print("Not run. Show this estimate to the team; run again with --go only after a yes in chat.")
         sys.exit(0)
+    vc = vetto_cost()
+    brand = brand_of(a, jd)
+    try:
+        ans = vc.check(brand, usd)
+    except vc.CostError as e:
+        die(f"not run: {e} (VETTO_COST=off runs it without Vetto's check; the cost then waits for flush)")
+    if ans.get("off"):
+        print("Vetto's check is off (VETTO_COST=off): the cost will wait in ~/.vetto/cost-pending.jsonl")
+    else:
+        print(f"Vetto: allowed, the brand's month after this call about {ans.get('after_usd')} of {ans.get('cap_usd')} USD")
 
 
 # ---------- free commands ----------
@@ -192,7 +235,7 @@ def cmd_new(a):
             links.pop(0)["file"] = f"ref/{f}"
         else:
             refs.append({"file": f"ref/{f}"})
-    save(jd, {"job": os.path.basename(jd), "created": now(), "brief": a.brief, "refs": refs,
+    save(jd, {"job": os.path.basename(jd), "created": now(), "brief": a.brief, "brand": a.brand, "refs": refs,
               "parts": None, "plan": None, "calls": [], "picks": []})
     print(rel(jd))
     a.job = jd
@@ -372,7 +415,7 @@ def cmd_image(a):
     usd = NANO[1] * a.n
     estimate_and_maybe_stop(a, [f"model {NANO[0]}, {a.n} picture(s), ratio {ratio}, 2K",
                                 f"refs (in this order, say 'image 1', 'image 2' in the prompt): " +
-                                (", ".join(rel(r) for r in refs) or "none"), f"prompt:\n{a.prompt}"], usd)
+                                (", ".join(rel(r) for r in refs) or "none"), f"prompt:\n{a.prompt}"], usd, jd)
     inp = {"prompt": a.prompt, "aspect_ratio": ratio, "image_size": "2K", "output_format": "jpg"}
     if refs:
         inp["image_input"] = [img_uri(r) for r in refs]
@@ -412,7 +455,7 @@ def cmd_video(a):
     usd = rate * a.seconds
     estimate_and_maybe_stop(a, [f"model {model}, {a.seconds} s at {a.res}, ratio {ratio}, our character in inputs: {a.person}",
                                 f"first frame: {rel(first) if first else '-'}, last frame: {rel(last) if last else '-'}",
-                                f"reference images: {', '.join(rel(r) for r in refs) or '-'}", f"prompt:\n{a.prompt}"], usd)
+                                f"reference images: {', '.join(rel(r) for r in refs) or '-'}", f"prompt:\n{a.prompt}"], usd, jd)
     inp = {"prompt": a.prompt, "duration": a.seconds, "resolution": a.res, "aspect_ratio": ratio, "fps": 24,
            "camera_fixed": False, "generate_audio": False, "watermark": False, "use_virtual_avatar": a.person}
     if first:
@@ -464,7 +507,7 @@ def cmd_swap(a):
     estimate_and_maybe_stop(a, [f"model {model} ({a.kmode}), source {rel(clip)} {d:.1f} s, {fps:.0f} fps",
                                 f"refs: {', '.join(rel(r) for r in refs)}",
                                 "tags: <<<video_1>>> is the source, <<<image_1>>>.. the refs in this order",
-                                f"prompt:\n{a.prompt}"], usd)
+                                f"prompt:\n{a.prompt}"], usd, jd)
     e = env()
     H = {"Authorization": f"Bearer {e['REPLICATE_API_KEY']}", "Content-Type": "application/json", "User-Agent": UA}
     vid = "data:video/mp4;base64," + base64.b64encode(open(clip, "rb").read()).decode()
@@ -481,6 +524,7 @@ def cmd_swap(a):
     entry = {"at": now(), "kind": "swap", "model": model, "mode": a.kmode, "prompt": a.prompt, "source": rel(clip),
              "refs": [rel(r) for r in refs], "usd_estimate": round(usd, 2), "is_ai": True, "human_review": "pending"}
     pred, err = call(f"https://api.replicate.com/v1/models/{model}/predictions", {"input": inp})
+    started = pred is not None   # once Replicate took the job, a failure later may still be billed
     while not err and pred["status"] in ("starting", "processing"):
         time.sleep(8)
         pred, err = call(pred["urls"]["get"])
@@ -499,13 +543,14 @@ def cmd_swap(a):
         print(rel(out), round(time.time() - t0), "s. Put the source sound back if it matters:")
         print(f"  ffmpeg -i {rel(out)} -i {rel(clip)} -map 0:v -map 1:a -c:v copy -c:a aac -shortest OUT.mp4")
     entry["seconds"] = round(time.time() - t0)
-    record(jd, entry, usd)
+    record(jd, entry, usd, billed=started)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = p.add_subparsers(dest="cmd", required=True)
     x = s.add_parser("new"); x.add_argument("refs", nargs="+"); x.add_argument("--brief", required=True); x.add_argument("--slug")
+    x.add_argument("--brand", help="the brand's slug in Vetto: its cap counts this job's paid calls")
     x = s.add_parser("look"); x.add_argument("job")
     x = s.add_parser("frame"); x.add_argument("job"); x.add_argument("video"); x.add_argument("seconds", type=float)
     x = s.add_parser("assets"); x.add_argument("--all", action="store_true")
@@ -516,14 +561,17 @@ def main():
     x = s.add_parser("image"); x.add_argument("job"); x.add_argument("--prompt", required=True)
     x.add_argument("--ref", action="append", default=[]); x.add_argument("--ratio", choices=RATIOS)
     x.add_argument("--n", type=int, default=1); x.add_argument("--tag", default="img"); x.add_argument("--go", action="store_true")
+    x.add_argument("--brand", help="the brand's slug in Vetto (kept in job.json)")
     x = s.add_parser("video"); x.add_argument("job"); x.add_argument("--prompt", required=True)
     x.add_argument("--first"); x.add_argument("--last"); x.add_argument("--ref", action="append", default=[])
     x.add_argument("--seconds", type=int, default=5); x.add_argument("--model", choices=SEEDANCE, default="mini")
     x.add_argument("--ratio", choices=RATIOS); x.add_argument("--res", default="720p", choices=["480p", "720p", "1080p"])
     x.add_argument("--person", action="store_true"); x.add_argument("--tag", default="vid"); x.add_argument("--go", action="store_true")
+    x.add_argument("--brand", help="the brand's slug in Vetto (kept in job.json)")
     x = s.add_parser("swap"); x.add_argument("job"); x.add_argument("--video", required=True); x.add_argument("--prompt", required=True)
     x.add_argument("--ref", action="append", default=[]); x.add_argument("--kmode", choices=["pro", "standard"], default="pro")
     x.add_argument("--tag", default="swap"); x.add_argument("--go", action="store_true")
+    x.add_argument("--brand", help="the brand's slug in Vetto (kept in job.json)")
     a = p.parse_args()
     if getattr(a, "prompt", "") and a.prompt.startswith("@"):
         a.prompt = open(resolve(a.prompt[1:])).read().strip()

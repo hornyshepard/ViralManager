@@ -1,0 +1,72 @@
+# One cost record
+
+Status: design, 30 Nov 2026 (task S5 of the week plan "Sistemul în ordine"). Only the shared helper and the Studio
+hook are built (`tools/vetto-cost/`, `.agents/skills/vetto-studio/scripts/studio.py`); the rest waits for a yes.
+
+## The problem
+
+Money for generation leaves from six places, and each keeps its own log. Vetto's brand cap (`engine/lib/spend.js`)
+sees only two of them: the engine's own work and what a Claude chat reports with `vetto_cost`. So the cap can say
+"80 of 200 USD" while the Studio, the video engine and the remakes have spent more on the same brand this month.
+
+## The rule
+
+Vetto is the one record. Every path that pays a provider for a brand does two calls to the brand's API:
+
+1. **Before** the paid call, after the person's yes: `POST /api/v1/spend/check {usd}` (MCP: `vetto_spend_check`).
+   `allowed: false` stops the call and shows `why` (the brand's cap is reached).
+2. **After** it: `POST /api/v1/costs {what, provider, usd, stage?}` (MCP: `vetto_cost`). It lands in `outside_costs`
+   (`engine/lib/stages.js addCost`) and counts in `spend.brandMonth()` under the same cap.
+
+The local logs stay: they are the job's detail (which file, which prompt, which take). They are no longer the money
+record.
+
+Details every path follows:
+
+- **What it costs.** The provider's real charge when the answer gives it, else the published-rate estimate. A call that
+  failed after it started counts at its estimate, as `spend.js` does for builds that gave no video ("may have been
+  charged"). A call refused before it ran (HTTP 4xx, no credit) counts 0 and is not written.
+- **`what`.** `<path>: <job> <kind> (<model>)`, e.g. `studio: 20261130-frank-window image (google/nano-banana-pro)`.
+  `provider` is who was paid: `cloudflare`, `replicate`, `treg`, `openai`, …
+- **The brand.** Each job names its brand slug (the `/b/<slug>/` in Vetto's address). No brand, no paid call.
+- **The key.** One Vetto key per brand (Signal → Experiments → Claude's key), given as `VETTO_URL` and
+  `VETTO_KEYS="slug=key,slug=key"`, the same two variables as the Vetto MCP (`tools/vetto-mcp/README.md`). Scripts on the
+  Mac read them from the environment, then from `engine/.env` of the main checkout (git-ignored). Never in a repository.
+  Cloudflare Access: the `/api/v1/*` bypass path, or `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET`.
+- **When Vetto cannot be reached.** The check is not skipped silently: the paid call stops and says so. The person may
+  run it anyway with `VETTO_COST=off`; then the cost is written to `~/.vetto/cost-pending.jsonl` and sent later with
+  `vetto_cost.py flush`. A failed write after a paid call goes to the same file; the money is never lost from the record.
+- **Never twice.** The engine's own paid work is already counted inside Vetto (below, path 1). It must never also call
+  `/costs`.
+
+## The six paths
+
+| # | Path | Where it logs today | Under the cap today | Smallest change |
+|---|---|---|---|---|
+| 1 | **Engine lib** (`engine/lib`: productions and their Hypit builds, `pictures.js`, `images.js`, `character-swap.js`, Claude text, brand scan through treg, trends) | SQLite: `productions`, `spent_builds`, `pictures`, swaps, the generation log | Yes: `spend.guard()` before, `spend.brandMonth()` counts it | None. This is the record. |
+| 2 | **Studio** (`.agents/skills/vetto-studio/scripts/studio.py`) | `creative/studio/spend.jsonl` and each `job.json` `calls` | No | **Built.** `--brand` on paid commands (or `brand` in `job.json`, or `VETTO_BRAND`); with `--go` it asks `check` first and writes `record` in `record()`. |
+| 3 | **Video engine** (`~/Projects/vetto-video-engine`: `engine/replicate.py run`, `engine/ailook.py make/redo_shot`, `engine/cartoon.py spend()`) | `cartoon.json` `spend` per cartoon; `ailook` returns `paid` to `server.py`; `replicate.py` nothing of its own | No; `server.py` has its own per-job cap (`cap_usd`) | Copy `tools/vetto-cost/vetto_cost.py` into `engine/`. `check` where the page's yes is taken (`server.py` "Say yes to the cost first", `do_ai_video`), `record` inside `cartoon.spend()` and after each `ailook` paid step. The project picks its brand. Alina's repository: her yes first (S3). |
+| 4 | **New-person remake** (`~/Projects/new-person-remake/scripts/new_person.py`) | `<job>/manifest-calls.json` (`spent()` sums it) | No | Same helper, called by path from the main checkout (as `studio.py` reads `engine/.env`): `check` at the `--yes` gate, `record` where a call is appended to `manifest-calls.json`. Own repository: Dumitru's yes. |
+| 5 | **Hypit by hand** (`hypit` CLI, `production/hypit`) outside the engine (promo films, cartoons) | Nothing but the Cloudflare dashboard | No | No hook in the CLI. The `hypit` skill says: `vetto_cost.py check --brand … --usd <estimate>` before `hypit build`, `vetto_cost.py record` after it. When the engine runs Hypit it is path 1. |
+| 6 | **vetto-creative MCP** (`~/Projects/vetto-creative/mcp/generate.mjs`, `vetto_generate`) | `~/Vetto/spend.jsonl` (`VETTO_OUT`) | Half: it already writes `/costs` after a job, but does not check before | Add `POST /spend/check {usd}` at the yes step, before the provider call. Another session is building it: after that session is done. |
+
+The Claude chat itself (Vetto MCP: `vetto_spend_check`, then `vetto_cost`) already follows the rule.
+
+## The helper
+
+`tools/vetto-cost/vetto_cost.py`, Python standard library only, one file so another repository can copy it:
+
+```bash
+python3 tools/vetto-cost/vetto_cost.py check --brand hongry-royalty --usd 0.45
+python3 tools/vetto-cost/vetto_cost.py record --brand hongry-royalty --usd 0.45 --provider cloudflare --what "studio: … image (google/nano-banana-pro)"
+python3 tools/vetto-cost/vetto_cost.py flush      # send what waited in ~/.vetto/cost-pending.jsonl
+```
+
+From Python: `import vetto_cost; vetto_cost.check(brand, usd)`, `vetto_cost.record(brand, what, provider, usd)`.
+
+## Later, in the engine (not built)
+
+- A `ref` on `outside_costs` (unique per brand), so a retried write is not counted twice. Today a retry after a lost
+  answer can double a line; the `what` text makes it visible in `vetto_spend`.
+- A `source` column (studio, video-engine, remake, hypit, creative, chat) so `/stage/spend` can show the month by path.
+  Until then the path is the first word of `what`.
