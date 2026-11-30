@@ -1,0 +1,330 @@
+{
+ "by": "claude",
+ "shots": [
+  {
+   "id": "shot_001",
+   "time": "0.00-0.70",
+   "label_probs": {
+    "live_action": 0.95,
+    "ai_video": 0.05
+   },
+   "image_source": "photo",
+   "evidence": [
+    "Not a real cut: the tool's cut at 0.7 s is the fast hand swing to the forehead and motion blur; one continuous take",
+    "Native 30fps phone selfie: handheld shake, real motion blur on the fast hand moves",
+    "Real hand anatomy: five fingers, short natural nails; the rose-gold watch keeps its shape",
+    "Airport roof trusses and the people in the background move with real parallax",
+    "Grey disc with a small photo inside fixed at the frame centre (DansUGC preview mark)"
+   ],
+   "description": "Front-camera selfie, close-up of a young man in an airport terminal, navy knit sweater knotted over his shoulders. He gasps with mouth wide open and slaps his hand up to his forehead. Part of one continuous 5 s take.",
+   "narrative": {
+    "role": "hook",
+    "point": "The panic of realising you forgot something at the airport."
+   },
+   "embedded_assets": [
+    {
+     "kind": "real_footage",
+     "is_real_material": true,
+     "what": "the whole clip is the creator's own phone footage (licensed stock UGC)"
+    }
+   ],
+   "ai_edits": [],
+   "same_clip_as": null,
+   "aspects": {
+    "framing": {
+     "shot_size": "close-up to medium close-up",
+     "camera_angle": "eye level, slightly below, selfie arm's length",
+     "composition": "face centred, upper half of the frame"
+    },
+    "camera": {
+     "camera_support": "handheld selfie, front camera, lively handheld",
+     "lens": "phone front camera wide (~24mm equiv)",
+     "speed": "real time"
+    },
+    "lighting": {
+     "location": "indoor airport terminal, daytime",
+     "key_light": "soft daylight from the glass roof above",
+     "light_quality": "soft, bright",
+     "fill_light": "ambient bounce from the white hall",
+     "rim_light": "none",
+     "catchlight": "broad, from the bright roof",
+     "practicals": "warm pendant lamps of a cafe behind on the left",
+     "color_temp": "neutral daylight",
+     "lighting_setup": "ambient daylight"
+    },
+    "grade": {
+     "color_grade": "none, phone default"
+    }
+   },
+   "performance": {
+    "who": "young man, about 20",
+    "emotion": "panic at realising he forgot something, then remembering and relief",
+    "intensity": "high at the start, calming to low at the end",
+    "face": "panic: brows shoot up and the forehead wrinkles, eyes wide, mouth wide open in a gasp; then eyes squeeze shut with the hand on the forehead (an 'oh no' groan); the 'wait' moment: eyes roll up to the ceiling, mouth half open, then head tilts back with eyes half closed and lips pressed in a thinking line; relief: eyes close, lips closed and relaxed, then a calm, slightly sheepish look back at the lens with heavy half-lidded eyes",
+    "body": "right after the gasp his hand slaps up to his forehead and grips his hair, head tips sideways; the hand slides off and the index finger shoots up next to his face ('wait!') while the head tips back; then the hand drops flat onto his upper chest below the throat and stays there, shoulders relax",
+    "arc": [
+     "0.0-0.3s gasp: eyes wide, brows high, mouth wide open, hands low",
+     "0.3-1.0s hand flies to the forehead and grips the hair, mouth still wide open, forehead wrinkled, eyes wide",
+     "1.0-2.2s hand stays on the forehead, eyes squeeze shut, head tips to the side, mouth open in a groan",
+     "2.2-2.6s hand comes off, eyes open and roll up, mouth open, index finger rising beside the face",
+     "2.6-3.5s index finger up, head tilted back, chin up, eyes half closed looking up, lips pressed: remembering",
+     "3.5-4.0s head comes down, eyes close, hand moves flat onto the upper chest",
+     "4.0-5.0s relief: hand resting on the chest, calm face, lips closed, half-lidded eyes back on the lens"
+    ],
+    "voice": "no speech visible beyond the open-mouth gasp",
+    "key": true,
+    "move": "",
+    "movers": 1,
+    "full_body": false,
+    "backdrop": "airport terminal",
+    "en": "Young man in an airport gasps, slaps his forehead (forgot something), then raises a finger as he remembers, and puts his hand on his chest in relief."
+   }
+  },
+  {
+   "id": "shot_002",
+   "time": "0.70-1.07",
+   "label_probs": {
+    "live_action": 0.95,
+    "ai_video": 0.05
+   },
+   "image_source": "photo",
+   "evidence": [
+    "Same take as shot_001 continuing (fast hand move, not a cut)",
+    "Native 30fps phone selfie: handheld shake, real motion blur on the fast hand moves",
+    "Real hand anatomy: five fingers, short natural nails; the rose-gold watch keeps its shape",
+    "Airport roof trusses and the people in the background move with real parallax",
+    "Grey disc with a small photo inside fixed at the frame centre (DansUGC preview mark)"
+   ],
+   "description": "Same continuous take: hand on his forehead gripping the hair, mouth wide open, eyes wide.",
+   "narrative": {
+    "role": "hook",
+    "point": "Panic holds."
+   },
+   "embedded_assets": [
+    {
+     "kind": "real_footage",
+     "is_real_material": true,
+     "what": "the whole clip is the creator's own phone footage (licensed stock UGC)"
+    }
+   ],
+   "ai_edits": [],
+   "same_clip_as": null,
+   "aspects": {
+    "framing": {
+     "shot_size": "close-up to medium close-up",
+     "camera_angle": "eye level, slightly below, selfie arm's length",
+     "composition": "face centred, upper half of the frame"
+    },
+    "camera": {
+     "camera_support": "handheld selfie, front camera, lively handheld",
+     "lens": "phone front camera wide (~24mm equiv)",
+     "speed": "real time"
+    },
+    "lighting": {
+     "location": "indoor airport terminal, daytime",
+     "key_light": "soft daylight from the glass roof above",
+     "light_quality": "soft, bright",
+     "fill_light": "ambient bounce from the white hall",
+     "rim_light": "none",
+     "catchlight": "broad, from the bright roof",
+     "practicals": "warm pendant lamps of a cafe behind on the left",
+     "color_temp": "neutral daylight",
+     "lighting_setup": "ambient daylight"
+    },
+    "grade": {
+     "color_grade": "none, phone default"
+    }
+   },
+   "performance": {
+    "who": "young man, about 20",
+    "emotion": "panic at realising he forgot something, then remembering and relief",
+    "intensity": "high at the start, calming to low at the end",
+    "face": "panic: brows shoot up and the forehead wrinkles, eyes wide, mouth wide open in a gasp; then eyes squeeze shut with the hand on the forehead (an 'oh no' groan); the 'wait' moment: eyes roll up to the ceiling, mouth half open, then head tilts back with eyes half closed and lips pressed in a thinking line; relief: eyes close, lips closed and relaxed, then a calm, slightly sheepish look back at the lens with heavy half-lidded eyes",
+    "body": "right after the gasp his hand slaps up to his forehead and grips his hair, head tips sideways; the hand slides off and the index finger shoots up next to his face ('wait!') while the head tips back; then the hand drops flat onto his upper chest below the throat and stays there, shoulders relax",
+    "arc": [
+     "0.0-0.3s gasp: eyes wide, brows high, mouth wide open, hands low",
+     "0.3-1.0s hand flies to the forehead and grips the hair, mouth still wide open, forehead wrinkled, eyes wide",
+     "1.0-2.2s hand stays on the forehead, eyes squeeze shut, head tips to the side, mouth open in a groan",
+     "2.2-2.6s hand comes off, eyes open and roll up, mouth open, index finger rising beside the face",
+     "2.6-3.5s index finger up, head tilted back, chin up, eyes half closed looking up, lips pressed: remembering",
+     "3.5-4.0s head comes down, eyes close, hand moves flat onto the upper chest",
+     "4.0-5.0s relief: hand resting on the chest, calm face, lips closed, half-lidded eyes back on the lens"
+    ],
+    "voice": "no speech visible beyond the open-mouth gasp",
+    "key": true,
+    "move": "",
+    "movers": 1,
+    "full_body": false,
+    "backdrop": "airport terminal",
+    "en": "Young man in an airport gasps, slaps his forehead (forgot something), then raises a finger as he remembers, and puts his hand on his chest in relief."
+   }
+  },
+  {
+   "id": "shot_003",
+   "time": "1.07-5.00",
+   "label_probs": {
+    "live_action": 0.94,
+    "ai_video": 0.06
+   },
+   "image_source": "photo",
+   "evidence": [
+    "Same take as shot_001 continuing; the tool's ai_video guess comes from the fast motion and blur, real skin, hands and watch stay stable",
+    "Native 30fps phone selfie: handheld shake, real motion blur on the fast hand moves",
+    "Real hand anatomy: five fingers, short natural nails; the rose-gold watch keeps its shape",
+    "Airport roof trusses and the people in the background move with real parallax",
+    "Grey disc with a small photo inside fixed at the frame centre (DansUGC preview mark)"
+   ],
+   "description": "Same continuous take: eyes squeeze shut with the hand on the forehead, then the hand comes off, index finger up and head tipped back as he remembers, then the hand rests flat on his chest in relief while he looks back at the lens. A rose-gold watch with a black dial and black strap shows on his wrist.",
+   "narrative": {
+    "role": "payoff",
+    "point": "He remembers: relief (the product placeholder would solve the forgotten thing)."
+   },
+   "embedded_assets": [
+    {
+     "kind": "real_footage",
+     "is_real_material": true,
+     "what": "the whole clip is the creator's own phone footage (licensed stock UGC)"
+    }
+   ],
+   "ai_edits": [],
+   "same_clip_as": null,
+   "aspects": {
+    "framing": {
+     "shot_size": "close-up to medium close-up",
+     "camera_angle": "eye level, slightly below, selfie arm's length",
+     "composition": "face centred, upper half of the frame"
+    },
+    "camera": {
+     "camera_support": "handheld selfie, front camera, lively handheld",
+     "lens": "phone front camera wide (~24mm equiv)",
+     "speed": "real time"
+    },
+    "lighting": {
+     "location": "indoor airport terminal, daytime",
+     "key_light": "soft daylight from the glass roof above",
+     "light_quality": "soft, bright",
+     "fill_light": "ambient bounce from the white hall",
+     "rim_light": "none",
+     "catchlight": "broad, from the bright roof",
+     "practicals": "warm pendant lamps of a cafe behind on the left",
+     "color_temp": "neutral daylight",
+     "lighting_setup": "ambient daylight"
+    },
+    "grade": {
+     "color_grade": "none, phone default"
+    }
+   },
+   "performance": {
+    "who": "young man, about 20",
+    "emotion": "panic at realising he forgot something, then remembering and relief",
+    "intensity": "high at the start, calming to low at the end",
+    "face": "panic: brows shoot up and the forehead wrinkles, eyes wide, mouth wide open in a gasp; then eyes squeeze shut with the hand on the forehead (an 'oh no' groan); the 'wait' moment: eyes roll up to the ceiling, mouth half open, then head tilts back with eyes half closed and lips pressed in a thinking line; relief: eyes close, lips closed and relaxed, then a calm, slightly sheepish look back at the lens with heavy half-lidded eyes",
+    "body": "right after the gasp his hand slaps up to his forehead and grips his hair, head tips sideways; the hand slides off and the index finger shoots up next to his face ('wait!') while the head tips back; then the hand drops flat onto his upper chest below the throat and stays there, shoulders relax",
+    "arc": [
+     "0.0-0.3s gasp: eyes wide, brows high, mouth wide open, hands low",
+     "0.3-1.0s hand flies to the forehead and grips the hair, mouth still wide open, forehead wrinkled, eyes wide",
+     "1.0-2.2s hand stays on the forehead, eyes squeeze shut, head tips to the side, mouth open in a groan",
+     "2.2-2.6s hand comes off, eyes open and roll up, mouth open, index finger rising beside the face",
+     "2.6-3.5s index finger up, head tilted back, chin up, eyes half closed looking up, lips pressed: remembering",
+     "3.5-4.0s head comes down, eyes close, hand moves flat onto the upper chest",
+     "4.0-5.0s relief: hand resting on the chest, calm face, lips closed, half-lidded eyes back on the lens"
+    ],
+    "voice": "no speech visible beyond the open-mouth gasp",
+    "key": true,
+    "move": "",
+    "movers": 1,
+    "full_body": false,
+    "backdrop": "airport terminal",
+    "en": "Young man in an airport gasps, slaps his forehead (forgot something), then raises a finger as he remembers, and puts his hand on his chest in relief."
+   }
+  }
+ ],
+ "aspects": {
+  "camera": {
+   "setups": "one selfie set-up",
+   "gear_guess": "iPhone front camera"
+  },
+  "lighting": {
+   "lighting_overall": "bright soft daylight under a glass roof"
+  },
+  "grade": {
+   "grade_overall": "phone default"
+  },
+  "editing": {
+   "editing": "single continuous take, no cuts (the detector's cuts at 0.7 and 1.07 s are fast hand motion)"
+  },
+  "format": {
+   "format": "UGC reaction b-roll for travel app ads"
+  }
+ },
+ "story": {
+  "summary": "At the airport a young man panics because he forgot something, then remembers and is relieved.",
+  "hook": "Open-mouth gasp at frame 0 and the hand slap to the forehead within half a second.",
+  "highlights": [
+   "Hand to forehead + squeezed eyes reads as instant 'oh no'",
+   "Finger up at 2.5 s is the 'wait...' turn",
+   "Hand on chest at 3.7 s lands the relief"
+  ]
+ },
+ "cast": {
+  "style": "native phone UGC, no grade",
+  "characters": [
+   {
+    "id": "A",
+    "name": "the traveller",
+    "kind": "human",
+    "look": "young man about 20, fair skin, clean-shaven, wavy light-brown to dark-blonde hair in a middle-parted curtain cut down to the ears; navy cable-knit sweater knotted over the shoulders over a plain navy crew-neck t-shirt; rose-gold watch with a black dial and black strap on the wrist; short natural nails",
+    "role": "panics then remembers",
+    "voice": "",
+    "shots": [
+     1,
+     2,
+     3
+    ]
+   }
+  ],
+  "scenes": [
+   {
+    "id": "S1",
+    "where": "airport terminal hall with a steel truss glass roof, a big curved white wall with black blackletter lettering, a cafe with warm pendant lamps and plants, seated travellers, departure screens",
+    "when": "day",
+    "look": "bright soft daylight, white and grey",
+    "shots": [
+     1,
+     2,
+     3
+    ]
+   }
+  ],
+  "props": [
+   {
+    "name": "rose-gold watch with a black dial and black strap",
+    "note": "on the wrist of the hand that goes to the head and chest",
+    "shots": [
+     1,
+     2,
+     3
+    ]
+   },
+   {
+    "name": "navy cable-knit sweater knotted over the shoulders",
+    "note": "over a navy t-shirt",
+    "shots": [
+     1,
+     2,
+     3
+    ]
+   }
+  ]
+ },
+ "packaging": {
+  "stickers": [],
+  "text": [],
+  "missed": [
+   {
+    "what": "a semi-transparent grey disc about a quarter of the frame wide, fixed at the centre of the frame over the mouth and chin, with a small head-and-shoulders photo of a man inside it (DansUGC preview mark)",
+    "kind": "watermark"
+   }
+  ]
+ }
+}

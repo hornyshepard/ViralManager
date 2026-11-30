@@ -1,0 +1,332 @@
+<title>Design în Figma, ce lipsește</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300&display=swap">
+<style>
+/* Layout: one reading column on Vetto paper; four goal cards, then the ranked fixes as pickable rows; one Spectrum action. */
+:root {
+  --paper: #F4F3F0; --white: #FFFFFF; --surface-2: #F8F8F8; --sunken: #EDEDED;
+  --ink: #1C1A1B; --muted: #6B6865; --line: rgba(35,35,35,.09); --line-strong: rgba(35,35,35,.18); --line-field: #868686;
+  --indigo: #421DFC; --tint: #F3F6FF; --tint-ink: #353BA7;
+  --ok: #0E7130; --ok-bg: #E1F7E4; --warn: #974D00; --warn-bg: #FFEDD3; --bad: #AC3229; --bad-bg: #FFE9E5;
+  --serif: "Koh Santepheap", "Iowan Old Style", Georgia, serif;
+  --sans: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --spectrum: linear-gradient(90deg, #FC1D1D, #FEA048, #FCDB1D, #1DFC72, #3CE2FF, #421DFC, #FE48B7);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #1B1A19; --white: #252324; --surface-2: #2C2A2B; --sunken: #322F30;
+  --ink: #EFEDEA; --muted: #A9A5A1; --line: rgba(255,255,255,.10); --line-strong: rgba(255,255,255,.2); --line-field: #8A8784;
+  --indigo: #8F7BFF; --tint: #24243A; --tint-ink: #BFC3FF;
+  --ok: #6FD08F; --ok-bg: #1D3324; --warn: #F0B266; --warn-bg: #3A2B17; --bad: #F08C80; --bad-bg: #3D2220; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #1B1A19; --white: #252324; --surface-2: #2C2A2B; --sunken: #322F30;
+  --ink: #EFEDEA; --muted: #A9A5A1; --line: rgba(255,255,255,.10); --line-strong: rgba(255,255,255,.2); --line-field: #8A8784;
+  --indigo: #8F7BFF; --tint: #24243A; --tint-ink: #BFC3FF;
+  --ok: #6FD08F; --ok-bg: #1D3324; --warn: #F0B266; --warn-bg: #3A2B17; --bad: #F08C80; --bad-bg: #3D2220; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--paper); color: var(--ink); font: 16px/24px var(--sans); }
+.wrap { max-width: 880px; margin: 0 auto; padding-block: 48px 96px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font: 300 clamp(36px, 7vw, 56px)/1.05 var(--serif); letter-spacing: -0.02em; margin: 8px 0 16px; text-wrap: balance }
+h2 { font: 300 28px/36px var(--serif); letter-spacing: -0.01em; margin: 56px 0 8px; text-wrap: balance }
+h3 { font: 500 20px/28px var(--sans); margin: 0 }
+p { margin: 0 0 12px; max-width: 66ch }
+.eyebrow { font: 400 12px/16px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.lead { font-size: 18px; line-height: 28px }
+.muted { color: var(--muted) }
+.small { font-size: 14px; line-height: 20px }
+code { font: inherit; background: var(--sunken); padding: 0 6px; border-radius: 8px; font-size: 14px }
+
+.card { background: var(--white); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); padding: 24px; min-width: 0 }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+@media (max-width: 680px) { .grid2 { grid-template-columns: 1fr } }
+
+.verdict { display: grid; gap: 8px; margin-top: 24px }
+.verdict .card { display: grid; grid-template-columns: 12px 1fr; gap: 12px; align-items: start; padding: 16px 20px }
+.dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; background: var(--muted) }
+.dot.ok { background: var(--ok) } .dot.warn { background: var(--warn) } .dot.bad { background: var(--bad) }
+
+.test { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px }
+@media (max-width: 680px) { .test { grid-template-columns: 1fr } }
+.test .card { padding: 20px }
+.test b { display: block; font-weight: 500; margin-bottom: 4px }
+
+.goal h3 { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap }
+.goal .state { font: 400 12px/16px var(--sans); color: var(--muted) }
+.goal dl { margin: 16px 0 0; display: grid; gap: 12px }
+.goal dt { font: 400 12px/16px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.goal dd { margin: 4px 0 0; font-size: 14px; line-height: 20px }
+.goal ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; line-height: 20px }
+.goal li { margin-bottom: 4px }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
+  font: 400 12px/16px var(--sans); background: var(--surface-2); color: var(--muted); white-space: nowrap }
+.chip.mic { background: var(--ok-bg); color: var(--ok) }
+.chip.mediu { background: var(--warn-bg); color: var(--warn) }
+.chip.mare { background: var(--bad-bg); color: var(--bad) }
+.chip.you { background: var(--tint); color: var(--tint-ink) }
+
+.fixes { display: grid; gap: 12px; margin-top: 24px; counter-reset: fix }
+.fix { display: grid; grid-template-columns: 40px 1fr; gap: 16px; padding: 20px 24px }
+.fix.on { box-shadow: 0 0 0 2px var(--indigo) }
+.num { font: 300 28px/32px var(--serif); color: var(--muted); font-variant-numeric: tabular-nums }
+.fix .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px }
+.fix .tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px }
+.fix p { font-size: 15px; line-height: 22px; margin-bottom: 8px }
+.fix p b { font-weight: 500 }
+.pick { display: inline-flex; align-items: center; gap: 8px; font: 500 14px/20px var(--sans); cursor: pointer; white-space: nowrap;
+  min-height: 44px; padding: 0 4px; user-select: none }
+.pick input { width: 20px; height: 20px; accent-color: var(--indigo); margin: 0; cursor: pointer }
+.pick input:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px }
+@media (max-width: 560px) { .fix { grid-template-columns: 1fr; gap: 4px } .fix .top { flex-direction: column; gap: 4px } }
+
+.ask ol { margin: 8px 0 0; padding-left: 20px }
+.ask li { margin-bottom: 8px }
+
+.bar { position: sticky; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin-top: 32px; display: flex; align-items: center;
+  justify-content: space-between; gap: 16px; flex-wrap: wrap; background: var(--white); border-radius: 999px;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.08); padding: 6px 6px 6px 24px }
+.bar .count { font-size: 14px; color: var(--muted) }
+.primary { position: relative; height: 44px; padding: 0 24px; border-radius: 999px; border: 2px solid transparent; cursor: pointer;
+  font: 500 14px/20px var(--sans); color: var(--ink);
+  background: linear-gradient(var(--white), var(--white)) padding-box, var(--spectrum) border-box }
+.primary:hover { background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, var(--spectrum) border-box }
+.primary:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px }
+#out { width: 100%; margin-top: 12px; min-height: 96px; font: 14px/20px var(--sans); color: var(--ink); background: var(--white);
+  border: 1px solid var(--line-field); border-radius: 16px; padding: 12px }
+.foot { margin-top: 48px; font-size: 13px; line-height: 20px; color: var(--muted) }
+@media (prefers-reduced-motion: no-preference) { .fix { transition: box-shadow .2s ease } }
+</style>
+
+<div class="wrap">
+  <p class="eyebrow">Audit · 26 noiembrie 2026 · doar citit, nimic generat</p>
+  <h1>Design în Figma: ce ne lipsește</h1>
+  <p class="lead">Putem pune piese editabile în Figma de azi. Ce nu avem încă e baza din spatele lor: un kit al brandului în Figma, șabloane pe formate, o verificare după fiecare piesă și, mai ales, alegerile tale pe ce am făcut deja.</p>
+
+  <div class="verdict">
+    <div class="card"><span class="dot warn"></span><div><b>Frumos:</b> pe jumătate. Metoda merge, dar fiecare piesă e desenată de la zero, fără bibliotecă și fără șabloane.</div></div>
+    <div class="card"><span class="dot warn"></span><div><b>Relevant:</b> doar pentru FeedMe. Celelalte branduri n-au nimic vizual strâns.</div></div>
+    <div class="card"><span class="dot warn"></span><div><b>Corect:</b> pe jumătate. Verificăm dacă textul se citește, dar nu și oferta, regulile tale sau ce strică Figma la import.</div></div>
+    <div class="card"><span class="dot bad"></span><div><b>Creativ:</b> blocat. 36 de variante în 3 runde, zero alegeri înregistrate, deci sistemul nu învață gustul tău.</div></div>
+  </div>
+
+  <h2>Testul de azi</h2>
+  <p class="muted">Un test mic, fără să schimb nimic în fișier.</p>
+  <div class="test">
+    <div class="card"><b>DesignAgent: merge</b><span class="small">Conectat la STUDY, pagina Prosus. Poate citi și scrie. Pe pagină sunt 668 de obiecte, <b>0 componente</b> și <b>o singură variabilă</b> (o culoare de ghid).</span></div>
+    <div class="card"><b>Figma oficial: nelogat</b><span class="small">Pluginul Figma oficial așteaptă logarea. El e cel care știe componente, variabile, auto-layout și orice font.</span></div>
+    <div class="card"><b>Dev Mode: oprit</b><span class="small">Citirea din Figma prin Dev Mode cere „Enable Dev Mode MCP Server” în aplicația Figma. Nu e obligatoriu.</span></div>
+  </div>
+
+  <h2>Pe cele patru scopuri</h2>
+  <div class="grid2">
+    <div class="card goal">
+      <h3>Frumos <span class="state">fixuri 2, 3, 4, 7, 10</span></h3>
+      <dl>
+        <div><dt>Avem</dt><dd>Text editabil în fontul real (Lilita One, Onest, TikTok Sans, Anton…), poze și gradienți ajung corect în Figma. Peste 25 de fonturi gratuite în engine, inclusiv echivalente pentru look-urile native TikTok/IG.</dd></div>
+        <div><dt>Lipsește</dt><dd><ul>
+          <li>Bibliotecă în Figma: fără componente, fără variabile, fără stiluri de text.</li>
+          <li>Șabloane pe formate (4:5, 9:16, carusel, 300×250, landing).</li>
+          <li>DesignAgent nu schimbă fontul unui text, nu face auto-layout, centrarea nu ține.</li>
+          <li>Reguli de meserie pentru piese (ierarhie, scară de text, contrast). DESIGN.md e doar pentru aplicație.</li>
+        </ul></dd></div>
+      </dl>
+    </div>
+    <div class="card goal">
+      <h3>Relevant <span class="state">fixuri 1, 3, 6, 8</span></h3>
+      <dl>
+        <div><dt>Avem</dt><dd>Brand book-ul FeedMe (culori, fonturi, fața), faptele ofertei, Frank și Fred cu 80 de poze aprobate, props, Spyglass cu reclame câștigătoare, prototipul Visual Brief cu întrebări în poze.</dd></div>
+        <div><dt>Lipsește</dt><dd><ul>
+          <li>Pasul „strânge tot ce are brandul vizual” (decizia ta din 24 nov) nu există încă nicăieri.</li>
+          <li>Hongry Royalty, brandul afiliat, Nine of Cups: niciun kit vizual.</li>
+          <li>Cele 124 de ilustrații FeedMe lipsesc (zip-ul e în spatele Access).</li>
+          <li>Kitul FeedMe e în cod, nu în Figma.</li>
+        </ul></dd></div>
+      </dl>
+    </div>
+    <div class="card goal">
+      <h3>Corect <span class="state">fixuri 2, 5, 9</span></h3>
+      <dl>
+        <div><dt>Avem</dt><dd><code>check.py</code> (textul se citește, nu iese din cadru), copylint și verificările staticelor din engine (voucherul, „up to”, client AI), excepțiile Vetto pentru antialgorithm (fără logo, fără fața, fără fapte inventate).</dd></div>
+        <div><dt>Lipsește</dt><dd><ul>
+          <li>Piesele din Figma nu trec prin copylint și verificările din engine.</li>
+          <li>Nimeni nu verifică piesa după import: Figma rupe rânduri la un font nou, coboară Anton, taie ultima literă la TikTok Sans.</li>
+          <li>Regulile tale (un singur paint, text alb pe poză) nu sunt bifate automat.</li>
+          <li>Fișierul STUDY amestecă totul pe o pagină, fără status pe piese.</li>
+        </ul></dd></div>
+      </dl>
+    </div>
+    <div class="card goal">
+      <h3>Creativ <span class="state">fixuri 1, 7, 8, 10</span></h3>
+      <dl>
+        <div><dt>Avem</dt><dd>Skill-ul antialgorithm cu regulile Vetto (spune varianta banală, apoi pleacă de la ea cu un motiv), 36 de mișcări în istoric, 3 runde × 12 variante în Figma, baza ADC (29 de note de art direction, 27 despre briefuri).</dd></div>
+        <div><dt>Lipsește</dt><dd><ul>
+          <li>Alegerile tale: fișierul de gust pe care îl citesc agenții (<code>taste.jsonl</code>) nici nu există.</li>
+          <li>Referințe bune pe tip de piesă, legate de flux.</li>
+          <li>Poze noi: desenele din cod au fost respinse de două ori, iar fără poze creativitatea rămâne în text și layout.</li>
+        </ul></dd></div>
+      </dl>
+    </div>
+  </div>
+
+  <h2>Ce reparăm, în ordine</h2>
+  <p class="muted">Bifează ce vrei să facem. Nimic nu se construiește până nu spui da. Costul: mic = câteva ore, mediu = o zi-două, mare = o săptămână sau mai mult.</p>
+
+  <div class="fixes" id="fixes">
+    <div class="card fix" data-id="1">
+      <div class="num">1</div>
+      <div>
+        <div class="top"><h3>Alegerile tale pe cele 36 de variante, într-un jurnal de gust</h3><label class="pick"><input type="checkbox" id="f1"> Da</label></div>
+        <div class="tags"><span class="chip mic">mic</span><span class="chip you">pasul tău, ~15 min</span><span class="chip">creativ</span><span class="chip">relevant</span></div>
+        <p><b>Problema:</b> 3 runde fără niciun da sau nu. Agenții sunt puși să citească un fișier de gust care nu există, deci fiecare rundă nouă pornește tot de la gustul meu.</p>
+        <p><b>Fixul:</b> treci prin cele 4 planșe din STUDY › Prosus și spui da/nu cu un motiv scurt. Le scriu în jurnal, iar runda următoare pleacă de la ele. Fără asta, celelalte fixuri ajută mai puțin.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="2">
+      <div class="num">2</div>
+      <div>
+        <div class="top"><h3>Logarea în pluginul Figma oficial</h3><label class="pick"><input type="checkbox" id="f2"> Da</label></div>
+        <div class="tags"><span class="chip mic">mic</span><span class="chip you">pasul tău, 2 min</span><span class="chip">frumos</span><span class="chip">corect</span></div>
+        <p><b>Problema:</b> azi scriem în Figma doar prin DesignAgent. Nu poate face componente, variabile sau auto-layout, nu schimbă fontul unui text, centrarea nu ține și se blochează peste ~50 de pași odată. De aceea totul trece prin SVG și scripturi.</p>
+        <p><b>Fixul:</b> te loghezi o dată în pluginul Figma prin <code>/mcp</code> într-un terminal cu Claude Code, apoi fac un test mic (o culoare ca variabilă, un text cu stil). DesignAgent rămâne pentru capturi și adnotări.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="3">
+      <div class="num">3</div>
+      <div>
+        <div class="top"><h3>Kitul FeedMe ca bibliotecă în Figma</h3><label class="pick"><input type="checkbox" id="f3"> Da</label></div>
+        <div class="tags"><span class="chip mediu">mediu</span><span class="chip">frumos</span><span class="chip">relevant</span><span class="chip">corect</span></div>
+        <p><b>Problema:</b> culorile, fonturile, fața și personajele există în repo, dar în Figma nu. Fiecare piesă le rescrie de mână, deci un roz greșit sau un font lipsă trece neobservat.</p>
+        <p><b>Fixul:</b> un fișier „FeedMe · Kit” cu culorile ca variabile, stiluri de text (Lilita One, Onest și look-urile native), fața ca piesă blocată care intră doar cu bifa, pozele aprobate Frank/Fred și props. Ilustrațiile intră când ai zip-ul. Cere fixul 2.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="4">
+      <div class="num">4</div>
+      <div>
+        <div class="top"><h3>Șabloane pe formate, cu zonele sigure marcate</h3><label class="pick"><input type="checkbox" id="f4"> Da</label></div>
+        <div class="tags"><span class="chip mediu">mediu</span><span class="chip">frumos</span><span class="chip">corect</span></div>
+        <p><b>Problema:</b> nu avem machete pentru 4:5, 9:16, 1:1, slide de carusel, 300×250 și landing. Zonele unde TikTok și IG pun butoane și text există doar în engine, nu în Figma.</p>
+        <p><b>Fixul:</b> câte un șablon pe format, cu grilă, auto-layout și zonele sigure vizibile, făcut din kit. Variantele noi pornesc din șablon, nu de la zero, deci arată îngrijit chiar și când ideea e îndrăzneață.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="5">
+      <div class="num">5</div>
+      <div>
+        <div class="top"><h3>O verificare după fiecare piesă</h3><label class="pick"><input type="checkbox" id="f5"> Da</label></div>
+        <div class="tags"><span class="chip mic">mic</span><span class="chip">corect</span><span class="chip">frumos</span></div>
+        <p><b>Problema:</b> azi verificăm doar dacă textul se citește. Oferta, cuvintele, regulile tale și ce strică Figma la import nu le verifică nimeni înainte să le vezi tu.</p>
+        <p><b>Fixul:</b> după fiecare import: o captură din Figma pusă lângă desenul original, copylint și verificările din engine pe texte, o listă cu regulile tale (un singur paint pe element, text alb pe poză sau sticlă, fără logo sau față fără bifă, faptele doar din ofertă) și mărimea fișierului la export.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="6">
+      <div class="num">6</div>
+      <div>
+        <div class="top"><h3>Strângem vizualele brandului înainte de orice brief</h3><label class="pick"><input type="checkbox" id="f6"> Da</label></div>
+        <div class="tags"><span class="chip mediu">mediu de mână</span><span class="chip mare">mare în app</span><span class="chip">relevant</span></div>
+        <p><b>Problema:</b> ai decis pe 24 nov că Vetto strânge tot ce are brandul vizual înainte să întrebe ceva. Încă nu există: onboarding-ul cere doar logo și nume, iar doar FeedMe are un kit.</p>
+        <p><b>Fixul:</b> întâi de mână, pentru un singur brand (propun Hongry Royalty): postări, reclame din Spyglass, landing, brand book, puse pe o planșă în Figma cu culorile, fonturile, tipul de poze și ce se repetă. Abia după ce merge îl mutăm în app.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="7">
+      <div class="num">7</div>
+      <div>
+        <div class="top"><h3>Un ghid scurt de art direction pentru piese</h3><label class="pick"><input type="checkbox" id="f7"> Da</label></div>
+        <div class="tags"><span class="chip mediu">mediu</span><span class="chip">frumos</span><span class="chip">creativ</span></div>
+        <p><b>Problema:</b> DESIGN.md e pentru aplicația Vetto, care trebuie să fie liniștită. Pentru reclame și carusele nu avem reguli de meserie scrise. Notele ADC sunt în afara repo-ului și nu ajung în brief.</p>
+        <p><b>Fixul:</b> o pagină scurtă cu precedentele din alegerile tale (fixul 1) și notele ADC potrivite: ce se vede întâi, câte elemente, scara textului pe format, contrastul, unde stă oferta. O citim înainte de fiecare rundă. Ca precedente, nu ca reguli fixe.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="8">
+      <div class="num">8</div>
+      <div>
+        <div class="top"><h3>Referințe bune pe fiecare tip de piesă</h3><label class="pick"><input type="checkbox" id="f8"> Da</label></div>
+        <div class="tags"><span class="chip mediu">mediu</span><span class="chip">creativ</span><span class="chip">relevant</span></div>
+        <p><b>Problema:</b> ideile vin azi din zarurile antialgorithm și din gustul meu. Reclamele câștigătoare din Spyglass nu sunt legate de fluxul Figma.</p>
+        <p><b>Fixul:</b> pentru static, carusel, banner și landing, 10-20 de exemple bune (din Spyglass și ce trimiți tu) pe o pagină în Figma, fiecare cu un rând despre de ce merge. Luăm din ele structura, nu le copiem, iar regulile tale câștigă.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="9">
+      <div class="num">9</div>
+      <div>
+        <div class="top"><h3>Ordine în fișierele Figma</h3><label class="pick"><input type="checkbox" id="f9"> Da</label></div>
+        <div class="tags"><span class="chip mic">mic</span><span class="chip">corect</span></div>
+        <p><b>Problema:</b> pagina Prosus din STUDY are 668 de obiecte: identitate, butoane, personaje și briefuri amestecate, fără să se vadă ce e propus, ales sau postat.</p>
+        <p><b>Fixul:</b> un fișier pe brand, o pagină pe tip de piesă și o etichetă pe fiecare piesă: propusă, da, nu, postată. Nu mut nimic din STUDY fără un da de la tine.</p>
+      </div>
+    </div>
+
+    <div class="card fix" data-id="10">
+      <div class="num">10</div>
+      <div>
+        <div class="top"><h3>Poze adevărate pentru piesele creative</h3><label class="pick"><input type="checkbox" id="f10"> Da</label></div>
+        <div class="tags"><span class="chip mediu">mediu, plus cost pe poză</span><span class="chip">creativ</span><span class="chip">frumos</span></div>
+        <p><b>Problema:</b> fără poze noi, creativitatea rămâne în text și layout. Desenele făcute din cod au fost respinse (cartea Sight Lines, cele patru identități).</p>
+        <p><b>Fixul:</b> pozele brandului, UGC, sau poze generate (~0,15 USD bucata), doar după costul arătat și un da. Întâi o singură piesă bună, apoi seria.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <span class="count" id="count">Nimic bifat încă</span>
+    <button class="primary" id="copy" type="button">Copiază alegerile</button>
+  </div>
+  <textarea id="out" readonly hidden aria-label="Alegerile tale, de lipit în chat"></textarea>
+
+  <h2>Ce am nevoie de la tine</h2>
+  <div class="card ask">
+    <ol>
+      <li>Alegerile pe cele 36 de variante (fixul 1). Deblochează aproape tot restul.</li>
+      <li>Logarea în pluginul Figma prin <code>/mcp</code> (fixul 2). Eu nu pot porni logarea.</li>
+      <li>Zip-ul cu cele 124 de ilustrații FeedMe, când ai timp. Kitul merge și fără ele.</li>
+    </ol>
+  </div>
+
+  <p class="foot">Citit pentru audit: DESIGN.md, PRODUCT.md, theme.css și detectorul de design din <code>npm test</code>; brand book-ul FeedMe din engine, personajele, pozele aprobate, props; skill-urile vetto-studio și antialgorithm (cu VETTO.md), agenții vetto-design, vetto-studio și vetto-brand; planșele de test din <code>creative/studio/figma-artworks</code>; memoria echipei despre Figma, gust și reguli; baza ADC. Test pe Figma doar prin citire, nicio modificare în fișier, niciun apel plătit.</p>
+</div>
+
+<script>
+(function () {
+  var titles = {};
+  document.querySelectorAll('.fix').forEach(function (el) {
+    titles[el.dataset.id] = el.querySelector('h3').textContent.trim();
+  });
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.fix input[type=checkbox]'));
+  var count = document.getElementById('count');
+  var out = document.getElementById('out');
+  var KEY = 'figma-audit-picks';
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || '[]'); boxes.forEach(function (b) { if (saved.indexOf(b.id) > -1) b.checked = true; }); } catch (e) {}
+  function picked() { return boxes.filter(function (b) { return b.checked; }); }
+  function text() {
+    var p = picked();
+    if (!p.length) return '';
+    return 'Da pentru: ' + p.map(function (b) { var id = b.id.slice(1); return id + ' (' + titles[id] + ')'; }).join('; ') + '.';
+  }
+  function render() {
+    var p = picked();
+    boxes.forEach(function (b) { b.closest('.fix').classList.toggle('on', b.checked); });
+    count.textContent = p.length ? (p.length === 1 ? '1 fix bifat' : p.length + ' fixuri bifate') : 'Nimic bifat încă';
+    try { localStorage.setItem(KEY, JSON.stringify(p.map(function (b) { return b.id; }))); } catch (e) {}
+    if (!out.hidden) out.value = text();
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', render); });
+  document.getElementById('copy').addEventListener('click', function () {
+    var t = text() || 'Nu am bifat nimic încă.';
+    out.value = t; out.hidden = false;
+    var btn = this;
+    function done() { btn.textContent = 'Copiat. Lipește în chat'; }
+    function fallback() { out.focus(); out.select(); btn.textContent = 'Selectat. Copiază și lipește în chat'; }
+    try { navigator.clipboard.writeText(t).then(done, fallback); } catch (e) { fallback(); }
+  });
+  render();
+})();
+</script>

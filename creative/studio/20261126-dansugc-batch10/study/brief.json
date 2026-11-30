@@ -1,0 +1,40 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "young woman, about 22",
+  "person": "a woman about 22 years old, pale skin with lots of freckles, curly copper-red hair pinned up in a claw clip, a few curls loose at the temples",
+  "age": "22",
+  "outfit": "a plain chocolate-brown oversized fleece hoodie with no logo and no text",
+  "change": {
+    "kind": "light",
+    "text": "it is late at night: the room around her is dark, the ceiling and wall behind her almost black; her face and hand are lit from the front by a cool bluish-white glow from a screen and a desk lamp, with deep shadows on the sides of her face"
+  },
+  "emotion": "frustrated disbelief turning into defeat",
+  "intensity": "medium-high",
+  "face": "brows drawn together and raised in the middle, forehead creased, eyes staring wide or squinting, mouth open in disbelief or lips pressed tight and turned down, never relaxed",
+  "body": "palm and fingertips pressed to the forehead the whole time; at about 1.5 s pulls back from the lens and tilts her head; at about 3.1 s lifts the hand off and slaps it back onto the forehead; the other hand holds the phone low",
+  "arc": [
+    "0.0-1.3s very close to the lens, hand on the forehead, brows raised and knitted, eyes wide, mouth open in a round 'what?'",
+    "1.3-2.0s squints one eye, head tilts back, pulls away from the lens",
+    "2.0-3.0s further back, head tilted, eyes half shut, mouth twisted open in an exasperated sigh, one eye winces shut",
+    "3.0-3.5s lifts the hand off the forehead and slaps it back on",
+    "3.5-5.0s hand on the forehead, inner brows pulled up, tired eyes staring at the lens, lips pressed tight and turned down, defeated"
+  ],
+  "expression_avoid": [
+    "smiling, laughing or an amused look",
+    "a calm or blank neutral face",
+    "crying with tears",
+    "angry shouting"
+  ],
+  "camera": "extreme close-up of the face at the start, low angle with the phone below the face; handheld selfie, front camera",
+  "scene": "room with white sloped ceiling, late night, dark, white angled ceiling corners fading into shadow",
+  "light": "late night, dark room, cool desk-lamp and screen glow from the front",
+  "leaks": [
+    "the original's shoulder-length light-brown hair with golden balayage ends and middle part",
+    "the black thin-rimmed rectangular glasses pushed up on her head (no glasses at all)",
+    "long almond acrylic nails with white French tips",
+    "the small blemishes and the mole on her cheek",
+    "the original woman's face"
+  ],
+  "watermark": "the DansUGC preview watermark: a semi-transparent grey circle with a small grey person silhouette (head and shoulders) inside, fixed at the centre of the frame over her nose and one eye",
+  "refs": []
+}

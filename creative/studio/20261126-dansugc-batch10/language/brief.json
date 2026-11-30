@@ -1,0 +1,41 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "young woman, mid 20s",
+  "person": "a white woman about 58 years old, short silver pixie cut, fair skin with fine lines around the eyes and mouth",
+  "age": 58,
+  "outfit": "a dark navy wool jacket with a collar over a plain cream crew-neck top, no logo and no text",
+  "change": {
+    "kind": "background",
+    "text": "a busy cafe with people and a counter softly out of focus"
+  },
+  "emotion": "puzzled concentration, straining to hear",
+  "intensity": "mid",
+  "face": "brows slightly raised and drawn a little together in a questioning way, eyes open and glancing sideways, lips closed and pressed together or pushed slightly forward; while listening the eyes slide to the side, focused, and the lips stay pressed; at the end the eyes are wide to the lens, brows raised, lips closed",
+  "body": "phone held at arm's length; head turns to her left (frame right), the free hand comes up and the fingers curl behind the ear on the frame-left side, pushing the ear forward; holds the pose leaning the ear toward the sound; at the end turns back to the lens and pinches the earlobe between thumb and fingers",
+  "arc": [
+    "0.0-0.4s eyes look off to the lower left of the frame, brows slightly raised, lips closed and pushed slightly forward",
+    "0.5-1.6s eyes glance up past the lens, brows raised and slightly drawn together, lips pursed",
+    "1.8-2.2s head turns three-quarters to frame right, eyes look up and to the right, lips pressed",
+    "2.3-2.6s the free hand rises toward the ear on the frame-left side",
+    "2.6-4.0s fingers curled behind the ear, cupping it forward, head turned to frame right, eyes slid sideways to the right, lips pressed together",
+    "4.1-4.3s eyes close for a moment, concentrating",
+    "4.5-5.0s turns back to the lens, eyes wide, brows raised, fingers pinching the earlobe, lips closed"
+  ],
+  "expression_avoid": [
+    "a worried, sad or anxious look",
+    "an annoyed or angry scowl",
+    "smiling"
+  ],
+  "camera": "close-up of head and shoulders, the top of the head near the top edge; eye level to slightly above, selfie at arm's length; handheld front camera",
+  "scene": "building hallway with a sage-green door, fire-safety notices, a dark coat with tan fur lining hanging on the door, beige walls, a light switch, evening, warm, dim, cramped",
+  "light": "indoor, building hallway, evening",
+  "leaks": [
+    "her light-brown shoulder-length hair with long curtain bangs",
+    "the black leather jacket with the silver zip",
+    "the thin gold chain necklace with the small gold bow pendant",
+    "the small gold hoop earring (the new woman wears no jewellery)",
+    "the hallway behind her: the sage-green door, the fire-safety notices and the dark fur-lined coat hanging on the door"
+  ],
+  "watermark": "the DansUGC preview watermark tiled over the whole frame at fixed spots: a grid of semi-transparent round avatar badges (a tiny photo of a bald man in a blue shirt seen from behind), large ones top left, on the hair and on the mouth and chin, smaller ones on the neck and chest, plus grey 'DansUGC' text repeated in rows across the frame (over the hair, across the cheeks, under the chin)",
+  "refs": []
+}

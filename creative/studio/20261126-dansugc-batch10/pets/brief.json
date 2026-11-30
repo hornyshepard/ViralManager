@@ -1,0 +1,39 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "woman, mid 20s",
+  "person": "a Latina woman about 35 years old, warm olive-tan skin, wavy dark-brown shoulder-length hair, light natural make-up",
+  "age": 35,
+  "outfit": "a plain olive-green long-sleeve cotton top with a round neck, no logo and no text",
+  "change": {
+    "kind": "decor",
+    "text": "the sofa is a mustard velvet sofa with a terracotta knitted blanket (the dark grey sofa becomes mustard velvet, the grey waffle blanket under the dog becomes a terracotta knitted blanket); the dog stays the same: the same small Yorkshire terrier, exactly as it is, with its long golden-tan and silver coat, the topknot with the small pink band, the same pose and the same place"
+  },
+  "emotion": "tender, playful affection for her dog",
+  "intensity": "low to medium",
+  "face": "soft relaxed face, brows relaxed and level, eyelids half lowered looking down at the dog, lips parted talking in a cooing baby-voice pout, then a small closed-lip smile",
+  "body": "leans on the sofa back toward the dog, raised arm bent with fingers at her temple; at 1.0s the free hand sweeps her long hair back over her shoulder; head dips toward the dog; at 3.7s the raised hand comes down and strokes the top of the dog's head, fingers in the topknot fur; the dog lies still with its chin down",
+  "arc": [
+    "0.0s leaning on the sofa back, fingers at her temple, eyes on the dog, brows relaxed, lips parted mid-word in a cooing pout",
+    "1.0-1.5s free hand sweeps her hair back over her shoulder, chin lifts a little, lips still parted talking",
+    "1.5-3.5s head dips toward the dog, eyelids half lowered looking down at it, lips pushed into a soft talking pout, brows level",
+    "3.7-4.2s raised hand comes down onto the dog's head, eyes on the dog",
+    "4.2-5.0s strokes the top of the dog's head, small closed-lip smile, eyelids lowered, brows relaxed"
+  ],
+  "expression_avoid": [
+    "looking into the camera",
+    "a big open-mouth grin or laughing",
+    "frowning or brows pulled together",
+    "a sad, bored or sleepy look"
+  ],
+  "camera": "medium close-up; slightly below eye level, phone resting on the sofa; static, phone propped or on a stand",
+  "scene": "living room, dark grey sofa with a grey waffle-knit blanket, daytime, white walls, black wall-mounted TV, open white door",
+  "light": "indoor living room, daytime",
+  "leaks": [
+    "the original woman's long almond-shaped pale-pink nude nails",
+    "the original woman's long straight glossy dark-brown hair",
+    "the original heavy glam make-up (winged eyeliner, false lashes, sculpted brows, contour, overlined glossy mauve lips)",
+    "the original chocolate-brown zip jacket and cream low-cut top"
+  ],
+  "watermark": "one large semi-transparent grey DansUGC circle (with a faint photo of a man's head inside) over her eyes and the sofa back",
+  "refs": []
+}

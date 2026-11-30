@@ -1,0 +1,43 @@
+[
+  {
+    "step": "first frame (refused)",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0,
+    "attempt": 1,
+    "error": "HTTP 504: {\"result\":null,\"success\":false,\"errors\":[{\"code\":7009,\"message\":\"Upstream service unavailable\"}],\"messages\":[]}",
+    "time": "2026-11-26 10:05",
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "step": "first frame",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.15,
+    "attempt": 2,
+    "prompt": "Edit this image, a real frame from a vertical phone video (close-up of head and shoulders, the top of the head near the top edge; eye level to slightly above, selfie at arm's length; handheld front camera). Replace ONLY the young woman with a completely different, invented real person: a white woman about 58 years old, short silver pixie cut, fair skin with fine lines around the eyes and mouth. Clearly about 58 years old, and looks it. Wears a dark navy wool jacket with a collar over a plain cream crew-neck top, no logo and no text.\nFRAMING. The camera does not move and does not zoom: same angle, same height, same tilt, same distance. The new person takes exactly the young woman's place and size in the frame: the head is the same size and at the same spot, the body is cut by the frame edges at the same places.\nPOSE AND FACE, exactly as in this frame (the first moment of the clip: eyes look off to the lower left of the frame, brows slightly raised, lips closed and pushed slightly forward). The same head angle, the same hand positions, the same gaze, the same expression. The emotion is puzzled concentration, straining to hear: brows slightly raised and drawn a little together in a questioning way, eyes open and glancing sideways, lips closed and pressed together or pushed slightly forward; while listening the eyes slide to the side, focused, and the lips stay pressed; at the end the eyes are wide to the lens, brows raised, lips closed. None of these: a worried, sad or anxious look; an annoyed or angry scowl; smiling.\nNOTHING OF THE ORIGINAL PERSON STAYS: not her light-brown shoulder-length hair with long curtain bangs; the black leather jacket with the silver zip; the thin gold chain necklace with the small gold bow pendant; the small gold hoop earring (the new woman wears no jewellery); the hallway behind her: the sage-green door, the fire-safety notices and the dark fur-lined coat hanging on the door. Natural short clean nails, unless the new person's description says otherwise.\nAlso change the place behind the person: a busy cafe with people and a counter softly out of focus. The camera angle, height, tilt, distance and lens stay exactly as in the original, and the person stays the same size in the frame.\nWATERMARK. The input frame carries a watermark that is NOT part of the scene: the DansUGC preview watermark tiled over the whole frame at fixed spots: a grid of semi-transparent round avatar badges (a tiny photo of a bald man in a blue shirt seen from behind), large ones top left, on the hair and on the mouth and chin, smaller ones on the neck and chest, plus grey 'DansUGC' text repeated in rows across the frame (over the hair, across the cheeks, under the chin). Leave no trace of it: the face, skin and everything under it are clean and fully visible, as if it was never there. No text, no logos anywhere. It must look like an unedited phone video frame, real skin texture with the same camera noise and softness, not a studio photo, not airbrushed.",
+    "prompt_sha256": "7fc566743a3bdbb901c9637a7925867c077b348e3596e3d497b78e05b0457709",
+    "output": "gen/frame-v1.jpg",
+    "output_sha256": "1a0bef5e4d44d3a4e85b59bb489bcc886d728266a53311e8353eab01d74a9743",
+    "seconds": 215,
+    "time": "2026-11-26 10:08",
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "step": "video",
+    "model": "kwaivgi/kling-v3-omni-video",
+    "usd_estimate": 0.84,
+    "prompt": "Edit <<<video_1>>>: replace the young woman with the person from <<<image_1>>>, from the very first frame to the last. Only the person and the background change. The new person: a white woman about 58 years old, short silver pixie cut, fair skin with fine lines around the eyes and mouth. Clearly about 58 years old, and looks it. Wears a dark navy wool jacket with a collar over a plain cream crew-neck top, no logo and no text, exactly as in <<<image_1>>>.\nCAMERA. Keep the camera of <<<video_1>>> in every frame: the same angle, height, tilt, distance, lens, the same handheld moves and the same push-ins. <<<image_1>>> only shows who the person is and the new background; never take the camera position or the framing from it. The head stays the same size and at the same place in the frame as in <<<video_1>>> at every moment.\nEMOTION. puzzled concentration, straining to hear (mid). The face, moment by moment, at the same times as in <<<video_1>>>: 0.0-0.4s eyes look off to the lower left of the frame, brows slightly raised, lips closed and pushed slightly forward; 0.5-1.6s eyes glance up past the lens, brows raised and slightly drawn together, lips pursed; 1.8-2.2s head turns three-quarters to frame right, eyes look up and to the right, lips pressed; 2.3-2.6s the free hand rises toward the ear on the frame-left side; 2.6-4.0s fingers curled behind the ear, cupping it forward, head turned to frame right, eyes slid sideways to the right, lips pressed together; 4.1-4.3s eyes close for a moment, concentrating; 4.5-5.0s turns back to the lens, eyes wide, brows raised, fingers pinching the earlobe, lips closed. The face: brows slightly raised and drawn a little together in a questioning way, eyes open and glancing sideways, lips closed and pressed together or pushed slightly forward; while listening the eyes slide to the side, focused, and the lips stay pressed; at the end the eyes are wide to the lens, brows raised, lips closed. Never any of these: a worried, sad or anxious look; an annoyed or angry scowl; smiling. Copy every move of the original at the same moment: phone held at arm's length; head turns to her left (frame right), the free hand comes up and the fingers curl behind the ear on the frame-left side, pushing the ear forward; holds the pose leaning the ear toward the sound; at the end turns back to the lens and pinches the earlobe between thumb and fingers.\nNOTHING OF THE ORIGINAL PERSON STAYS, in any frame: not her light-brown shoulder-length hair with long curtain bangs; the black leather jacket with the silver zip; the thin gold chain necklace with the small gold bow pendant; the small gold hoop earring (the new woman wears no jewellery); the hallway behind her: the sage-green door, the fire-safety notices and the dark fur-lined coat hanging on the door. The hands are the new person's hands, natural short clean nails. The background is the new background of <<<image_1>>> in every frame: a busy cafe with people and a counter softly out of focus. Everything else in the place stays as in <<<video_1>>>.\nRemove this watermark from every frame: the DansUGC preview watermark tiled over the whole frame at fixed spots: a grid of semi-transparent round avatar badges (a tiny photo of a bald man in a blue shirt seen from behind), large ones top left, on the hair and on the mouth and chin, smaller ones on the neck and chest, plus grey 'DansUGC' text repeated in rows across the frame (over the hair, across the cheeks, under the chin). No text, no logos. Real unedited phone footage, natural skin texture, no smoothing.",
+    "prompt_sha256": "b7257c02ea5a3b571ea545b47761f11e2341b03382cc5fba166ad6900bbe1fd9",
+    "refs": [
+      "gen/frame-v1.jpg"
+    ],
+    "prediction": "tb29ck8evsrmt0d22wr9fgjj78",
+    "output": "gen/kling-v1.mp4",
+    "output_sha256": "b846139a18efb71591c81d1ea36bf0ae7d1ccd0c05ba80c6a0809d04b27befc4",
+    "seconds": 374,
+    "time": "2026-11-26 10:35",
+    "is_ai": true,
+    "human_review": "pending"
+  }
+]

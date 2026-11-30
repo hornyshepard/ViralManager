@@ -1,0 +1,136 @@
+{
+ "A \u00b7 safe \u00b7 Frank on yellow": [
+  [
+   "1A-frank-on-yellow",
+   []
+  ]
+ ],
+ "B \u00b7 The group chat": [
+  [
+   "1B-group-chat",
+   []
+  ]
+ ],
+ "C \u00b7 The receipt": [
+  [
+   "1C-receipt",
+   []
+  ]
+ ],
+ "A \u00b7 safe \u00b7 Which one are you?": [
+  [
+   "2A-1",
+   []
+  ],
+  [
+   "2A-2",
+   []
+  ],
+  [
+   "2A-3",
+   []
+  ],
+  [
+   "2A-4",
+   []
+  ]
+ ],
+ "B \u00b7 The court record": [
+  [
+   "2B-1",
+   []
+  ],
+  [
+   "2B-2",
+   []
+  ],
+  [
+   "2B-3",
+   []
+  ],
+  [
+   "2B-4",
+   []
+  ]
+ ],
+ "C \u00b7 The long table": [
+  [
+   "2C-1",
+   []
+  ],
+  [
+   "2C-2",
+   []
+  ],
+  [
+   "2C-3",
+   []
+  ],
+  [
+   "2C-4",
+   []
+  ]
+ ],
+ "A \u00b7 safe \u00b7 Headline, phone, steps": [
+  [
+   "3A-classic",
+   []
+  ]
+ ],
+ "B \u00b7 The page is the chat": [
+  [
+   "3B-chat",
+   []
+  ]
+ ],
+ "C \u00b7 The bill": [
+  [
+   "3C-bill",
+   [
+    "text '\u00f7 4 = 12.40 each': 42% covered or changed by something drawn over it"
+   ]
+  ]
+ ],
+ "A \u00b7 safe \u00b7 The tagline": [
+  [
+   "4A-story",
+   []
+  ],
+  [
+   "4A-link",
+   []
+  ],
+  [
+   "4A-mpu",
+   []
+  ]
+ ],
+ "B \u00b7 Frank, waiting": [
+  [
+   "4B-story",
+   []
+  ],
+  [
+   "4B-link",
+   []
+  ],
+  [
+   "4B-mpu",
+   []
+  ]
+ ],
+ "C \u00b7 Stuck at 99%": [
+  [
+   "4C-story",
+   []
+  ],
+  [
+   "4C-link",
+   []
+  ],
+  [
+   "4C-mpu",
+   []
+  ]
+ ]
+}

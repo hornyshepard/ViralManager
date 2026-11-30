@@ -1,0 +1,208 @@
+{
+  "version": 4,
+  "source": {
+    "path": "source-720-sdr.mp4",
+    "duration": 5.0,
+    "size": [
+      720,
+      1280
+    ],
+    "fps": 30.0
+  },
+  "rounds": 1,
+  "shots_estimate": {
+    "answer": 1,
+    "range": [
+      1,
+      1
+    ]
+  },
+  "shots": 3,
+  "cuts": [
+    {
+      "t": 0.7,
+      "frame": 21,
+      "kind": "cut",
+      "span": [
+        0.7,
+        0.7
+      ],
+      "p": 0.474,
+      "by": "tool"
+    },
+    {
+      "t": 1.067,
+      "frame": 32,
+      "kind": "cut",
+      "span": [
+        1.067,
+        1.067
+      ],
+      "p": 0.501,
+      "by": "tool"
+    }
+  ],
+  "busy": [
+    [
+      0.333,
+      0.833
+    ],
+    [
+      0.833,
+      1.2
+    ],
+    [
+      1.833,
+      2.6
+    ]
+  ],
+  "rhythm": {
+    "shot_lengths": [
+      0.7,
+      0.367,
+      3.933
+    ],
+    "mean_shot_s": 1.667,
+    "cuts_per_min": 24.0,
+    "change_step_s": 0.25,
+    "change": [
+      0.14,
+      0.11,
+      0.31,
+      0.3,
+      0.39,
+      0.14,
+      0.15,
+      0.15,
+      0.09,
+      0.11,
+      0.14,
+      0.13,
+      0.13,
+      0.12,
+      0.11,
+      0.16,
+      0.14,
+      0.14,
+      0.17,
+      0.13
+    ]
+  },
+  "keyframes": {
+    "1": [
+      {
+        "frame": 0,
+        "role": "first",
+        "by": "tool",
+        "t": 0.0
+      },
+      {
+        "frame": 18,
+        "role": "change",
+        "by": "tool",
+        "t": 0.6
+      },
+      {
+        "frame": 20,
+        "role": "last",
+        "by": "tool",
+        "t": 0.667
+      }
+    ],
+    "2": [
+      {
+        "frame": 21,
+        "role": "first",
+        "by": "tool",
+        "t": 0.7
+      },
+      {
+        "frame": 29,
+        "role": "change",
+        "by": "tool",
+        "t": 0.967
+      },
+      {
+        "frame": 31,
+        "role": "last",
+        "by": "tool",
+        "t": 1.033
+      }
+    ],
+    "3": [
+      {
+        "frame": 32,
+        "role": "first",
+        "p": 1.0,
+        "by": "ai",
+        "t": 1.067
+      },
+      {
+        "frame": 62,
+        "role": "expression",
+        "p": 0.8,
+        "by": "ai",
+        "t": 2.067
+      },
+      {
+        "frame": 75,
+        "role": "missed",
+        "by": "ai+tool",
+        "t": 2.5
+      },
+      {
+        "frame": 77,
+        "role": "move_start",
+        "p": 0.8,
+        "by": "ai",
+        "t": 2.567
+      },
+      {
+        "frame": 107,
+        "role": "extreme",
+        "p": 0.8,
+        "by": "ai",
+        "t": 3.567
+      },
+      {
+        "frame": 122,
+        "role": "move_start",
+        "p": 0.7,
+        "by": "ai",
+        "t": 4.067
+      },
+      {
+        "frame": 137,
+        "role": "expression",
+        "p": 0.7,
+        "by": "ai",
+        "t": 4.567
+      },
+      {
+        "frame": 149,
+        "role": "last",
+        "p": 1.0,
+        "by": "ai",
+        "t": 4.967
+      }
+    ]
+  },
+  "looks": [
+    {
+      "span": [
+        0.0,
+        5.0
+      ],
+      "answer": "live_action",
+      "p": {
+        "live_action": 0.95
+      },
+      "by": "",
+      "shots": [
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+}

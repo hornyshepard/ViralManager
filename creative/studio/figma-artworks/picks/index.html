@@ -1,0 +1,298 @@
+<title>Studio Figma picks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300&display=swap">
+<style>
+/* Layout: Vetto paper; brief tabs on top; per brief, the brief sentence then three rounds of three option cards; a sticky count bar. */
+:root {
+  --paper: #F4F3F0; --white: #FFFFFF; --surface-2: #F8F8F8; --sunken: #EDEDED;
+  --ink: #1C1A1B; --muted: #6B6865; --line: rgba(35,35,35,.09); --line-strong: rgba(35,35,35,.18); --line-field: #868686;
+  --indigo: #421DFC; --tint: #F3F6FF; --tint-ink: #353BA7;
+  --ok: #0E7130; --ok-bg: #E1F7E4; --warn: #974D00; --warn-bg: #FFEDD3; --bad: #AC3229; --bad-bg: #FFE9E5;
+  --serif: "Koh Santepheap", "Iowan Old Style", Georgia, serif;
+  --sans: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #1B1A19; --white: #252324; --surface-2: #2C2A2B; --sunken: #322F30;
+  --ink: #EFEDEA; --muted: #A9A5A1; --line: rgba(255,255,255,.10); --line-strong: rgba(255,255,255,.2); --line-field: #8A8784;
+  --indigo: #8F7BFF; --tint: #24243A; --tint-ink: #BFC3FF;
+  --ok: #6FD08F; --ok-bg: #1D3324; --warn: #F0B266; --warn-bg: #3A2B17; --bad: #F08C80; --bad-bg: #3D2220; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #1B1A19; --white: #252324; --surface-2: #2C2A2B; --sunken: #322F30;
+  --ink: #EFEDEA; --muted: #A9A5A1; --line: rgba(255,255,255,.10); --line-strong: rgba(255,255,255,.2); --line-field: #8A8784;
+  --indigo: #8F7BFF; --tint: #24243A; --tint-ink: #BFC3FF;
+  --ok: #6FD08F; --ok-bg: #1D3324; --warn: #F0B266; --warn-bg: #3A2B17; --bad: #F08C80; --bad-bg: #3D2220; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--paper); color: var(--ink); font: 16px/24px var(--sans); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 40px 120px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font: 300 clamp(36px, 6vw, 56px)/1.05 var(--serif); letter-spacing: -0.02em; margin: 8px 0 12px; text-wrap: balance }
+h2 { font: 300 28px/36px var(--serif); letter-spacing: -0.01em; margin: 0 0 8px }
+h3 { font: 500 16px/24px var(--sans); margin: 0 }
+p { margin: 0 0 12px; max-width: 70ch }
+.eyebrow { font: 400 12px/16px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.muted { color: var(--muted) }
+
+.tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--sunken); margin: 24px 0 24px; flex-wrap: wrap }
+.tab { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+  font: 400 14px/20px var(--sans); cursor: pointer }
+.tab[aria-selected="true"] { background: var(--white); color: var(--ink); box-shadow: 0 0 0 1px var(--line) }
+.tab .n { font-variant-numeric: tabular-nums; color: var(--muted); margin-left: 4px }
+.tab:focus-visible, .seg button:focus-visible, .shot:focus-visible, textarea:focus-visible, .close:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px }
+
+.brief { background: var(--white); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); padding: 24px; margin-bottom: 32px }
+.round { margin-top: 32px }
+.round-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 12px }
+.rec { font-size: 14px; line-height: 20px; color: var(--muted); max-width: 80ch; margin: 0 0 16px }
+.rec b { color: var(--ink); font-weight: 500 }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px }
+.grid.wide { grid-template-columns: 1fr }
+
+.opt { background: var(--white); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; min-width: 0 }
+.opt.yes { box-shadow: 0 0 0 2px var(--ok) } .opt.no { box-shadow: 0 0 0 2px var(--bad) } .opt.maybe { box-shadow: 0 0 0 2px var(--warn) }
+.shot { display: block; width: 100%; border: 0; padding: 0; background: var(--sunken); border-radius: 16px 16px 0 0; overflow-x: auto; cursor: zoom-in; text-align: left }
+.shot img { display: block; height: var(--h, 300px); width: auto; max-width: none }
+.body { padding: 16px 20px 20px; display: grid; gap: 10px }
+.title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font: 400 12px/16px var(--sans);
+  background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line) }
+.chip.mine { background: var(--tint); color: var(--tint-ink); box-shadow: none }
+.why { font-size: 14px; line-height: 20px; color: var(--muted); margin: 0 }
+.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--sunken); width: fit-content }
+.seg button { height: 36px; min-width: 72px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+  font: 500 14px/20px var(--sans); cursor: pointer }
+.seg button[aria-pressed="true"][data-v="yes"] { background: var(--ok-bg); color: var(--ok) }
+.seg button[aria-pressed="true"][data-v="no"] { background: var(--bad-bg); color: var(--bad) }
+.seg button[aria-pressed="true"][data-v="maybe"] { background: var(--warn-bg); color: var(--warn) }
+@media (pointer: coarse) { .seg button { height: 44px } }
+textarea { width: 100%; min-height: 44px; resize: vertical; font: 14px/20px var(--sans); color: var(--ink); background: var(--white);
+  border: 1px solid var(--line-field); border-radius: 12px; padding: 10px 12px }
+.who { font-size: 12px; line-height: 16px; color: var(--muted); min-height: 16px }
+
+.bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 30;
+  width: min(640px, calc(100vw - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--white); border-radius: 999px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.08); padding: 10px 20px; font-size: 14px }
+.bar .meter { flex: 1; height: 6px; border-radius: 999px; background: var(--sunken); overflow: hidden; max-width: 220px }
+.bar .meter i { display: block; height: 100%; width: 0; background: var(--indigo) }
+.status { color: var(--muted) }
+
+dialog { border: 0; padding: 0; border-radius: 16px; background: var(--white); color: var(--ink); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  box-shadow: 0 0 0 1px var(--line), 0 24px 64px rgba(0,0,0,.25) }
+dialog::backdrop { background: rgba(20,18,19,.55) }
+.dlg { display: grid; grid-template-rows: auto 1fr; max-height: calc(100vh - 32px) }
+.dlg header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 12px 12px 20px }
+.dlg .scroll { overflow: auto; background: var(--sunken) }
+.dlg img { display: block; max-width: none }
+.close { height: 40px; min-width: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line-field); background: var(--white); color: var(--ink); font: 500 14px/20px var(--sans); cursor: pointer }
+</style>
+
+<div class="wrap">
+  <p class="eyebrow">Studio · Figma artworks · FeedMe test briefs · 25 Nov 2026</p>
+  <h1>Your picks on the 36 options</h1>
+  <p>Four briefs, three rounds each, three options per round. Say <b>Yes</b>, <b>No</b> or <b>Not sure</b>, and a short reason when you have one. Every answer goes into the taste log, so the next round starts from your taste instead of mine. The same pieces are editable layers in Figma, STUDY › Prosus.</p>
+  <p class="muted">Tap a picture to see it full size. Names and amounts inside the mocks are examples.</p>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div id="briefs"><p class="muted" id="loading">Loading the options…</p></div>
+</div>
+
+<div class="bar" aria-live="polite">
+  <span id="count">0 of 36 answered</span>
+  <span class="meter" aria-hidden="true"><i id="meter"></i></span>
+  <span class="status" id="status">Connecting…</span>
+</div>
+
+<dialog id="dlg" aria-label="Full size">
+  <div class="dlg">
+    <header><h3 id="dlg-title"></h3><button class="close" id="dlg-close" type="button">Close</button></header>
+    <div class="scroll"><img id="dlg-img" alt=""></div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  var VERDICTS = [['yes', 'Yes'], ['no', 'No'], ['maybe', 'Not sure']];
+  var HEIGHT = { 1: 300, 2: 300, 3: 520, 4: 300 };
+  var data = null, picks = {}, uid = null, db = null, userCap = null, current = 1, cards = {};
+  var statusEl = document.getElementById('status');
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function myPick(optionId) { return uid ? picks[optionId + '__' + uid] : null; }
+  function othersOn(optionId) {
+    return Object.keys(picks).filter(function (k) { return k.indexOf(optionId + '__') === 0 && k !== optionId + '__' + uid; }).map(function (k) { return picks[k]; });
+  }
+
+  function recLetter(text) { var m = /^([A-I])\b/.exec(text || ''); return m ? m[1] : ''; }
+
+  function buildTabs() {
+    var tabs = document.getElementById('tabs');
+    tabs.textContent = '';
+    data.briefs.forEach(function (b) {
+      var t = el('button', 'tab');
+      t.type = 'button'; t.setAttribute('role', 'tab'); t.dataset.brief = b.brief; t.id = 'tab-' + b.brief;
+      t.appendChild(document.createTextNode(b.title.replace(' · FeedMe', '')));
+      var n = el('span', 'n'); n.id = 'tabn-' + b.brief; t.appendChild(n);
+      t.addEventListener('click', function () { show(b.brief); });
+      tabs.appendChild(t);
+    });
+  }
+
+  function buildBriefs() {
+    var root = document.getElementById('briefs');
+    root.textContent = '';
+    data.briefs.forEach(function (b) {
+      var sec = el('section', 'brief'); sec.id = 'brief-' + b.brief; sec.hidden = true;
+      sec.appendChild(el('h2', null, b.title));
+      sec.appendChild(el('p', 'muted', b.sentence));
+      [1, 2, 3].forEach(function (r) {
+        var rd = el('div', 'round');
+        var head = el('div', 'round-head');
+        head.appendChild(el('h3', null, 'Round ' + r));
+        rd.appendChild(head);
+        var rec = (b.recommended || []).filter(function (x) { return x.round === r; })[0];
+        if (rec && rec.text) {
+          var p = el('p', 'rec'); var bb = el('b', null, 'My pick: '); p.appendChild(bb); p.appendChild(document.createTextNode(rec.text)); rd.appendChild(p);
+        }
+        var grid = el('div', 'grid' + (b.brief === 2 || b.brief === 4 ? ' wide' : ''));
+        data.options.filter(function (o) { return o.brief === b.brief && o.round === r; }).forEach(function (o) {
+          grid.appendChild(card(o, rec ? recLetter(rec.text) : ''));
+        });
+        rd.appendChild(grid);
+        sec.appendChild(rd);
+      });
+      root.appendChild(sec);
+    });
+  }
+
+  function card(o, recL) {
+    var c = el('article', 'opt'); c.id = 'opt-' + o.id;
+    var shot = el('button', 'shot'); shot.type = 'button'; shot.setAttribute('aria-label', 'Open ' + o.id + ' full size');
+    shot.style.setProperty('--h', HEIGHT[o.brief] + 'px');
+    var img = el('img'); img.src = o.img; img.alt = o.id + ' ' + o.name; img.loading = 'lazy';
+    img.width = Math.round(o.w * HEIGHT[o.brief] / o.h); img.height = HEIGHT[o.brief];
+    shot.appendChild(img);
+    shot.addEventListener('click', function () { openFull(o); });
+    c.appendChild(shot);
+
+    var body = el('div', 'body');
+    var title = el('div', 'title');
+    title.appendChild(el('h3', null, o.id + ' · ' + o.name));
+    if (o.safe) title.appendChild(el('span', 'chip', 'safe'));
+    if (recL && o.id.slice(1) === recL) title.appendChild(el('span', 'chip mine', 'my pick'));
+    if (o.pieces > 1) title.appendChild(el('span', 'chip', o.pieces + (o.brief === 2 ? ' slides' : ' sizes')));
+    body.appendChild(title);
+    body.appendChild(el('p', 'why', o.why));
+
+    var seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Your answer for ' + o.id);
+    VERDICTS.forEach(function (v) {
+      var b = el('button', null, v[1]); b.type = 'button'; b.dataset.v = v[0]; b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', function () { choose(o, v[0]); });
+      seg.appendChild(b);
+    });
+    body.appendChild(seg);
+
+    var ta = el('textarea'); ta.id = 'why-' + o.id; ta.placeholder = 'Why? (optional, one line is enough)'; ta.rows = 1;
+    ta.setAttribute('aria-label', 'Reason for ' + o.id);
+    var t = null;
+    ta.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { saveReason(o, ta.value); }, 900); });
+    ta.addEventListener('blur', function () { clearTimeout(t); saveReason(o, ta.value); });
+    body.appendChild(ta);
+    body.appendChild(el('div', 'who'));
+    c.appendChild(body);
+    cards[o.id] = { card: c, seg: seg, ta: ta, who: c.querySelector('.who') };
+    return c;
+  }
+
+  function show(n) {
+    current = n;
+    data.briefs.forEach(function (b) {
+      document.getElementById('brief-' + b.brief).hidden = b.brief !== n;
+      document.getElementById('tab-' + b.brief).setAttribute('aria-selected', String(b.brief === n));
+    });
+  }
+
+  function openFull(o) {
+    var d = document.getElementById('dlg');
+    document.getElementById('dlg-title').textContent = o.id + ' · ' + o.name;
+    var img = document.getElementById('dlg-img'); img.src = o.img; img.alt = o.id + ' ' + o.name;
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  document.getElementById('dlg-close').addEventListener('click', function () { document.getElementById('dlg').close(); });
+  document.getElementById('dlg').addEventListener('click', function (e) { if (e.target === this) this.close(); });
+
+  var names = {};
+  async function render() {
+    if (!data) return;
+    var answered = 0, perBrief = {};
+    data.options.forEach(function (o) {
+      var p = myPick(o.id), c = cards[o.id];
+      var v = p && p.verdict;
+      if (v) { answered++; perBrief[o.brief] = (perBrief[o.brief] || 0) + 1; }
+      c.card.classList.remove('yes', 'no', 'maybe'); if (v) c.card.classList.add(v);
+      c.seg.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
+      if (document.activeElement !== c.ta) c.ta.value = (p && p.reason) || '';
+      var others = othersOn(o.id).filter(function (x) { return x.verdict; });
+      c.who.textContent = others.map(function (x) {
+        var label = { yes: 'yes', no: 'no', maybe: 'not sure' }[x.verdict] || '';
+        return (names[x.by] || 'Someone') + ': ' + label + (x.reason ? ' (' + x.reason + ')' : '');
+      }).join(' · ');
+    });
+    document.getElementById('count').textContent = answered + ' of ' + data.options.length + ' answered';
+    document.getElementById('meter').style.width = (100 * answered / data.options.length) + '%';
+    data.briefs.forEach(function (b) { document.getElementById('tabn-' + b.brief).textContent = (perBrief[b.brief] || 0) + '/9'; });
+    var ids = Object.keys(picks).map(function (k) { return picks[k].by; }).filter(function (x) { return x && x !== uid && !names[x]; });
+    if (ids.length && userCap && userCap.profiles) {
+      try { var ps = await userCap.profiles(ids); ids.forEach(function (i) { names[i] = (ps[i] && ps[i].name) || 'Someone'; }); render(); } catch (e) {}
+    }
+  }
+
+  var writing = {};
+  async function write(o, patch) {
+    if (!db || !uid) { setStatus('Sign in to save'); return; }
+    var key = o.id + '__' + uid;
+    var prev = picks[key] || {};
+    var next = { option: o.id, brief: o.brief, round: o.round, name: o.name, verdict: prev.verdict || '', reason: prev.reason || '', by: uid, at: new Date().toISOString() };
+    Object.keys(patch).forEach(function (k) { next[k] = patch[k]; });
+    if (next.verdict === prev.verdict && next.reason === prev.reason) return;
+    picks[key] = next; render();
+    if (writing[key]) { writing[key].pending = next; return; }
+    writing[key] = {};
+    setStatus('Saving…');
+    var doc = next;
+    while (doc) {
+      try { await db.collection('picks').doc(key).set(doc); setStatus('Saved'); }
+      catch (e) { setStatus(e && e.code === 'not_granted' ? 'You can view, not answer' : 'Not saved, try again'); }
+      doc = writing[key].pending; writing[key].pending = null;
+    }
+    delete writing[key];
+  }
+  function choose(o, v) { var p = myPick(o.id); write(o, { verdict: p && p.verdict === v ? '' : v }); }
+  function saveReason(o, text) { write(o, { reason: String(text || '').trim().slice(0, 400) }); }
+
+  fetch('options.json').then(function (r) { return r.json(); }).then(function (d) {
+    data = d; buildTabs(); buildBriefs(); show(1); render();
+  }).catch(function () { document.getElementById('loading').textContent = 'The options did not load. Reload the page.'; });
+
+  (async function () {
+    try {
+      var c = window.claude;
+      if (!c || !c.use) { setStatus('Open on claude.ai to save'); return; }
+      db = await c.use('db'); userCap = await c.use('user');
+      if (!db) { setStatus('Sign in to save'); return; }
+      uid = userCap ? await userCap.id() : null;
+      var timer = setTimeout(function () { setStatus('Still connecting…'); }, 10000);
+      db.collection('picks').onSnapshot(function (snap) {
+        clearTimeout(timer);
+        var next = {};
+        snap.docs.forEach(function (d) { var v = d.data(); if (v) next[d.id] = v; });
+        Object.keys(writing).forEach(function (k) { if (picks[k]) next[k] = picks[k]; });
+        picks = next; setStatus('Saved answers load here'); render();
+      }, function () { clearTimeout(timer); setStatus('Answers did not load. Reload the page.'); });
+    } catch (e) { setStatus('Answers cannot be saved here'); }
+  })();
+})();
+</script>

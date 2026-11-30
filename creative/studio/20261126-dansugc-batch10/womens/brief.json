@@ -1,0 +1,40 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "young woman, early 20s",
+  "person": "an East Asian woman about 28 years old, straight black chin-length bob with blunt bangs",
+  "age": "28",
+  "outfit": "an oversized soft dusty-blue crewneck sweatshirt with no zip, no logo and no text",
+  "change": {
+    "kind": "light",
+    "text": "dim evening, one warm bedside lamp from the side, the rest of the room in soft shadow"
+  },
+  "emotion": "crying, quiet sadness and distress",
+  "intensity": "high but silent",
+  "face": "eyes red-rimmed and wet with tears running down the cheek, lower lids puffy, inner brows pulled up and slightly together, forehead faintly creased, nose and cheeks flushed pink; when the mouth shows, lips pressed together with the corners pulled down and the chin tense",
+  "body": "one hand pressed over nose and mouth with fingers spread across the cheek, then it slides down and curls into a loose fist pressed under the lips; shoulders slightly hunched, head still, small sniffing breaths; at the end the eyes roll up and to the side",
+  "arc": [
+    "0.0-2.8s hand over nose and mouth, fingers spread on the cheek, wet half-lowered eyes looking at the lens, inner brows raised, small sniffs",
+    "2.8-3.2s the hand slides down off the nose and curls into a loose fist",
+    "3.2-4.3s knuckles pressed under the lips, lips pressed tight with the corners down, chin trembling, eyes glance down then back to the lens, a tear runs down the cheek",
+    "4.3-5.0s eyes lift up and to the side, inner brows raised high, eyes wide and glassy, fighting back tears"
+  ],
+  "expression_avoid": [
+    "smiling or laughing",
+    "a blank, calm or neutral face",
+    "dry eyes with no tears",
+    "loud open-mouthed sobbing or wailing",
+    "an angry frown"
+  ],
+  "camera": "close-up, head and shoulders; eye level, selfie at arm's length; handheld selfie, front camera",
+  "scene": "bedroom or small room, seated in a black mesh gaming chair, evening, plain grey-beige wall and ceiling, wooden door frame edge at left, black mesh chair headrest with white lettering at right",
+  "light": "indoor bedroom, evening",
+  "leaks": [
+    "the original's long straight dark brown-black hair worn loose with a centre part",
+    "the original's smudged black mascara under the eyes",
+    "the original's very long pointed stiletto nails painted dark burgundy with a darker speckled leopard-like pattern",
+    "the original's cream chunky ribbed knit zip-up jacket with a silver metal zip, and the black top under it",
+    "the white brand lettering on the black mesh chair headrest at frame right (the chair stays, plain black with no lettering)"
+  ],
+  "watermark": "the DansUGC preview watermark: six semi-transparent grey-blue circular badges, each a tiny photo of a bald man seen from behind (three across the forehead, one over the left eye, one on the nose and hand, one at the neck), plus faint white 'DansUGC' text tiled at the top left, across the eyes, on the hand and on the chest",
+  "refs": []
+}

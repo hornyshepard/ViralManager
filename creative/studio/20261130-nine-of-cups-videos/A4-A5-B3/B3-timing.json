@@ -1,0 +1,558 @@
+{
+ "videos": {
+  "B3-voiceover.mp4": "with the voice",
+  "B3-picture.mp4": "same cut, silent AAC track, for a different voice or a song"
+ },
+ "duration": 16.133333333333333,
+ "fps": 30,
+ "voice": {
+  "file": "../B3-voice/B3-voice-Aria.mp3",
+  "starts_at": 0.3,
+  "length": 14.56,
+  "word_times": "MLX Whisper large-v3-turbo (vetto-video-engine venv), word timestamps; sentence starts checked against silencedetect -40 dB"
+ },
+ "note": "All times are video seconds. To use Sarah or Roger instead: transcribe it the same way, put its word times here, and move each picture segment so line 3 starts on the app and the last cut sits just before \"It won't\".",
+ "lines": [
+  {
+   "text": "You don't have to believe in tarot.",
+   "start": 0.3,
+   "end": 2.0,
+   "chunks": [
+    {
+     "text": "You don't have to",
+     "start": 0.3,
+     "end": 1.08,
+     "words": [
+      {
+       "word": "You",
+       "start": 0.3,
+       "end": 0.44
+      },
+      {
+       "word": "don't",
+       "start": 0.44,
+       "end": 0.64
+      },
+      {
+       "word": "have",
+       "start": 0.64,
+       "end": 0.88
+      },
+      {
+       "word": "to",
+       "start": 0.88,
+       "end": 1.08
+      }
+     ],
+     "shown_until": 1.08,
+     "caption": {
+      "centre_y": 690,
+      "band": false,
+      "where": "clip 02: wall above her head"
+     }
+    },
+    {
+     "text": "believe in tarot.",
+     "start": 1.08,
+     "end": 2.0,
+     "words": [
+      {
+       "word": "believe",
+       "start": 1.08,
+       "end": 1.36
+      },
+      {
+       "word": "in",
+       "start": 1.36,
+       "end": 1.58
+      },
+      {
+       "word": "tarot.",
+       "start": 1.58,
+       "end": 2.0
+      }
+     ],
+     "shown_until": 2.3,
+     "caption": {
+      "centre_y": 690,
+      "band": false,
+      "where": "clip 02: wall above her head"
+     }
+    }
+   ]
+  },
+  {
+   "text": "Plenty of people who pull a card every morning aren't sure it's real either.",
+   "start": 2.3,
+   "end": 5.66,
+   "chunks": [
+    {
+     "text": "Plenty of people",
+     "start": 2.3,
+     "end": 2.98,
+     "words": [
+      {
+       "word": "Plenty",
+       "start": 2.3,
+       "end": 2.56
+      },
+      {
+       "word": "of",
+       "start": 2.56,
+       "end": 2.7
+      },
+      {
+       "word": "people",
+       "start": 2.7,
+       "end": 2.98
+      }
+     ],
+     "shown_until": 2.98,
+     "caption": {
+      "centre_y": 690,
+      "band": false,
+      "where": "clip 02: wall above her head"
+     }
+    },
+    {
+     "text": "who pull a card",
+     "start": 2.98,
+     "end": 3.78,
+     "words": [
+      {
+       "word": "who",
+       "start": 2.98,
+       "end": 3.14
+      },
+      {
+       "word": "pull",
+       "start": 3.14,
+       "end": 3.38
+      },
+      {
+       "word": "a",
+       "start": 3.38,
+       "end": 3.52
+      },
+      {
+       "word": "card",
+       "start": 3.52,
+       "end": 3.78
+      }
+     ],
+     "shown_until": 3.78,
+     "caption": {
+      "centre_y": 690,
+      "band": false,
+      "where": "clip 02: wall above her head"
+     }
+    },
+    {
+     "text": "every morning",
+     "start": 3.78,
+     "end": 4.36,
+     "words": [
+      {
+       "word": "every",
+       "start": 3.78,
+       "end": 4.04
+      },
+      {
+       "word": "morning",
+       "start": 4.04,
+       "end": 4.36
+      }
+     ],
+     "shown_until": 4.36,
+     "caption": {
+      "centre_y": 690,
+      "band": false,
+      "where": "clip 02: wall above her head"
+     }
+    },
+    {
+     "text": "aren't sure",
+     "start": 4.36,
+     "end": 4.86,
+     "words": [
+      {
+       "word": "aren't",
+       "start": 4.36,
+       "end": 4.68
+      },
+      {
+       "word": "sure",
+       "start": 4.68,
+       "end": 4.86
+      }
+     ],
+     "shown_until": 4.86,
+     "caption": {
+      "centre_y": 690,
+      "band": false,
+      "where": "clip 02: wall above her head"
+     }
+    },
+    {
+     "text": "it's real either.",
+     "start": 4.86,
+     "end": 5.66,
+     "words": [
+      {
+       "word": "it's",
+       "start": 4.86,
+       "end": 5.1
+      },
+      {
+       "word": "real",
+       "start": 5.1,
+       "end": 5.34
+      },
+      {
+       "word": "either.",
+       "start": 5.34,
+       "end": 5.66
+      }
+     ],
+     "shown_until": 6.13,
+     "caption": {
+      "centre_y": 690,
+      "band": false,
+      "where": "clip 02: wall above her head"
+     }
+    }
+   ]
+  },
+  {
+   "text": "They do it to stop for a minute and decide one thing about their day.",
+   "start": 6.13,
+   "end": 10.34,
+   "chunks": [
+    {
+     "text": "They do it to stop",
+     "start": 6.13,
+     "end": 7.18,
+     "words": [
+      {
+       "word": "They",
+       "start": 6.13,
+       "end": 6.26
+      },
+      {
+       "word": "do",
+       "start": 6.26,
+       "end": 6.5
+      },
+      {
+       "word": "it",
+       "start": 6.5,
+       "end": 6.66
+      },
+      {
+       "word": "to",
+       "start": 6.66,
+       "end": 6.82
+      },
+      {
+       "word": "stop",
+       "start": 6.82,
+       "end": 7.18
+      }
+     ],
+     "shown_until": 7.18,
+     "caption": {
+      "centre_y": 583,
+      "band": false,
+      "where": "empty dark area y 531-635"
+     }
+    },
+    {
+     "text": "for a minute",
+     "start": 7.18,
+     "end": 7.74,
+     "words": [
+      {
+       "word": "for",
+       "start": 7.18,
+       "end": 7.4
+      },
+      {
+       "word": "a",
+       "start": 7.4,
+       "end": 7.56
+      },
+      {
+       "word": "minute",
+       "start": 7.56,
+       "end": 7.74
+      }
+     ],
+     "shown_until": 7.74,
+     "caption": {
+      "centre_y": 500,
+      "band": false,
+      "where": "empty dark area y 448-552"
+     }
+    },
+    {
+     "text": "and decide one thing",
+     "start": 7.74,
+     "end": 9.32,
+     "words": [
+      {
+       "word": "and",
+       "start": 7.74,
+       "end": 8.2
+      },
+      {
+       "word": "decide",
+       "start": 8.2,
+       "end": 8.6
+      },
+      {
+       "word": "one",
+       "start": 8.6,
+       "end": 9.0
+      },
+      {
+       "word": "thing",
+       "start": 9.0,
+       "end": 9.32
+      }
+     ],
+     "shown_until": 9.32,
+     "caption": {
+      "centre_y": 484,
+      "band": false,
+      "where": "empty dark area y 432-536"
+     }
+    },
+    {
+     "text": "about their day.",
+     "start": 9.32,
+     "end": 10.34,
+     "words": [
+      {
+       "word": "about",
+       "start": 9.32,
+       "end": 9.72
+      },
+      {
+       "word": "their",
+       "start": 9.72,
+       "end": 9.96
+      },
+      {
+       "word": "day.",
+       "start": 9.96,
+       "end": 10.34
+      }
+     ],
+     "shown_until": 10.82,
+     "caption": {
+      "centre_y": 484,
+      "band": false,
+      "where": "empty dark area y 432-536"
+     }
+    }
+   ]
+  },
+  {
+   "text": "Nine of Cups is built for that minute.",
+   "start": 10.82,
+   "end": 12.62,
+   "chunks": [
+    {
+     "text": "Nine of Cups",
+     "start": 10.82,
+     "end": 11.5,
+     "words": [
+      {
+       "word": "Nine",
+       "start": 10.82,
+       "end": 11.02
+      },
+      {
+       "word": "of",
+       "start": 11.02,
+       "end": 11.2
+      },
+      {
+       "word": "Cups",
+       "start": 11.2,
+       "end": 11.5
+      }
+     ],
+     "shown_until": 11.5,
+     "caption": {
+      "centre_y": 394,
+      "band": false,
+      "where": "empty dark area y 342-446 (whole sentence)"
+     }
+    },
+    {
+     "text": "is built for that minute.",
+     "start": 11.5,
+     "end": 12.62,
+     "words": [
+      {
+       "word": "is",
+       "start": 11.5,
+       "end": 11.68
+      },
+      {
+       "word": "built",
+       "start": 11.68,
+       "end": 11.92
+      },
+      {
+       "word": "for",
+       "start": 11.92,
+       "end": 12.1
+      },
+      {
+       "word": "that",
+       "start": 12.1,
+       "end": 12.34
+      },
+      {
+       "word": "minute.",
+       "start": 12.34,
+       "end": 12.62
+      }
+     ],
+     "shown_until": 13.06,
+     "caption": {
+      "centre_y": 394,
+      "band": false,
+      "where": "empty dark area y 342-446 (whole sentence)"
+     }
+    }
+   ]
+  },
+  {
+   "text": "It won't tell you who's coming back.",
+   "start": 13.06,
+   "end": 14.64,
+   "chunks": [
+    {
+     "text": "It won't tell you",
+     "start": 13.06,
+     "end": 13.84,
+     "words": [
+      {
+       "word": "It",
+       "start": 13.06,
+       "end": 13.18
+      },
+      {
+       "word": "won't",
+       "start": 13.18,
+       "end": 13.44
+      },
+      {
+       "word": "tell",
+       "start": 13.44,
+       "end": 13.66
+      },
+      {
+       "word": "you",
+       "start": 13.66,
+       "end": 13.84
+      }
+     ],
+     "shown_until": 13.84,
+     "caption": {
+      "centre_y": 935,
+      "band": false,
+      "where": "empty dark area y 883-987 (whole sentence)"
+     }
+    },
+    {
+     "text": "who's coming back.",
+     "start": 13.84,
+     "end": 14.64,
+     "words": [
+      {
+       "word": "who's",
+       "start": 13.84,
+       "end": 14.1
+      },
+      {
+       "word": "coming",
+       "start": 14.1,
+       "end": 14.34
+      },
+      {
+       "word": "back.",
+       "start": 14.34,
+       "end": 14.64
+      }
+     ],
+     "shown_until": 15.44,
+     "caption": {
+      "centre_y": 935,
+      "band": false,
+      "where": "empty dark area y 883-987 (whole sentence)"
+     }
+    }
+   ]
+  }
+ ],
+ "segments": [
+  {
+   "picture": "clip 02, she talks (slowed to 0.84x)",
+   "start": 0.0,
+   "end": 2.267,
+   "source": "02-pets.mp4",
+   "source_in": 0.0,
+   "source_out": 1.9,
+   "speed": 0.838
+  },
+  {
+   "picture": "clip 02, punch-in, she smiles at the dog (slowed to 0.87x)",
+   "start": 2.267,
+   "end": 5.867,
+   "source": "02-pets.mp4",
+   "source_in": 1.9,
+   "source_out": 5.04,
+   "speed": 0.872
+  },
+  {
+   "picture": "app: Today, the deck, tap Draw",
+   "start": 5.867,
+   "end": 7.167,
+   "source": "B3-ace-of-swords-raw.mp4",
+   "source_in": 2.2,
+   "source_out": 3.5,
+   "speed": 1.0
+  },
+  {
+   "picture": "app: shuffling",
+   "start": 7.167,
+   "end": 7.9,
+   "source": "B3-ace-of-swords-raw.mp4",
+   "source_in": 5.6,
+   "source_out": 6.333,
+   "speed": 1.0
+  },
+  {
+   "picture": "app: the fan, tap, the card turns, Ace of Swords turns over large and is held",
+   "start": 7.9,
+   "end": 13.0,
+   "source": "B3-ace-of-swords-raw.mp4",
+   "source_in": 9.1,
+   "source_out": 14.2,
+   "speed": 1.0
+  },
+  {
+   "picture": "app: hard cut to \"your wish for today\" (no scroll)",
+   "start": 13.0,
+   "end": 16.133,
+   "source": "B3-ace-of-swords-raw.mp4",
+   "source_in": 17.3,
+   "source_out": 20.433,
+   "speed": 1.0
+  }
+ ]
+}

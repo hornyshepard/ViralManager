@@ -1,0 +1,53 @@
+{
+ "note": "Seconds from the start of the matching -raw.mp4 (CDP screencast of the real app on :8892, /?demo=1, 390x844 @3x, rebuilt at 30 fps).",
+ "marks": [
+  {
+   "label": "home",
+   "t": 1.9841959476470947
+  },
+  {
+   "label": "tap-draw-mode",
+   "t": 2.604196071624756
+  },
+  {
+   "label": "tap-begin",
+   "t": 3.5581960678100586
+  },
+  {
+   "label": "tap-shuffle",
+   "t": 5.456196069717407
+  },
+  {
+   "label": "tap-card",
+   "t": 9.664196014404297
+  },
+  {
+   "label": "flip",
+   "t": 10.866195917129517
+  },
+  {
+   "label": "reading-shown",
+   "t": 12.146195888519287
+  },
+  {
+   "label": "scroll-start",
+   "t": 15.827195882797241
+  },
+  {
+   "label": "at-do",
+   "t": 17.48219585418701
+  },
+  {
+   "label": "end",
+   "t": 22.037195920944214
+  }
+ ],
+ "reading": {
+  "title": "Come back home",
+  "who": [
+   "Ten of Cups"
+  ],
+  "doLabel": "your wish for today",
+  "doText": "Share a meal or a cup of tea with someone you love."
+ }
+}

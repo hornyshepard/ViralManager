@@ -1,0 +1,38 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "young woman, early 20s",
+  "person": "a woman in her mid-twenties with dark brown skin, short natural black curly hair in a rounded afro, dark brown eyes, small gold stud earrings",
+  "age": 25,
+  "outfit": "a plain burgundy hoodie with no logo and no text",
+  "change": {
+    "kind": "none",
+    "text": ""
+  },
+  "emotion": "shock and amazement",
+  "intensity": "high",
+  "face": "eyes wide open and eyebrows raised high (never pulled together), mouth open in a gasp, then a big amazed smile of disbelief behind the hand, the cheeks lifted by the smile",
+  "body": "lowers phone hand from chest, right hand flies to cover mouth, leans in toward the lens, small head shakes",
+  "arc": [
+    "0.0s gasp, mouth open, hand at chest",
+    "0.5s hand covers mouth, leans in",
+    "1.5-3.5s eyes wide, holds, small head shake",
+    "3.5-5.0s slight pull back, still covering mouth, disbelief"
+  ],
+  "expression_avoid": [
+    "frowning",
+    "eyebrows pulled together or lowered",
+    "a worried, scared, anxious or sad look",
+    "tears"
+  ],
+  "camera": "extreme close-up to close-up; eye level, slightly below, selfie arm's length; handheld selfie, front camera",
+  "scene": "home kitchen/living room, evening, warm wall lamps, pendant bulbs, white ceiling with smoke detector",
+  "light": "indoor, home kitchen/living room, evening",
+  "leaks": [
+    "the original woman's long, pointed, pale pink nails (her nails must be short and natural)",
+    "the original woman's light-brown hair, loosely tied back",
+    "the original grey Nike hoodie and its swoosh",
+    "the gold oval ring on the right hand"
+  ],
+  "watermark": "DansUGC preview watermark (circle) over the face",
+  "refs": []
+}

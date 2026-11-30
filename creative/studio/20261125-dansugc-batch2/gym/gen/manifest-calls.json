@@ -1,0 +1,27 @@
+[
+  {
+    "step": "edit kling",
+    "model": "kwaivgi/kling-v3-omni-video",
+    "usd_estimate": 0.84,
+    "prompt": "Edit <<<video_1>>>: replace the young woman with the man from <<<image_1>>>, and replace the dark tiled locker room with the sunny city park from <<<image_1>>>, from the very first frame to the last. He has light olive skin, short dark wavy hair, a thin dark moustache, light stubble, white wireless earbuds, and a plain forest-green sports t-shirt with no logo.\nHe copies every move and expression of the original exactly, at the same moments: the arm-length selfie from slightly below, looking up to the side with a small playful closed-mouth smile, the slow wink, closing his eyes with a content smile, the playful pout toward the camera, the phone moving the same way. Happy, playful, relaxed mood, never serious.\nThe park background moves with the handheld phone exactly as the locker room did: trees, a path and blue sky softly out of focus, soft morning sunlight on his face. Same camera angle, framing and head size as the original.\nRemove the grey semi-transparent circle watermark in every frame. No text, no logos. Real iPhone front-camera footage, natural skin texture, no smoothing.",
+    "prompt_sha256": "f4e2b1fcde34c2268918d2f610d8d61f311ec08bda2c39df0a39d50a307837db",
+    "inputs": {
+      "video": "source-720-sdr.mp4",
+      "refs": [
+        "first-new-v1.jpg"
+      ]
+    },
+    "prediction": "hqq52jyymxrmt0d22csa74qpe8",
+    "metrics": {
+      "model_variant": "pro",
+      "predict_time": 250.025992893,
+      "total_time": 250.642151353,
+      "video_output_duration_seconds": 5.041,
+      "with_audio": false
+    },
+    "seconds": 257,
+    "output_sha256": "ef266e8ba1947acdd153a88b4c4c3e84d03e40c6fe2684e3ed836ead4dffa59c",
+    "is_ai": true,
+    "human_review": "pending"
+  }
+]

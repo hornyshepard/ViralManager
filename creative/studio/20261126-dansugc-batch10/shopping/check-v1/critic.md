@@ -1,0 +1,15 @@
+# Check v1 for the studio-critic agent
+
+Compare `result-v1.mp4` with the source (`src/source-720-sdr.mp4`). Look at, in this order:
+`side-by-side-sheet.jpg`, `emotion-pairs.jpg` (top row source, bottom row result, one column per beat), `watermark-tiles.jpg`.
+Say per point: passes / fails, with the frame or beat. Do not soften; this goes to the team before anything is shown.
+
+1. **Watermark**: any trace of several small semi-transparent grey DansUGC circles (on the forehead, beside the nose, on the collarbone, on the forearm, on the wall above her head and on the hair) and faint white 'DansUGC' text tiled over the frame in any tile? (The final video must never carry the source watermark.)
+2. **Emotion, beat by beat** (from rea-video): surprised, intrigued disbelief (playful). Columns, left to right: 0.0s head on her hand, eyes glancing up and sideways to her left, brows slightly raised, lips closed in a small pout | 0.3-1.2s eyes snap to the lens, wide open and round, brows raised high, lips pressed in a small closed pout | 1.2-1.8s eyes slide sideways and up to her left, one corner of the mouth pulled into a sly closed smirk, brows still raised | 1.8-2.6s eyes back to the lens, very wide, brows high, lips pressed into a tight closed smile | 2.7-3.0s relaxes: eyelids drop and close, brows come down, soft closed-lip smile, head sinks back.
+   The face should read as: head resting on her hand; eyes go wide and round with brows raised high, lips pressed together in a small closed pout, then a sideways glance with a one-sided sly smirk, then a pressed closed-lip smile, finally soft closed eyes and a relaxed smile. It must never read as: frowning or brows pulled together, a worried, scared or shocked open-mouth look, a big toothy grin.
+3. **The new person** is: a Middle Eastern woman about 45 years old, olive skin, dark hair pulled back in a low bun, small gold hoop earrings, natural make-up, about 45 years old, wearing a plain dusty-rose fine-knit short-sleeve top with no stripes, no pocket, no buttons, no logo and no text. Does the age read right? Same person in every frame?
+4. **Nothing of the original left**: the original woman's long almond-shaped nude-pink nails; the original woman's long light-brown hair with blonde balayage curled ends falling over her shoulder; the original glossy pink lip gloss; the gold bangle bracelet on the raised wrist; the original black knit top with the white striped crew-neck trim and the chest pocket with two white stripes and a round gold button. Look at the hands and nails closely.
+5. **Change asked**: light - warm golden-hour sunlight from a window on one side, soft long shadows. Is it there in every frame and believable?
+6. **Camera and moves**: same angle, distance, push-ins, gestures at the same moments? Numbers: {"source": {"w": 720, "h": 1280, "fps": 30.0, "dur": 3.0}, "result": {"w": 1080, "h": 1920, "fps": 24.0, "dur": 3.041667}, "motion_correlation": 0.86, "face_samples": 13, "face_size_ratio_median": 1.01, "face_offset_median": 0.007}.
+   Flags from the numbers: none.
+7. **Looks AI?** waxy skin, warped hands or teeth, flicker, objects that melt.

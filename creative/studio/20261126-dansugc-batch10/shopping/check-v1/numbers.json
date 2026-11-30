@@ -1,0 +1,19 @@
+{
+  "source": {
+    "w": 720,
+    "h": 1280,
+    "fps": 30.0,
+    "dur": 3.0
+  },
+  "result": {
+    "w": 1080,
+    "h": 1920,
+    "fps": 24.0,
+    "dur": 3.041667
+  },
+  "motion_correlation": 0.86,
+  "face_samples": 13,
+  "face_size_ratio_median": 1.01,
+  "face_offset_median": 0.007,
+  "flags": []
+}

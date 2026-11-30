@@ -1,0 +1,9 @@
+{
+  "brand": "FeedMe",
+  "source": "memory feedme-offer-facts + engine/lib/brandbook.js + creative/studio/figma-artworks/kit/feedme-kit.json",
+  "amounts_allowed": ["€10"],
+  "amount_note": "The sign-up voucher is €10 in the tests; any other amount is a caution until the team confirms it.",
+  "fonts": ["Lilita One", "Onest", "TikTok Sans", "Courier Prime", "Dancing Script", "Barlow Condensed", "Gelasio", "Sansita", "Source Serif 4", "Instrument Sans", "Meow Script", "Space Mono", "Calistoga", "Coiny", "Didact Gothic", "Anton", "Montserrat", "Comic Neue", "Bodoni Moda", "Nunito Sans"],
+  "needs_tick": ["FeedMe face", "BLOB", "logo", "app icon"],
+  "not_built": ["split pay", "split the bill"]
+}

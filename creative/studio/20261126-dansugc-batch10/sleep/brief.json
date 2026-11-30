@@ -1,0 +1,43 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "woman, about 35-40, lying in bed",
+  "person": "a South Asian woman about 40 years old, warm brown skin, long wavy black hair with a few grey strands, loose over the pillow",
+  "age": "40",
+  "outfit": "a plain white waffle-knit bathrobe with no logo and no text",
+  "change": {
+    "kind": "decor",
+    "text": "the pillow under her head and the bedding visible at the frame edges are deep navy linen, a mustard knitted throw shows at the bottom edge, and the bit of wall visible at the top is dark green; the framing stays the extreme close-up of the original, the room is NOT shown wider"
+  },
+  "emotion": "crying, exhausted sadness",
+  "intensity": "quiet at the start, then stronger crying when the hand covers the eye, easing to drained tiredness",
+  "face": "inner brows pulled up and together, forehead creased, eyes squeezed shut and wet (later only half open, red and heavy-lidded), cheeks wet and shiny, mouth turned down at the corners with the lower lip pushed out",
+  "body": "lies on her side with her cheek on the back of one hand on the pillow; at about 1.5 s lifts that hand and presses the flat palm over one eye and cheek; rubs the eye with the fingers; at about 4.1 s lifts the hand away and wipes under the eye and along the nose with the side of the index finger; the other hand holds the phone",
+  "arc": [
+    "0.0-1.5s quiet crying while lying down: head resting sideways on the pillow, cheek on the back of her hand, eyes closed, brows lifted a little in the middle, mouth slightly open and turned down; not sobbing yet",
+    "1.5-2.0s lifts the hand from under the cheek and lays the flat palm over one eye and cheek",
+    "2.0-3.5s palm over the eye, the other eye shut, lips pressed together in a pained grimace, chin trembling, fingers rub the eye",
+    "3.5-4.0s hand slides down toward the nose, eyes open half-way, wet and tired",
+    "4.0-5.0s lifts the hand and wipes under the eye and along the nose with the side of the index finger, mouth slightly open, a shaky exhale"
+  ],
+  "expression_avoid": [
+    "smiling or laughing (the crying mouth must not read as a smile)",
+    "a calm, peaceful sleeping face",
+    "a blank neutral face",
+    "an angry frown"
+  ],
+  "camera": "extreme close-up selfie from the phone held very close above her, lying on her side; her face fills most of the frame exactly as in the original, only a little of the pillow and robe visible at the edges",
+  "scene": "bedroom, in bed, evening/night, deep navy linen bedding and pillow, mustard knitted throw, dark green wall with a small white wall box",
+  "light": "indoor bedroom, evening/night",
+  "leaks": [
+    "the original's dark-brown straight shoulder-length hair with a middle part",
+    "the small dark mole on the cheek beside the nose",
+    "the small pearl stud earring",
+    "medium-length rounded nails with nude-pink polish",
+    "the stacked silver spiral wrap ring on the ring finger",
+    "the two thin silver snake-chain bangles with silver and blue charm beads on the wrist",
+    "the small script tattoo along the side of the index finger",
+    "the original woman's face and fair skin"
+  ],
+  "watermark": "any watermark, logo or text overlay (none is visible in this source)",
+  "refs": []
+}

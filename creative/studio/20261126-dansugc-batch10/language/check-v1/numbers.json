@@ -1,0 +1,21 @@
+{
+  "source": {
+    "w": 720,
+    "h": 1280,
+    "fps": 30.0,
+    "dur": 5.0
+  },
+  "result": {
+    "w": 1080,
+    "h": 1920,
+    "fps": 24.0,
+    "dur": 5.041667
+  },
+  "motion_correlation": 0.78,
+  "face_samples": 20,
+  "face_size_ratio_median": 0.88,
+  "face_offset_median": 0.372,
+  "flags": [
+    "the face sits elsewhere in the frame than in the source: camera angle changed"
+  ]
+}

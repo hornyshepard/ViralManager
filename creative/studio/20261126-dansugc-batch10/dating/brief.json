@@ -1,0 +1,43 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "man, late 20s",
+  "person": "an East Asian man about 30 years old, clean-shaven with smooth bare cheeks and chin, short black undercut hair (clipped short at the sides, a longer textured top swept back), his whole head uncovered",
+  "age": "30",
+  "outfit": "a beige corduroy overshirt worn open over a plain white crew-neck tee, no hood, no jewellery, no logo and no text",
+  "change": {
+    "kind": "outfit",
+    "text": "no hood; a beige corduroy overshirt over a plain white tee"
+  },
+  "emotion": "charming, flirty confidence with a slow soft smile",
+  "intensity": "low to medium, calm",
+  "face": "brows relaxed and level, eyes gently narrowed and half-lidded looking straight into the lens, lips closed in a soft smile with both mouth corners lifted, a little higher on one side like a smirk, no teeth showing",
+  "body": "head tilts slightly to the side and back, shoulders sway gently with the handheld camera, no hands visible, small lean toward the lens at the end",
+  "arc": [
+    "0.0s soft closed-mouth smile, eyes relaxed on the lens, brows level",
+    "0.4-1.2s smile widens a little, mouth corners up, eyes narrow warmly, head tilts slightly",
+    "1.2-2.8s holds the smirk, small head sway, eyes half-lidded",
+    "3.0-3.4s slow blink: eyes close fully and reopen slowly, smile stays",
+    "3.4-5.0s back to the half-lidded soft smile into the lens, slight lean in"
+  ],
+  "expression_avoid": [
+    "a big open-mouth grin showing teeth",
+    "frowning or knitted brows",
+    "a sleepy, sad or bored look during the slow blink",
+    "a blank face with no smile",
+    "a playful wink with one eye"
+  ],
+  "camera": "medium close-up, head and upper chest; eye level, selfie arm's length; handheld selfie, front camera, gentle sway",
+  "scene": "house hallway with cream arched doorways, dark wooden doors with brass handles, a tall carved wooden oval ornament on the wall, night, warm tungsten lamps in the rooms behind, dark wall in front, low light",
+  "light": "indoor hallway at night",
+  "leaks": [
+    "the original man's full dark-brown beard and moustache",
+    "his dark curly shoulder-length hair",
+    "his light olive skin and his face",
+    "the black hood or any hood or hat",
+    "the black robe-like hoodie open in a deep V over a bare chest",
+    "the white blackletter 'Los Angeles' text and the gothic monogram printed on the hoodie",
+    "the thin silver chain with a small silver cross pendant"
+  ],
+  "watermark": "a semi-transparent grey disc about a quarter of the frame wide, fixed at the centre of the frame over the forehead and eyes, with a small head-and-shoulders photo of a man inside it (DansUGC preview mark)",
+  "refs": []
+}

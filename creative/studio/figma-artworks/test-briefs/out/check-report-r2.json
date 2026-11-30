@@ -1,0 +1,141 @@
+{
+ "D \u00b7 The canal-side table": [
+  [
+   "1D-canal-table",
+   []
+  ]
+ ],
+ "E \u00b7 Breaks the brief: native look": [
+  [
+   "1E-native-frank",
+   []
+  ]
+ ],
+ "F \u00b7 The tally (hand-made)": [
+  [
+   "1F-tally",
+   []
+  ]
+ ],
+ "D \u00b7 The notes app": [
+  [
+   "2D-1",
+   []
+  ],
+  [
+   "2D-2",
+   []
+  ],
+  [
+   "2D-3",
+   []
+  ],
+  [
+   "2D-4",
+   []
+  ]
+ ],
+ "E \u00b7 The group order signs": [
+  [
+   "2E-1",
+   []
+  ],
+  [
+   "2E-2",
+   []
+  ],
+  [
+   "2E-3",
+   []
+  ],
+  [
+   "2E-4",
+   []
+  ]
+ ],
+ "F \u00b7 Year in review": [
+  [
+   "2F-1",
+   [
+    "text 'OUR GROUP CHAT': runs off the right edge"
+   ]
+  ],
+  [
+   "2F-2",
+   [
+    "text ''IDK, YOU PICK'': runs off the right edge"
+   ]
+  ],
+  [
+   "2F-3",
+   []
+  ],
+  [
+   "2F-4",
+   [
+    "text 'ONE FEED ME': runs off the right edge",
+    "text 'GROUP ORDER.': runs off the right edge"
+   ]
+  ]
+ ],
+ "D \u00b7 The excuses": [
+  [
+   "3D-excuses",
+   []
+  ]
+ ],
+ "E \u00b7 Now vs soon": [
+  [
+   "3E-now-soon",
+   []
+  ]
+ ],
+ "F \u00b7 Photo hero": [
+  [
+   "3F-photo-hero",
+   []
+  ]
+ ],
+ "D \u00b7 Six plates": [
+  [
+   "4D-story",
+   []
+  ],
+  [
+   "4D-link",
+   []
+  ],
+  [
+   "4D-mpu",
+   []
+  ]
+ ],
+ "E \u00b7 In Dutch (needs your OK)": [
+  [
+   "4E-story",
+   []
+  ],
+  [
+   "4E-link",
+   []
+  ],
+  [
+   "4E-mpu",
+   []
+  ]
+ ],
+ "F \u00b7 Printed by hand": [
+  [
+   "4F-story",
+   []
+  ],
+  [
+   "4F-link",
+   []
+  ],
+  [
+   "4F-mpu",
+   []
+  ]
+ ]
+}

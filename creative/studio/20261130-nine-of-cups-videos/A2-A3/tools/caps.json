@@ -1,0 +1,100 @@
+[
+ {
+  "path": "A2_c1.png",
+  "top": 300,
+  "lines": [
+   "i have to admit: i don't",
+   "really believe in tarot"
+  ]
+ },
+ {
+  "path": "A2_c2.png",
+  "top": 300,
+  "lines": [
+   "but i pull a card",
+   "every morning"
+  ]
+ },
+ {
+  "path": "A2_c3card.png",
+  "top": 404,
+  "lines": [
+   "it gives me one thing",
+   "to do today."
+  ]
+ },
+ {
+  "path": "A2_c3wishA.png",
+  "top": 622,
+  "lines": [
+   "it gives me one thing",
+   "to do today."
+  ]
+ },
+ {
+  "path": "A2_c3wishB.png",
+  "top": 1016,
+  "lines": [
+   "and somehow i",
+   "actually do it"
+  ]
+ },
+ {
+  "path": "A2_c4.png",
+  "top": 320,
+  "lines": [
+   "real or not, it helps"
+  ]
+ },
+ {
+  "path": "A3_c1.png",
+  "top": 272,
+  "lines": [
+   "POV: you've been “thinking",
+   "about it” for three weeks"
+  ]
+ },
+ {
+  "path": "A3_c2a.png",
+  "top": 272,
+  "lines": [
+   "the job."
+  ]
+ },
+ {
+  "path": "A3_c2b.png",
+  "top": 272,
+  "lines": [
+   "the job. the flat."
+  ]
+ },
+ {
+  "path": "A3_c2c.png",
+  "top": 272,
+  "lines": [
+   "the job. the flat.",
+   "the text you didn't send."
+  ]
+ },
+ {
+  "path": "A3_c3card.png",
+  "top": 598,
+  "lines": [
+   "the card didn't decide for me"
+  ]
+ },
+ {
+  "path": "A3_c3wish.png",
+  "top": 1052,
+  "lines": [
+   "the card didn't decide for me"
+  ]
+ },
+ {
+  "path": "A3_c4.png",
+  "top": 1165,
+  "lines": [
+   "it got me to decide."
+  ]
+ }
+]

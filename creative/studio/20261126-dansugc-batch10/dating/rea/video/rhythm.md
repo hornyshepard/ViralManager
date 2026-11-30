@@ -1,0 +1,19 @@
+---
+videomd: 1
+part: rhythm
+tokens: 113
+---
+
+# Rhythm and key frames
+
+30 fps. The @number after a time is the original's frame number (from 0): line cuts and key frames up by frame number, rounded seconds can be a frame off.
+
+0.0 cuts a minute, mean shot 5.0s; shot lengths: 5.0
+
+Change curve (one digit per 0.5 s, 0 still – 9 all new):
+
+`0000011000`
+
+## Key frames per shot
+
+- #1: 0.000s @0 first, 1.500s @45 expression peak, 2.500s @75 framing change, 3.500s @105 move ends, 4.967s @149 last

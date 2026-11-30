@@ -1,0 +1,28 @@
+{
+  "version": 4,
+  "source": {
+    "path": "source-720-sdr.mp4",
+    "duration": 5.0,
+    "size": [
+      720,
+      1280
+    ],
+    "fps": 30.0
+  },
+  "rounds": [
+    [
+      "overview"
+    ]
+  ],
+  "shots_estimate": {
+    "answer": 1,
+    "range": [
+      1,
+      1
+    ]
+  },
+  "detail": [
+    "kf_01"
+  ],
+  "detail_for": []
+}

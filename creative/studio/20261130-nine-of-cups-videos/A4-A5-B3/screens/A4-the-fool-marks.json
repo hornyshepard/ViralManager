@@ -1,0 +1,53 @@
+{
+ "note": "Seconds from the start of the matching -raw.mp4 (CDP screencast of the real app on :8892, /?demo=1, 390x844 @3x, rebuilt at 30 fps).",
+ "marks": [
+  {
+   "label": "home",
+   "t": 1.9826629161834717
+  },
+  {
+   "label": "tap-draw-mode",
+   "t": 2.6216628551483154
+  },
+  {
+   "label": "tap-begin",
+   "t": 3.589662790298462
+  },
+  {
+   "label": "tap-shuffle",
+   "t": 5.4896628856658936
+  },
+  {
+   "label": "tap-card",
+   "t": 9.697662830352783
+  },
+  {
+   "label": "flip",
+   "t": 10.899662971496582
+  },
+  {
+   "label": "reading-shown",
+   "t": 12.188663005828857
+  },
+  {
+   "label": "scroll-start",
+   "t": 15.901662826538086
+  },
+  {
+   "label": "at-do",
+   "t": 17.556662797927856
+  },
+  {
+   "label": "end",
+   "t": 22.239662885665894
+  }
+ ],
+ "reading": {
+  "title": "Take the first step",
+  "who": [
+   "The Fool"
+  ],
+  "doLabel": "your wish for today",
+  "doText": "Try one small thing today that you have never done before."
+ }
+}
