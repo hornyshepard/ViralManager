@@ -7,18 +7,38 @@
 // Setup (README.md next to this file):
 //   VETTO_URL   https://staging.vetto.world (default) or https://vetto.world
 //   VETTO_KEYS  one key per brand, "slug=key,slug=key" (Signal → Experiments → Claude's key, in each brand)
+//   VETTO_KEYS_FILE  where the keys of brands made from the chat are kept (vetto_create_brand), default
+//               ~/.config/vetto/keys.json, readable by you only; VETTO_KEYS wins for a slug in both
 //   CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET  optional: a Cloudflare Access service token, when /api/v1/* is not
 //               a public path of the Access application
 // Keys never go into a tool's answer or an error.
 import readline from 'node:readline';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
+export const VERSION = '0.3.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
-const KEYS = Object.fromEntries(String(process.env.VETTO_KEYS || process.env.VETTO_KEY && `default=${process.env.VETTO_KEY}` || '')
+const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
+const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+const fromEnv = Object.fromEntries(String(process.env.VETTO_KEYS || process.env.VETTO_KEY && `default=${process.env.VETTO_KEY}` || '')
   .split(',').map(s => s.trim()).filter(Boolean).map(s => { const i = s.indexOf('='); return [s.slice(0, i).trim(), s.slice(i + 1).trim()]; })
   .filter(([k, v]) => k && v));
-const SLUGS = Object.keys(KEYS);
+// The file's keys are for this Vetto only (a staging key does not open production).
+const fileKeys = () => { const f = fromFile(); return f.url === BASE && f.keys && typeof f.keys === 'object' ? f.keys : {}; };
+const KEYS = { ...Object.fromEntries(Object.entries(fileKeys()).filter(([k, v]) => k && typeof v === 'string' && v)), ...fromEnv };
+const slugs = () => Object.keys(KEYS);
+// A new brand's key: kept in memory for this session and in the keys file for the next.
+function keep(slug, key) {
+  KEYS[slug] = key;
+  const keysNow = { ...fileKeys(), [slug]: key };
+  fs.mkdirSync(path.dirname(KEYS_FILE), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(KEYS_FILE, `${JSON.stringify({ url: BASE, keys: keysNow }, null, 2)}\n`, { mode: 0o600 });
+  fs.chmodSync(KEYS_FILE, 0o600);
+}
 
 async function call(brand, method, path, body) {
+  const SLUGS = slugs();
   const slug = brand || (SLUGS.length === 1 ? SLUGS[0] : null);
   if (!slug) throw new Error(`Name the brand: one of ${SLUGS.join(', ') || '(no key set: add VETTO_KEYS)'}.`);
   const key = KEYS[slug];
@@ -35,16 +55,36 @@ async function call(brand, method, path, body) {
   return { slug, ...data };
 }
 
+// A tool answer longer than this does not fit Claude's chat (Claude Code stops at about 25,000 tokens): a stage is given
+// as an outline instead, and anything else that long says how to ask for less.
+const MAX_TEXT = 60000;
+const size = x => JSON.stringify(x ?? null).length;
+const outline = v => v && { version: v.version, status: v.status, reason: v.reason || undefined, summary: v.summary, author: v.author, created_at: v.created_at,
+  sources: Array.isArray(v.sources) ? v.sources.length : undefined, notes: v.notes,
+  body_parts: Object.fromEntries(Object.entries(v.body || {}).map(([k, x]) => [k, `${size(x)} characters`])) };
+function stageView(d, { part, which }) {
+  const v = which === 'approved' ? d.approved : d.latest;
+  if (part) {
+    if (!v) throw new Error(`No ${which} version of this stage yet.`);
+    if (!(part in (v.body || {}))) throw new Error(`No part "${part}" in version ${v.version}. Parts: ${Object.keys(v.body || {}).join(', ') || 'none'}.`);
+    return { slug: d.slug, version: v.version, status: v.status, part, [part]: v.body[part] };
+  }
+  if (size(d) <= MAX_TEXT / 2) return d;
+  const same = d.approved && d.latest && d.approved.version === d.latest.version;
+  return { slug: d.slug, long: 'This stage is long: here is its outline. Read a part in full with part (and which: "approved" for the approved version).',
+    latest: outline(d.latest), approved: same ? 'the same as latest' : outline(d.approved), missing: d.missing, history: d.history };
+}
+
 const brandProp = { brand: { type: 'string', description: 'The brand slug, as in VETTO_KEYS. Optional when only one brand has a key.' } };
 const num = d => ({ type: ['number', 'null'], description: d });
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
 const TOOLS = [
   { name: 'vetto_brands', description: 'The brands Claude has a key for: name, money, your role, whether tracked links are on, and the A/B rule.',
     inputSchema: { type: 'object', properties: {} },
-    run: async () => Promise.all(SLUGS.map(s => call(s, 'GET', '/brand').then(({ ok, ...d }) => d).catch(e => ({ slug: s, error: e.message })))) },
+    run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(({ ok, ...d }) => d).catch(e => ({ slug: s, error: e.message })))) },
   { name: 'vetto_scoreboard', description: 'The one number for every experiment of every brand: ROAS (revenue ÷ ad spend) in total, this week and last week, spend, revenue, and the A/B call of each round. This is the report to Floris.',
     inputSchema: { type: 'object', properties: {} },
-    run: async () => Promise.all(SLUGS.map(s => call(s, 'GET', '/experiments').then(d => d.experiments.map(e => ({ brand: s, experiment: e.name, id: e.id, status: e.status,
+    run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/experiments').then(d => d.experiments.map(e => ({ brand: s, experiment: e.name, id: e.id, status: e.status,
       roas: e.totals.roas, spend: e.totals.spend, revenue: e.totals.revenue, outcomes: e.totals.outcomes, clicks_per_dollar: e.totals.clicks_per_dollar,
       this_week: { roas: e.this_week.roas, spend: e.this_week.spend, revenue: e.this_week.revenue }, last_week: { roas: e.last_week.roas, spend: e.last_week.spend, revenue: e.last_week.revenue },
       rounds: e.rounds.map(r => ({ round: r.round, verdict: r.call.verdict, why: r.call.why })) }))).catch(e => [{ brand: s, error: e.message }]))).then(x => x.flat()) },
@@ -81,8 +121,10 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/stages') },
   { name: 'vetto_method', description: 'Vetto\'s method for one stage, to follow before doing it: what to ask the person, the rules the work is checked against, the shape to save, the approved stages it builds on, what the team said no to before, and the ADC notes for the step. Recommendations rest on this, not on general knowledge.',
     inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE } }, run: ({ brand, stage }) => call(brand, 'GET', `/stages/${stage}/method`) },
-  { name: 'vetto_stage', description: 'One stage in full: the latest version, the approved one, what it lacks, the history with the reasons of every veto.',
-    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE } }, run: ({ brand, stage }) => call(brand, 'GET', `/stages/${stage}`) },
+  { name: 'vetto_stage', description: 'One stage: the latest version, the approved one, what it lacks, the history with the reasons of every veto. A long stage comes as an outline (each part of its body with its size): read a part with part, e.g. part "competitors".',
+    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE, part: { type: 'string', description: 'One part of the body to read in full (a key of body), from the outline' },
+      which: { type: 'string', enum: ['latest', 'approved'], description: 'With part: which version, default latest' } } },
+    run: async ({ brand, stage, part, which = 'latest' }) => stageView(await call(brand, 'GET', `/stages/${stage}`), { part, which }) },
   { name: 'vetto_save_stage', description: 'Save a new version of a stage, as a proposal for the team. body follows the stage\'s shape (vetto_method); sources are the links and scan ids it rests on; notes are the ADC note ids used; cost_usd is what making it cost in the chat (counted in the brand\'s spend). Vetto answers with what is still missing.',
     inputSchema: { type: 'object', required: ['stage', 'summary', 'body'], properties: { ...brandProp, stage: STAGE, summary: { type: 'string', description: 'Two or three plain lines for the team' },
       body: { type: 'object' }, sources: { type: 'array', items: { type: 'string' } }, notes: { type: 'array', items: { type: 'string' } }, cost_usd: num('What the chat paid to make it') } },
@@ -121,6 +163,20 @@ const TOOLS = [
     run: ({ brand, id, ...b }) => call(brand, 'POST', `/scan/${Number(id)}/mark`, b) },
   { name: 'vetto_scan_update', description: 'Vetto writes what the scan found again, without what was vetoed.',
     inputSchema: { type: 'object', required: ['id'], properties: { ...brandProp, id: { type: 'integer' } } }, run: ({ brand, id }) => call(brand, 'POST', `/scan/${Number(id)}/update`, {}) },
+
+  // ---------------------------------------------------------------- a new brand, without the pages
+  { name: 'vetto_brand_questions', description: 'The ten onboarding questions of a new brand: each key, the question, its options (pick their value), how many to pick, and what may be written. Ask the person these, in their words, before vetto_create_brand.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/questions') },
+  { name: 'vetto_create_brand', description: 'Make a new brand in Vetto with its onboarding answers; the person behind your key owns it. Only an owner of the key\'s brand (or a Vetto admin) may; someone outside the team makes at most 3 this way, each with a $10 monthly cap. The new brand\'s key is kept by this server (never shown), so the brand works at once under its slug. Then vetto_scan_start and vetto_test_file for the new brand.',
+    inputSchema: { type: 'object', required: ['name'], properties: { ...brandProp, name: { type: 'string', description: 'What the brand is called' },
+      answers: { type: 'object', description: 'From vetto_brand_questions: { key: { pick: [option values], text } }; leave out what was not answered' },
+      website: { type: 'string', description: 'The brand\'s website, e.g. brand.com' }, accounts: { type: 'string', description: 'Its social accounts, links or @names' } } },
+    run: async ({ brand, ...b }) => {
+      const { key, ...r } = await call(brand, 'POST', '/brands', b);
+      let kept = `the key is kept in ${KEYS_FILE}, for this Vetto (${BASE}); use brand "${r.brand.slug}"`;
+      try { keep(r.brand.slug, key); } catch (e) { KEYS[r.brand.slug] = key; kept = `the key works in this session only: it could not be written to ${KEYS_FILE} (${e.code || e.message}). Make a new one on Signal → Experiments in the brand to keep it.`; }
+      return { ...r, slug: r.brand.slug, key: kept };
+    } },
 ];
 
 // ---------------------------------------------------------------- JSON-RPC over stdio, one message per line
@@ -132,7 +188,7 @@ async function handle(m) {
   if (m.id === undefined) return;   // a notification (initialized, cancelled): nothing to answer
   if (m.method === 'initialize') {
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
-      serverInfo: { name: 'vetto', version: '0.3.0' },
+      serverInfo: { name: 'vetto', version: VERSION },
       instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard.' });
   }
   if (m.method === 'ping') return reply(m.id, {});
@@ -142,7 +198,12 @@ async function handle(m) {
     if (!tool) return fail(m.id, -32602, `No tool ${m.params?.name}.`);
     try {
       const out = await tool.run(m.params?.arguments || {});
-      return reply(m.id, { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] });
+      let text = JSON.stringify(out);
+      if (text.length > MAX_TEXT) {
+        const shape = out && typeof out === 'object' ? Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${size(v)} characters`])) : null;
+        text = JSON.stringify({ too_long: `This answer is ${text.length} characters, more than the chat can take. Ask for less: one brand, one scan by id, a stage by part.`, shape });
+      }
+      return reply(m.id, { content: [{ type: 'text', text }] });
     } catch (e) {
       return reply(m.id, { content: [{ type: 'text', text: e.message }], isError: true });
     }

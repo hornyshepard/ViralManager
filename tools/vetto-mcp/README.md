@@ -1,60 +1,122 @@
 # Vetto MCP
 
-Vetto's brand API (`engine/routes/api.js`) as tools for Claude, so the three tests (shop, affiliate, app) run through
-Vetto while the team works in a Claude chat. Claude works each brand's test file, eight stages from research to
-content (`engine/lib/stages.js`), with Vetto's method for each; Vetto keeps every version, the team's yes or veto, and
-every dollar. Claude also runs the brand scan, makes the tracked links, starts the experiments and their A/B arms,
-writes each evening's numbers, and reads the one number (ROAS) for every test. Money is spent only by the paid scan,
-on the owner's word; ads are started by a person, or by Claude through the TikTok Ads MCP after a yes.
+Vetto as tools for Claude (version 0.3.0). Vetto keeps a brand's growth test: a file of eight stages from research
+to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
+and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
+remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
 
-The way of working is the `vetto-tests` skill (`.agents/skills/vetto-tests/SKILL.md`).
+One file, no dependencies: Node 18 or later. It talks to Vetto's brand API (`/api/v1`) over HTTPS and to Claude over
+stdio.
 
-No dependencies: Node 18 or later.
+## Start in five minutes
 
-## 1. One key per brand
+### 1. An account and a key
 
-In Vetto, open the brand, then **Signal → Experiments → Claude's key**, and make a key. It belongs to you in that brand
-(an owner or editor writes, a viewer reads). Making a new key ends the old one. Do it in each test brand.
+1. Someone at Vetto invites you on **People** (your work email; to your own brand, or to theirs with a role). Open
+   the email, sign in with the code Vetto sends, and set up your account.
+2. In the brand, open **Signal → Experiments → Claude's key** and press **Make my key**. The key opens that one brand
+   as you: an owner or an editor writes, a viewer reads. Making a new key ends the old one (and your iPhone Shortcut
+   for that brand, if you have one).
+3. The brand's slug is in Vetto's address: `https://staging.vetto.world/b/<slug>/…`.
 
-## 2. Let /api/v1/* through Cloudflare Access
+Staging (`https://staging.vetto.world`) is the test copy, with its own data. Use it until the Vetto team says
+otherwise; a staging key does not open production.
 
-Once per environment, in Zero Trust: add the path `/api/v1/*` to the public application (`vetto-engine-staging public`,
-policy `vetto-bypass`), like `/go/*` (`system/CLOUDFLARE.md`, "Cloudflare Access"). The key is the lock.
-Or, without a public path: make an Access service token and set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`.
-
-## 3. Add it to Claude Code
+### 2. Install
 
 ```bash
-claude mcp add vetto --scope user -e VETTO_URL=https://staging.vetto.world -e VETTO_KEYS="hongry-royalty=KEY1,affiliate=KEY2,nine-of-cups=KEY3" -- node /Users/dumitrubabara/Downloads/ViralManager/tools/vetto-mcp/server.mjs
+mkdir -p ~/.vetto && curl -fsSL https://staging.vetto.world/api/v1/mcp/server.mjs -o ~/.vetto/vetto-mcp.mjs
 ```
 
-The slugs are the brands' own (the `/b/<slug>/` in Vetto's address). The keys stay in your Claude settings, never in
-the repository.
+```bash
+mkdir -p ~/.claude/skills/vetto && curl -fsSL https://staging.vetto.world/api/v1/mcp/SKILL.md -o ~/.claude/skills/vetto/SKILL.md
+```
+
+```bash
+claude mcp add vetto --scope user -e VETTO_URL=https://staging.vetto.world -e VETTO_KEYS="your-brand=YOUR_KEY" -- node ~/.vetto/vetto-mcp.mjs
+```
+
+The first file is the server, the second the way of working (a Claude skill), the third adds it to Claude Code. With
+the Vetto repository checked out, run `node <checkout>/tools/vetto-mcp/server.mjs` instead of the download.
+
+### 3. Try it
+
+Open Claude Code and say: *"Vetto: what brands do I have, and what does Vetto see?"* Claude calls `vetto_brands` and
+`vetto_insights`.
+
+## Settings
+
+| Variable | What it is |
+|---|---|
+| `VETTO_URL` | `https://staging.vetto.world` (default) or `https://vetto.world` |
+| `VETTO_KEYS` | one key per brand, `slug=key,slug=key`. With one brand, the tools need no `brand` |
+| `VETTO_KEYS_FILE` | where the keys of brands made from the chat are kept (`vetto_create_brand`); default `~/.config/vetto/keys.json`, readable by you only, for that `VETTO_URL` only. `VETTO_KEYS` wins for a slug in both |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | only if the Vetto team gives you a Cloudflare Access service token; not needed today (`/api/v1/*` is public, the key is the lock) |
+
+Keys stay in your Claude settings and the keys file. The server never puts a key in a tool's answer or an error.
+
+## An example session
+
+```
+You:    Set up a brand for Pizza Nonna, pizzanonna.nl, on Instagram as @pizzanonna.
+Claude: vetto_brand_questions → asks you the ten questions (each can be skipped)
+        vetto_create_brand { name, website, accounts, answers } → brand "pizza-nonna", you own it, key kept
+        vetto_scan_start { brand: "pizza-nonna" } → Vetto reads the website and the accounts (free)
+You:    Who are the competitors?
+Claude: vetto_insights, vetto_test_file → "Vetto: next is Research, nothing saved yet"
+        vetto_method { stage: "research" } → the questions and rules; web search; vetto_recommend
+        vetto_save_stage → "Vetto: 2 things missing: …"
+You:    Good, approve it.
+Claude: vetto_decide { stage: "research", verdict: "approved" }
+...
+You:    Run two ads, price vs taste, $5 a day each.
+Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put in the ads
+        every evening: vetto_save_day per arm; vetto_scoreboard → ROAS and the A/B call
+```
 
 ## The tools
 
 | Tool | What it does |
 |---|---|
-| `vetto_scoreboard` | ROAS of every experiment of every brand: total, this week, last week, and each round's A/B call |
-| `vetto_brands` | the brands with a key, their money, your role, the A/B rule |
-| `vetto_experiments` | one brand in full: arms, link codes, days, rounds, weeks |
-| `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth |
-| `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
-| `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link by themselves) |
-| `vetto_links`, `vetto_make_link` | the tracked links and their taps |
-| `vetto_insights` | what Vetto sees in its own data, worst first, each with its numbers, what to do and the tool (free) |
-| `vetto_recommend` | Vetto writes a stage itself (its method, the stages before, onboarding, scan, vetoes, ADC notes, the chat's material): recommendations, insights, questions (one Claude call, under the cap) |
+| `vetto_brands` | the brands with a key: name, money, your role, your key's own cap, the A/B rule, the onboarding |
+| `vetto_brand_questions`, `vetto_create_brand` | a new brand with its onboarding answers; you own it (see "Who may make a brand") |
+| `vetto_insights` | what Vetto sees in its own data, worst first, with its numbers, what to do and the tool (free) |
 | `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
-| `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the ADC notes |
-| `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage in full; a new version (proposed); the person's yes, or veto with the reason |
-| `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
+| `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the notes |
+| `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes, or veto with the reason |
+| `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, a few cents, under the cap) |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
+| `vetto_links`, `vetto_make_link` | tracked links `/go/<code>` and their taps |
+| `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
+| `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
+| `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
+| `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; ROAS of every experiment of every brand |
+| `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
 
-## A day of the tests, in Claude
+## Money and limits
 
-0. `vetto_insights`: Vetto says what it sees first. `vetto_test_file`: where each test stands; work the next stage with `vetto_method`, save it, ask the team.
-1. Morning: make the pieces (the `vetto-studio` skill), a person says yes to each.
-2. Each ad gets an arm: `vetto_add_arm` returns the address to put in the ad.
-3. Evening: read the ads report (TikTok Ads MCP), the shop's "Buy" emails, the partner's sales and the app's Plus taps,
-   then `vetto_save_day` for each arm.
-4. `vetto_scoreboard` gives the table for Floris.
+- Each brand has a monthly cap (USD). A key may also have its own monthly cap: what its person spent in the brand
+  this month (costs written from the chat, stages Vetto wrote at their ask, paid scans they started). A paid call past
+  either answers with an error (HTTP 402) and spends nothing.
+- Only paid things count: `vetto_recommend` (a few cents), the paid part of a scan (about $0.10, the owner only, after
+  a yes), and what the chat reports with `vetto_cost`. Everything else is free.
+- 120 calls a minute per key; 600 a minute from one address before the key is checked.
+
+## Who may make a brand
+
+`vetto_create_brand` uses the key of a brand you **own**. You become the new brand's owner and get its own key (kept by
+the server). Someone outside the Vetto team makes at most 3 brands this way; each starts with a $10 monthly cap and a
+key with a $10 cap of its own. The Vetto team raises either one on request.
+
+## For the Vetto team
+
+- The API is `engine/routes/api.js`; the keys' caps and the brand made through the API are `engine/lib/api-keys.js`;
+  the tests are `engine/test/api.test.js` and `engine/test/mcp.test.js` (every tool through this server).
+- The engine serves this server and its skill at `/api/v1/mcp/server.mjs` and `/api/v1/mcp/SKILL.md` (no key), from
+  `tools/vetto-mcp` in the image (`Dockerfile`).
+- Cloudflare Access must let `/api/v1/*` through (`system/CLOUDFLARE.md`, the public paths): the key is the lock.
+- The team's way of working is the `vetto-tests` skill (`.agents/skills/vetto-tests/SKILL.md`); `skill/SKILL.md` here is
+  the same loop for anyone, in English, with no team names.
+- Every tool against a real Vetto, on a throwaway brand (it writes test data there; nothing paid unless `--paid`):
+  `VETTO_URL=https://staging.vetto.world VETTO_KEYS="smoke=KEY" node tools/vetto-mcp/smoke.mjs --throwaway smoke`.
+- Raise a key's own cap: `UPDATE memberships SET api_cap_usd = 25 WHERE id = …` (NULL is none).

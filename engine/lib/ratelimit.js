@@ -12,7 +12,8 @@ export function limit({ name, max, windowMs, key = req => req.ip, message = 'Too
       const wait = Math.ceil((b.reset - now) / 1000);
       res.set('Retry-After', String(wait));
       if (onLimit) return onLimit(req, res, wait);
-      return req.path.startsWith('/api/') ? res.status(429).json({ ok: false, error: message }) : res.status(429).send(message);
+      // originalUrl: under a router mounted on a path (routes/api.js), req.path has lost its /api/ start
+      return (req.originalUrl || req.path).startsWith('/api/') ? res.status(429).json({ ok: false, error: message }) : res.status(429).send(message);
     }
     next();
   };

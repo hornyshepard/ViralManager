@@ -376,6 +376,16 @@ export function slugFor(name, brandId) {
 export function saveBrand(user, body = {}, session = {}) {
   const m = membershipOf(user, session);
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
+  setUpBrand(m.brand_id, m.slug, body);
+  offerTour(user.id, m.brand_id);
+  return '/';
+}
+
+// What the brand onboarding writes, for the page above and for a brand made through the API (routes/api.js, 30 Nov
+// 2026): the name (and the address, while it is still a working one), the logo, the answers, the six lines, the needs.
+// Returns { name, slug, understood, needs }.
+export function setUpBrand(brandId, slug, body = {}) {
+  const m = { brand_id: brandId, slug };
   const name = clean(body.name, 60);
   if (!name) throw new Error('The brand needs a name.');
   const a = answers(body.answers), mine = fixes(body.fixes), picked = needChoice(body.needs, a);
@@ -400,8 +410,7 @@ export function saveBrand(user, body = {}, session = {}) {
     }
     db.exec('COMMIT');
   } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
-  offerTour(user.id, m.brand_id);
-  return '/';
+  return { name, slug: one('SELECT slug FROM brands WHERE id = ?', m.brand_id)?.slug, understood: values.understood || [], needs: picked };
 }
 
 // ---------------------------------------------------------------- the tour
