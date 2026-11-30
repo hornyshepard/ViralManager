@@ -1,0 +1,39 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "woman, early 20s",
+  "person": "a Middle Eastern woman about 45 years old, olive skin, dark hair pulled back in a low bun, small gold hoop earrings, natural make-up",
+  "age": 45,
+  "outfit": "a plain dusty-rose fine-knit short-sleeve top with no stripes, no pocket, no buttons, no logo and no text",
+  "change": {
+    "kind": "light",
+    "text": "warm golden-hour sunlight from a window on one side, soft long shadows"
+  },
+  "emotion": "surprised, intrigued disbelief (playful)",
+  "intensity": "medium",
+  "face": "head resting on her hand; eyes go wide and round with brows raised high, lips pressed together in a small closed pout, then a sideways glance with a one-sided sly smirk, then a pressed closed-lip smile, finally soft closed eyes and a relaxed smile",
+  "body": "head leans on her raised right hand, fingers at the temple, elbow up; small head tilts; from 2.5s she sinks back and the phone drifts up and closer",
+  "arc": [
+    "0.0s head on her hand, eyes glancing up and sideways to her left, brows slightly raised, lips closed in a small pout",
+    "0.3-1.2s eyes snap to the lens, wide open and round, brows raised high, lips pressed in a small closed pout",
+    "1.2-1.8s eyes slide sideways and up to her left, one corner of the mouth pulled into a sly closed smirk, brows still raised",
+    "1.8-2.6s eyes back to the lens, very wide, brows high, lips pressed into a tight closed smile",
+    "2.7-3.0s relaxes: eyelids drop and close, brows come down, soft closed-lip smile, head sinks back"
+  ],
+  "expression_avoid": [
+    "frowning or brows pulled together",
+    "a worried, scared or shocked open-mouth look",
+    "a big toothy grin"
+  ],
+  "camera": "close-up (head and upper chest); slightly below eye level, selfie at arm's length, tilted; handheld selfie, front camera",
+  "scene": "bedroom or living room, leaning on a cream cushion, daytime, cream textured plaster wall",
+  "light": "indoor bedroom or living room, daytime",
+  "leaks": [
+    "the original woman's long almond-shaped nude-pink nails",
+    "the original woman's long light-brown hair with blonde balayage curled ends falling over her shoulder",
+    "the original glossy pink lip gloss",
+    "the gold bangle bracelet on the raised wrist",
+    "the original black knit top with the white striped crew-neck trim and the chest pocket with two white stripes and a round gold button"
+  ],
+  "watermark": "several small semi-transparent grey DansUGC circles (on the forehead, beside the nose, on the collarbone, on the forearm, on the wall above her head and on the hair) and faint white 'DansUGC' text tiled over the frame",
+  "refs": []
+}

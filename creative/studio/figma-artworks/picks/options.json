@@ -1,0 +1,514 @@
+{
+ "briefs": [
+  {
+   "brief": 1,
+   "title": "Brief 1 · Ad creatives · FeedMe",
+   "sentence": "A 4:5 feed ad that gets downloads from people in the Netherlands who order with friends. Picture first, then a short headline. Airy, brand colours and fonts, playful. Hook: the group arguing about where to order. Offer: €10 when you sign up. Name only, no face.",
+   "recommended": [
+    {
+     "round": 1,
+     "text": "B. It puts the hook, the argument, on screen in one glance, and group posts are the ones people shared. Run A as the control."
+    },
+    {
+     "round": 2,
+     "text": "D. It is the only piece that shows the product working in a real Dutch moment. Test E once against round 1 B: the branded sign-up ads were our weakest posts."
+    },
+    {
+     "round": 3,
+     "text": "G. It is the hook drawn as a picture, readable at thumb size, and the badge answers it in one word. H is worth one test: it is the only ad that explains the product."
+    }
+   ]
+  },
+  {
+   "brief": 2,
+   "title": "Brief 2 · Instagram carousel · FeedMe",
+   "sentence": "An organic 4-slide Instagram carousel that people send to their group chat. Funny, native Instagram text, not brand fonts. The cover names the reader. Feed Me only on the last slide, name only.",
+   "recommended": [
+    {
+     "round": 1,
+     "text": "B. Each slide is a line people can quote back in the group chat, and it tries the campaign line before any money goes in."
+    },
+    {
+     "round": 2,
+     "text": "D. It reads as a person posting, which is how our organic content should look. F only if it can go out before the year-in-review week."
+    },
+    {
+     "round": 3,
+     "text": "I. It is the most forwardable, it reads as made by hand, and the last slide carries the name without an ad's look. G for the Fred May account."
+    }
+   ]
+  },
+  {
+   "brief": 3,
+   "title": "Brief 3 · Landing page (fake-door) · FeedMe",
+   "sentence": "A short mobile page that tests interest in split pay for group orders before it is built. One action: join the waitlist. It says plainly that the feature is coming. Airy, brand colours and fonts, plain words.",
+   "recommended": [
+    {
+     "round": 1,
+     "text": "C. One idea, a sum anyone can check, one action. A as the control. All three say 'coming soon': this is a waitlist test, the feature is not built."
+    },
+    {
+     "round": 2,
+     "text": "D. People recognise their own group chat in one read. All three still say 'coming soon': the feature is not built."
+    },
+    {
+     "round": 3,
+     "text": "G. A fake-door test lives on trust, and this page keeps it. I is the best converter to try against it."
+    }
+   ]
+  },
+  {
+   "brief": 4,
+   "title": "Brief 4 · Banners · FeedMe",
+   "sentence": "One message in three sizes (story 9:16, link 1.91:1, web 300×250) for stories and web display: Feed Me ends the 'what do we eat' argument. Few words, big type, brand colours. Name only.",
+   "recommended": [
+    {
+     "round": 1,
+     "text": "C for web display, B for stories, A as the control in both."
+    },
+    {
+     "round": 2,
+     "text": "F for web display, it does not look like a banner; D for stories. E only after your OK on Dutch copy."
+    },
+    {
+     "round": 3,
+     "text": "H. The tagline stays exact and the brand shows without a logo. G only if business orders become a real test."
+    }
+   ]
+  }
+ ],
+ "options": [
+  {
+   "id": "1A",
+   "brief": 1,
+   "round": 1,
+   "name": "Frank on yellow",
+   "safe": true,
+   "why": "The usual pick here is a food close-up with a price badge. This goes to Frank on the brand yellow because Frank is the face of the top-of-funnel account (Frank May (Real)), and yellow is a book accent.",
+   "pieces": 1,
+   "img": "img/1A.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1B",
+   "brief": 1,
+   "round": 1,
+   "name": "The group chat",
+   "safe": false,
+   "why": "The usual pick here is a polished food photo. This goes to the group chat itself because posts about ordering with friends got 23 of the 48 shares in the 74-post count (9 Nov).",
+   "pieces": 1,
+   "img": "img/1B.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1C",
+   "brief": 1,
+   "round": 1,
+   "name": "The receipt",
+   "safe": false,
+   "why": "The usual pick here is a mood line like 'dinner, sorted'. This goes to a receipt that lists who ate what because the magazine study (11 Nov) showed ads in tight times selling specifics, not mood.",
+   "pieces": 1,
+   "img": "img/1C.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1D",
+   "brief": 1,
+   "round": 2,
+   "name": "The canal-side table",
+   "safe": false,
+   "why": "The usual pick here is a food close-up. This goes to a hand holding the group basket over a canal-side table because the app runs in the Netherlands and the brief asks for a real moment, picture first.",
+   "pieces": 1,
+   "img": "img/1D.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1E",
+   "brief": 1,
+   "round": 2,
+   "name": "Breaks the brief: native look",
+   "safe": false,
+   "why": "The usual pick for a paid ad is brand type. This goes to a TikTok caption over Frank because our branded sign-up ads got 208,500 views at 0.04 likes per 100, the weakest of all 74 posts.",
+   "pieces": 1,
+   "img": "img/1E.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1F",
+   "brief": 1,
+   "round": 2,
+   "name": "The tally (hand-made)",
+   "safe": false,
+   "why": "The usual pick here is a slogan. This goes to a hand-drawn vote count of cravings because craving posts got 9.4 likes per 100 views, our best topic after friends. Shapes roughened with rough.py.",
+   "pieces": 1,
+   "img": "img/1F.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1G",
+   "brief": 1,
+   "round": 3,
+   "name": "Two rivals (stencil)",
+   "safe": false,
+   "why": "The usual pick here is a product shot. This goes to the argument itself, pizza against sushi on a diagonal, sprayed like a stencil (seed), because the hook is a group that can't agree.",
+   "pieces": 1,
+   "img": "img/1G.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1H",
+   "brief": 1,
+   "round": 3,
+   "name": "Long copy, magazine style",
+   "safe": false,
+   "why": "The usual pick here is one short line. This goes to a long-copy magazine ad because the magazine study (11 Nov) found ads in hard times explain exactly how it works; this one spends 80 words on the how.",
+   "pieces": 1,
+   "img": "img/1H.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "1I",
+   "brief": 1,
+   "round": 3,
+   "name": "Fred May, game dialog",
+   "safe": false,
+   "why": "The usual pick here is a photo of food. This goes to Fred May in a game dialog because Fred May (PS2) is one of our four accounts and his world is a 2000s game; the choice menu is the decision itself.",
+   "pieces": 1,
+   "img": "img/1I.jpg",
+   "w": 512,
+   "h": 640
+  },
+  {
+   "id": "2A",
+   "brief": 2,
+   "round": 1,
+   "name": "Which one are you?",
+   "safe": true,
+   "why": "The usual pick here is a 'types of people' list, and this is it, labelled safe. It ends on 'which one are you?' because all 74 posts got 0 comments.",
+   "pieces": 4,
+   "img": "img/2A.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2B",
+   "brief": 2,
+   "round": 1,
+   "name": "The court record",
+   "safe": false,
+   "why": "The usual pick here is a meme template. This goes to a court record because 'Blame it on Feed Me' is the campaign line on the table (9 Nov), and a trial is where blame lives.",
+   "pieces": 4,
+   "img": "img/2B.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2C",
+   "brief": 2,
+   "round": 1,
+   "name": "The long table",
+   "safe": false,
+   "why": "The usual pick here is four slides with a title each. This goes to one table that runs across all four, so every swipe seats more friends: the group story is told by the swipe itself.",
+   "pieces": 4,
+   "img": "img/2C.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2D",
+   "brief": 2,
+   "round": 2,
+   "name": "The notes app",
+   "safe": false,
+   "why": "The usual pick here is a designed list. This goes to a notes-app screenshot because about 90% of our organic content should look like a person posting, and nothing looks more like one.",
+   "pieces": 4,
+   "img": "img/2D.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2E",
+   "brief": 2,
+   "round": 2,
+   "name": "The group order signs",
+   "safe": false,
+   "why": "The usual pick here is 'types of people'. This goes to star signs in Instagram's Elegant italic because a sign is something people tag a friend under, and all 74 posts got 0 comments.",
+   "pieces": 4,
+   "img": "img/2E.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2F",
+   "brief": 2,
+   "round": 2,
+   "name": "Year in review",
+   "safe": false,
+   "why": "The usual pick here is a seasonal sale. This goes to a year-in-review of the group chat because those posts flood feeds in early December, and this one rides that week without anyone's design.",
+   "pieces": 4,
+   "img": "img/2F.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2G",
+   "brief": 2,
+   "round": 3,
+   "name": "Fred May's quest",
+   "safe": false,
+   "why": "The usual pick here is a meme with a caption. This goes to a game quest with Fred May because the Fred May (PS2) account lives in that world, and a quest gives the swipe a reason: you want it to end.",
+   "pieces": 4,
+   "img": "img/2G.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2H",
+   "brief": 2,
+   "round": 3,
+   "name": "One detail, very close",
+   "safe": false,
+   "why": "The usual pick here is the whole table in one shot. This goes to one detail per slide, very close (seed), so the swipe walks across one dinner and lands on the phone.",
+   "pieces": 4,
+   "img": "img/2H.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "2I",
+   "brief": 2,
+   "round": 3,
+   "name": "The ransom note",
+   "safe": false,
+   "why": "The usual pick here is a meme template. This goes to a ransom note of cut-out letters (seed) because 'we have your group chat' is a joke people forward to the group it is about.",
+   "pieces": 4,
+   "img": "img/2I.jpg",
+   "w": 2096,
+   "h": 640
+  },
+  {
+   "id": "3A",
+   "brief": 3,
+   "round": 1,
+   "name": "Headline, phone, steps",
+   "safe": true,
+   "why": "The usual pick here is headline, phone, three steps, and this is it, labelled safe. The phone shows 'Ahmed: waiting' because that is the moment the feature fixes.",
+   "pieces": 1,
+   "img": "img/3A.jpg",
+   "w": 200,
+   "h": 640
+  },
+  {
+   "id": "3B",
+   "brief": 3,
+   "round": 1,
+   "name": "The page is the chat",
+   "safe": false,
+   "why": "The usual pick here is a hero headline. This page is the money talk after a group order, as a chat, because that is where the feature lives, and group content is what got shared.",
+   "pieces": 1,
+   "img": "img/3B.jpg",
+   "w": 243,
+   "h": 640
+  },
+  {
+   "id": "3C",
+   "brief": 3,
+   "round": 1,
+   "name": "The bill",
+   "safe": false,
+   "why": "The usual pick here is a photo of friends eating. This goes to the bill because in the Netherlands dinner is settled with payment requests, and an even split is unfair to the fries person.",
+   "pieces": 1,
+   "img": "img/3C.jpg",
+   "w": 262,
+   "h": 640
+  },
+  {
+   "id": "3D",
+   "brief": 3,
+   "round": 2,
+   "name": "The excuses",
+   "safe": false,
+   "why": "The usual pick here is a headline that explains. This page opens on the lines people actually send after a group dinner, because a reader recognises their own chat before they read a claim.",
+   "pieces": 1,
+   "img": "img/3D.jpg",
+   "w": 296,
+   "h": 640
+  },
+  {
+   "id": "3E",
+   "brief": 3,
+   "round": 2,
+   "name": "Now vs soon",
+   "safe": false,
+   "why": "The usual pick here is a list of benefits. This goes to a plain now/soon table because the brief asks for plain and direct, and the change fits in three rows.",
+   "pieces": 1,
+   "img": "img/3E.jpg",
+   "w": 339,
+   "h": 640
+  },
+  {
+   "id": "3F",
+   "brief": 3,
+   "round": 2,
+   "name": "Photo hero",
+   "safe": false,
+   "why": "The usual pick here is a phone mock on a colour. This goes to a phone in a hand at a canal-side table because it puts the feature where it is used, in the Netherlands.",
+   "pieces": 1,
+   "img": "img/3F.jpg",
+   "w": 272,
+   "h": 640
+  },
+  {
+   "id": "3G",
+   "brief": 3,
+   "round": 3,
+   "name": "Straight answers first",
+   "safe": false,
+   "why": "The usual pick here is a hero that promises. This page answers 'is it live? no' first, because a fake-door test that hides it measures trust we then lose (Alina, 12 Nov: ads measure interest, not use).",
+   "pieces": 1,
+   "img": "img/3G.jpg",
+   "w": 306,
+   "h": 640
+  },
+  {
+   "id": "3H",
+   "brief": 3,
+   "round": 3,
+   "name": "One bill, four receipts",
+   "safe": false,
+   "why": "The usual pick here is one bill with a total. This goes to the bill torn into four receipts, one per person, because that is exactly what the feature does.",
+   "pieces": 1,
+   "img": "img/3H.jpg",
+   "w": 335,
+   "h": 640
+  },
+  {
+   "id": "3I",
+   "brief": 3,
+   "round": 3,
+   "name": "The poll",
+   "safe": false,
+   "why": "The usual pick here is a sign-up form. This goes to a poll because all 74 posts got 0 comments: people don't write, they tap. The vote is the waitlist sign-up.",
+   "pieces": 1,
+   "img": "img/3I.jpg",
+   "w": 351,
+   "h": 640
+  },
+  {
+   "id": "4A",
+   "brief": 4,
+   "round": 1,
+   "name": "The tagline",
+   "safe": true,
+   "why": "The usual pick here is the tagline on the brand colour, and this is it, labelled safe.",
+   "pieces": 3,
+   "img": "img/4A.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4B",
+   "brief": 4,
+   "round": 1,
+   "name": "Frank, waiting",
+   "safe": false,
+   "why": "The usual pick here is a food photo. This goes to Frank waiting because the waiting is what Feed Me ends, and Frank is the face of the top-of-funnel account.",
+   "pieces": 3,
+   "img": "img/4B.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4C",
+   "brief": 4,
+   "round": 1,
+   "name": "Stuck at 99%",
+   "safe": false,
+   "why": "The usual pick here is 'Order now'. This goes to a loading bar stuck at 99% because a banner gets under a second: the bar reads without words, and 99% is the group chat just before anyone decides.",
+   "pieces": 3,
+   "img": "img/4C.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4D",
+   "brief": 4,
+   "round": 2,
+   "name": "Six plates",
+   "safe": false,
+   "why": "The usual pick here is a food photo. This goes to the book's five accent colours as five cravings and the pink as the one order, because shapes read at 300×250 where sentences do not.",
+   "pieces": 3,
+   "img": "img/4D.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4E",
+   "brief": 4,
+   "round": 2,
+   "name": "In Dutch (needs your OK)",
+   "safe": false,
+   "why": "The usual pick here is English copy. This goes to 'Wat eten we?' because the app runs in the Netherlands and every piece so far was in English.",
+   "pieces": 3,
+   "img": "img/4E.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4F",
+   "brief": 4,
+   "round": 2,
+   "name": "Printed by hand",
+   "safe": false,
+   "why": "The usual pick here is a slick web banner. This goes to a riso-print look with misregistered circles because Marino asked for originality over copy and the team wants pieces to feel human-made.",
+   "pieces": 3,
+   "img": "img/4F.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4G",
+   "brief": 4,
+   "round": 3,
+   "name": "A crowd: team lunch",
+   "safe": false,
+   "why": "The usual pick here is friends at dinner. This goes to a crowd of strangers, a whole office, because the 12 Nov meeting named business orders (one budget, many wishes) as a promising use.",
+   "pieces": 3,
+   "img": "img/4G.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4H",
+   "brief": 4,
+   "round": 3,
+   "name": "Plates as letters",
+   "safe": false,
+   "why": "The usual pick here is the tagline in type. This builds the o's of the tagline from plates in the book's accents (seed), so the line stays exactly as written but reads as food.",
+   "pieces": 3,
+   "img": "img/4H.jpg",
+   "w": 2383,
+   "h": 640
+  },
+  {
+   "id": "4I",
+   "brief": 4,
+   "round": 3,
+   "name": "Snack-bar neon",
+   "safe": false,
+   "why": "The usual pick here is a flat banner. This goes to a snack-bar neon sign (seed) because late-night snack bars light Dutch streets, and the sign says it is open till everyone has picked.",
+   "pieces": 3,
+   "img": "img/4I.jpg",
+   "w": 2383,
+   "h": 640
+  }
+ ]
+}

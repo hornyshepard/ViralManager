@@ -1,0 +1,152 @@
+{
+ "G \u00b7 Two rivals (stencil)": [
+  [
+   "1G-rivals-stencil",
+   [
+    "text 'PIZZA': 5% covered or changed by something drawn over it",
+    "text 'SUSHI': runs off the right edge",
+    "text 'SUSHI': 8% covered or changed by something drawn over it"
+   ]
+  ]
+ ],
+ "H \u00b7 Long copy, magazine style": [
+  [
+   "1H-long-copy",
+   []
+  ]
+ ],
+ "I \u00b7 Fred May, game dialog": [
+  [
+   "1I-fred-dialog",
+   []
+  ]
+ ],
+ "G \u00b7 Fred May's quest": [
+  [
+   "2G-1",
+   []
+  ],
+  [
+   "2G-2",
+   []
+  ],
+  [
+   "2G-3",
+   []
+  ],
+  [
+   "2G-4",
+   []
+  ]
+ ],
+ "H \u00b7 One detail, very close": [
+  [
+   "2H-1",
+   []
+  ],
+  [
+   "2H-2",
+   []
+  ],
+  [
+   "2H-3",
+   []
+  ],
+  [
+   "2H-4",
+   []
+  ]
+ ],
+ "I \u00b7 The ransom note": [
+  [
+   "2I-1",
+   []
+  ],
+  [
+   "2I-2",
+   []
+  ],
+  [
+   "2I-3",
+   [
+    "text 'G': 13% covered or changed by something drawn over it"
+   ]
+  ],
+  [
+   "2I-4",
+   []
+  ]
+ ],
+ "G \u00b7 Straight answers first": [
+  [
+   "3G-faq",
+   []
+  ]
+ ],
+ "H \u00b7 One bill, four receipts": [
+  [
+   "3H-four-receipts",
+   []
+  ]
+ ],
+ "I \u00b7 The poll": [
+  [
+   "3I-poll",
+   []
+  ]
+ ],
+ "G \u00b7 A crowd: team lunch": [
+  [
+   "4G-story",
+   []
+  ],
+  [
+   "4G-link",
+   []
+  ],
+  [
+   "4G-mpu",
+   []
+  ]
+ ],
+ "H \u00b7 Plates as letters": [
+  [
+   "4H-story",
+   []
+  ],
+  [
+   "4H-link",
+   []
+  ],
+  [
+   "4H-mpu",
+   []
+  ]
+ ],
+ "I \u00b7 Snack-bar neon": [
+  [
+   "4I-story",
+   [
+    "text 'Open': 86% covered or changed by something drawn over it",
+    "text 'till everyone's': 85% covered or changed by something drawn over it",
+    "text 'picked.': 86% covered or changed by something drawn over it"
+   ]
+  ],
+  [
+   "4I-link",
+   [
+    "text 'Open till': 87% covered or changed by something drawn over it",
+    "text 'everyone's picked.': 84% covered or changed by something drawn over it"
+   ]
+  ],
+  [
+   "4I-mpu",
+   [
+    "text 'Open till': 82% covered or changed by something drawn over it",
+    "text 'everyone's picked.': runs off the right edge",
+    "text 'everyone's picked.': 80% covered or changed by something drawn over it",
+    "text 'everyone's picked.': runs off the right edge"
+   ]
+  ]
+ ]
+}

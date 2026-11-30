@@ -1,0 +1,196 @@
+{
+  "version": 4,
+  "source": {
+    "path": "source-720-sdr.mp4",
+    "duration": 5.0,
+    "size": [
+      720,
+      1280
+    ],
+    "fps": 30.0
+  },
+  "rounds": 1,
+  "shots_estimate": {
+    "answer": 1,
+    "range": [
+      1,
+      1
+    ]
+  },
+  "shots": 2,
+  "cuts": [
+    {
+      "t": 3.733,
+      "frame": 112,
+      "kind": "slide",
+      "span": [
+        3.733,
+        3.733
+      ],
+      "p": 0.5,
+      "by": "tool"
+    }
+  ],
+  "busy": [
+    [
+      3.633,
+      4.033
+    ]
+  ],
+  "rhythm": {
+    "shot_lengths": [
+      3.733,
+      1.267
+    ],
+    "mean_shot_s": 2.5,
+    "cuts_per_min": 12.0,
+    "change_step_s": 0.25,
+    "change": [
+      0.06,
+      0.04,
+      0.04,
+      0.03,
+      0.03,
+      0.03,
+      0.05,
+      0.05,
+      0.05,
+      0.05,
+      0.05,
+      0.04,
+      0.04,
+      0.04,
+      0.09,
+      0.09,
+      0.14,
+      0.07,
+      0.08,
+      0.08
+    ]
+  },
+  "keyframes": {
+    "1": [
+      {
+        "frame": 0,
+        "role": "first",
+        "by": "tool",
+        "t": 0.0
+      },
+      {
+        "frame": 1,
+        "role": "change",
+        "by": "tool",
+        "t": 0.033
+      },
+      {
+        "frame": 17,
+        "role": "change",
+        "by": "tool",
+        "t": 0.567
+      },
+      {
+        "frame": 25,
+        "role": "change",
+        "by": "tool",
+        "t": 0.833
+      },
+      {
+        "frame": 29,
+        "role": "change",
+        "by": "tool",
+        "t": 0.967
+      },
+      {
+        "frame": 40,
+        "role": "change",
+        "by": "tool",
+        "t": 1.333
+      },
+      {
+        "frame": 56,
+        "role": "change",
+        "by": "tool",
+        "t": 1.867
+      },
+      {
+        "frame": 71,
+        "role": "change",
+        "by": "tool",
+        "t": 2.367
+      },
+      {
+        "frame": 86,
+        "role": "change",
+        "by": "tool",
+        "t": 2.867
+      },
+      {
+        "frame": 101,
+        "role": "change",
+        "by": "tool",
+        "t": 3.367
+      },
+      {
+        "frame": 109,
+        "role": "change",
+        "by": "tool",
+        "t": 3.633
+      },
+      {
+        "frame": 111,
+        "role": "last",
+        "by": "tool",
+        "t": 3.7
+      }
+    ],
+    "2": [
+      {
+        "frame": 112,
+        "role": "first",
+        "by": "tool",
+        "t": 3.733
+      },
+      {
+        "frame": 127,
+        "role": "change",
+        "by": "tool",
+        "t": 4.233
+      },
+      {
+        "frame": 142,
+        "role": "change",
+        "by": "tool",
+        "t": 4.733
+      },
+      {
+        "frame": 147,
+        "role": "change",
+        "by": "tool",
+        "t": 4.9
+      },
+      {
+        "frame": 149,
+        "role": "last",
+        "by": "tool",
+        "t": 4.967
+      }
+    ]
+  },
+  "looks": [
+    {
+      "span": [
+        0.0,
+        5.0
+      ],
+      "answer": "live_action",
+      "p": {
+        "live_action": 0.95
+      },
+      "by": "",
+      "shots": [
+        1,
+        2
+      ]
+    }
+  ]
+}

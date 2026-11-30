@@ -1,0 +1,33 @@
+[
+  {
+    "step": "first frame",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.15,
+    "attempt": 1,
+    "prompt": "Edit this image, a real frame from a vertical phone video (extreme close-up to close-up; eye level, slightly below, selfie arm's length; handheld selfie, front camera). Replace ONLY the young woman with a completely different, invented real person: a woman in her mid-twenties with dark brown skin, short natural black curly hair in a rounded afro, dark brown eyes, small gold stud earrings. Clearly about 25 years old, and looks it. Wears a plain burgundy hoodie with no logo and no text.\nFRAMING. The camera does not move and does not zoom: same angle, same height, same tilt, same distance. The new person takes exactly the young woman's place and size in the frame: the head is the same size and at the same spot, the body is cut by the frame edges at the same places.\nPOSE AND FACE, exactly as in this frame (the first moment of the clip: gasp, mouth open, hand at chest). The same head angle, the same hand positions, the same gaze, the same expression. The emotion is shock and amazement: eyes wide open and eyebrows raised high (never pulled together), mouth open in a gasp, then a big amazed smile of disbelief behind the hand, the cheeks lifted by the smile. None of these: frowning; eyebrows pulled together or lowered; a worried, scared, anxious or sad look; tears.\nNOTHING OF THE ORIGINAL PERSON STAYS: not the original woman's long, pointed, pale pink nails (her nails must be short and natural); the original woman's light-brown hair, loosely tied back; the original grey Nike hoodie and its swoosh; the gold oval ring on the right hand. Natural short clean nails, unless the new person's description says otherwise.\nEverything else stays exactly as it is: the place, every object, the light, the colours and the exposure.\nRemove this watermark completely: DansUGC preview watermark (circle) over the face. No text, no logos anywhere. It must look like an unedited phone video frame, real skin texture with the same camera noise and softness, not a studio photo, not airbrushed.",
+    "prompt_sha256": "e356595ed0c119e5d880a47e88457088fdce0ec7cf6578006036fb6781077157",
+    "output": "gen/frame-v2.jpg",
+    "output_sha256": "2f5525582cb76c7dff8a8f2be825ea0ffab8b000f62130202b609a43797b0bb6",
+    "seconds": 68,
+    "time": "2026-11-26 09:36",
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "step": "video",
+    "model": "kwaivgi/kling-v3-omni-video",
+    "usd_estimate": 0.84,
+    "prompt": "Edit <<<video_1>>>: replace the young woman with the person from <<<image_1>>>, from the very first frame to the last. Only the person changes. The new person: a woman in her mid-twenties with dark brown skin, short natural black curly hair in a rounded afro, dark brown eyes, small gold stud earrings. Clearly about 25 years old, and looks it. Wears a plain burgundy hoodie with no logo and no text, exactly as in <<<image_1>>>.\nCAMERA. Keep the camera of <<<video_1>>> in every frame: the same angle, height, tilt, distance, lens, the same handheld moves and the same push-ins. <<<image_1>>> only shows who the person is; never take the camera position or the framing from it. The head stays the same size and at the same place in the frame as in <<<video_1>>> at every moment.\nEMOTION. shock and amazement (high). The face, moment by moment, at the same times as in <<<video_1>>>: 0.0s gasp, mouth open, hand at chest; 0.5s hand covers mouth, leans in; 1.5-3.5s eyes wide, holds, small head shake; 3.5-5.0s slight pull back, still covering mouth, disbelief. The face: eyes wide open and eyebrows raised high (never pulled together), mouth open in a gasp, then a big amazed smile of disbelief behind the hand, the cheeks lifted by the smile. Never any of these: frowning; eyebrows pulled together or lowered; a worried, scared, anxious or sad look; tears. Copy every move of the original at the same moment: lowers phone hand from chest, right hand flies to cover mouth, leans in toward the lens, small head shakes.\nNOTHING OF THE ORIGINAL PERSON STAYS, in any frame: not the original woman's long, pointed, pale pink nails (her nails must be short and natural); the original woman's light-brown hair, loosely tied back; the original grey Nike hoodie and its swoosh; the gold oval ring on the right hand. The hands are the new person's hands, natural short clean nails. Same place, same light and colours as <<<video_1>>>.\nRemove this watermark from every frame: DansUGC preview watermark (circle) over the face. No text, no logos. Real unedited phone footage, natural skin texture, no smoothing.",
+    "prompt_sha256": "8e2c0eb1f8ad4141bbc3a0204a0b874f0539366070288112f0745ad8f0a6b1fc",
+    "refs": [
+      "gen/frame-v2.jpg"
+    ],
+    "prediction": "ymjq9w195srmw0d22w090emk9w",
+    "output": "gen/kling-v2.mp4",
+    "output_sha256": "08ce7c36f32b31ee5335a80c49b47220d3a483c2491e2e1c0a9f520b7e7bd847",
+    "seconds": 243,
+    "time": "2026-11-26 09:40",
+    "is_ai": true,
+    "human_review": "pending"
+  }
+]

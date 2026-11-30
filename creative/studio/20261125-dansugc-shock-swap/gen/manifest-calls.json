@@ -1,0 +1,27 @@
+[
+  {
+    "step": "edit kling",
+    "model": "kwaivgi/kling-v3-omni-video",
+    "usd_estimate": 0.84,
+    "prompt": "Edit <<<video_1>>>: replace the young woman with the woman from <<<image_1>>>, from the very first frame to the last. Only the person changes. She has dark brown skin, short natural black curly hair in a rounded afro, dark brown eyes, small gold stud earrings, short natural unpainted nails, no rings, and wears a plain burgundy hoodie with no logo and no text, exactly as in <<<image_1>>>.\nShe copies every move and expression of the original exactly, at the same moments: the shocked gasp with the mouth open, the hand flying up to cover her mouth, leaning in toward the phone with eyes wide and eyebrows raised, the small head shakes of disbelief. Same handheld selfie camera, same push-in, same framing and head size, same room, same warm pendant lamps, same evening light and colours.\nRemove the grey semi-transparent circle watermark from the middle of the frame in every frame. No text, no logos. Real iPhone front-camera footage, natural skin texture, no smoothing.",
+    "prompt_sha256": "aa532b4aa70a35481964cec916a4c0f1b21fa2a510bb50941f7bd716d862edb2",
+    "inputs": {
+      "video": "source-720-sdr.mp4",
+      "refs": [
+        "first-newperson-v1.jpg"
+      ]
+    },
+    "prediction": "pjr32denz9rmy0d22c5ab0mvm0",
+    "metrics": {
+      "model_variant": "pro",
+      "predict_time": 371.313526776,
+      "total_time": 371.660513982,
+      "video_output_duration_seconds": 5.041,
+      "with_audio": false
+    },
+    "seconds": 384,
+    "output_sha256": "ada9516f2d93315900f994074110b7ccbf41b6e236e1a9c257f5cefeefd3522d",
+    "is_ai": true,
+    "human_review": "pending"
+  }
+]

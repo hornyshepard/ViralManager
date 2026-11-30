@@ -1,0 +1,15 @@
+# Check v1 for the studio-critic agent
+
+Compare `result-v1.mp4` with the source (`src/source-720-sdr.mp4`). Look at, in this order:
+`side-by-side-sheet.jpg`, `emotion-pairs.jpg` (top row source, bottom row result, one column per beat), `watermark-tiles.jpg`.
+Say per point: passes / fails, with the frame or beat. Do not soften; this goes to the team before anything is shown.
+
+1. **Watermark**: any trace of the DansUGC preview watermark: a semi-transparent grey circle with a small grey person silhouette (head and shoulders) inside, fixed at the centre of the frame over her nose and one eye in any tile? (The final video must never carry the source watermark.)
+2. **Emotion, beat by beat** (from rea-video): frustrated disbelief turning into defeat. Columns, left to right: 0.0-1.3s very close to the lens, hand on the forehead, brows raised and knitted, eyes wide, mouth open in a round 'what?' | 1.3-2.0s squints one eye, head tilts back, pulls away from the lens | 2.0-3.0s further back, head tilted, eyes half shut, mouth twisted open in an exasperated sigh, one eye winces shut | 3.0-3.5s lifts the hand off the forehead and slaps it back on | 3.5-5.0s hand on the forehead, inner brows pulled up, tired eyes staring at the lens, lips pressed tight and turned down, defeated.
+   The face should read as: brows drawn together and raised in the middle, forehead creased, eyes staring wide or squinting, mouth open in disbelief or lips pressed tight and turned down, never relaxed. It must never read as: smiling, laughing or an amused look, a calm or blank neutral face, crying with tears, angry shouting.
+3. **The new person** is: a woman about 22 years old, pale skin with lots of freckles, curly copper-red hair pinned up in a claw clip, a few curls loose at the temples, about 22 years old, wearing a plain chocolate-brown oversized fleece hoodie with no logo and no text. Does the age read right? Same person in every frame?
+4. **Nothing of the original left**: the original's shoulder-length light-brown hair with golden balayage ends and middle part; the black thin-rimmed rectangular glasses pushed up on her head (no glasses at all); long almond acrylic nails with white French tips; the small blemishes and the mole on her cheek; the original woman's face. Look at the hands and nails closely.
+5. **Change asked**: light - it is late at night: the room around her is dark, the ceiling and wall behind her almost black; her face and hand are lit from the front by a cool bluish-white glow from a screen and a desk lamp, with deep shadows on the sides of her face. Is it there in every frame and believable?
+6. **Camera and moves**: same angle, distance, push-ins, gestures at the same moments? Numbers: {"source": {"w": 720, "h": 1280, "fps": 30.0, "dur": 5.0}, "result": {"w": 1080, "h": 1920, "fps": 24.0, "dur": 5.041667}, "motion_correlation": 0.5, "face_samples": 21, "face_size_ratio_median": 0.97, "face_offset_median": 0.01}.
+   Flags from the numbers: moves follow the source only loosely (motion correlation 0.50, want 0.5+).
+7. **Looks AI?** waxy skin, warped hands or teeth, flicker, objects that melt.

@@ -1,0 +1,58 @@
+{
+  "text": [],
+  "stickers": [
+    {
+      "id": "sticker_agent_01",
+      "kind": "static_sticker",
+      "kind_zh": "the DansUGC preview watermark: about seven small semi-transparent grey-blue circular badges (tiny photos) scattered at fixed spots (one on the nose, others on the curtain and wall at left, one on the sweater), plus faint white 'DansUGC' text near the eyes, under the chin and on the belly",
+      "t0": 0.0,
+      "t1": 5.0,
+      "bbox": null,
+      "where": "fixed over the whole frame",
+      "confidence": "confirmed",
+      "source": "agent"
+    }
+  ],
+  "sfx": [
+    {
+      "t": 0.39,
+      "type": "pop",
+      "description": null,
+      "source": "effects_stem",
+      "confidence": "medium",
+      "on": null
+    },
+    {
+      "t": 1.1,
+      "type": "click",
+      "description": null,
+      "source": "effects_stem",
+      "confidence": "medium",
+      "on": null
+    },
+    {
+      "t": 1.67,
+      "type": "pop",
+      "description": null,
+      "source": "effects_stem",
+      "confidence": "medium",
+      "on": null
+    },
+    {
+      "t": 2.58,
+      "type": "pop",
+      "description": null,
+      "source": "effects_stem",
+      "confidence": "medium",
+      "on": null
+    },
+    {
+      "t": 4.45,
+      "type": "pop",
+      "description": null,
+      "source": "effects_stem",
+      "confidence": "medium",
+      "on": null
+    }
+  ]
+}

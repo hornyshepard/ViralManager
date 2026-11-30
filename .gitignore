@@ -36,3 +36,29 @@ cloudflare/node_modules/
 
 # Character swap work folders (one per source; .agents/skills/character-swap)
 creative/swaps/
+
+# Studio jobs (creative/studio, .agents/skills/vetto-studio): notes, briefs, prompts, call manifests, scripts and the
+# taste log are versioned; pictures, video, sound, SVG artwork and pages with pictures inside stay on the Mac
+creative/studio/**/*.png
+creative/studio/**/*.jpg
+creative/studio/**/*.jpeg
+creative/studio/**/*.webp
+creative/studio/**/*.gif
+creative/studio/**/*.mp4
+creative/studio/**/*.mov
+creative/studio/**/*.wav
+creative/studio/**/*.mp3
+creative/studio/**/*.m4a
+creative/studio/**/*.svg
+creative/studio/**/rea/report.html
+creative/studio/**/*-ref.html
+creative/studio/**/cases-0[1-9].html
+creative/studio/figma-artworks/dear-designers/ep2/out/preview.html
+creative/studio/figma-artworks/test-briefs/board-1.html
+creative/studio/figma-artworks/test-briefs/board-1-r2.html
+creative/studio/figma-artworks/test-briefs/board-1-r3.html
+creative/studio/figma-artworks/test-briefs/board-2-r3.html
+creative/studio/figma-artworks/test-briefs/board-3-r2.html
+creative/studio/figma-artworks/test-briefs/board-4.html
+creative/studio/motionsites-study/index.html
+creative/studio/motionsites-study/figma/mareel-static.html

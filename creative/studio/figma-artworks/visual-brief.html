@@ -1,0 +1,496 @@
+<title>Vetto Visual Brief</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&family=Lilita+One&family=Onest:wght@400;600;700&family=Montserrat:wght@700;800&family=Bodoni+Moda:ital,wght@1,500;1,700&family=Caveat:wght@700&display=swap">
+<style>
+/* Layout: a studio desk. Questions on the left, a live piece on the right that changes with every answer. */
+:root{
+  --paper:#F4F3F0; --card:#FFFFFF; --ink:#1C1A1B; --muted:#6B6865; --line:rgba(30,30,30,.09); --line-strong:rgba(30,30,30,.18);
+  --pick:#421DFC; --tint:#F3F6FF; --tint-ink:#353BA7; --sunken:#EDEDED; --ok:#0E7130; --ok-bg:#E1F7E4; --bad:#AC3229; --bad-bg:#FFE9E5;
+  --f-head:"Koh Santepheap", "Iowan Old Style", Georgia, serif;
+  --f-body:"Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  /* the brand's own colours (FeedMe brand book), used only inside the pieces */
+  --b-cream:#FCF1D4; --b-ink:#16100C; --b-pink:#FF2F89; --b-paper:#FFFFF6; --b-yellow:#FFE22D; --b-mint:#6ED274; --b-sky:#4BC6FA; --b-orange:#FF9A38; --b-lilac:#C2A3FA;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --paper:#161516; --card:#211F20; --ink:#EDEBE8; --muted:#A29E9A; --line:rgba(255,255,255,.09); --line-strong:rgba(255,255,255,.18);
+  --pick:#8C7BFF; --tint:#22213A; --tint-ink:#C4C1FF; --sunken:#2B292A; --ok:#6FD08C; --ok-bg:#14301D; --bad:#FF8F84; --bad-bg:#3A1916; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --paper:#161516; --card:#211F20; --ink:#EDEBE8; --muted:#A29E9A; --line:rgba(255,255,255,.09); --line-strong:rgba(255,255,255,.18);
+  --pick:#8C7BFF; --tint:#22213A; --tint-ink:#C4C1FF; --sunken:#2B292A; --ok:#6FD08C; --ok-bg:#14301D; --bad:#FF8F84; --bad-bg:#3A1916; color-scheme:dark }
+
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:16px/24px var(--f-body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 64px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header.top{display:flex;flex-direction:column;gap:12px}
+.eyebrow{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.bar{height:6px;border-radius:3px;background:var(--sunken);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pick);border-radius:3px;transition:width .35s ease}
+.barrow{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted)}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;align-items:start}
+@media (max-width:900px){.desk{grid-template-columns:minmax(0,1fr)}.side{order:-1}}
+.q{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:18px;min-width:0}
+h1{font:300 34px/40px var(--f-head);letter-spacing:-.01em;margin:0;text-wrap:balance}
+h2{font:500 18px/26px var(--f-body);margin:0}
+.why{font-size:14px;line-height:20px;color:var(--muted);margin:0}
+.why b{color:var(--ink);font-weight:500}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.opt{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:12px;border:1.5px solid transparent;background:var(--paper)}
+.opt:hover{border-color:var(--line-strong)}
+.opt:focus-visible{outline:3px solid var(--pick);outline-offset:2px}
+.opt[aria-pressed="true"]{border-color:var(--pick);background:var(--tint)}
+.opt .lbl{font-size:14px;font-weight:500;line-height:18px;display:flex;justify-content:space-between;gap:6px}
+.opt .note{font-size:12.5px;line-height:17px;color:var(--muted)}
+.opt[aria-pressed="true"] .lbl::after{content:"✓";color:var(--pick)}
+.thumb{width:100%;display:flex;justify-content:center;align-items:center;min-height:60px}
+.opt.big{padding:18px}
+.opt.big .lbl{font-size:16px}
+.unsure{all:unset;cursor:pointer;align-self:flex-start;font-size:14px;color:var(--tint-ink);padding:6px 12px;border-radius:999px;border:1px dashed var(--line-strong)}
+.unsure[aria-pressed="true"]{background:var(--tint);border-style:solid;border-color:var(--pick)}
+.nav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:6px}
+.btn{all:unset;cursor:pointer;padding:10px 18px;border-radius:999px;font-size:15px;font-weight:500;border:1px solid #868686}
+.btn:focus-visible{outline:3px solid var(--pick);outline-offset:2px}
+.btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn[disabled]{opacity:.4;cursor:default}
+.side{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);display:flex;flex-direction:column;gap:10px;min-width:0}
+.side .stage{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;justify-content:center;align-items:center;min-height:300px;overflow:hidden}
+.side .cap{font-size:13px;color:var(--muted);line-height:18px}
+.demo{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);background:var(--sunken);border-radius:999px;padding:3px 10px;align-self:flex-start}
+
+/* the found step */
+.found{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:620px){.found{grid-template-columns:minmax(0,1fr)}}
+.box{border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.box h3{margin:0;font-size:14px;font-weight:500;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.src{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}
+.src .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);justify-self:center}
+.src .dot.off{background:transparent;border:1.5px solid #868686}
+.src .n{color:var(--muted);font-variant-numeric:tabular-nums}
+.sw{display:grid;grid-template-columns:28px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
+.sw .c{width:28px;height:28px;border-radius:8px;border:1px solid var(--line-strong)}
+.sw .use{height:6px;border-radius:3px;background:var(--sunken);overflow:hidden}
+.sw .use i{display:block;height:100%;background:var(--muted)}
+.sw .p{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.font{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;color:var(--muted)}
+.font span:first-child{font-size:26px;color:var(--ink);line-height:30px}
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.look{display:flex;flex-direction:column;gap:6px;align-items:stretch;font-size:13px;line-height:17px}
+.keep{display:flex;gap:6px}
+.keep button{all:unset;cursor:pointer;flex:1;text-align:center;font-size:12.5px;padding:4px 0;border-radius:999px;border:1px solid var(--line-strong)}
+.keep button[aria-pressed="true"].y{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.keep button[aria-pressed="true"].n{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.addsrc{display:flex;gap:8px;flex-wrap:wrap}
+.addsrc input{flex:1;min-width:0;font:inherit;font-size:14px;padding:9px 12px;border-radius:10px;border:1px solid #868686;background:var(--card);color:var(--ink)}
+.quote{font-size:15px;line-height:21px}
+.quote small{display:block;color:var(--muted);font-size:12.5px}
+
+/* brief */
+.brief p{font:300 22px/34px var(--f-head);margin:0}
+.brief button{all:unset;cursor:pointer;font-family:var(--f-body);font-size:17px;font-weight:500;padding:0 8px;border-radius:8px;background:var(--tint);color:var(--tint-ink);line-height:28px;display:inline-block}
+.brief button:focus-visible{outline:3px solid var(--pick)}
+.grid9{display:grid;grid-template-columns:90px repeat(3,minmax(0,1fr));gap:12px;align-items:center}
+.grid9 .h{font-size:12.5px;color:var(--muted);line-height:16px}
+.cell{display:flex;flex-direction:column;gap:6px;align-items:center;min-width:0}
+.vote{display:flex;gap:6px}
+.vote button{all:unset;cursor:pointer;font-size:12.5px;padding:2px 10px;border-radius:999px;border:1px solid var(--line-strong)}
+.vote button[aria-pressed="true"].y{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.vote button[aria-pressed="true"].n{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.reasons{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.reasons button{all:unset;cursor:pointer;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--sunken)}
+.reasons button[aria-pressed="true"]{background:var(--bad-bg);color:var(--bad)}
+@media (max-width:620px){.grid9{grid-template-columns:repeat(3,minmax(0,1fr))}.grid9 .h.row{grid-column:1/-1}}
+.typecards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+
+/* the pieces themselves (brand colours, not the app's theme) */
+.ad{position:relative;overflow:hidden;flex:none;display:flex;flex-direction:column;color:var(--fg);background:var(--bg);font-family:Onest,var(--f-body);border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.ad .in{position:relative;z-index:2;display:flex;flex-direction:column;height:100%;padding:var(--pad);gap:.55em}
+.ad .hl{font-family:var(--hf);font-weight:var(--hw);font-style:var(--hs);font-size:var(--hsz);line-height:1.02;letter-spacing:-.01em;text-wrap:balance}
+.ad .hl em{font-style:inherit;color:var(--acc)}
+.ad .sub{font-size:.82em;line-height:1.3;opacity:.9}
+.ad .cta{align-self:flex-start;background:var(--ctabg);color:var(--ctafg);border-radius:999px;padding:.45em .95em;font-weight:700;font-size:.78em;white-space:nowrap}
+.ad .cta.link{background:none;padding:0;text-decoration:underline;color:inherit}
+.ad .foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:.5em}
+.ad .name{font-family:"Lilita One",sans-serif;font-size:.9em;white-space:nowrap}
+.ad .tags{display:flex;gap:.35em;flex-wrap:wrap}
+.ad .tag{font-size:.62em;font-weight:700;padding:.25em .65em;border-radius:999px;color:#16100C}
+.ad .sticker{align-self:flex-start;font-size:.6em;font-weight:700;padding:.3em .8em;border-radius:999px;background:var(--b-yellow);color:#16100C;letter-spacing:.04em}
+.ad .cap{font-family:Montserrat,sans-serif;font-weight:800;background:#fff;color:#000;align-self:flex-start;padding:.12em .4em;border-radius:.25em;line-height:1.2;font-size:var(--capsz)}
+.ad .num{position:absolute;top:.6em;right:.8em;font-size:.6em;opacity:.7;z-index:3}
+/* pictures, drawn */
+.pic{position:absolute;z-index:1}
+.pic.photo{inset:0;background:radial-gradient(circle at 62% 58%, #FF9A38 0 13%, #6ED274 13% 17%, #FFE22D 17% 21%, #F7EFE0 21% 30%, rgba(0,0,0,.25) 30% 31.5%, transparent 32%),linear-gradient(160deg,#6B5442,#2E231B)}
+.pic.photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 45%,rgba(0,0,0,.45))}
+.pic.cut{border-radius:50%;background:radial-gradient(circle, #FF9A38 0 32%, #6ED274 32% 42%, #FFE22D 42% 52%, #FFFFF6 52% 72%, rgba(0,0,0,.12) 72% 74%, transparent 75%)}
+.pic.person{background:none}
+.pic.person::before{content:"";position:absolute;left:30%;top:6%;width:40%;height:36%;border-radius:50% 50% 46% 46%;background:#E2B48E;border-top:.9em solid #FF2F89}
+.pic.person::after{content:"";position:absolute;left:12%;top:44%;width:76%;height:60%;border-radius:45% 45% 0 0;background:#FF5FA2}
+.ad.dark-text-photo .in{color:#fff}
+
+/* landing preview */
+.lp{width:100%;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.1);background:var(--bg);color:var(--fg);font-family:Onest,var(--f-body);font-size:11px}
+.lp .chrome{height:18px;background:#E6E4E0;display:flex;gap:4px;align-items:center;padding:0 7px}
+.lp .chrome i{width:6px;height:6px;border-radius:50%;background:#C9C6C1}
+.lp .navb{display:flex;justify-content:space-between;align-items:center;padding:8px 12px}
+.lp .navb .links{display:flex;gap:8px;opacity:.7;font-size:9px}
+.lp .hero{position:relative;display:flex;gap:10px;align-items:center;padding:var(--lpad) 12px;overflow:hidden;min-height:120px}
+.lp .hero .t{position:relative;z-index:2;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.lp .sec{margin:0 12px 6px;border-radius:5px;padding:7px 9px;display:flex;justify-content:space-between;font-size:9.5px;background:rgba(0,0,0,.05)}
+.lp .more{text-align:center;font-size:9px;opacity:.6;padding:4px 0 10px}
+.strip{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">Vetto Studio · Figma artworks · new brand</span>
+    <div class="bar" aria-hidden="true"><i id="barfill" style="width:8%"></i></div>
+    <div class="barrow"><span id="steptitle">What are we making?</span><span id="stepcount">1 of 12</span></div>
+  </header>
+  <div class="desk">
+    <main class="q" id="q" aria-live="polite"></main>
+    <aside class="side">
+      <div class="stage" id="stage"></div>
+      <div class="cap" id="stagecap">Live piece. It changes with every answer.</div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const B = {cream:'#FCF1D4', ink:'#16100C', pink:'#FF2F89', paper:'#FFFFF6', yellow:'#FFE22D', mint:'#6ED274', sky:'#4BC6FA', orange:'#FF9A38', lilac:'#C2A3FA'};
+
+const S = {type:null, space:'balanced', colour:'brand', font:'bold', image:'cutout', tone:'friendly', brand:'name', layout:'text',
+  goal:'downloads', hook:'tone', placement:'feed', story:'list', slides:'7', cover:'question', action:'download', hero:'headline', length:'short',
+  sizes:['web','square','story'], where:'social'};
+const unsure = {};
+const reasonsPicked = {};
+const votes = {};
+
+/* ---------------- copy ---------------- */
+function headline(s){
+  if (s.type==='ads' && s.hook!=='tone'){
+    return {number:'6 friends. 1 order. <em>0 arguments.</em>', before:'Before: 40 messages. <em>After: 1 order.</em>', quote:'“Finally, nobody pays <em>for everyone.</em>”'}[s.hook];
+  }
+  return {serious:'One order for <em>the whole group.</em>', friendly:'Who’s ordering <em>tonight?</em>', funny:'the group chat: “idk, <em>you pick</em>” ×6'}[s.tone];
+}
+const sub = s => s.tone==='funny' ? 'so I made one group order. everyone picks.' : 'Everyone picks. The app splits the bill.';
+function cta(s){
+  if (s.type==='landing') return {download:'Get the app', signup:'Sign up free', order:'Order now'}[s.action];
+  return {downloads:'Get Feed Me', visits:'See how it works', known:'Follow us'}[s.goal];
+}
+
+/* ---------------- looks ---------------- */
+function palette(s){
+  if (s.colour==='calm')  return {bg:B.cream, fg:B.ink, acc:B.ink, ctabg:B.ink, ctafg:B.paper, tags:[B.paper,B.paper,B.paper]};
+  if (s.colour==='loud')  return {bg:B.pink, fg:B.ink, acc:B.paper, ctabg:B.yellow, ctafg:B.ink, tags:[B.sky,B.orange,B.lilac]};
+  return {bg:B.cream, fg:B.ink, acc:B.pink, ctabg:B.pink, ctafg:B.paper, tags:[B.yellow,B.mint,B.sky]};
+}
+function fontVars(s){
+  return {bold:{hf:'"Lilita One",sans-serif', hw:400, hs:'normal', k:1},
+          editorial:{hf:'"Bodoni Moda",Georgia,serif', hw:500, hs:'italic', k:.92},
+          native:{hf:'Montserrat,sans-serif', hw:800, hs:'normal', k:.72},
+          hand:{hf:'Caveat,cursive', hw:700, hs:'normal', k:1.08}}[s.font];
+}
+
+/* one piece of content, drawn at a width and ratio */
+function ad(s, w, ratio, extra={}){
+  ratio = ratio || ({feed:5/4, story:16/9, square:1}[s.type==='ads'?s.placement:'feed']);
+  const h = Math.round(w*ratio);
+  const p = palette(s), f = fontVars(s);
+  const fs = w/14;
+  const pad = {airy:.11, balanced:.075, packed:.055}[s.space]*w;
+  const hsz = ({airy:2.05, balanced:1.75, packed:1.45}[s.space])*f.k*(extra.hk||1);
+  const photo = s.image==='photo';
+  const native = s.font==='native';
+  const txt = extra.hl || headline(s);
+  let picHTML = '';
+  if (s.image==='photo') picHTML = '<div class="pic photo"></div>';
+  else if (s.image!=='none'){
+    const cls = s.image==='cutout' ? 'cut' : 'person';
+    const pos = s.layout==='image' ? `left:${w*.18}px;top:${h*.04}px;width:${w*.64}px;height:${w*.64}px`
+              : s.layout==='split' ? `left:${w*.5}px;top:${h*.2}px;width:${w*.6}px;height:${w*.6}px`
+              : `right:${-w*.1}px;bottom:${h*.17}px;width:${w*.5}px;height:${w*.5}px`;
+    picHTML = `<div class="pic ${cls}" style="${pos}"></div>`;
+  }
+  const textW = s.image!=='none' && s.image!=='photo' && s.layout==='split' ? 'max-width:52%;' : '';
+  const topGap = s.image!=='none' && s.image!=='photo' && s.layout==='image' ? `margin-top:${w*.66}px;` : '';
+  let hl;
+  if (native){
+    const parts = txt.replace(/<\/?em>/g,'').split(/(?<=[.?:])\s+/);
+    hl = parts.map(t=>`<div class="cap">${t}</div>`).join('');
+  } else hl = `<div class="hl">${txt}</div>`;
+  const showSub = s.space!=='airy' && !extra.noSub;
+  const brandFull = s.brand==='full', brandNone = s.brand==='barely';
+  const ctaHTML = brandNone ? `<span class="cta link">link in bio</span>` : `<span class="cta">${extra.cta||cta(s)}</span>`;
+  const tags = s.space==='packed' ? `<div class="tags">${['sushi ×2','pizza ×3','poke ×1'].map((t,i)=>`<span class="tag" style="background:${p.tags[i]}">${t}</span>`).join('')}</div>` : '';
+  const sticker = (brandFull || s.space==='packed') ? `<span class="sticker">GROUP ORDER</span>` : '';
+  const name = brandNone ? '' : `<span class="name">Feed Me</span>`;
+  const fg = photo ? '#FFFFFF' : p.fg;
+  const style = `width:${w}px;height:${h}px;font-size:${fs}px;--bg:${photo?'#2E231B':p.bg};--fg:${fg};--acc:${photo? (s.colour==='calm'?'#fff':B.pink) : p.acc};--ctabg:${p.ctabg};--ctafg:${p.ctafg};--pad:${pad}px;--hf:${f.hf};--hw:${f.hw};--hs:${f.hs};--hsz:${hsz}em;--capsz:${(hsz*.62).toFixed(2)}em`;
+  return `<div class="ad" style="${style}">${picHTML}${extra.num?`<span class="num">${extra.num}</span>`:''}
+    <div class="in"><div style="display:flex;flex-direction:column;gap:.5em;${textW}${topGap}">${sticker}${hl}${showSub?`<div class="sub">${extra.sub||sub(s)}</div>`:''}${tags}</div>
+    <div class="foot">${ctaHTML}${name}</div></div></div>`;
+}
+
+function carousel(s, w){
+  const cw = Math.round(w/3.2);
+  const covers = {question:{hl:'Who’s ordering <em>tonight?</em>'}, image:{hl:'Group <em>dinner,</em> sorted', img:'photo'}, number:{hl:'<em>3</em> ways to stop the group chat fight'}};
+  const stories = {
+    list:['1. One link for everyone','2. Each picks their own food','3. The app splits the bill'],
+    steps:['Step 1: start a group','Step 2: share the link','Step 3: pay your part'],
+    before:['Before: 40 messages','Before: one person pays','After: one order, split'],
+    story:['Friday, 19:00. Six friends.','Nobody can decide.','Then Sam opens Feed Me.']};
+  const c = covers[s.cover];
+  const cov = ad({...s, image: c.img || s.image}, cw, 5/4, {hl:c.hl, noSub:true, num:`1/${s.slides}`, cta:'Swipe →'});
+  const rest = stories[s.story].slice(0,2).map((t,i)=>ad({...s, image:'none'}, cw, 5/4, {hl:t, noSub:true, hk:.62, num:`${i+2}/${s.slides}`, cta: 'Next →'})).join('');
+  return `<div class="strip">${cov}${rest}</div>`;
+}
+
+function landing(s, w){
+  const p = palette(s), f = fontVars(s);
+  const lpad = {airy:30, balanced:20, packed:12}[s.space];
+  const n = {one:0, short:4, long:8}[s.length];
+  const secs = ['How it works','Group orders','Split pay','What people say','Cities','FAQ','Get the app','Footer'].slice(0,n);
+  const pic = s.hero==='product' ? `<div class="pic cut" style="position:relative;width:96px;height:96px;flex:none"></div>`
+            : s.hero==='person' ? `<div class="pic person" style="position:relative;width:86px;height:100px;flex:none"></div>` : '';
+  const big = s.hero==='headline' ? 1.25 : 1;
+  const hl = s.font==='native' ? `<div style="font:800 ${16*big}px/1.15 Montserrat,sans-serif;background:#fff;color:#000;padding:2px 5px;border-radius:3px;align-self:flex-start">${headline(s).replace(/<\/?em>/g,'')}</div>`
+           : `<div style="font-family:${f.hf};font-weight:${f.hw};font-style:${f.hs};font-size:${22*big*f.k}px;line-height:1.02"> ${headline(s).replace('<em>',`<em style="font-style:inherit;color:${p.acc}">`)}</div>`;
+  return `<div class="lp" style="--bg:${p.bg};--fg:${p.fg};--lpad:${lpad}px">
+    <div class="chrome"><i></i><i></i><i></i></div>
+    <div class="navb">${s.brand==='barely'?'<span></span>':'<span style="font-family:\'Lilita One\';font-size:13px">Feed Me</span>'}<span class="links"><span>How it works</span><span>Groups</span><span>FAQ</span></span></div>
+    <div class="hero"><div class="t">${hl}${s.space!=='airy'?`<div style="font-size:10px;opacity:.85">${sub(s)}</div>`:''}
+      <span style="align-self:flex-start;background:${p.ctabg};color:${p.ctafg};border-radius:999px;padding:4px 10px;font-weight:700;font-size:10px">${cta(s)}</span></div>${pic}</div>
+    ${secs.slice(0,4).map(t=>`<div class="sec"><span>${t}</span><span>›</span></div>`).join('')}
+    ${n>4?`<div class="more">+ ${n-4} more sections</div>`:n===0?'<div class="more">one screen, nothing below</div>':'<div style="height:8px"></div>'}
+  </div>`;
+}
+
+function banners(s, w){
+  const all = {web:{r:628/1200,l:'Web 1200×628',k:1}, square:{r:1,l:'Square 1080',k:.55}, story:{r:16/9,l:'Story 9:16',k:.42}, display:{r:250/300,l:'Display 300×250',k:.5}};
+  const pick = (s.sizes.length?s.sizes:['web']).map(k=>all[k]);
+  return `<div class="strip">${pick.map(b=>{
+    const bw = Math.round(w*b.k);
+    return `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">${ad({...s, layout: b.r<1?'split':s.layout}, bw, b.r, {noSub: b.r<1 || s.where==='display', hk: b.r<1?.8:1})}<span style="font-size:11px;color:var(--muted)">${b.l}</span></div>`;}).join('')}</div>`;
+}
+
+function piece(s, w){
+  if (s.type==='carousel') return carousel(s, w);
+  if (s.type==='landing') return landing(s, w);
+  if (s.type==='banners') return banners(s, w);
+  return ad(s, s.type==='ads' && s.placement==='story' ? w*.62 : w);
+}
+function thumb(s){ // small version for an option
+  if (s.type==='landing') return `<div style="width:100%;max-width:150px">${landing(s,150)}</div>`;
+  if (s.type==='carousel') return ad(s, 104, 5/4, {noSub:false});
+  return ad(s, s.type==='ads' && s.placement==='story' ? 80 : 112, s.type==='ads' ? undefined : 5/4);
+}
+
+/* ---------------- the questions ---------------- */
+const TYPES = [
+  {v:'ads', label:'Ad creatives', note:'Static ads for TikTok, Instagram, Meta'},
+  {v:'carousel', label:'Instagram carousel', note:'5 to 10 slides that tell one thing'},
+  {v:'landing', label:'Landing page', note:'One page people land on from an ad'},
+  {v:'banners', label:'Banner set', note:'One message in every size you need'}];
+
+const COMMON = [
+ {id:'space', title:'How full should it feel?', why:'Tells Vetto how much goes on one piece: <b>airy</b> keeps only the headline and the button, <b>packed</b> adds tags, a sticker and more text.',
+  options:[{v:'airy',label:'Airy',note:'Lots of empty space'},{v:'balanced',label:'Balanced',note:'Headline, a line, a button'},{v:'packed',label:'Packed',note:'More info, more stickers'}]},
+ {id:'colour', title:'How much colour?', why:'All three use only the colours we found in your work. The difference is how many at once.',
+  options:[{v:'calm',label:'Calm',note:'Cream and ink, one voice'},{v:'brand',label:'Brand mix',note:'Cream, ink, pink'},{v:'loud',label:'Loud',note:'Pink ground, every accent'}]},
+ {id:'font', title:'What should the words look like?', why:'Your brand fonts read as an ad. Native captions read as a person posting. <b>Most organic content works better native.</b>',
+  options:[{v:'bold',label:'Big and bold',note:'Lilita One, from your book'},{v:'editorial',label:'Magazine',note:'A serif italic, calmer'},{v:'native',label:'Native captions',note:'Like TikTok text boxes'},{v:'hand',label:'Handwritten',note:'Feels made by a person'}]},
+ {id:'image', title:'What is in the picture?', why:'Vetto picks or makes the picture after this. A person can be your own photo or one of your characters (Frank, Fred).',
+  options:[{v:'none',label:'Only words',note:'Type does the work'},{v:'photo',label:'Full photo',note:'Words over a photo'},{v:'cutout',label:'Cut-out food',note:'Product on your colour'},{v:'person',label:'A person',note:'A face sells it'}]},
+ {id:'layout', title:'Where should the eye go first?', why:'This is the order people read in. Vetto keeps it the same across sizes.',
+  options:[{v:'text',label:'Words first',note:'Headline on top'},{v:'image',label:'Picture first',note:'Picture on top, words below'},{v:'split',label:'Side by side',note:'Half and half'}], skip:s=>s.image==='none'||s.image==='photo'},
+ {id:'tone', title:'How should it sound?', why:'Changes the words, not the design. You can still edit every word in Figma.',
+  options:[{v:'serious',label:'Straight',note:'Says what it does'},{v:'friendly',label:'Friendly',note:'Asks, invites'},{v:'funny',label:'Funny',note:'A joke people share'}]},
+ {id:'brand', title:'How much of the brand should show?', why:'The logo (the face) is never added by Vetto. You add it yourself if you want it.',
+  options:[{v:'barely',label:'Barely',note:'No name, looks like a post'},{v:'name',label:'Name only',note:'“Feed Me” in a corner'},{v:'full',label:'Full brand',note:'Name, button, sticker'}]},
+];
+
+const SPECIFIC = {
+ ads:[
+  {id:'goal', title:'What should people do after seeing it?', why:'Sets the button and what Vetto measures later.',
+   options:[{v:'downloads',label:'Download the app'},{v:'visits',label:'Visit the site'},{v:'known',label:'Get to know us'}]},
+  {id:'hook', title:'What should stop the scroll?', why:'The first line decides if anyone reads the rest. Vetto will test two of these against each other.',
+   options:[{v:'tone',label:'A question'},{v:'number',label:'A number'},{v:'before',label:'Before and after'},{v:'quote',label:'Someone’s words'}]},
+  {id:'placement', title:'Where will it run first?', why:'Vetto makes the other sizes after you pick one.',
+   options:[{v:'feed',label:'Feed 4:5'},{v:'story',label:'Stories 9:16'},{v:'square',label:'Square 1:1'}]}],
+ carousel:[
+  {id:'story', title:'What kind of story?', why:'The order of the slides. Each slide does one job.',
+   options:[{v:'list',label:'A list'},{v:'steps',label:'Step by step'},{v:'before',label:'Before and after'},{v:'story',label:'A small story'}], thumbFor:'slide'},
+  {id:'cover', title:'What is on the first slide?', why:'Only the cover shows in the feed. It has to make people swipe.',
+   options:[{v:'question',label:'A big question'},{v:'image',label:'A big picture'},{v:'number',label:'A number'}], thumbFor:'cover'},
+  {id:'slides', title:'How many slides?', why:'Fewer slides are read to the end more often. More slides teach more.',
+   options:[{v:'5',label:'5 slides'},{v:'7',label:'7 slides'},{v:'10',label:'10 slides'}], noThumb:true}],
+ landing:[
+  {id:'action', title:'What is the one thing to do on the page?', why:'Every section leads to this one button.',
+   options:[{v:'download',label:'Download the app'},{v:'signup',label:'Sign up'},{v:'order',label:'Order now'}]},
+  {id:'hero', title:'What do people see first?', why:'The top of the page, before anyone scrolls.',
+   options:[{v:'headline',label:'A big headline'},{v:'product',label:'The product'},{v:'person',label:'A person'}]},
+  {id:'length', title:'How long is the page?', why:'People who come from an ad often decide in the first screen.',
+   options:[{v:'one',label:'One screen'},{v:'short',label:'Short',note:'4 sections'},{v:'long',label:'Long',note:'8 sections'}]}],
+ banners:[
+  {id:'sizes', multi:true, title:'Which sizes do you need?', why:'Vetto lays out each size again (it does not just crop), so the words stay readable.',
+   options:[{v:'web',label:'Web 1200×628'},{v:'square',label:'Square 1080'},{v:'story',label:'Story 9:16'},{v:'display',label:'Display 300×250'}], noThumb:true},
+  {id:'where', title:'Where will they be seen?', why:'Display ads are seen for a second: Vetto keeps them to a headline and a button.',
+   options:[{v:'social',label:'Social media'},{v:'web',label:'Your website'},{v:'display',label:'Display ads'}], noThumb:true}],
+};
+
+function steps(){
+  if (!S.type) return ['type'];
+  const qs = COMMON.filter(q=>!(q.skip && q.skip(S))).map(q=>q.id);
+  return ['type','found',...qs,...SPECIFIC[S.type].map(q=>q.id),'brief','nine'];
+}
+const qById = id => COMMON.concat(...Object.values(SPECIFIC)).find(q=>q.id===id);
+let cur = 'type';
+
+/* ---------------- screens ---------------- */
+const $q = document.getElementById('q'), $stage = document.getElementById('stage');
+
+function render(){
+  const st = steps(); const i = st.indexOf(cur); const total = S.type ? st.length : 12;
+  document.getElementById('barfill').style.width = `${Math.round(((i+1)/total)*100)}%`;
+  document.getElementById('stepcount').textContent = `${i+1} of ${total}`;
+  const titles = {type:'What are we making?', found:'What Vetto found', brief:'Your creative brief', nine:'9 options'};
+  document.getElementById('steptitle').textContent = titles[cur] || 'Your taste';
+  if (cur==='type') $q.innerHTML = typeScreen();
+  else if (cur==='found') $q.innerHTML = foundScreen();
+  else if (cur==='brief') $q.innerHTML = briefScreen();
+  else if (cur==='nine') $q.innerHTML = nineScreen();
+  else $q.innerHTML = questionScreen(qById(cur));
+  $q.insertAdjacentHTML('beforeend', navHTML(i, st));
+  renderStage();
+}
+function renderStage(){
+  if (!S.type){ $stage.innerHTML = `<div style="color:var(--muted);font-size:14px;text-align:center;max-width:220px">Pick what we are making. The piece appears here and follows your answers.</div>`; return; }
+  const w = Math.min(320, $stage.clientWidth-36);
+  $stage.innerHTML = piece(S, w);
+  document.getElementById('stagecap').textContent = cur==='nine' ? 'Your pick so far.' : 'Live piece. It changes with every answer. In Vetto this is a real Figma frame you can edit.';
+}
+function navHTML(i, st){
+  const next = st[i+1];
+  const canNext = cur!=='type' || S.type;
+  const label = cur==='brief' ? 'Make 9 options in Figma' : cur==='nine' ? 'Send my picks to Vetto' : 'Next';
+  return `<div class="nav">${i>0?`<button class="btn" data-go="${st[i-1]}">Back</button>`:'<span></span>'}
+    ${cur!=='nine' ? `<button class="btn primary" ${canNext?'':'disabled'} data-go="${next||''}">${label}</button>` : `<button class="btn primary" id="send">${label}</button>`}</div>`;
+}
+function typeScreen(){
+  return `<h1>What are we making?</h1>
+  <p class="why">The questions after this change with your answer. A landing page needs other decisions than a carousel.</p>
+  <div class="typecards">${TYPES.map(t=>`<button class="opt big" aria-pressed="${S.type===t.v}" data-type="${t.v}">
+     <div class="thumb">${thumb({...S, type:t.v})}</div><span class="lbl">${t.label}</span><span class="note">${t.note}</span></button>`).join('')}</div>`;
+}
+function foundScreen(){
+  const sw = [['Cream','#FCF1D4',41],['Ink','#16100C',22],['Pink','#FF2F89',14],['Paper','#FFFFF6',9],['Yellow','#FFE22D',6],['Sky','#4BC6FA',3]];
+  const looks = [
+    {l:'Big headline on cream', n:18, s:{...S, image:'none', font:'bold', colour:'brand', space:'balanced'}},
+    {l:'Photo with white captions', n:22, s:{...S, image:'photo', font:'native', colour:'calm', space:'balanced'}},
+    {l:'Pink with stickers', n:9, s:{...S, image:'cutout', font:'bold', colour:'loud', space:'packed'}}];
+  return `<h1>Here is what we found in your work</h1>
+  <span class="demo">Demo: the counts on this screen are made up to show the idea</span>
+  <p class="why">Vetto read your posts, ads, website and brand book. Nothing here is invented: every colour, font and line comes from something you already published. <b>Mark what is still you.</b></p>
+  <div class="found">
+    <div class="box"><h3>Where we looked</h3>
+      ${[['Instagram @feedmeplzthanks','48 posts'],['TikTok, 4 accounts','126 videos'],['Meta Ad Library','12 ads'],['feedmeplzthanks.com','6 pages'],['Brand book (PDF)','44 pages']].map(r=>`<div class="src"><span class="dot"></span><span>${r[0]}</span><span class="n">${r[1]}</span></div>`).join('')}
+      <div class="src"><span class="dot off"></span><span>Figma file</span><span class="n">not linked</span></div>
+      <div class="addsrc"><input id="newsrc" placeholder="Add a link: a page, a profile, a PDF" aria-label="Add a source link"><button class="btn" id="addsrc">Add</button></div>
+    </div>
+    <div class="box"><h3>Colours, by how often you use them</h3>
+      ${sw.map(c=>`<div class="sw"><span class="c" style="background:${c[1]}"></span><span><span style="display:block;font-size:13px">${c[0]} <span style="color:var(--muted)">${c[1]}</span></span><span class="use" style="display:block"><i style="width:${c[2]*2.2}%"></i></span></span><span class="p">${c[2]}%</span></div>`).join('')}
+    </div>
+    <div class="box"><h3>Fonts</h3>
+      <div class="font"><span style="font-family:'Lilita One'">Lilita One</span><span>headlines · site + 38 posts</span></div>
+      <div class="font"><span style="font-family:Onest">Onest</span><span>body text · site + book</span></div>
+      <div class="font"><span style="font-family:Montserrat;font-weight:800">TikTok Classic</span><span>captions · 61 videos</span></div>
+    </div>
+    <div class="box"><h3>Lines that repeat</h3>
+      <div class="quote">“Stop scrolling. Just eat.”<small>tagline · book p.3, site, 14 posts</small></div>
+      <div class="quote">“Feed Me” never “FeedMe”<small>name rule · book p.4</small></div>
+      <div class="quote">“plz”, always with a z<small>full name · book p.4</small></div>
+    </div>
+  </div>
+  <div class="box"><h3>Looks that repeat in your posts</h3>
+    <div class="looks">${looks.map((k,i)=>`<div class="look"><div class="thumb">${ad(k.s, 100, 5/4)}</div><span>${k.l}<br><span style="color:var(--muted)">${k.n} posts</span></span>
+      <div class="keep"><button class="y" data-keep="${i}:y" aria-pressed="${(votes['look'+i]||'y')==='y'}">Still us</button><button class="n" data-keep="${i}:n" aria-pressed="${votes['look'+i]==='n'}">Not any more</button></div></div>`).join('')}</div>
+  </div>`;
+}
+function questionScreen(q){
+  const isMulti = !!q.multi;
+  const val = S[q.id];
+  const opts = q.options.map(o=>{
+    const pressed = isMulti ? val.includes(o.v) : (val===o.v && !unsure[q.id]);
+    let th = '';
+    if (!q.noThumb){
+      let s2 = {...S, [q.id]:o.v};
+      if (q.thumbFor==='cover') th = ad(s2, 104, 5/4, {hl:{question:'Who’s ordering <em>tonight?</em>', image:'Group <em>dinner,</em> sorted', number:'<em>3</em> ways to stop the fight'}[o.v], noSub:true, num:'1/'+S.slides, cta:'Swipe →'}).replace('class="ad"', 'class="ad"');
+      else if (q.thumbFor==='slide') th = ad({...s2, image:'none'}, 104, 5/4, {hl:{list:'2. Each picks their own food', steps:'Step 2: share the link', before:'Before: one person pays', story:'Nobody can decide.'}[o.v], noSub:true, hk:.62, cta:'Next →', num:'2/'+S.slides});
+      else if (q.thumbFor==='cover' && o.v==='image') th = ad({...s2,image:'photo'},104,5/4);
+      else th = thumb(s2);
+      if (q.thumbFor==='cover' && o.v==='image') th = ad({...s2, image:'photo'}, 104, 5/4, {hl:'Group <em>dinner,</em> sorted', noSub:true, num:'1/'+S.slides, cta:'Swipe →'});
+    }
+    return `<button class="opt" aria-pressed="${pressed}" data-q="${q.id}" data-v="${o.v}">${th?`<div class="thumb">${th}</div>`:''}<span class="lbl">${o.label}</span>${o.note?`<span class="note">${o.note}</span>`:''}</button>`;
+  }).join('');
+  return `<h1>${q.title}</h1><p class="why">${q.why}</p><div class="opts">${opts}</div>
+    ${isMulti?'':`<button class="unsure" data-unsure="${q.id}" aria-pressed="${!!unsure[q.id]}">Not sure, let Vetto pick and show me why</button>`}`;
+}
+const L = (id) => { const q = qById(id); if (unsure[id]) return 'Vetto picks'; if (q.multi) return S[id].map(v=>q.options.find(o=>o.v===v).label).join(', '); return (q.options.find(o=>o.v===S[id])||{}).label; };
+function chip(id){ return `<button data-go="${id}" title="Change">${L(id).toLowerCase()}</button>`; }
+function briefScreen(){
+  const t = TYPES.find(x=>x.v===S.type).label.toLowerCase();
+  let spec = '';
+  if (S.type==='ads') spec = `People should ${chip('goal')}. The first line is ${chip('hook')}, made first for ${chip('placement')}.`;
+  if (S.type==='carousel') spec = `The story is ${chip('story')}, with ${chip('cover')} on the cover, in ${chip('slides')}.`;
+  if (S.type==='landing') spec = `The one action is ${chip('action')}. At the top: ${chip('hero')}. Length: ${chip('length')}.`;
+  if (S.type==='banners') spec = `Sizes: ${chip('sizes')}. Seen on ${chip('where')}.`;
+  const lay = (S.image==='none'||S.image==='photo') ? '' : ` The eye goes to ${chip('layout')}.`;
+  return `<h1>Your creative brief</h1>
+  <p class="why">This is what Vetto understood. Tap any highlighted word to change it. The brief is saved with the brand, and every piece Vetto makes later starts from it.</p>
+  <div class="brief" style="display:flex;flex-direction:column;gap:14px">
+    <p>We are making <b style="font-weight:400">${t}</b>. ${spec}</p>
+    <p>It should feel ${chip('space')}, with ${chip('colour')} colour and ${chip('font')} words. In the picture: ${chip('image')}.${lay}</p>
+    <p>It sounds ${chip('tone')}, and the brand shows ${chip('brand')}. No logo unless you add it.</p>
+  </div>`;
+}
+const STYLES = [{k:'yours',l:'Your answers'},{k:'calmer',l:'One step calmer'},{k:'louder',l:'One step louder'}];
+const LAYOUTS = [{k:'text',l:'Words first'},{k:'image',l:'Picture first'},{k:'split',l:'Side by side'}];
+function variant(sk, lk){
+  const s = {...S, layout:lk};
+  if (s.image==='none' || s.image==='photo') s.image = lk==='text' ? S.image : (S.image==='none' ? 'cutout' : S.image);
+  if (sk==='calmer'){ s.colour = 'calm'; s.space = S.space==='packed'?'balanced':'airy'; if (s.font==='hand') s.font='editorial'; }
+  if (sk==='louder'){ s.colour = 'loud'; s.space = S.space==='airy'?'balanced':'packed'; s.brand = 'full'; }
+  return s;
+}
+const REASONS = ['Too busy','Too empty','Wrong colours','Not us','Words hard to read','Looks like an ad'];
+function nineScreen(){
+  const cells = STYLES.map(st=>`<span class="h row">${st.l}</span>` + LAYOUTS.map(lo=>{
+    const key = st.k+'-'+lo.k, v = votes[key], s = variant(st.k, lo.k);
+    const pv = S.type==='landing' ? `<div style="width:100%;max-width:170px">${landing(s,170)}</div>` : ad({...s, type: S.type==='ads'?'ads':'x'}, 96, 5/4);
+    return `<div class="cell">${pv}<div class="vote"><button class="y" data-vote="${key}:y" aria-pressed="${v==='y'}">Yes</button><button class="n" data-vote="${key}:n" aria-pressed="${v==='n'}">No</button></div>
+      ${v==='n'?`<div class="reasons">${REASONS.map(r=>`<button data-reason="${key}|${r}" aria-pressed="${(reasonsPicked[key]||[]).includes(r)}">${r}</button>`).join('')}</div>`:''}</div>`;}).join('')).join('');
+  return `<h1>9 options, as Figma frames</h1>
+  <p class="why">3 looks around your answers × 3 layouts. Each one is a frame in your Figma file with every layer editable. <b>Say yes or no to each.</b> Every no asks why, and Vetto remembers it for next time.</p>
+  <div class="grid9"><span></span>${LAYOUTS.map(l=>`<span class="h" style="text-align:center">${l.l}</span>`).join('')}${cells}</div>
+  <p class="why" id="sent" hidden></p>`;
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener('click', e=>{
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.type){ S.type = b.dataset.type; render(); return; }
+  if (b.dataset.go!==undefined){ if (!b.dataset.go || b.disabled) return; cur = b.dataset.go; render(); window.scrollTo({top:0,behavior:'smooth'}); return; }
+  if (b.dataset.q){ const q = qById(b.dataset.q);
+    if (q.multi){ const a = S[q.id]; const i = a.indexOf(b.dataset.v); i>=0 ? a.splice(i,1) : a.push(b.dataset.v); }
+    else { S[q.id] = b.dataset.v; delete unsure[q.id]; }
+    render(); return; }
+  if (b.dataset.unsure){ unsure[b.dataset.unsure] = !unsure[b.dataset.unsure]; render(); return; }
+  if (b.dataset.keep){ const [i,v] = b.dataset.keep.split(':'); votes['look'+i] = v; render(); return; }
+  if (b.dataset.vote){ const [k,v] = b.dataset.vote.split(':'); votes[k] = votes[k]===v ? undefined : v; render(); return; }
+  if (b.dataset.reason){ const [k,r] = b.dataset.reason.split('|'); const a = reasonsPicked[k] = reasonsPicked[k]||[]; const i=a.indexOf(r); i>=0?a.splice(i,1):a.push(r); render(); return; }
+  if (b.id==='addsrc'){ const inp = document.getElementById('newsrc'); if (inp && inp.value.trim()){ inp.value=''; inp.placeholder='Added. Vetto reads it in the background.'; } return; }
+  if (b.id==='send'){ const y = Object.entries(votes).filter(([k,v])=>v==='y'&&!k.startsWith('look')).length, n = Object.entries(votes).filter(([k,v])=>v==='n'&&!k.startsWith('look')).length;
+    const p = document.getElementById('sent'); p.hidden=false; p.innerHTML = `<b>Prototype:</b> ${y} yes and ${n} no would go to Vetto's taste log. Next, Vetto makes the yes ones in every size.`; }
+});
+window.addEventListener('resize', renderStage);
+render();
+</script>

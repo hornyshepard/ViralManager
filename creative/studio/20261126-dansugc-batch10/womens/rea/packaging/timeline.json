@@ -1,0 +1,67 @@
+{
+  "text": [],
+  "stickers": [
+    {
+      "kind": "static_sticker",
+      "kind_zh": "static sticker / image",
+      "t0": 0.1,
+      "t1": 2.0,
+      "bbox": [
+        0.3,
+        0.171,
+        0.35,
+        0.143
+      ],
+      "animated": false,
+      "loop_period_s": null,
+      "looping": false,
+      "activity": 1.4,
+      "appears_mid_shot": true,
+      "disappears_mid_shot": false,
+      "crosses_cut": false,
+      "confidence": "confirmed",
+      "evidence": "the picture around it moves while this block holds still with a clean edge",
+      "id": "sticker_01",
+      "image": "packaging/sticker_01.jpg",
+      "confirmed": true,
+      "what": "DansUGC preview watermark: circular photo badge (bald man from behind)"
+    },
+    {
+      "kind": "static_sticker",
+      "kind_zh": "static sticker / image",
+      "t0": 2.6,
+      "t1": 4.5,
+      "bbox": [
+        0.3,
+        0.2,
+        0.3,
+        0.086
+      ],
+      "animated": false,
+      "loop_period_s": null,
+      "looping": false,
+      "activity": 1.9,
+      "appears_mid_shot": true,
+      "disappears_mid_shot": false,
+      "crosses_cut": false,
+      "confidence": "confirmed",
+      "evidence": "the picture around it moves while this block holds still with a clean edge",
+      "id": "sticker_02",
+      "image": "packaging/sticker_02.jpg",
+      "confirmed": true,
+      "what": "DansUGC preview watermark: circular photo badge (bald man from behind)"
+    },
+    {
+      "id": "sticker_agent_01",
+      "kind": "static_sticker",
+      "kind_zh": "the DansUGC preview watermark: six semi-transparent grey-blue circular badges, each a tiny photo of a bald man seen from behind (three across the forehead, one over the left eye, one on the nose and hand, one at the neck), plus faint white 'DansUGC' text tiled at the top left, across the eyes, on the hand and on the chest",
+      "t0": 0.0,
+      "t1": 5.0,
+      "bbox": null,
+      "where": "fixed over the whole frame",
+      "confidence": "confirmed",
+      "source": "agent"
+    }
+  ],
+  "sfx": []
+}

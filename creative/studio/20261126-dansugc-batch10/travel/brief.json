@@ -1,0 +1,42 @@
+{
+  "_how": "Fill the TODO fields; edit anything rea got wrong. person = look of the NEW invented person, age first. change.kind = none | light | background | decor | outfit. leaks = things of the original that must not carry over (add what you SEE in the frames: nail length and colour, rings, logos). expression_avoid = looks the model drifts to (v1 of the shock clip drifted to a worried frown).",
+  "who_original": "young man, about 20",
+  "person": "a Black man about 25 years old, dark skin, short black twists, clean-shaven",
+  "age": "25",
+  "outfit": "a plain olive-green crew-neck sweatshirt with no logo and no text, bare wrists with no watch",
+  "change": {
+    "kind": "background",
+    "text": "a train station platform with a train and departure boards softly out of focus"
+  },
+  "emotion": "panic at realising he forgot something, then remembering it and relief",
+  "intensity": "high at the start, calming to low at the end",
+  "face": "a big, readable face that changes with each beat: high raised brows, a wrinkled forehead, wide eyes and a wide open mouth in the panic; eyes squeezed shut in the groan; eyes rolled up and lips pressed while he remembers; relaxed closed lips and heavy half-lidded eyes in the relief",
+  "body": "right after the gasp his hand slaps up to his forehead and grips his hair, head tips sideways; the hand slides off and the index finger shoots up next to his face ('wait!') while the head tips back; then the hand drops flat onto his upper chest below the throat and stays there, shoulders relax",
+  "arc": [
+    "0.0-0.3s phone low, eyes cast down at the screen under lowered lids, brows neutral, mouth dropping open into a gasp, no hands in view",
+    "0.3-1.0s brows shoot up, eyes wide, hand flies to the forehead and grips the hair, mouth wide open, forehead wrinkled",
+    "1.0-2.2s hand stays on the forehead, eyes squeeze shut, head tips to the side, mouth open in a groan",
+    "2.2-2.6s hand comes off, eyes open and roll up, mouth open, index finger rising beside the face",
+    "2.6-3.5s index finger up, head tilted back, chin up, eyes half closed looking up, lips pressed: remembering",
+    "3.5-4.0s head comes down, eyes close, hand moves flat onto the upper chest",
+    "4.0-5.0s relief: hand resting on the chest, calm face, lips closed, half-lidded eyes back on the lens"
+  ],
+  "expression_avoid": [
+    "smiling or laughing during the panic (0-2.2 s)",
+    "a calm neutral face in the first two seconds",
+    "a happy grin at the end (the end is quiet relief, not joy)",
+    "crying or an angry frown"
+  ],
+  "camera": "close-up to medium close-up; low angle at the start (phone below the chin, looking up at him), then eye level; handheld selfie, front camera, lively handheld",
+  "scene": "airport terminal hall with a steel truss glass roof, a big curved white wall with black blackletter lettering, a cafe with warm pendant lamps and plants, seated travellers, departure screens, day, bright soft daylight, white and grey",
+  "light": "indoor airport terminal, daytime",
+  "leaks": [
+    "the original man's wavy light-brown to dark-blonde middle-parted curtain hair",
+    "his fair skin and his face",
+    "the navy cable-knit sweater knotted over the shoulders",
+    "the plain navy t-shirt",
+    "the rose-gold watch with a black dial and black strap on his wrist"
+  ],
+  "watermark": "a semi-transparent grey disc about a quarter of the frame wide, fixed at the centre of the frame over the mouth and chin, with a small head-and-shoulders photo of a man inside it (DansUGC preview mark)",
+  "refs": []
+}

@@ -1,0 +1,15 @@
+# Check v1 for the studio-critic agent
+
+Compare `result-v1.mp4` with the source (`src/source-720-sdr.mp4`). Look at, in this order:
+`side-by-side-sheet.jpg`, `emotion-pairs.jpg` (top row source, bottom row result, one column per beat), `watermark-tiles.jpg`.
+Say per point: passes / fails, with the frame or beat. Do not soften; this goes to the team before anything is shown.
+
+1. **Watermark**: any trace of a semi-transparent grey disc about a quarter of the frame wide, fixed at the centre of the frame over the forehead and eyes, with a small head-and-shoulders photo of a man inside it (DansUGC preview mark) in any tile? (The final video must never carry the source watermark.)
+2. **Emotion, beat by beat** (from rea-video): charming, flirty confidence with a slow soft smile. Columns, left to right: 0.0s soft closed-mouth smile, eyes relaxed on the lens, brows level | 0.4-1.2s smile widens a little, mouth corners up, eyes narrow warmly, head tilts slightly | 1.2-2.8s holds the smirk, small head sway, eyes half-lidded | 3.0-3.4s slow blink: eyes close fully and reopen slowly, smile stays | 3.4-5.0s back to the half-lidded soft smile into the lens, slight lean in.
+   The face should read as: brows relaxed and level, eyes gently narrowed and half-lidded looking straight into the lens, lips closed in a soft smile with both mouth corners lifted, a little higher on one side like a smirk, no teeth showing. It must never read as: a big open-mouth grin showing teeth, frowning or knitted brows, a sleepy, sad or bored look during the slow blink, a blank face with no smile, a playful wink with one eye.
+3. **The new person** is: an East Asian man about 30 years old, clean-shaven with smooth bare cheeks and chin, short black undercut hair (clipped short at the sides, a longer textured top swept back), his whole head uncovered, about 30 years old, wearing a beige corduroy overshirt worn open over a plain white crew-neck tee, no hood, no jewellery, no logo and no text. Does the age read right? Same person in every frame?
+4. **Nothing of the original left**: the original man's full dark-brown beard and moustache; his dark curly shoulder-length hair; his light olive skin and his face; the black hood or any hood or hat; the black robe-like hoodie open in a deep V over a bare chest; the white blackletter 'Los Angeles' text and the gothic monogram printed on the hoodie; the thin silver chain with a small silver cross pendant. Look at the hands and nails closely.
+5. **Change asked**: outfit - no hood; a beige corduroy overshirt over a plain white tee. Is it there in every frame and believable?
+6. **Camera and moves**: same angle, distance, push-ins, gestures at the same moments? Numbers: {"source": {"w": 720, "h": 1280, "fps": 30.0, "dur": 5.0}, "result": {"w": 1080, "h": 1920, "fps": 24.0, "dur": 5.041667}, "motion_correlation": 0.77, "face_samples": 21, "face_size_ratio_median": 1.14, "face_offset_median": 0.074}.
+   Flags from the numbers: none.
+7. **Looks AI?** waxy skin, warped hands or teeth, flicker, objects that melt.

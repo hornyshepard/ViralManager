@@ -1,0 +1,27 @@
+[
+  {
+    "step": "edit kling",
+    "model": "kwaivgi/kling-v3-omni-video",
+    "usd_estimate": 0.84,
+    "prompt": "Edit <<<video_1>>>: replace the young man with the man from <<<image_1>>>, from the very first frame to the last. He is about 35, brown skin, short black hair, a short trimmed black beard, thin black rectangular glasses, a plain grey hoodie with no print, no necklace, no bracelet.\nHe copies every move and expression of the original exactly, at the same moments: the hand gesture at the start, then leaning toward the pink laptop, the jaw dropping, mouth open in a gasp, eyebrows raised in disbelief, holding the shocked look and then sitting back still shocked. Genuine shock and amazement at the screen, not fear, not anger.\nChange the lighting to night in every frame: the room is dark, his face and hands are lit mainly by the cold blue-white glow of the laptop screen from below-front, the striped wall behind him is dim and only faintly visible. Same fixed camera, same framing, same pink laptop and desk.\nRemove the grey semi-transparent circle watermark in every frame. No text, no logos. Real iPhone footage at night with a little phone noise, natural skin texture, no smoothing.",
+    "prompt_sha256": "f429efc8778fbf884da3ee7488678380f8422c68e3b559dcf98ef8fb08440490",
+    "inputs": {
+      "video": "source-720-sdr.mp4",
+      "refs": [
+        "first-new-v1.jpg"
+      ]
+    },
+    "prediction": "bqf2xman65rmr0d22cpacvc3cr",
+    "metrics": {
+      "model_variant": "pro",
+      "predict_time": 403.80616856,
+      "total_time": 404.008386325,
+      "video_output_duration_seconds": 5.041,
+      "with_audio": false
+    },
+    "seconds": 412,
+    "output_sha256": "5b09029e57d8e0bf4f3b485029931611e7d0fb3e0579658d009d48f21d69717b",
+    "is_ai": true,
+    "human_review": "pending"
+  }
+]

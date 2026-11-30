@@ -1,0 +1,238 @@
+{
+ "before": {
+  "label": "before round 3 (5 pieces: below the 10-piece minimum, direction only)",
+  "n": 5,
+  "dims": {
+   "format": {
+    "cdi": 0.24,
+    "counts": {
+     "static": 4,
+     "story": 1
+    },
+    "gap": true
+   },
+   "angle": {
+    "cdi": 0.37,
+    "counts": {
+     "outcome": 3,
+     "proof": 1,
+     "comparison": 1
+    },
+    "gap": true
+   },
+   "hook": {
+    "cdi": 0.32,
+    "counts": {
+     "question": 1,
+     "number": 2,
+     "statement": 1,
+     "paradox-image": 1
+    },
+    "gap": true
+   },
+   "proof": {
+    "cdi": 0.22,
+    "counts": {
+     "none": 2,
+     "usage-data": 3
+    },
+    "gap": true
+   },
+   "cta": {
+    "cdi": 0.24,
+    "counts": {
+     "direct-specific": 4,
+     "direct-urgent": 1
+    },
+    "gap": true
+   },
+   "aesthetic": {
+    "cdi": 0.43,
+    "counts": {
+     "flat-vector-type": 3,
+     "material-texture": 1,
+     "screen-ui": 1
+    },
+    "gap": false
+   },
+   "objective": {
+    "cdi": 0.0,
+    "counts": {
+     "traffic": 5
+    },
+    "gap": true
+   }
+  },
+  "cds": 29
+ },
+ "r3": {
+  "label": "after round 3 (12 pieces)",
+  "n": 12,
+  "dims": {
+   "format": {
+    "cdi": 0.31,
+    "counts": {
+     "static": 8,
+     "story": 4
+    },
+    "gap": true
+   },
+   "angle": {
+    "cdi": 0.8,
+    "counts": {
+     "outcome": 4,
+     "proof": 2,
+     "comparison": 2,
+     "education": 2,
+     "problem": 1,
+     "category-shift": 1
+    },
+    "gap": false
+   },
+   "hook": {
+    "cdi": 0.73,
+    "counts": {
+     "question": 1,
+     "number": 2,
+     "statement": 2,
+     "paradox-image": 1,
+     "object": 1,
+     "personal-address": 1,
+     "list": 1,
+     "situation": 1,
+     "surprising-fact": 2
+    },
+    "gap": false
+   },
+   "proof": {
+    "cdi": 0.42,
+    "counts": {
+     "none": 5,
+     "usage-data": 3,
+     "customer-story": 2,
+     "public-data": 2
+    },
+    "gap": false
+   },
+   "cta": {
+    "cdi": 0.74,
+    "counts": {
+     "direct-specific": 5,
+     "direct-urgent": 2,
+     "soft-value": 3,
+     "engagement": 1,
+     "direct-general": 1
+    },
+    "gap": false
+   },
+   "aesthetic": {
+    "cdi": 0.42,
+    "counts": {
+     "flat-vector-type": 6,
+     "material-texture": 5,
+     "screen-ui": 1
+    },
+    "gap": false
+   },
+   "objective": {
+    "cdi": 0.33,
+    "counts": {
+     "traffic": 9,
+     "engagement": 1,
+     "awareness": 2
+    },
+    "gap": true
+   }
+  },
+  "cds": 57
+ },
+ "after": {
+  "label": "after round 4 (15 pieces)",
+  "n": 15,
+  "dims": {
+   "format": {
+    "cdi": 0.49,
+    "counts": {
+     "static": 9,
+     "story": 4,
+     "carousel": 1,
+     "video": 1
+    },
+    "gap": false
+   },
+   "angle": {
+    "cdi": 0.8,
+    "counts": {
+     "outcome": 5,
+     "proof": 2,
+     "comparison": 2,
+     "education": 2,
+     "problem": 3,
+     "category-shift": 1
+    },
+    "gap": false
+   },
+   "hook": {
+    "cdi": 0.98,
+    "counts": {
+     "question": 1,
+     "number": 2,
+     "statement": 2,
+     "paradox-image": 1,
+     "object": 1,
+     "personal-address": 1,
+     "list": 1,
+     "situation": 1,
+     "surprising-fact": 2,
+     "borrowed-format": 1,
+     "time-stamp": 1,
+     "motion-reveal": 1
+    },
+    "gap": false
+   },
+   "proof": {
+    "cdi": 0.42,
+    "counts": {
+     "none": 6,
+     "usage-data": 3,
+     "customer-story": 2,
+     "public-data": 4
+    },
+    "gap": false
+   },
+   "cta": {
+    "cdi": 0.85,
+    "counts": {
+     "direct-specific": 6,
+     "direct-urgent": 2,
+     "soft-value": 4,
+     "engagement": 1,
+     "direct-general": 1,
+     "soft-urgent": 1
+    },
+    "gap": false
+   },
+   "aesthetic": {
+    "cdi": 0.65,
+    "counts": {
+     "flat-vector-type": 7,
+     "material-texture": 5,
+     "screen-ui": 1,
+     "editorial-print": 1,
+     "type-only": 1
+    },
+    "gap": false
+   },
+   "objective": {
+    "cdi": 0.37,
+    "counts": {
+     "traffic": 10,
+     "engagement": 1,
+     "awareness": 4
+    },
+    "gap": true
+   }
+  },
+  "cds": 68
+ }
+}

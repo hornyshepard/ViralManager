@@ -1,0 +1,1 @@
+{"filled": true, "look": "live_action .95", "shots": {"shot_001": {"frames": {"00": "first", "02": "move_start .8", "03": "expression .8", "04": "extreme .75", "05": "move_end .7", "07": "extreme .7", "09": "last"}, "missing": ["01-02"]}}}

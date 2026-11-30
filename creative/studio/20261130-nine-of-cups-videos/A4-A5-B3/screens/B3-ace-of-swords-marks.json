@@ -1,0 +1,53 @@
+{
+ "note": "Seconds from the start of the matching -raw.mp4 (CDP screencast of the real app on :8892, /?demo=1, 390x844 @3x, rebuilt at 30 fps).",
+ "marks": [
+  {
+   "label": "home",
+   "t": 1.987358808517456
+  },
+  {
+   "label": "tap-draw-mode",
+   "t": 2.5883588790893555
+  },
+  {
+   "label": "tap-begin",
+   "t": 3.5383589267730713
+  },
+  {
+   "label": "tap-shuffle",
+   "t": 5.423358917236328
+  },
+  {
+   "label": "tap-card",
+   "t": 9.631358861923218
+  },
+  {
+   "label": "flip",
+   "t": 10.832358837127686
+  },
+  {
+   "label": "reading-shown",
+   "t": 12.111358880996704
+  },
+  {
+   "label": "scroll-start",
+   "t": 15.810358762741089
+  },
+  {
+   "label": "at-do",
+   "t": 17.46535897254944
+  },
+  {
+   "label": "end",
+   "t": 22.160358905792236
+  }
+ ],
+ "reading": {
+  "title": "See it clearly",
+  "who": [
+   "Ace of Swords"
+  ],
+  "doLabel": "your wish for today",
+  "doText": "Finish one sentence today: \"What I really need to decide is\u2026\""
+ }
+}

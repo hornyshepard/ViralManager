@@ -1,0 +1,108 @@
+{
+  "version": 4,
+  "source": {
+    "path": "source-720-sdr.mp4",
+    "duration": 5.0,
+    "size": [
+      720,
+      1280
+    ],
+    "fps": 30.0
+  },
+  "rounds": 1,
+  "shots_estimate": {
+    "answer": 1,
+    "range": [
+      1,
+      1
+    ]
+  },
+  "shots": 1,
+  "cuts": [],
+  "busy": [],
+  "rhythm": {
+    "shot_lengths": [
+      5.0
+    ],
+    "mean_shot_s": 5.0,
+    "cuts_per_min": 0.0,
+    "change_step_s": 0.25,
+    "change": [
+      0.06,
+      0.06,
+      0.05,
+      0.06,
+      0.05,
+      0.05,
+      0.04,
+      0.03,
+      0.05,
+      0.08,
+      0.1,
+      0.1,
+      0.1,
+      0.09,
+      0.06,
+      0.05,
+      0.05,
+      0.05,
+      0.04,
+      0.04
+    ]
+  },
+  "keyframes": {
+    "1": [
+      {
+        "frame": 0,
+        "role": "first",
+        "p": 1.0,
+        "by": "ai",
+        "t": 0.0
+      },
+      {
+        "frame": 45,
+        "role": "expression",
+        "p": 0.7,
+        "by": "ai",
+        "t": 1.5
+      },
+      {
+        "frame": 75,
+        "role": "framing",
+        "p": 0.6,
+        "by": "ai",
+        "t": 2.5
+      },
+      {
+        "frame": 105,
+        "role": "move_end",
+        "p": 0.6,
+        "by": "ai",
+        "t": 3.5
+      },
+      {
+        "frame": 149,
+        "role": "last",
+        "p": 1.0,
+        "by": "ai",
+        "t": 4.967
+      }
+    ]
+  },
+  "looks": [
+    {
+      "span": [
+        0.0,
+        5.0
+      ],
+      "answer": "live_action",
+      "p": {
+        "live_action": 0.95
+      },
+      "by": "",
+      "shots": [
+        1
+      ]
+    }
+  ]
+}

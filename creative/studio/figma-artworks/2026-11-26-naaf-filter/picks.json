@@ -1,0 +1,66 @@
+[
+ {
+  "round": 2,
+  "option": "A hub",
+  "verdict": "good",
+  "reason": "\"toate sunt bune, nu great, dar good\"",
+  "by": "Dumitru",
+  "date": "2026-11-26"
+ },
+ {
+  "round": 2,
+  "option": "B upside down",
+  "verdict": "good",
+  "reason": "\"toate sunt bune, nu great, dar good\"",
+  "by": "Dumitru",
+  "date": "2026-11-26"
+ },
+ {
+  "round": 2,
+  "option": "C kiosk board",
+  "verdict": "good",
+  "reason": "\"toate sunt bune, nu great, dar good\"",
+  "by": "Dumitru",
+  "date": "2026-11-26"
+ },
+ {
+  "round": 3,
+  "option": "T claim ticket",
+  "verdict": "good",
+  "reason": "\"toate sunt bune, nu great, dar good\"",
+  "by": "Dumitru",
+  "date": "2026-11-26"
+ },
+ {
+  "round": 3,
+  "option": "P patch kit",
+  "verdict": "good",
+  "reason": "\"toate sunt bune, nu great, dar good\"",
+  "by": "Dumitru",
+  "date": "2026-11-26"
+ },
+ {
+  "round": 3,
+  "option": "K canal",
+  "verdict": "best",
+  "reason": "\"k este parcă cel mai bine\" (no reason given yet)",
+  "by": "Dumitru",
+  "date": "2026-11-26"
+ },
+ {
+  "round": 3,
+  "option": "canon",
+  "verdict": "not picked",
+  "reason": "",
+  "by": "Dumitru",
+  "date": "2026-11-26"
+ },
+ {
+  "round": 4,
+  "option": "K pushed (death notice, rising-water carousel, story storyboard)",
+  "verdict": "better",
+  "reason": "\"k e mai bine\" (better than round 3 K; not said great)",
+  "by": "Dumitru",
+  "date": "2026-11-30"
+ }
+]
