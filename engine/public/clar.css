@@ -24,7 +24,8 @@
 
 /* ---------------------------------------------------------------- 2. one visual language */
 body.app, body.app[data-space] { background: var(--paper) !important; }
-body.app .field { display: none !important; }
+/* the dashboard's fixed colour field behind the page (public/r16/dash.js); only that one, not a form's .field labels */
+body.app #r16-app > .field { display: none !important; }
 /* the bar is glass (24 Nov 2026): what is under it shows through, blurred, and the words stay in ink */
 .clar-top.r16-top { background: var(--glass-thin); backdrop-filter: blur(28px) saturate(1.8); -webkit-backdrop-filter: blur(28px) saturate(1.8); }
 /* not on the sign-in and onboarding glass: their words are white (24 Nov 2026, his rule: always white on the dark glass) */
