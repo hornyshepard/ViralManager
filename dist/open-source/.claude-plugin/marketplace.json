@@ -1,0 +1,11 @@
+{
+  "name": "vetto-open",
+  "owner": { "name": "The Vetto authors" },
+  "plugins": [
+    {
+      "name": "vetto-open",
+      "source": "./",
+      "description": "video-study, reverse-brand-identity, ad-ladder and antialgorithm: four free, local creative skills."
+    }
+  ]
+}

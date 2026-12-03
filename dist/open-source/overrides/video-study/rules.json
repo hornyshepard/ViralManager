@@ -1,0 +1,79 @@
+{
+  "_about": "video-study: the person brings the file (no download guidance); the team's env var and names go.",
+  "edits": {
+    "scripts/media.py": [
+      [
+        "ffmpeg comes from VETTO_FFMPEG, the PATH, or bin/ffmpeg (see README: Setup).",
+        "ffmpeg comes from FFMPEG_BIN, Homebrew's ffmpeg-full, the PATH, or bin/ffmpeg next to the scripts."
+      ],
+      [
+        "os.environ.get(\"VETTO_FFMPEG\", \"\")",
+        "os.environ.get(\"FFMPEG_BIN\", \"\")"
+      ],
+      [
+        "Set VETTO_FFMPEG to an ffmpeg binary.",
+        "Set FFMPEG_BIN to an ffmpeg binary."
+      ],
+      [
+        "or set VETTO_FFMPEG to an ffmpeg built with libass.",
+        "or set FFMPEG_BIN to an ffmpeg built with libass."
+      ]
+    ],
+    "scripts/study.py": [
+      [
+        "\"\"\"Study a reference video: measure how it is edited, before teaching the engine a style from it (18 Nov 2026).",
+        "\"\"\"Study a reference video: measure how it is edited, before teaching an editor or a template a style from it."
+      ],
+      [
+        "(needs ffmpeg, numpy and Pillow)",
+        "(needs ffmpeg, numpy, scipy and Pillow)"
+      ],
+      [
+        "(Apache-2.0, research/repos/rea-video)",
+        "(Apache-2.0)"
+      ],
+      [
+        "Our own code, local only: ffmpeg + numpy + Pillow, nothing leaves the Mac.",
+        "Original code, local only: ffmpeg + numpy + scipy + Pillow, nothing leaves the machine."
+      ],
+      [
+        "look at the storyboard for those (StyleLab's frame breakdowns).",
+        "look at the storyboard for those."
+      ],
+      [
+        "fps (engine/study.py). ",
+        "fps (video-study). "
+      ],
+      [
+        "(and frame breakdowns in StyleLab).",
+        "(and a frame-by-frame breakdown if needed)."
+      ]
+    ],
+    "scripts/rhythm.py": [
+      [
+        "\"\"\"Rhythm and emphasis, measured from the sound (18 Nov 2026).",
+        "\"\"\"Rhythm and emphasis, measured from the sound."
+      ],
+      [
+        "Ideas from JuneYaooo/rea-video (Apache-2.0, research/repos/rea-video), rewritten here in our own code for the engine:",
+        "Ideas from JuneYaooo/rea-video (Apache-2.0), rewritten here in original code:"
+      ],
+      [
+        "for studying reference videos (engine/study.py).",
+        "for studying reference videos (study.py)."
+      ],
+      [
+        "numpy + scipy only; runs on Python 3.9 (the engine's venv).",
+        "numpy + scipy only; runs on Python 3.9+."
+      ],
+      [
+        "# ---- command line (18 Nov 2026, also used from ~/Editing Beast) ",
+        "# ---- command line "
+      ],
+      [
+        "the engine's ({text,start,end}), Editing Beast's ({w,s,e}) or Whisper's segments",
+        "{text,start,end} or {w,s,e} word lists, or Whisper's segments"
+      ]
+    ]
+  }
+}
