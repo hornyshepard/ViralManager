@@ -1,6 +1,6 @@
 ---
 name: brand-design
-description: 'Graphic and brand design that ends in Figma (logo, identity, ad creatives, statics, banners, carousels, landing or website, merch) through 8 gates, aesthetics included. Use for "fă-mi în Figma", "design pentru", "un logo", "creatives în stilul X", "lotul în Figma", "verifică designul", "e prea generic?", "în estetica X", "vibe de Y2K", "un brand de la zero într-o estetică", "ce estetică e asta". Not Vetto''s UI or video.'
+description: 'Graphic and brand design that ends in Figma (logo, identity, ad creatives, statics, banners, carousels, landing designs, merch) through 8 gates, aesthetics included. Use for "fă-mi în Figma", "design pentru", "un logo", "creatives în stilul X", "lotul în Figma", "verifică designul", "e prea generic?", "în estetica X", "vibe de Y2K", "un brand de la zero într-o estetică", "ce estetică e asta". Not Vetto''s UI or video.'
 ---
 
 # Brand design
@@ -15,7 +15,7 @@ Once two skills, merged on 3 Dec 2026: `brand-design-filter` (the eight gates, n
 | A check on a piece already made: "verifică designul", "e prea generic?" | Gate 2 (the default named), Gate 7 (checks, blind critic) |
 | Real examples of how studios solved something close | Gate 3, the design library fed by the separate `design-doomscroll` skill |
 | A real brand's existing look | `reverse-brand-identity` first (look part); its `VISUAL.md` feeds Gate 1 |
-| A website or landing page | the gates, plus the animated one-page recipe of the archived `website-from-brief` (Gate 4) |
+| A website or landing page built as a working page | `vetto-studio` (its landing-page route, once `website-from-brief`); a static landing design in Figma stays here |
 
 Brand-specific notes (colours, faces, kits, what is never redrawn) live in `examples/<brand>.md`, never in the gates.
 
@@ -144,10 +144,8 @@ below are relative to the team's Vetto folder (`VETTO_HOME`; on Dumitru's Mac th
   sign). Worked example: `r3/build3.py` in the Naaf job.
 - **Native look stays an option** on organic social: about 90% of content uses native TikTok or Instagram text on
   purpose. Do not "design it up" to look less average.
-- **A website or landing page built as HTML**: the recipe of `website-from-brief` (one living image, two colours and an
-  accent, huge tight titles, a staged entrance, one loop) is archived until phase 6 in
-  `.agents/skills-archive/2026-12-03/website-from-brief/` with its two worked pages (`examples/mareel.html`,
-  `examples/sixteen.html`). Read it as reference; it is not loaded as a skill.
+- **A website or landing page built as HTML** (animated, working): the `vetto-studio` skill's landing-page route
+  (`references/page.md`, the recipe once in `website-from-brief`). These gates still apply to its look.
 - For app or product-UI pieces only: `external/boardui/AGENTS.md` as a model of strict token wording (its SaaS look is
   itself a default for brand pieces).
 

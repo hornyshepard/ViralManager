@@ -3,8 +3,7 @@
 #   link   the link points at a folder that exists (a real folder counts as ok)
 #   main   the files are the same as .agents/skills/<name> on the ref (default origin/main); git-ignored local files
 #          (history, caches) are not counted
-#   agents no mention of an archived agent (names from ~/.claude/agents-archive/*/*.md; a name that is also a live
-#          skill, like vetto-studio, is the skill and does not count)
+#   agents no mention of an archived agent (names from ~/.claude/agents-archive/*/*.md)
 #   desc   the SKILL.md description is there and at most 1024 characters
 #
 #   tools/skills-doctor.sh                       check ~/.claude/skills
@@ -40,9 +39,7 @@ git -C "$REPO" archive "$REF" .agents/skills | tar -x -C "$TMP"
 MAIN="$TMP/.agents/skills"
 
 # archived agent names, e.g. vetto-ops; a match must not run on into a longer name (vetto-design-scout is live)
-# a name that is also a live skill (vetto-studio: the agent was archived, the skill lives) is not counted
-NAMES="$(find "$ARCHIVE" -name '*.md' ! -name README.md 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.md$//' | sort -u \
-  | while read -r n; do [ -d "$MAIN/$n" ] || [ -d "$DIR/$n" ] || echo "$n"; done | paste -sd'|' -)"
+NAMES="$(find "$ARCHIVE" -name '*.md' ! -name README.md 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.md$//' | sort -u | paste -sd'|' -)"
 
 # count diff -rq lines, leaving out local-only files that git ignores (history, caches)
 count_real() {

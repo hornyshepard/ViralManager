@@ -24,7 +24,7 @@ PLUGIN="${VETTO_PLUGIN:-$HOME/Projects/vetto-creative}"
 NPR="${NEW_PERSON_REMAKE:-$HOME/Projects/new-person-remake}"
 LINKS="${CLAUDE_SKILLS:-$HOME/.claude/skills}"
 # The skills the plugin ships (README of the plugin, "The skills"). new-person-remake comes from its own repo.
-PLUGIN_SKILLS="${PLUGIN_SKILLS:-vetto-studio character-swap video-study video-clone brand-design antialgorithm design-doomscroll}"
+PLUGIN_SKILLS="${PLUGIN_SKILLS:-vetto-studio character-swap video-study video-clone website-from-brief brand-design-filter antialgorithm design-doomscroll}"
 
 die() { echo "skills-sync: $*" >&2; exit 1; }
 say() { echo "$*"; }
