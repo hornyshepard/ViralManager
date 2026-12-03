@@ -289,83 +289,123 @@ async function handle(m) {
 }
 
 // ---------------------------------------------------------------- the sign-up in the terminal (3 Dec 2026)
-// Tap, tap, done: every step takes Enter for its answer in brackets. Reads the person's own terminal (the install line
-// passes /dev/tty); piped lines work too (the test), and then the brand is picked by its number.
+// Tap, tap, done: every step takes Enter for its answer (shown dim after the `›`). Reads the person's own terminal (the
+// install line passes /dev/tty); piped lines work too (the test), and then the brand is picked by its number.
+const COL = 6;   // labels are padded to one column
 async function signupCli(given) {
   const tty = process.stdin.isTTY && process.stdout.isTTY;
-  const dim = t => tty ? `\x1b[2m${t}\x1b[0m` : t, bold = t => tty ? `\x1b[1m${t}\x1b[0m` : t;
+  const paint = code => t => tty ? `\x1b[${code}m${t}\x1b[0m` : t;
+  const dim = paint(2), green = paint(32), red = paint(31), cyan = paint(36);
   const out = t => process.stdout.write(`${t}\n`);
-  const rl = readline.createInterface({ input: process.stdin, terminal: false });
-  const lines = rl[Symbol.asyncIterator]();
-  const ask = async (q, def = '') => { process.stdout.write(`  ${q}${def ? ` ${dim(`[${def}]`)}` : ''} `); const r = await lines.next(); if (r.done) throw new Error('Stopped.'); return r.value.trim() || def; };
+  const ok = t => out(`  ${green('✓')} ${t}`), bad = t => out(`  ${red('✗')} ${t}`);
+  const rl = tty ? null : readline.createInterface({ input: process.stdin, terminal: false });
+  const lines = rl?.[Symbol.asyncIterator]();
+  // A field: label, `›`, then what the person types (cyan). `def` is taken on Enter; `hint` is a dim placeholder only.
+  // In a terminal the line is read key by key, so the placeholder goes away at the first key.
+  const ask = async (label, def = '', hint = '') => {
+    const shown = def || hint;
+    process.stdout.write(`  ${dim(label.padEnd(COL))} ${dim('›')} `);
+    if (!tty) {
+      process.stdout.write(shown ? `${shown} ` : '');
+      const r = await lines.next(); if (r.done) throw new Error('Stopped.');
+      return r.value.trim() || def;
+    }
+    if (shown) process.stdout.write(`${dim(shown)}\x1b[${shown.length}D`);
+    process.stdin.setRawMode(true); process.stdin.resume();
+    let typed = '', cleared = !shown;
+    const clear = () => { if (!cleared) { process.stdout.write('\x1b[K'); cleared = true; } };
+    const stop = onData => { process.stdin.off('data', onData); process.stdin.setRawMode(false); process.stdin.pause(); };
+    return new Promise((res, rej) => {
+      const onData = k => {
+        for (const ch of k.toString()) {
+          if (ch === '\u0003') { process.stdin.setRawMode(false); process.stdout.write('\x1b[0m\n'); process.exit(130); }
+          if (ch === '\r' || ch === '\n') {
+            stop(onData);
+            if (!typed && def) { clear(); process.stdout.write(cyan(def)); }
+            process.stdout.write('\n');
+            return res(typed.trim() || def);
+          }
+          if (ch === '\u0004' && !typed) { stop(onData); process.stdout.write('\n'); return rej(new Error('Stopped.')); }
+          if (ch === '\x7f' || ch === '\b') { if (typed) { typed = typed.slice(0, -1); process.stdout.write('\b \b'); } }
+          else if (ch >= ' ') { clear(); typed += ch; process.stdout.write(cyan(ch)); }
+        }
+      };
+      process.stdin.on('data', onData);
+    });
+  };
 
   out('');
   if (!slugs().length) {
-    let email = given, sent;
+    let email = /users\.noreply\.github\.com$/i.test(given) ? '' : given, sent;
     for (;;) {
       email = await ask('Email', email);
-      try { sent = await request('POST', '/signup/code', { email }, null); break; } catch (e) { out(`  ${e.message}`); email = ''; }
+      try { sent = await request('POST', '/signup/code', { email }, null); break; } catch (e) { bad(e.message); email = ''; }
     }
-    out(dim(`  A 6-digit code is on its way to ${sent.sent_to}.`));
+    ok(`Code sent to ${sent.sent_to}`);
     let r, brand;
     for (let tries = 0; !r; tries++) {
       const code = (await ask('Code')).replace(/\s+/g, '');
       if (brand === undefined) brand = await newBrand(ask);
-      try { r = await request('POST', '/signup/verify', { email, code, brand }, null); } catch (e) { out(`  ${e.message}`); if (tries >= 2) return 1; }
+      try { r = await request('POST', '/signup/verify', { email, code, brand }, null); } catch (e) { bad(e.message); if (tries >= 2) return 1; }
     }
     for (const b of r.brands) keep(b.slug, b.key);
-    out(`  ${bold(`Hi ${r.you.name}.`)} ${dim(`Keys kept in ${KEYS_FILE}.`)}`);
+    ok(`Signed in as ${r.you.name}`);
   }
   const list = await Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(d => ({ slug: s, name: d.brand?.name || d.name || s })).catch(() => ({ slug: s, name: s }))));
   const at = Math.max(0, list.findIndex(b => b.slug === fileDefault()));
-  const chosen = list.length === 1 ? list[0] : await pick('Brand', list, at, tty ? rl : ask);
-  if (!rl.closed) rl.close();
+  const chosen = list.length === 1 ? list[0] : await pick('Brand', list, at, tty ? null : ask);
+  if (list.length > 1) ok(`${'Brand'.padEnd(COL)} ${dim('›')} ${cyan(chosen.name)}`);
+  if (rl && !rl.closed) rl.close();
   writeKeys(fileKeys(), chosen.slug);
   let tryList = [];
   try { tryList = (await call(chosen.slug, 'GET', '/lens')).try || []; } catch (e) { out(dim(`  (Lens did not answer: ${e.message})`)); }
   out('');
-  out(`  ${bold(`You're in, on ${chosen.name}.`)} Open Claude and ask:`);
-  for (const t of tryList) out(`   • ${t.ask}  ${dim(t.because)}`);
+  out('  Ask Claude');
+  for (const t of tryList) { out(` ${cyan('›')} ${t.ask}`); out(`     ${dim(t.because)}`); }
   out('');
   return 0;
 }
 
 // A new brand at sign-up: its name, then (only with a name) its website and accounts. Enter skips.
 async function newBrand(ask) {
-  const name = await ask('New brand (Enter to skip)');
+  const name = await ask('New brand', '', '(Enter to skip)');
   if (!name) return null;
   const website = await ask('Website', '');
   const accounts = await ask('TikTok / Instagram', '');
   return { name, website: website || undefined, accounts: accounts || undefined };
 }
 
-// One of the list: arrow keys and Enter in a terminal, its number from piped lines.
-async function pick(label, list, at, rlOrAsk) {
-  if (typeof rlOrAsk === 'function') {
-    const n = await rlOrAsk(`${label}: ${list.map((b, i) => `${i + 1}) ${b.name}`).join('  ')}`, String(at + 1));
+// One of the list: arrow keys and Enter in a terminal (it then collapses; the caller prints the one line), its number
+// from piped lines.
+async function pick(label, list, at, ask) {
+  if (ask) {
+    const n = await ask(`${label}:`, String(at + 1), list.map((b, i) => `${i + 1}) ${b.name}`).join('  '));
     return list[Number(n) - 1] || list[at];
   }
-  rlOrAsk.close();   // the arrow keys are read raw, past the line reader
   const draw = first => {
     if (!first) process.stdout.write(`\x1b[${list.length}A`);
-    list.forEach((b, i) => process.stdout.write(`\x1b[2K  ${i === at ? `\x1b[1m❯ ${b.name}\x1b[0m` : `  \x1b[2m${b.name}\x1b[0m`}\n`));
+    list.forEach((b, i) => process.stdout.write(`\x1b[2K  ${i === at ? `\x1b[36m❯ ${b.name}\x1b[0m` : `  \x1b[2m${b.name}\x1b[0m`}\n`));
   };
-  process.stdout.write(`  ${label} \x1b[2m(↑ ↓, Enter)\x1b[0m\n`);
+  process.stdout.write(`\n  Start with which ${label.toLowerCase()}? \x1b[2mYou can switch any time in Claude.\x1b[0m\n`);
   draw(true);
   process.stdin.setRawMode(true);
   process.stdin.resume();
-  return new Promise(res => process.stdin.on('data', k => {
+  return new Promise(res => process.stdin.on('data', function onKey(k) {
     const key = k.toString();
     if (key === '\u0003') { process.stdin.setRawMode(false); process.exit(130); }
     if (key === '\x1b[A' || key === 'k') at = (at + list.length - 1) % list.length;
     else if (key === '\x1b[B' || key === 'j') at = (at + 1) % list.length;
     else if (/^[1-9]$/.test(key) && Number(key) <= list.length) at = Number(key) - 1;
-    else if (key === '\r' || key === '\n') { process.stdin.setRawMode(false); process.stdin.pause(); return res(list[at]); }
+    else if (key === '\r' || key === '\n') {
+      process.stdin.off('data', onKey); process.stdin.setRawMode(false); process.stdin.pause();
+      process.stdout.write(`\x1b[${list.length + 1}A\x1b[J`);   // erase the list and the question
+      return res(list[at]);
+    }
     draw(false);
   }));
 }
 
-if (process.argv[2] === 'signup') signupCli(process.argv[3] || '').then(c => process.exit(c), e => { process.stdout.write(`\n  ${e.message}\n`); process.exit(1); });
+if (process.argv[2] === 'signup') signupCli(process.argv[3] || '').then(c => process.exit(c), e => { process.stdout.write(`\n  ${process.stdout.isTTY ? '\x1b[31m✗\x1b[0m' : '✗'} ${e.message}\n`); process.exit(1); });
 else readline.createInterface({ input: process.stdin }).on('line', line => {
   if (!line.trim()) return;
   let m;

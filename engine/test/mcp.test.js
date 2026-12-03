@@ -489,7 +489,7 @@ test('sign-up in the terminal: Enter takes the email, the code, a new brand, the
   const once = (k, say, l) => { if (!sent.has(k)) { sent.add(k); say(typeof l === 'function' ? l() : l); } };
   const r = await cli([email], (out, say) => {
     if (out.includes('Email')) once('email', say, '');                       // Enter: the email given
-    if (out.includes('on its way')) once('code', say, () => auth.issueSignupCode(email));   // issued once: a new code ends the last
+    if (out.includes('Code sent')) once('code', say, () => auth.issueSignupCode(email));   // issued once: a new code ends the last
     if (out.includes('New brand')) once('brand', say, 'Cli Shop');
     if (out.includes('Website')) once('site', say, 'clishop.test');
     if (out.includes('TikTok')) once('accts', say, '');
@@ -498,18 +498,31 @@ test('sign-up in the terminal: Enter takes the email, the code, a new brand, the
   assert.equal(r.code, 0, r.out);
   const kept = JSON.parse(fs.readFileSync(keysFile, 'utf8'));
   assert.equal(Object.keys(kept.keys).length, 2, 'brand 1 and the new one');
-  const picked = r.out.match(/You're in, on (.+?)\./)[1];
+  const picked = r.out.match(/✓ Brand\s+› (.+)\n/)[1];
   const slug = one('SELECT slug FROM brands WHERE name = ?', picked).slug;
   assert.equal(kept.default, slug, 'the picked brand is the default');
   assert.match(r.out, new RegExp(`Widen ${picked}'s radar`), 'the try list is shown');
   assert.ok(!r.out.includes(kept.keys[slug]), 'the key is never printed');
+
+  // a git noreply address is not offered as the email
+  const noreply = 'cli+1@users.noreply.github.com';
+  const bare = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [MCP, 'signup', noreply], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS: '', VETTO_KEYS_FILE: path.join(dir, 'noreply-keys.json') } });
+    let o = '';
+    child.stdout.on('data', d => { o += d; child.stdin.end(); });
+    child.on('close', () => resolve(o));
+    child.on('error', reject);
+    setTimeout(() => { child.kill(); reject(new Error(`stuck:\n${o}`)); }, 20000);
+  });
+  assert.match(bare, /Email/);
+  assert.doesNotMatch(bare, /noreply/, 'no default from a noreply address');
 
   // the second time: no email, no code, straight to the brand
   sent.clear();
   const again = await cli([], (out, say) => { if (out.includes('Brand:')) once('pick', say, ''); });
   assert.equal(again.code, 0, again.out);
   assert.doesNotMatch(again.out, /Email|Code/);
-  assert.match(again.out, new RegExp(`on ${picked}\\.`), 'Enter keeps the brand picked');
+  assert.match(again.out, new RegExp(`✓ Brand\\s+› ${picked}\\n`), 'Enter keeps the brand picked');
 
   // a tool that names no brand uses the picked one
   const s = mcp({ VETTO_KEYS: '', VETTO_KEYS_FILE: keysFile, VETTO_TOOLS: 'lens' });
