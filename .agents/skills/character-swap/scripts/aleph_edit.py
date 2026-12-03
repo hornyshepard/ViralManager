@@ -11,7 +11,26 @@ The output gets the source's own sound back for the same span (Aleph returns the
 import argparse, base64, hashlib, io, json, os, re, subprocess, sys, tempfile, time, urllib.request
 from PIL import Image
 
-ROOT = "/Users/dumitrubabara/Downloads/ViralManager"
+# The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
+# Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
+_MAC = "/Users/dumitrubabara/Downloads/ViralManager"
+ROOT = os.path.abspath(os.path.expanduser(os.environ.get("VETTO_HOME") or (_MAC if os.path.isdir(_MAC) else os.getcwd())))
+
+
+def load_env():
+    """Keys from the environment first, then from VETTO_ENV_FILE, ~/.vetto/config.env or $VETTO_HOME/engine/.env. Never printed."""
+    vals = {}
+    path = os.path.expanduser(os.environ.get("VETTO_ENV_FILE") or "~/.vetto/config.env")
+    if not os.path.exists(path):
+        path = f"{ROOT}/engine/.env"
+    if os.path.exists(path):
+        for line in open(path):
+            if re.match(r"^[A-Z_]+=", line):
+                k, v = line.split("=", 1)
+                vals[k] = v.strip().strip('"')
+    vals.update({k: v for k, v in os.environ.items() if k.startswith(("CLOUDFLARE_", "REPLICATE_")) or k == "PUBLIC_BASE_URL"})
+    vals.setdefault("REPLICATE_API_KEY", vals.get("REPLICATE_API_TOKEN", ""))   # Replicate calls it a token
+    return vals
 MODEL = "runwayml/aleph-2"
 RATE = 0.336
 
@@ -70,10 +89,7 @@ if anchors:
     inp["keyframes"] = [{"uri": img_uri(x), "seconds": t} for x, t in anchors]
 if a.seed is not None:
     inp["seed"] = a.seed
-env = {}
-for line in open(f"{ROOT}/engine/.env"):
-    if re.match(r"^[A-Z_]+=", line):
-        k, v = line.split("=", 1); env[k] = v.strip()
+env = load_env()
 req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{env['CLOUDFLARE_ACCOUNT_ID']}/ai/run",
                              data=json.dumps({"model": MODEL, "input": inp}).encode(),
                              headers={"authorization": f"Bearer {env['CLOUDFLARE_API_TOKEN']}", "content-type": "application/json"})

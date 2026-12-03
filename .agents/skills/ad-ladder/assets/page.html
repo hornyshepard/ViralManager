@@ -1,0 +1,512 @@
+<title>Scara reclamelor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300&display=swap">
+<style>
+/* Layout: one reading column; a sticky rung filter drives every section below it.
+   Vetto knowledge-block system (same as the Meta Ads Field Manual): warm paper, white cards, ink words,
+   indigo = "points at this", one sequential data ramp for the six rungs. Built from data/ladder.json. */
+:root{
+  --paper:#F4F3F0; --surface:#FFFFFF; --surface-2:#F8F8F8; --sunken:#EDEDED;
+  --ink:#1C1A1B; --muted:#6B6865; --line:rgba(28,26,27,.09); --line-strong:rgba(28,26,27,.18);
+  --indigo:#421DFC; --tint:#F3F6FF; --tint-ink:#353BA7; --tint-line:rgba(66,29,252,.16);
+  --warn:#974D00; --warn-bg:#FFEDD3;
+  --r0:#E6E9F5; --r1:#CBD1EC; --r2:#AEB8E0; --r3:#8E9CD2; --r4:#6475BB; --r5:#3F4E96;
+  --on-dark:#FFFFFF;
+  --serif:"Koh Santepheap","Iowan Old Style",Georgia,serif;
+  --sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+  --r:16px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#1F1D1E; --surface:#2A2829; --surface-2:#322F30; --sunken:#3A3738;
+  --ink:#EEECE8; --muted:#A9A49F; --line:rgba(238,236,232,.10); --line-strong:rgba(238,236,232,.20);
+  --indigo:#9C8CFF; --tint:#2B2944; --tint-ink:#C9C6FF; --tint-line:rgba(156,140,255,.28);
+  --warn:#F0B062; --warn-bg:#3A2C1A;
+  --r0:#34364A; --r1:#3F4566; --r2:#4C5684; --r3:#5E6BA6; --r4:#7A88C8; --r5:#9EABE6;
+  --on-dark:#14131A; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#1F1D1E; --surface:#2A2829; --surface-2:#322F30; --sunken:#3A3738;
+  --ink:#EEECE8; --muted:#A9A49F; --line:rgba(238,236,232,.10); --line-strong:rgba(238,236,232,.20);
+  --indigo:#9C8CFF; --tint:#2B2944; --tint-ink:#C9C6FF; --tint-line:rgba(156,140,255,.28);
+  --warn:#F0B062; --warn-bg:#3A2C1A;
+  --r0:#34364A; --r1:#3F4566; --r2:#4C5684; --r3:#5E6BA6; --r4:#7A88C8; --r5:#9EABE6;
+  --on-dark:#14131A; color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{background:var(--paper);color:var(--ink);font:400 15px/23px var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--tint-ink);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;border-radius:4px}
+h1,h2,h3{margin:0;text-wrap:balance}
+p{margin:0}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 80px;display:flex;flex-direction:column;gap:56px}
+.eyebrow{font:400 12px/16px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+h1{font:300 clamp(40px,6.5vw,76px)/1.02 var(--serif);letter-spacing:-.02em}
+h2{font:300 34px/40px var(--serif);letter-spacing:-.01em}
+h3{font:500 17px/24px var(--sans)}
+.lede{font:300 20px/30px var(--serif);max-width:64ch}
+.small{font-size:13px;line-height:19px;color:var(--muted)}
+.sec{display:flex;flex-direction:column;gap:20px;scroll-margin-top:72px}
+.sec-head{display:flex;flex-direction:column;gap:8px;max-width:72ch}
+
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--paper);border-bottom:1px solid var(--line);margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--paper)}
+.bar-in{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:center}
+.bar-in::-webkit-scrollbar{display:none}
+.bar .lbl{font:400 12px/16px var(--sans);color:var(--muted);white-space:nowrap;margin-right:4px}
+.fbtn{appearance:none;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);height:32px;padding:0 12px;border-radius:999px;font:500 13px/1 var(--sans);white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.fbtn .sw{width:10px;height:10px;border-radius:3px}
+.fbtn[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.sep{width:1px;height:20px;background:var(--line-strong);flex:none;margin:0 4px}
+
+.tests{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.test{background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.test b{font-weight:500}
+.test p{font-size:14px;line-height:20px}
+
+.ladder-wrap{overflow-x:auto;background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line)}
+.ladder{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:8px;padding:20px;min-width:960px;align-items:end}
+.rung{display:flex;flex-direction:column;gap:8px;border-radius:12px;padding:14px;cursor:pointer;border:0;text-align:left;font:inherit;color:var(--ink);transition:transform .15s}
+.rung:hover{transform:translateY(-2px)}
+@media (prefers-reduced-motion:reduce){.rung{transition:none}.rung:hover{transform:none}}
+.rung .num{font:300 40px/1 var(--serif)}
+.rung .nm{font:500 14px/19px var(--sans)}
+.rung .q{font:300 15px/21px var(--serif)}
+.rung .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto}
+.rung .tg{font:400 11px/14px var(--sans);padding:2px 7px;border-radius:999px;background:var(--surface);color:var(--ink)}
+.rung.dark{color:var(--on-dark)}
+.rung.dim{opacity:.35}
+.bands{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:8px;padding:0 20px 20px;min-width:960px}
+.band{border-top:2px solid var(--ink);padding-top:6px;font:500 12px/16px var(--sans);letter-spacing:.06em;text-transform:uppercase}
+.band span{font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0;margin-left:6px}
+
+.tbl-wrap{overflow-x:auto;background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line)}
+table{border-collapse:collapse;width:100%;min-width:900px;font:400 14px/20px var(--sans)}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+thead th{font:500 12px/16px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.05em;background:var(--surface-2)}
+tbody th{font-weight:500;white-space:nowrap}
+tr:last-child td,tr:last-child th{border-bottom:0}
+tr.dim td,tr.dim th{opacity:.3}
+.rk{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;font:500 13px/1 var(--sans);margin-right:8px;flex:none}
+
+.diag{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.diag .card b{font-weight:500}
+
+.code{display:flex;flex-wrap:wrap;gap:8px}
+.code .part{background:var(--surface);border-radius:12px;box-shadow:0 0 0 1px var(--line);padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:150px;flex:1}
+.code .k{font:500 22px/1 var(--sans);font-variant-numeric:tabular-nums;color:var(--tint-ink)}
+.code .part b{font-weight:500}
+.code .part span{font-size:13px;line-height:18px;color:var(--muted)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line);padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.dim-hide{display:none!important}
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.id{font:500 12px/16px var(--sans);color:var(--tint-ink);font-variant-numeric:tabular-nums}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font:400 11px/1 var(--sans);white-space:nowrap}
+.pill.test{background:var(--surface-2);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.formula{font:400 14px/21px var(--sans);background:var(--tint);color:var(--tint-ink);border-radius:10px;padding:8px 10px}
+.slot{background:var(--surface);border-radius:4px;padding:0 4px;box-shadow:inset 0 0 0 1px var(--tint-line);font-weight:500}
+.ex{font:300 16px/23px var(--serif)}
+.ex .who{display:block;font:500 11px/16px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.meta{font:400 12px/17px var(--sans);color:var(--muted)}
+.chk{display:inline-flex;align-items:center;gap:4px;font:500 11px/16px var(--sans);color:var(--warn);background:var(--warn-bg);border-radius:999px;padding:0 7px;white-space:nowrap;vertical-align:1px}
+.chk::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+
+.wf{display:flex;gap:14px;align-items:flex-start}
+.wf svg{width:84px;height:105px;flex:none;border-radius:8px;background:var(--surface-2);box-shadow:0 0 0 1px var(--line)}
+.wf .txt{display:flex;flex-direction:column;gap:6px;min-width:0}
+.wi{fill:var(--r1)} .wi2{fill:var(--r3)} .wh{fill:var(--ink)} .wt{fill:var(--line-strong)} .wc{fill:var(--indigo)}
+.wq{fill:var(--surface);stroke:var(--line-strong);stroke-width:1} .wtx{fill:var(--ink);font:700 10px var(--sans)} .wtxs{fill:var(--muted);font:500 7px var(--sans)}
+
+.tl{display:flex;height:40px;border-radius:8px;overflow:hidden;font:400 11px/13px var(--sans)}
+.tl div{display:flex;flex-direction:column;justify-content:center;padding:0 6px;min-width:0;border-right:2px solid var(--surface);overflow:hidden}
+.tl div:last-child{border-right:0}
+.tl b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl i{font-style:normal;opacity:.75;font-variant-numeric:tabular-nums}
+.steps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:20px}
+
+.kit{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line);padding:18px}
+.kit .side{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.kit .side .big{font:300 30px/1 var(--serif)}
+.kit dl,.ad dl{margin:0;display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 14px;font-size:14px;line-height:21px}
+.kit dt,.ad dt{color:var(--muted);font-size:12px;line-height:21px;text-transform:uppercase;letter-spacing:.05em}
+.kit dd,.ad dd{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.hook{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+
+.ad{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line);padding:18px}
+.mock{border-radius:12px;aspect-ratio:4/5;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;max-width:100%;overflow:hidden}
+.mock .say{font:700 19px/22px var(--sans);letter-spacing:-.01em}
+.mock .sub{font:400 12px/16px var(--sans);opacity:.85}
+.ad .spec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.codechip{font:500 13px/1 var(--sans);font-variant-numeric:tabular-nums;background:var(--tint);color:var(--tint-ink);padding:6px 10px;border-radius:8px;align-self:flex-start}
+
+.seq{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.seq b{font-weight:500}
+.rules{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;max-width:80ch;font-size:14px;line-height:21px}
+.rules b{font-weight:500}
+
+.builder{background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line);padding:18px;display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px}
+.fields{display:flex;flex-direction:column;gap:12px}
+.fields label{display:flex;flex-direction:column;gap:4px;font:500 12px/16px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+select,input[type=text]{appearance:none;font:400 14px/20px var(--sans);color:var(--ink);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px;width:100%;text-transform:none;letter-spacing:0}
+select{padding-right:32px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+.out{display:flex;flex-direction:column;gap:10px;min-width:0}
+.out pre{margin:0;white-space:pre-wrap;word-break:break-word;font:400 13px/20px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface-2);border-radius:10px;padding:14px;box-shadow:inset 0 0 0 1px var(--line);max-height:540px;overflow:auto}
+.btn{appearance:none;align-self:flex-start;height:34px;padding:0 14px;border-radius:999px;border:0;background:var(--indigo);color:var(--surface);font:500 13px/1 var(--sans);cursor:pointer}
+.check{margin:0;padding:8px 16px;list-style:none;background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--line);max-width:80ch}
+.check li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:20px}
+.check li:last-child{border-bottom:0}
+.check li::before{content:"";width:16px;height:16px;border-radius:5px;border:1px solid var(--line-strong);margin-top:2px}
+.src{font-size:13px;line-height:20px;color:var(--muted)}
+.src ol{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+code{font:400 13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface-2);padding:2px 5px;border-radius:4px}
+
+.pics{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.pic{appearance:none;border:0;padding:0;background:none;cursor:zoom-in;display:flex;flex-direction:column;gap:4px;flex:none;width:112px;text-align:left;font:inherit;color:inherit}
+.pic img{width:112px;height:140px;object-fit:cover;border-radius:8px;box-shadow:0 0 0 1px var(--line);display:block;background:var(--surface-2)}
+.pic .k{font:500 10px/13px var(--sans);letter-spacing:.06em;text-transform:uppercase}
+.pic .k.ref{color:var(--muted)} .pic .k.made{color:var(--tint-ink)}
+.pic .c{font:400 11px/14px var(--sans);color:var(--muted)}
+.mock-img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;box-shadow:0 0 0 1px var(--line);display:block}
+.lb{position:fixed;inset:0;z-index:20;background:rgba(12,6,16,.86);display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 24px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(16px,env(safe-area-inset-left,0px));cursor:zoom-out}
+.lb figure{margin:0;display:flex;flex-direction:column;gap:10px;align-items:center;max-width:min(560px,100%)}
+.lb img{max-width:100%;max-height:78vh;border-radius:12px;display:block}
+.lb figcaption{color:#F7F1F5;font:400 14px/20px var(--sans);text-align:center}
+@media (max-width:720px){
+  h2{font-size:28px;line-height:34px}
+  .kit,.ad,.builder{grid-template-columns:minmax(0,1fr)}
+  .kit dl,.ad dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .kit dd,.ad dd{margin-bottom:8px}
+  .hook{grid-template-columns:minmax(0,1fr)}
+  .ad .mock{max-width:240px}
+}
+</style>
+
+<div class="wrap">
+
+<header class="sec" id="top">
+  <span class="eyebrow">Framework de lucru · reclame și conținut pentru orice brand · decembrie 2026</span>
+  <h1>Scara reclamelor</h1>
+  <p class="lede">Un singur sistem pentru orice reclamă sau postare: pe ce treaptă e omul, ce idee îl urcă o treaptă, în ce format, cu ce compoziție și cu ce formulă de copy. Coloana vertebrală e scara lui Ben Hunt (6 trepte), pusă peste TOFU / MOFU / BOFU. Fiecare piesă primește un cod, deci o putem face, eticheta și citi rezultatul.</p>
+  <p class="small">E și skill-ul nostru <code>ad-ladder</code> (aceleași date, în română și engleză): agenții îl folosesc înainte de Studio, Figma sau Hypit. Exemplele vin din cele trei teste de acum; pentru alt brand se schimbă doar faptele. Ce poartă <span class="chk">de confirmat</span> are nevoie de un fapt real înainte să iasă.</p>
+  <p class="small">Pozele de la idei, formate și compoziții sunt <b>referințe</b>: reclame și postări reale ale altor branduri, din reelul @rodion.nadeev, din Spyglass și din biblioteca de reclame la suplimente (cu zilele cât au rulat). Sursa e scrisă sub fiecare. Doar ca referință, niciodată ca material. Apasă pe o poză ca s-o vezi mare.</p>
+</header>
+
+<section class="sec" id="teste">
+  <div class="sec-head"><span class="eyebrow">Exemplele de pe pagină</span><h2>Cele trei teste</h2></div>
+  <div class="tests" id="tests"></div>
+</section>
+
+<nav class="bar" aria-label="Filtru pe trepte"><div class="bar-in" id="bar"></div></nav>
+
+<section class="sec" id="scara">
+  <div class="sec-head">
+    <span class="eyebrow">1 · Coloana vertebrală</span>
+    <h2>Șase trepte, trei etaje</h2>
+    <p>Omul urcă o treaptă odată. Poate sări mai multe într-o singură atingere, dar nu în altă ordine. O piesă are o singură treabă: să-l urce pe următoarea treaptă. Apasă pe o treaptă ca să filtrezi tot ce urmează.</p>
+  </div>
+  <div class="ladder-wrap">
+    <div class="ladder" id="ladder"></div>
+    <div class="bands">
+      <div class="band" style="grid-column:span 2">TOFU<span>public rece · organic și boost</span></div>
+      <div class="band" style="grid-column:span 2">MOFU<span>public cald · informare</span></div>
+      <div class="band" style="grid-column:span 2">BOFU<span>public fierbinte · vânzare și retargeting</span></div>
+    </div>
+  </div>
+  <div class="tbl-wrap">
+    <table id="rungtable"><thead><tr><th>Treapta</th><th>Ce gândește omul</th><th>Treaba piesei</th><th>Mutarea</th><th>Produsul</th><th>CTA</th><th>Ce măsurăm</th><th>Interzis aici</th></tr></thead><tbody></tbody></table>
+  </div>
+  <p class="small">Hunt pune treptele 1–4 în „public cald”. Noi tăiem pe trei etaje: treapta 4 (dubiul) intră la BOFU, pentru că în reclamele plătite o atingem doar prin retargeting, pe oameni care ne știu deja. Asta e alegerea noastră, nu a lui Hunt.</p>
+  <div class="sec-head"><h3>Pe ce treaptă e omul? Patru întrebări</h3></div>
+  <div class="diag" id="diag"></div>
+</section>
+
+<section class="sec" id="cod">
+  <div class="sec-head">
+    <span class="eyebrow">2 · Cum se scrie o piesă</span>
+    <h2>Codul</h2>
+    <p>Fiecare piesă din lot primește cinci litere, iar linkul ei urmărit poartă același cod. Așa vedem ce idee a mers pe treapta 1 sau ce compoziție a adus acțiuni pe treapta 5.</p>
+  </div>
+  <div class="code">
+    <div class="part"><span class="k">R1</span><b>Treapta</b><span>pe cine urcăm (0–5)</span></div>
+    <div class="part"><span class="k">I07</span><b>Ideea</b><span>unghiul: ce spunem</span></div>
+    <div class="part"><span class="k">F01</span><b>Formatul</b><span>static, carusel, reel…</span></div>
+    <div class="part"><span class="k">C01</span><b>Compoziția</b><span>sau V = structura video</span></div>
+    <div class="part"><span class="k">K1</span><b>Kitul de copy</b><span>hook, text, headline, buton</span></div>
+  </div>
+</section>
+
+<section class="sec" id="idei">
+  <div class="sec-head"><span class="eyebrow">3 · La ordin de idei</span><h2>Ideile, treaptă cu treaptă</h2>
+  <p>Ideea e unghiul: din ce parte intrăm. Fiecare are o formulă cu goluri și un exemplu din unul dintre teste. Ideile de jos nu vând nimic; ideile de sus nu mai explică nimic.</p></div>
+  <div class="grid" id="ideas"></div>
+</section>
+
+<section class="sec" id="formate">
+  <div class="sec-head"><span class="eyebrow">4 · Containerul</span><h2>Formatele</h2>
+  <p>Formatul e doar containerul ideii. Aceeași idee (Înainte / După) poate fi static, video cu tranziție sau carusel. Jos merge video care se uită până la capăt; sus merge static scurt, citit într-o secundă.</p></div>
+  <div class="grid" id="formats"></div>
+</section>
+
+<section class="sec" id="compozitii">
+  <div class="sec-head"><span class="eyebrow">5 · Cum se așază cadrul</span><h2>Compozițiile pentru static</h2>
+  <p>Unsprezece așezări care acoperă aproape tot ce am văzut în referințe. Regula comună: un singur lucru mare, maxim 8 cuvinte pe imagine, nimic important sub interfața platformei (sus 14%, jos 20%).</p></div>
+  <div class="grid" id="comps"></div>
+</section>
+
+<section class="sec" id="video">
+  <div class="sec-head"><span class="eyebrow">6 · Cum curge un video</span><h2>Structurile video, pe secunde</h2>
+  <p>Primele 2–3 secunde decid tot, așa că hook-ul e și imagine, și text pe ecran (multă lume se uită fără sunet). O persoană pe video, fără tăieturi între oameni diferiți.</p></div>
+  <div class="grid" id="videos"></div>
+</section>
+
+<section class="sec" id="copy">
+  <div class="sec-head"><span class="eyebrow">7 · Cuvintele</span><h2>Kiturile de copy, pe treaptă</h2>
+  <p>Structura, hook-uri cu goluri (pe ecran, maxim 8 cuvinte), primul rând (se vede până la ~125 de caractere), headline (maxim 27) și butonul. În stânga formula, în dreapta exemplul. Vocea brandului bate formularea din kit.</p></div>
+  <div id="kits" style="display:flex;flex-direction:column;gap:12px"></div>
+  <div class="card"><h3>Reguli de copy pe orice treaptă</h3><ul class="rules" id="rules"></ul></div>
+</section>
+
+<section class="sec" id="exemple">
+  <div class="sec-head"><span class="eyebrow">8 · Puse cap la cap</span><h2>Șase piese complete, câte două pe test</h2>
+  <p>Fiecare cu codul ei, ce apare pe ecran, textul, headline-ul, butonul și ce măsurăm. Machetele arată doar așezarea; designul final se face în Figma.</p></div>
+  <div id="ads" style="display:flex;flex-direction:column;gap:12px"></div>
+</section>
+
+<section class="sec" id="secventa">
+  <div class="sec-head"><span class="eyebrow">9 · Cine vede ce</span><h2>Campania pe scară</h2>
+  <p>Organicul duce treptele de jos; banii duc treptele de sus și boost-ul pentru câștigătorii organici. Fiecare public vede treapta lui și pe următoarea.</p></div>
+  <div class="seq" id="seq"></div>
+  <ol class="rules">
+    <li><b>Nu vindem frontal sub treapta 4.</b> Pe R0–R2 o ofertă arată a reclamă și omul trece mai departe.</li>
+    <li><b>Reducerile și cadourile doar pe R5.</b> Altfel ajung la oameni care nu știu încă de ce ar vrea produsul.</li>
+    <li><b>Un concept pe treaptă e live în orice moment</b>, ca să vedem unde se rupe scara. Dacă R0 adună vizionări dar R2 nu are clickuri, problema e pe R1–R2, nu pe ofertă.</li>
+    <li><b>Toți banii pe R5 = public mic și scump.</b> E treapta cea mai mică; treptele de jos o umplu.</li>
+  </ol>
+</section>
+
+<section class="sec" id="fisa">
+  <div class="sec-head"><span class="eyebrow">10 · Unealta</span><h2>Fișa piesei</h2>
+  <p>Scrie brandul, alege treapta, iar restul se filtrează. Fișa e gata de pus într-un lot sau de dat unui agent. Același lucru face <code>python3 scripts/ladder.py brief</code> în skill.</p></div>
+  <div class="builder">
+    <div class="fields">
+      <label for="b-b">Brandul<input type="text" id="b-b" value="Nine of Cups" autocomplete="off"></label>
+      <label for="b-r">Treapta<select id="b-r"></select></label>
+      <label for="b-i">Ideea<select id="b-i"></select></label>
+      <label for="b-f">Formatul<select id="b-f"></select></label>
+      <label for="b-c">Compoziția sau structura video<select id="b-c"></select></label>
+    </div>
+    <div class="out">
+      <pre id="b-out"></pre>
+      <button class="btn" type="button" id="b-copy">Copiază fișa</button>
+      <span class="small" id="b-msg" aria-live="polite"></span>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="verificare">
+  <div class="sec-head"><span class="eyebrow">11 · Înainte să iasă</span><h2>Opt întrebări pentru fiecare piesă</h2></div>
+  <ul class="check">
+    <li>Pot spune treapta omului într-un cuvânt? Piesa vorbește doar cu ea?</li>
+    <li>Pot spune pe ce treaptă îl urcă? (o singură mutare)</li>
+    <li>Ideea se înțelege fără sunet, în primele 2 secunde?</li>
+    <li>E un singur lucru mare în cadru și maxim 8 cuvinte pe imagine?</li>
+    <li>Hook-ul folosește cuvintele omului, în vocea brandului?</li>
+    <li>Fiecare cifră, citat, preț, partener sau termen e real și confirmat?</li>
+    <li>Butonul cere ce se potrivește treptei (follow jos, acțiune sus)?</li>
+    <li>Are cod și un link urmărit, ca să-i putem citi rezultatul?</li>
+  </ul>
+  <div class="src"><b>De unde vine</b>
+    <ol>
+      <li>Scara lui Ben Hunt, prezentată de RBAND: <a href="https://rband.pro/en/useful/pro-marketing/ben-hunts-ladder" target="_blank" rel="noopener">rband.pro</a>. Treptele, public rece / cald / fierbinte, „o treaptă odată”, reducerile doar sus.</li>
+      <li>Eugene Schwartz, stările de conștientizare și stadiile de sofisticare, prin Meta Ads Field Manual (modulele 4 și 8).</li>
+      <li>Biblioteca de reclame la suplimente (Pletor): 20 de unghiuri pe 5 stări, tipuri de hook, durata de rulare ca dovadă.</li>
+      <li>Reelul @rodion.nadeev „16 creative pentru fiecare etapă a pâlniei” (28 nov 2026), analizat cadru cu cadru.</li>
+    </ol>
+  </div>
+</section>
+</div>
+
+<script>
+const D = __DATA__;
+const L = "ro";
+const t = o => (o && typeof o === "object") ? (o[L] ?? o.en) : o;
+const RC = ["var(--r0)","var(--r1)","var(--r2)","var(--r3)","var(--r4)","var(--r5)"];
+const DK = [false,false,false,true,true,true];
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const S = s => esc(s).replace(/\[([^\]]+)\]/g,'<span class="slot">[$1]</span>');
+const CHK = '<span class="chk">de confirmat</span>';
+const TEST = c => `<span class="pill test">${esc(t(D.categories[c]).split(" · ")[1].split(" (")[0])}</span>`;
+const WHO = c => `<span class="who">${esc(t(D.categories[c]))}</span>`;
+const rp = rs => rs.map(r=>`<span class="pill" style="background:${RC[r]};color:${DK[r]?'var(--on-dark)':'var(--ink)'}">R${r}</span>`).join(" ");
+const chip = r => `<span class="rk" style="background:${RC[r]};color:${DK[r]?'var(--on-dark)':'var(--ink)'}">${r}</span>`;
+const IDX = {}; ["ideas","formats","comps","videos"].forEach(k=>D[k].forEach(x=>IDX[x.id]=x));
+const PICS = list => (list && list.length) ? `<div class="pics">${list.map(p=>`<button type="button" class="pic" data-img="${p.img}" data-cap="${esc(t(p.cap)+' · '+t(p.src||{ro:'',en:''}))}"><img src="${p.img}" alt="${esc(t(p.cap))}" loading="lazy"><span class="k ref">Referință</span><span class="c">${esc(t(p.cap))}</span><span class="c" style="opacity:.75">${esc(t(p.src||{ro:'',en:''}))}</span></button>`).join("")}</div>` : "";
+
+const WF = {
+ C01:'<rect class="wh" x="16" y="7" width="48" height="6" rx="2"/><rect class="wi" x="4" y="18" width="35" height="72" rx="3"/><rect class="wi2" x="41" y="18" width="35" height="72" rx="3"/><text class="wtxs" x="8" y="28">A</text><text class="wtxs" x="45" y="28">B</text>',
+ C02:'<rect class="wi" x="4" y="4" width="72" height="62" rx="3"/><rect class="wh" x="10" y="71" width="60" height="8" rx="2"/><rect class="wt" x="20" y="83" width="40" height="3"/><rect class="wc" x="28" y="90" width="24" height="7" rx="3.5"/>',
+ C03:'<rect class="wq" x="14" y="5" width="52" height="92" rx="6"/><rect class="wi" x="19" y="14" width="26" height="8" rx="4"/><rect class="wi2" x="35" y="26" width="26" height="8" rx="4"/><rect class="wi" x="19" y="38" width="30" height="8" rx="4"/><rect class="wi" x="19" y="50" width="20" height="8" rx="4"/><rect class="wi2" x="31" y="62" width="30" height="8" rx="4"/><rect class="wi" x="19" y="74" width="24" height="8" rx="4"/>',
+ C04:'<g transform="rotate(-5 40 52)"><rect class="wq" x="24" y="8" width="32" height="84" rx="1"/><rect class="wh" x="29" y="15" width="22" height="4"/><rect class="wt" x="29" y="25" width="22" height="2"/><rect class="wt" x="29" y="31" width="18" height="2"/><rect class="wt" x="29" y="37" width="22" height="2"/><rect class="wt" x="29" y="43" width="14" height="2"/><rect class="wh" x="29" y="72" width="22" height="5"/><rect class="wt" x="29" y="82" width="22" height="4"/></g>',
+ C05:'<rect class="wh" x="12" y="34" width="56" height="8" rx="2"/><rect class="wh" x="12" y="46" width="48" height="8" rx="2"/><rect class="wh" x="12" y="58" width="36" height="8" rx="2"/><rect class="wt" x="34" y="90" width="12" height="4" rx="2"/>',
+ C06:'<rect class="wi" x="6" y="38" width="18" height="22" rx="3"/><text class="wtx" x="27" y="53">+</text><rect class="wi2" x="35" y="38" width="12" height="22" rx="3"/><text class="wtx" x="50" y="53">=</text><rect class="wi" x="58" y="38" width="18" height="22" rx="3"/><rect class="wt" x="10" y="14" width="40" height="4"/><rect class="wt" x="10" y="22" width="16" height="4"/>',
+ C07:'<rect class="wh" x="18" y="5" width="44" height="7" rx="2"/><rect class="wi2" x="29" y="34" width="22" height="40" rx="3"/><rect class="wq" x="4" y="22" width="22" height="10" rx="2"/><rect class="wq" x="54" y="22" width="22" height="10" rx="2"/><rect class="wq" x="4" y="48" width="22" height="10" rx="2"/><rect class="wq" x="54" y="48" width="22" height="10" rx="2"/><rect class="wq" x="4" y="74" width="22" height="10" rx="2"/><rect class="wq" x="54" y="74" width="22" height="10" rx="2"/><rect class="wt" x="30" y="90" width="20" height="4"/>',
+ C08:'<rect class="wh" x="10" y="8" width="56" height="8" rx="2"/><circle class="wc" cx="14" cy="32" r="3.5"/><rect class="wt" x="22" y="30" width="46" height="4"/><circle class="wc" cx="14" cy="46" r="3.5"/><rect class="wt" x="22" y="44" width="40" height="4"/><circle class="wc" cx="14" cy="60" r="3.5"/><rect class="wt" x="22" y="58" width="44" height="4"/><circle class="wc" cx="14" cy="74" r="3.5"/><rect class="wt" x="22" y="72" width="34" height="4"/>',
+ C09:'<rect class="wi" x="0" y="0" width="80" height="100"/><rect class="wq" x="27" y="16" width="26" height="50" rx="4"/><rect class="wi2" x="30" y="22" width="20" height="26" rx="2"/><rect class="wc" x="31" y="54" width="18" height="5" rx="2.5"/><rect class="wi2" x="22" y="58" width="36" height="30" rx="12"/><rect class="wh" x="10" y="6" width="40" height="5" rx="2"/>',
+ C10:'<rect class="wi" x="0" y="0" width="80" height="100"/><text class="wtx" x="8" y="66" style="font-size:30px">40%</text><rect class="wq" x="8" y="76" width="44" height="7" rx="2"/><rect class="wt" x="8" y="88" width="30" height="3"/>',
+ C11:'<rect class="wh" x="14" y="42" width="52" height="7" rx="2"/><rect class="wh" x="18" y="52" width="44" height="7" rx="2"/><g transform="rotate(-10 20 20)"><rect class="wi" x="6" y="14" width="30" height="8" rx="4"/></g><g transform="rotate(8 60 22)"><rect class="wi" x="44" y="18" width="30" height="8" rx="4"/></g><g transform="rotate(12 22 80)"><rect class="wi" x="6" y="74" width="32" height="8" rx="4"/></g><g transform="rotate(-8 58 84)"><rect class="wi" x="42" y="80" width="32" height="8" rx="4"/></g>'
+};
+
+let F = null;
+const inF = rs => F === null || rs.some(r => F.includes(r));
+const hide = rs => inF(rs) ? "" : " dim-hide";
+
+function renderStatic(){
+  document.getElementById("tests").innerHTML = Object.keys(D.tests).map(k=>`
+    <div class="test"><span class="id">${esc(t(D.categories[k]).split(" · ")[0])}</span><b>${esc(t(D.categories[k]).split(" · ")[1])}</b><p>${esc(t(D.tests[k]))}</p></div>`).join("");
+  document.getElementById("diag").innerHTML = t(D.diagnose).map(([q,a],i)=>`
+    <div class="card"><span class="id">${i+1}</span><b>${esc(q)}</b><p class="small">${esc(a)}</p></div>`).join("");
+  document.getElementById("rules").innerHTML = t(D.rules).map(r=>`<li>${S(r)}</li>`).join("");
+  document.getElementById("seq").innerHTML = t(D.sequence).map(([who,sees,why])=>`
+    <div class="card"><span class="id">${esc(who)}</span><b>${esc(sees)}</b><p class="small">${esc(why)}</p></div>`).join("");
+}
+function renderBar(){
+  const opts = [["Toate",null],["TOFU",[0,1]],["MOFU",[2,3]],["BOFU",[4,5]]];
+  const same = v => JSON.stringify(F) === JSON.stringify(v);
+  document.getElementById("bar").innerHTML = '<span class="lbl">Arată:</span>' +
+    opts.map(([l,v])=>`<button class="fbtn" data-f='${JSON.stringify(v)}' aria-pressed="${same(v)}">${l}</button>`).join("") +
+    '<span class="sep"></span>' +
+    D.rungs.map(r=>`<button class="fbtn" data-f='[${r.k}]' aria-pressed="${same([r.k])}"><span class="sw" style="background:${RC[r.k]}"></span>R${r.k}</button>`).join("");
+}
+function renderLadder(){
+  document.getElementById("ladder").innerHTML = D.rungs.map(r=>`
+   <button class="rung ${DK[r.k]?'dark':''} ${inF([r.k])?'':'dim'}" data-f='[${r.k}]' style="background:${RC[r.k]};min-height:${150+r.k*34}px" aria-label="Filtrează pe treapta ${r.k}">
+     <span class="num">${r.k}</span><span class="nm">${esc(t(r.name))}</span><span class="q">${esc(t(r.thinks))}</span>
+     <span class="tags"><span class="tg">${r.schwartz}</span><span class="tg">${r.fun}</span><span class="tg">${esc(t(r.temp))}</span></span>
+   </button>`).join("");
+  document.querySelector("#rungtable tbody").innerHTML = D.rungs.map(r=>`
+   <tr class="${inF([r.k])?'':'dim'}"><th><span style="display:flex;align-items:center">${chip(r.k)}${esc(t(r.name))}</span></th><td>${esc(t(r.thinks))}</td><td>${esc(t(r.job))}</td><td>${esc(t(r.move))}</td><td>${esc(t(r.product))}</td><td>${esc(t(r.cta))}</td><td>${esc(t(r.kpi))}</td><td>${esc(t(r.never))}</td></tr>`).join("");
+}
+function renderIdeas(){
+  document.getElementById("ideas").innerHTML = D.ideas.map(i=>`
+   <article class="card${hide([i.r])}">
+     <div class="top"><span class="id">${i.id}</span>${rp([i.r])}${TEST(i.cat)}${i.confirm?CHK:''}</div>
+     <h3>${esc(t(i.name))}</h3>
+     <div class="formula">${S(t(i.formula))}</div>
+     <p class="ex">${WHO(i.cat)}${S(t(i.example))}</p>
+     ${PICS(i.pics)}
+     <p class="meta">Merge cu ${esc(i.fit)} · ${esc(i.src)}</p>
+   </article>`).join("");
+}
+function renderFormats(){
+  document.getElementById("formats").innerHTML = D.formats.map(f=>`
+   <article class="card${hide(f.rungs)}"><div class="top"><span class="id">${f.id}</span>${rp(f.rungs)}<span class="meta">${f.video?'video':'static'}</span></div>
+   <h3>${esc(t(f.name))}</h3><p>${esc(t(f.desc))}</p><p class="meta">${esc(t(f.len))}</p>${PICS(f.pics)}</article>`).join("");
+}
+function renderComps(){
+  document.getElementById("comps").innerHTML = D.comps.map(c=>`
+   <article class="card${hide(c.rungs)}"><div class="wf"><svg viewBox="0 0 80 100" aria-hidden="true">${WF[c.id]||''}</svg>
+     <div class="txt"><div class="top"><span class="id">${c.id}</span>${rp(c.rungs)}</div><h3>${esc(t(c.name))}</h3><p style="font-size:14px;line-height:20px">${esc(t(c.eye))}</p><p class="meta">Pentru: ${esc(t(c.use))}</p></div></div>${PICS(c.pics)}</article>`).join("");
+}
+function renderVideos(){
+  document.getElementById("videos").innerHTML = D.videos.map(v=>`
+   <article class="card${hide(v.rungs)}"><div class="top"><span class="id">${v.id}</span>${rp(v.rungs)}<span class="meta">${v.len}</span></div>
+   <h3>${esc(t(v.name))}</h3>
+   <div class="tl">${v.segments.map((s,i)=>{const c=Math.min(5,i+1);return `<div style="flex:${s.s};background:${RC[c]};color:${DK[c]?'var(--on-dark)':'var(--ink)'}"><b>${esc(t(s.label))}</b><i>${s.t}</i></div>`}).join("")}</div>
+   <ol class="steps">${v.segments.map(s=>`<li>${esc(t(s.do))}</li>`).join("")}</ol></article>`).join("");
+}
+function renderKits(){
+  document.getElementById("kits").innerHTML = D.kits.map(k=>`
+   <article class="kit${hide([k.r])}">
+     <div class="side"><span class="big">K${k.r}</span>${rp([k.r])}<b style="font-weight:500">${esc(t(D.rungs[k.r].name))}</b><span class="small">${esc(t(k.structure))}</span>${k.confirm?CHK:''}</div>
+     <dl>
+       <dt>Hook pe ecran</dt><dd>${k.hooks.map(h=>`<div class="hook"><div class="formula">${S(t(h.f))}</div><p class="ex">${WHO(h.cat)}${S(t(h.ex))}</p></div>`).join("")}</dd>
+       <dt>Primul rând</dt><dd><div class="hook"><div class="formula">${S(t(k.line.f))}</div><p class="ex">${k.line.cat?WHO(k.line.cat):''}${S(t(k.line.ex))}</p></div></dd>
+       <dt>Headline ≤27</dt><dd><div class="hook"><div class="formula">${S(t(k.headline.f))}</div>${t(k.headline.ex)?`<p class="ex">${S(t(k.headline.ex))} <span class="meta">(${t(k.headline.ex).length} caractere)</span></p>`:'<span></span>'}</div></dd>
+       <dt>Buton</dt><dd>${esc(t(k.cta))}</dd>
+     </dl>
+   </article>`).join("");
+}
+function renderAds(){
+  document.getElementById("ads").innerHTML = D.examples.map(a=>`
+   <article class="ad${hide([a.r])}">
+     ${a.made ? `<button type="button" class="pic" style="width:auto" data-img="${a.made}" data-cap="Făcut de noi · ${esc(t(a.title))}"><img class="mock-img" src="${a.made}" alt="${esc(t(a.onscreen))}"><span class="k made">Făcut de noi · în Figma</span></button>` : `<div class="mock" style="background:${RC[a.r]};color:${DK[a.r]?'var(--on-dark)':'var(--ink)'}"><span class="sub">${esc(t(a.sub))}</span><span class="say">${S(t(a.onscreen))}</span><span class="sub">R${a.r} · ${D.rungs[a.r].fun} · ${esc(t(D.categories[a.cat]).split(" · ")[1].split(" (")[0])}</span></div>`}
+     <div class="spec"><span class="codechip">${a.code}</span>
+       <h3>${esc(t(a.title))} ${a.confirm?CHK:''}</h3>
+       <p class="meta">${esc(t(D.categories[a.cat]))}</p>
+       <dl><dt>Pe ecran</dt><dd>${S(t(a.screen))}</dd><dt>Text</dt><dd>${S(t(a.text))}</dd><dt>Headline</dt><dd>${S(t(a.headline))}</dd><dt>Buton</dt><dd>${esc(t(a.cta))}</dd><dt>Măsurăm</dt><dd>${esc(t(a.kpi))}</dd></dl>
+     </div>
+   </article>`).join("");
+}
+
+const $ = id => document.getElementById(id);
+const rungsOf = x => ("r" in x) ? [x.r] : (x.rungs || []);
+function fillBuilder(){
+  const r = +$("b-r").value;
+  $("b-i").innerHTML = D.ideas.filter(i=>i.r===r).map(i=>`<option value="${i.id}">${i.id} · ${esc(t(i.name))}</option>`).join("");
+  const fm = D.formats.slice().sort((a,b)=>(b.rungs.includes(r))-(a.rungs.includes(r)));
+  $("b-f").innerHTML = fm.map(f=>`<option value="${f.id}">${f.id} · ${esc(t(f.name))}${f.rungs.includes(r)?'':' (nu e tipic aici)'}</option>`).join("");
+  fillComp();
+}
+function fillComp(keep){
+  const r = +$("b-r").value, f = IDX[$("b-f").value];
+  const list = (f && f.video ? D.videos : D.comps).slice().sort((a,b)=>(b.rungs.includes(r))-(a.rungs.includes(r)));
+  $("b-c").innerHTML = list.map(c=>`<option value="${c.id}">${c.id} · ${esc(t(c.name))}${c.rungs.includes(r)?'':' (nu e tipic aici)'}</option>`).join("");
+  if(keep && list.some(c=>c.id===keep)) $("b-c").value = keep;
+  out();
+}
+function out(){
+  const r = +$("b-r").value, R = D.rungs[r], K = D.kits[r];
+  const I = IDX[$("b-i").value], Fm = IDX[$("b-f").value], X = IDX[$("b-c").value];
+  const brand = $("b-b").value.trim();
+  const o = [];
+  o.push(`FIȘA PIESEI${brand?': '+brand:''}`);
+  o.push(`COD: R${r} · ${I.id} · ${Fm.id} · ${X.id} · K${r}`, "");
+  o.push(`TREAPTA R${r} · ${t(R.name)} (${R.fun}, ${R.schwartz}, public ${t(R.temp)})`);
+  o.push(`Omul gândește: ${t(R.thinks)}`, `Treaba piesei: ${t(R.job)}`, `Mutarea: ${t(R.move)}`, `Interzis: ${t(R.never)}`, "");
+  o.push(`IDEEA ${I.id} · ${t(I.name)}`, `Formula: ${t(I.formula)}`, `Exemplu (${t(D.categories[I.cat])}): ${t(I.example)}`, "");
+  o.push(`FORMAT ${Fm.id} · ${t(Fm.name)} (${t(Fm.len)})`, t(Fm.desc));
+  if(X.segments){ o.push(`STRUCTURĂ ${X.id} · ${t(X.name)} (${X.len})`); X.segments.forEach(s=>o.push(`  ${s.t}  ${t(s.label)}: ${t(s.do)}`)); }
+  else { o.push(`COMPOZIȚIE ${X.id} · ${t(X.name)}`, t(X.eye)); }
+  o.push("", `COPY K${r} · ${t(K.structure)}`);
+  K.hooks.forEach(h=>o.push(`Hook: ${t(h.f)}  →  ${t(h.ex)}`));
+  o.push(`Primul rând (≤125): ${t(K.line.f)}`, `Headline (≤27): ${t(K.headline.f)}`, `Buton: ${t(K.cta)}`, "");
+  o.push(`MĂSURĂM: ${t(R.kpi)}`, "", "DE COMPLETAT: fiecare [gol] cu un fapt confirmat de brand. Ce nu are fapt rămâne afară.");
+  o.push("REGULI:"); t(D.rules).forEach(x=>o.push(`- ${x}`));
+  const warn = [I,Fm,X].filter(x=>!rungsOf(x).includes(r)).map(x=>`ATENȚIE: ${x.id} nu e tipic pentru R${r}.`);
+  $("b-out").textContent = (warn.length?warn.join("\n")+"\n\n":"") + o.join("\n");
+}
+function initBuilder(){
+  $("b-r").innerHTML = D.rungs.map(r=>`<option value="${r.k}">R${r.k} · ${esc(t(r.name))} (${r.fun})</option>`).join("");
+  $("b-r").value = "3"; fillBuilder(); $("b-i").value = "I14"; $("b-f").value = "F07"; fillComp("V01");
+  $("b-r").addEventListener("change", fillBuilder);
+  $("b-i").addEventListener("change", out);
+  $("b-b").addEventListener("input", out);
+  $("b-f").addEventListener("change", ()=>fillComp(null));
+  $("b-c").addEventListener("change", out);
+  $("b-copy").addEventListener("click", ()=>{
+    const txt = $("b-out").textContent;
+    const ok = ()=>{$("b-msg").textContent="Fișa e copiată."};
+    const fail = ()=>{const s=getSelection(),rg=document.createRange();rg.selectNodeContents($("b-out"));s.removeAllRanges();s.addRange(rg);$("b-msg").textContent="Textul e selectat: apasă Cmd+C."};
+    try{ navigator.clipboard.writeText(txt).then(ok, fail); }catch(e){ fail(); }
+  });
+}
+
+function renderAll(){ renderBar(); renderLadder(); renderIdeas(); renderFormats(); renderComps(); renderVideos(); renderKits(); renderAds(); }
+function closeLb(){ const l = document.querySelector(".lb"); if(l) l.remove(); }
+document.addEventListener("keydown", e=>{ if(e.key === "Escape") closeLb(); });
+document.addEventListener("click", e=>{
+  if(e.target.closest(".lb")){ closeLb(); return; }
+  const p = e.target.closest(".pic[data-img]");
+  if(p){ const lb = document.createElement("div"); lb.className = "lb"; lb.setAttribute("role","dialog"); lb.setAttribute("aria-label","Imagine mare");
+    lb.innerHTML = `<figure><img src="${p.dataset.img}" alt=""><figcaption>${esc(p.dataset.cap||"")}</figcaption></figure>`; document.body.appendChild(lb); return; }
+  const b = e.target.closest("[data-f]"); if(!b) return;
+  const v = JSON.parse(b.getAttribute("data-f"));
+  F = (JSON.stringify(F) === JSON.stringify(v)) ? null : v;
+  renderAll();
+  if(b.classList.contains("rung")) $("idei").scrollIntoView();
+});
+renderStatic(); renderAll(); initBuilder();
+</script>

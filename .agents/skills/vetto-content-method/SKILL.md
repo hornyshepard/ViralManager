@@ -15,7 +15,7 @@ Talk to the team in plain Romanian: say what happened, what it costs, what they 
 - **Logo, mascot (BLOB) and brand fonts are optional and off** until a person ticks them. Never add them by default.
 - **Original adults only.** No celebrities, no "real customer". Real footage of a person: the team decides; never work around a provider's safety filter (see the `character-swap` skill).
 - **AI label** on realistic content; record `is_ai: true`.
-- Never print keys. Do not edit the live checkout; do not merge or restart (vetto-ops does).
+- Never print keys. Do not edit the live checkout; do not merge or restart (the team does: a PR into `main`, then Dumitru or Toyesh; AGENTS.md, "Where the app runs").
 
 ## The loop
 

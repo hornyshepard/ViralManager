@@ -6,11 +6,11 @@ description: 'The daily design scroll: opens a few design showcase sites (Verve,
 # Design doom-scroll
 
 Reading good work every day is how a designer builds taste. This skill does that for the team and the agents, and
-keeps the reasoning, not the pictures. The output is the design library in `research/design-feed/` of the Vetto main
-checkout (`/Users/dumitrubabara/Downloads/ViralManager`): `library.jsonl` (one project per line), `days/<date>.md`
+keeps the reasoning, not the pictures. The output is the design library in `research/design-feed/` of the team's Vetto
+folder (`VETTO_HOME`, or `DESIGN_FEED_DIR`; on Dumitru's Mac the main checkout `/Users/dumitrubabara/Downloads/ViralManager`): `library.jsonl` (one project per line), `days/<date>.md`
 (the day's notes) and a private Artifact page, **Design Feed**, that the team opens.
 
-Scripts are in `scripts/` of this skill folder; run them with `python3 -I` from the main checkout.
+Scripts are in `scripts/` of this skill folder; run them with `python3 -I` from that folder.
 
 ## A run, step by step
 

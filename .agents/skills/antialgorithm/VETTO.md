@@ -1,7 +1,7 @@
 # antialgorithm in Vetto
 
 Upstream: https://github.com/mankidev/antialgorithm, commit a6392c0 (MIT, see LICENSE). Installed 25 Nov 2026 for the
-Vetto agents (vetto-studio, vetto-design, vetto-brand, and any agent making a creative choice). SKILL.md, visuals.md and
+Vetto agents and skills (the vetto-studio agent, brand-design-filter, vetto-studio, and any agent making a creative choice). SKILL.md, visuals.md and
 the scripts are kept as they came, so an update is a plain copy; everything Vetto-specific lives in this file.
 
 Read this before SKILL.md. Where the two disagree, this file wins, and the team's rules (AGENTS.md, DESIGN.md,
@@ -50,7 +50,8 @@ Not for:
 
 ## Scripts
 
-Run them from the main checkout (`/Users/dumitrubabara/Downloads/ViralManager`) with a shared history next to the taste
+Run them in the team's Vetto folder (`VETTO_HOME`; on Dumitru's Mac the main checkout
+`/Users/dumitrubabara/Downloads/ViralManager`; with the Vetto MCP, `vetto_run` does) with a shared history next to the taste
 log, so every agent sees the same seeds and moves:
 
 ```

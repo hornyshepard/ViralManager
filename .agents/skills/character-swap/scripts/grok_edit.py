@@ -13,7 +13,26 @@ back on the result from t=0.
 import argparse, hashlib, json, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request
 from PIL import Image
 
-ROOT = "/Users/dumitrubabara/Downloads/ViralManager"
+# The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
+# Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
+_MAC = "/Users/dumitrubabara/Downloads/ViralManager"
+ROOT = os.path.abspath(os.path.expanduser(os.environ.get("VETTO_HOME") or (_MAC if os.path.isdir(_MAC) else os.getcwd())))
+
+
+def load_env():
+    """Keys from the environment first, then from VETTO_ENV_FILE, ~/.vetto/config.env or $VETTO_HOME/engine/.env. Never printed."""
+    vals = {}
+    path = os.path.expanduser(os.environ.get("VETTO_ENV_FILE") or "~/.vetto/config.env")
+    if not os.path.exists(path):
+        path = f"{ROOT}/engine/.env"
+    if os.path.exists(path):
+        for line in open(path):
+            if re.match(r"^[A-Z_]+=", line):
+                k, v = line.split("=", 1)
+                vals[k] = v.strip().strip('"')
+    vals.update({k: v for k, v in os.environ.items() if k.startswith(("CLOUDFLARE_", "REPLICATE_")) or k == "PUBLIC_BASE_URL"})
+    vals.setdefault("REPLICATE_API_KEY", vals.get("REPLICATE_API_TOKEN", ""))   # Replicate calls it a token
+    return vals
 PUBLIC = f"{ROOT}/engine/public"
 MODEL = "xai/grok-imagine-video"
 RATE = {"480p": 0.05, "720p": 0.07}
@@ -38,10 +57,7 @@ print(f"{os.path.basename(a.source)} {a.start:.2f}-{end:.2f} s, {a.resolution}, 
 if a.dry:
     sys.exit()
 
-env = {}
-for line in open(f"{ROOT}/engine/.env"):
-    if re.match(r"^[A-Z_]+=", line):
-        k, v = line.split("=", 1); env[k] = v.strip()
+env = load_env()
 base = env["PUBLIC_BASE_URL"].rstrip("/")
 tmp = tempfile.mkdtemp()
 clip = f"{tmp}/clip.mp4"
