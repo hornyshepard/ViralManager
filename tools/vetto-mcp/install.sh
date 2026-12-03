@@ -81,13 +81,16 @@ if [ -z "$DONE" ]; then
   say "Add it by hand: node $SERVER, with VETTO_URL=$URL and VETTO_TOOLS=$TOOLS."
   exit 1
 fi
-say "✓ Vetto is set up in: $DONE."
+say "✓ Set up in $DONE"
 
 # The sign-up, here and now, when there is a terminal to read (curl | sh reads the script, not the keyboard).
 if [ "${VETTO_SIGNUP:-1}" != "0" ] && ( : </dev/tty ) 2>/dev/null; then
   EMAIL="$(git config --get user.email 2>/dev/null || true)"
   if VETTO_URL="$URL" "$NODE" "$SERVER" signup "$EMAIL" </dev/tty; then
-    say "(Restart a desktop app first.)"
+    APPS=""
+    case "$DONE" in *"Claude Desktop"*) APPS="Claude Desktop" ;; esac
+    case "$DONE" in *Cursor*) APPS="${APPS:+$APPS/}Cursor" ;; esac
+    [ -z "$APPS" ] || say "$(printf '\033[2m')Restart $APPS to load Vetto.$(printf '\033[0m')"
     exit 0
   fi
 fi
