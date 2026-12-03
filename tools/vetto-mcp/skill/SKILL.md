@@ -20,8 +20,10 @@ money. If it is not saved in Vetto, it did not happen.
 
 ## 0. Before anything
 
-1. `vetto_brands`. An error or no brand: say which setup step is missing (README: the key, `VETTO_KEYS`, the URL).
-   Never guess or ask for a key in the chat.
+1. `vetto_brands`. No brand has a key yet: sign the person up in the chat. Ask for their email, `vetto_signup`, ask
+   for the 6-digit code from the email, then `vetto_verify` (with a brand name, website and accounts when they have a new
+   brand). The keys are kept by the MCP server. Another error: say which setup step is missing (README). Never ask for
+   a key in the chat.
 2. A new brand (a restaurant, a shop, an app): `vetto_brand_questions`, ask the person those questions in their own
    words (each can be skipped), then `vetto_create_brand` with the name, the website, the accounts and the answers.
    The new brand's key is kept by the MCP server; use the slug it returns from then on.

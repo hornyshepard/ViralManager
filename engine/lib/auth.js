@@ -300,6 +300,11 @@ export function issueCode(email, { ip = null, now = Date.now() } = {}) {
 export const issueJoinCode = (email, invitationId, { ip = null, now = Date.now() } = {}) =>
   storeCode(normEmail(email), `join:${Number(invitationId)}`, ip, now);
 
+// A code for sign-up from the chat (the Vetto MCP, 3 Dec 2026; system/LENS-MCP.md): any email, with or without an
+// account. The caller makes the account after the right code (lib/api-keys.js signUp).
+export const issueSignupCode = (email, { ip = null, now = Date.now() } = {}) => storeCode(normEmail(email), 'api-signup', ip, now);
+export const checkSignupCode = (email, typed, { now = Date.now() } = {}) => useCode(normEmail(email), typed, 'api-signup', now);
+
 function storeCode(e, purpose, ip, now) {
   const code = newCode();
   run('UPDATE login_codes SET used_at = ? WHERE email = ? COLLATE NOCASE AND used_at IS NULL', now, e);

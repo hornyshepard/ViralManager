@@ -11,11 +11,12 @@
 // A brand made through the API: the key's person owns it. They may do it when they own the key's brand or are a team
 // admin. Someone who is not an admin makes at most API_BRANDS_MAX brands this way, and each starts with a low brand
 // cap and a key with its own cap (both API_CAP_USD), which only the team raises (the brand's Spend page, the SQL).
-import { one, run, addColumn, token, tx } from './db.js';
+import { one, all, run, addColumn, token, tx } from './db.js';
 import * as spend from './spend.js';
 import './stages.js';        // brand_stages, outside_costs
 import './brand-scan.js';    // brand_scans
-import { addOwnBrand } from './invitations.js';
+import { addOwnBrand, NAME_MAX } from './invitations.js';
+import { liveUserByEmail, normEmail } from './auth.js';
 import { setUpBrand, answers as cleanAnswers, QUESTIONS } from './onboarding.js';
 
 addColumn('memberships', 'api_cap_usd', 'REAL');
@@ -74,6 +75,11 @@ export function createBrand(member, body = {}) {
   if (!admin && madeByApi(user.id) >= API_BRANDS_MAX()) {
     throw Object.assign(new Error(`You made ${API_BRANDS_MAX()} brands through the API already. Ask the Vetto team for more.`), { status: 403 });
   }
+  return makeBrand(user, body, admin ? null : API_CAP_USD());
+}
+
+// The brand itself, owned by user, with its key; cap null is none (the team's keys, and sign-up from the chat).
+function makeBrand(user, body, cap) {
   const name = String(body.name ?? '').trim();
   if (!name) throw new Error('name: the brand needs a name.');
   // the website and the accounts may come on their own; they go where the onboarding keeps them (the question "have")
@@ -88,7 +94,6 @@ export function createBrand(member, body = {}) {
     a.have = { ...have, pick: [...pick] };
   }
   cleanAnswers(a);   // throws on a wrong answer before anything is made
-  const cap = admin ? null : API_CAP_USD();
   // each step is its own transaction (addOwnBrand, setUpBrand); a later step that fails archives the half-made brand
   const b = addOwnBrand(user, { open: false });
   try {
@@ -105,4 +110,38 @@ export function createBrand(member, body = {}) {
     run('UPDATE brands SET archived_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
     throw e;
   }
+}
+
+// ---------------------------------------------------------------- sign-up from the chat (3 Dec 2026, system/LENS-MCP.md)
+// After the right sign-up code (routes/api.js): the person (made now, or the email's own account) and a key for each
+// brand they are in. A brand is made when they name one, or when they are in none (a working name from the email).
+// Open to any email, with no cap of its own: the tool is used by the team for now (decided 3 Dec 2026). A key a
+// membership already has is kept, so a Shortcut or another chat that uses it goes on working.
+// Returns { user, brands: [{ slug, name, role, key, new }] }, or null when the email belongs to a disabled account.
+export function signUp(email, { name = '', brand = null } = {}) {
+  const e = normEmail(email);
+  let user = liveUserByEmail(e);
+  if (!user) {
+    if (one('SELECT id FROM users WHERE email = ? COLLATE NOCASE', e)) return null;
+    // like an account made by an invitation (lib/invitations.js acceptInvitation); the pages ask for the rest at the first sign-in
+    const id = run(`INSERT INTO users (name, role, api_token, email, email_verified_at, created_at) VALUES (?, 'member', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      (String(name).trim() || e.split('@')[0]).slice(0, NAME_MAX), token(), e).lastInsertRowid;
+    user = one('SELECT * FROM users WHERE id = ?', id);
+  } else {
+    run('UPDATE users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', user.id);
+  }
+  const mine = () => all(`SELECT m.id, m.role, m.api_token, b.slug, b.name FROM memberships m JOIN brands b ON b.id = m.brand_id
+    WHERE m.user_id = ? AND m.removed_at IS NULL AND b.archived_at IS NULL ORDER BY m.id`, user.id);
+  let made = null;
+  const wanted = brand && String(brand.name ?? '').trim();
+  if (wanted || !mine().length) {
+    const domain = e.split('@')[1]?.split('.')[0] || 'my';
+    made = makeBrand(user, { ...(brand || {}), name: wanted || `${domain[0].toUpperCase()}${domain.slice(1)}` }, null).brand.slug;
+  }
+  const brands = mine().map(m => {
+    let key = m.api_token;
+    if (!key) { key = token(); run('UPDATE memberships SET api_token = ? WHERE id = ?', key, m.id); }
+    return { slug: m.slug, name: m.name, role: m.role, key, new: m.slug === made };
+  });
+  return { user: { id: user.id, name: user.name }, brands };
 }
