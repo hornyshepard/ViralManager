@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research în două direcții</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clear, a working schematic for the team, plain Romanian.
+   IDEA: two lanes of a floor plan that meet in one store room (Vetto's research stage), then go to Strategy.
+   PICTURE: one wide SVG schematic, inputs → steps → outputs → where saved → who reads.
+   COLOUR and TYPE: Vetto paper and ink; cyan for market+brand, pink for culture+audience (spectrum = imagery only); Koh Santepheap titles, Helvetica body.
+   LAYOUT: title, the schematic, two cards side by side (stack on phone), before→after table, dry-run status. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#F4F3F0,#111111);--ink:light-dark(#1C1A1B,#F1EFEC);--surface:light-dark(#FFFFFF,#1B1A1A);
+  --muted:light-dark(#6B6865,#A9A6A2);--line:light-dark(rgba(28,26,27,.12),rgba(255,255,255,.14));
+  --d1:#3CE2FF;--d2:#FE48B7;--d1soft:light-dark(#E3F9FD,#0E2A30);--d2soft:light-dark(#FDE6F3,#33152A)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Koh Santepheap","Iowan Old Style",Georgia,serif;font-weight:300;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:17px;font-weight:500;margin:0 0 8px}
+.lead{max-width:68ch;color:var(--muted);margin:14px 0 0;font-size:17px}
+.date{font-size:13px;color:var(--muted);margin-top:8px}
+figure{margin:28px 0 0}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scheme{display:block;width:100%;min-width:900px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:80ch}
+.hint{display:none;font-size:13px;color:var(--muted);margin:0 0 6px}
+@media(max-width:900px){.hint{display:block}}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card .tag{display:inline-block;font-size:13px;font-weight:500;padding:3px 10px;border-radius:999px;margin-bottom:10px;color:#111}
+.t1{background:var(--d1)}.t2{background:var(--d2)}
+.card dl{margin:0;display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:8px 14px;font-size:15px}
+.card dt{color:var(--muted)}.card dd{margin:0}
+code{font-size:13px;overflow-wrap:anywhere;background:var(--bg);padding:1px 5px;border-radius:5px}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--surface);border:1px solid var(--line)}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--muted);font-size:14px}
+tr:last-child td{border-bottom:0}
+.ok{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.ok ul{margin:0;padding-left:18px}.ok li{margin:4px 0}
+.stop{border-left:4px solid var(--d2)}
+@media(max-width:760px){.cards,.ok{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted)}.stack td:empty{display:none}.card dl{grid-template-columns:minmax(0,1fr)}.card dt{margin-top:6px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <h1>Research în două direcții</h1>
+  <p class="lead">Din 3 decembrie, pasul 2 Research din Vetto are exact două skill-uri. Primul spune cum își ia brandul clienții și unde stă în piață. Al doilea spune cine sunt oamenii, din postările lor. Fiecare își salvează partea lui în aceeași etapă „research” din Vetto, iar pasul 3 Strategie (audience-profile) le citește pe amândouă.</p>
+  <p class="date">3 decembrie 2026 · PR „Research: two directions (market+brand, culture+audience)”</p>
+
+  <figure>
+    <p class="hint">Pe telefon, glisează schema spre dreapta.</p>
+    <div class="scroll">
+    <svg class="scheme" viewBox="0 0 1240 600" role="img" aria-label="Două benzi: piață și brand sus, cultură și audiență jos. Fiecare are intrări, pași și ce iese; amândouă se salvează în etapa research din Vetto, în două părți separate, și sunt citite de audience-profile la pasul Strategie. Direcția 1 dă direcției 2 reclamele, recenziile și conturile verificate.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+      </defs>
+      <g font-size="13" fill="currentColor" opacity=".6">
+        <text x="28" y="26">Intrări</text><text x="250" y="26">Pași</text><text x="560" y="26">Ce iese</text>
+        <text x="800" y="26">Unde se salvează</text><text x="1060" y="26">Cine citește</text>
+      </g>
+      <!-- lane 1 -->
+      <rect x="10" y="40" width="760" height="230" rx="16" fill="var(--d1soft)"/>
+      <rect x="10" y="40" width="8" height="230" rx="4" fill="var(--d1)"/>
+      <text x="30" y="66" font-size="15" font-weight="500" fill="currentColor">1 · Piață și brand</text>
+      <g font-size="12.5" fill="currentColor">
+        <rect x="28" y="80" width="200" height="174" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="40" y="104">linkul brandului</text>
+        <text x="40" y="126">scanarea Vetto (REM)</text>
+        <text x="40" y="148">App Store, Google Play</text>
+        <text x="40" y="170">concurenții știuți de echipă</text>
+        <text x="40" y="192">web, Spyglass*, Reddit</text>
+        <text x="40" y="214">recenzii, prețuri, reclame</text>
+        <text x="40" y="240" opacity=".6">* doar după un da</text>
+
+        <rect x="250" y="80" width="280" height="174" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="262" y="104">a · scan + verificat conturile</text>
+        <text x="262" y="126">b · playbook cu dovezi</text>
+        <text x="262" y="148">c · listing + recenzii (gratuit)</text>
+        <text x="262" y="170">d · concurenți: listă → bifa echipei</text>
+        <text x="262" y="192">e · fișă egală pe fiecare</text>
+        <text x="262" y="214">f · vocea pieței, cerere, sezon</text>
+        <text x="262" y="236">g · deschideri (2-5)</text>
+
+        <rect x="560" y="80" width="190" height="174" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="572" y="104" font-weight="500">market-brand.json</text>
+        <text x="572" y="128">playbook, câștigători</text>
+        <text x="572" y="150">concurenți, prețuri</text>
+        <text x="572" y="172">mesaje din reclame</text>
+        <text x="572" y="194">vocea, deschideri</text>
+        <text x="572" y="216">pe cine țintesc reclamele</text>
+        <text x="572" y="238">necunoscute</text>
+      </g>
+      <!-- lane 2 -->
+      <rect x="10" y="330" width="760" height="250" rx="16" fill="var(--d2soft)"/>
+      <rect x="10" y="330" width="8" height="250" rx="4" fill="var(--d2)"/>
+      <text x="30" y="356" font-size="15" font-weight="500" fill="currentColor">2 · Cultură și audiență</text>
+      <g font-size="12.5" fill="currentColor">
+        <rect x="28" y="370" width="200" height="194" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="40" y="394">linkuri TikTok / IG</text>
+        <text x="40" y="416">starter packs, POV, tipuri</text>
+        <text x="40" y="438">postările brandului</text>
+        <text x="40" y="460">comentarii, recenzii</text>
+        <text x="40" y="482">stand-up, pagini de știri</text>
+        <text x="40" y="504">(stratul de umor, opțional)</text>
+        <text x="40" y="532" opacity=".6">tot gratuit, fără login</text>
+
+        <rect x="250" y="370" width="280" height="194" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="262" y="394">a · brief, tipul rulării</text>
+        <text x="262" y="416">b · ce dă direcția 1</text>
+        <text x="262" y="438">c · 8-10 postări pe segment</text>
+        <text x="262" y="460">d · descărcat, citit tot</text>
+        <text x="262" y="482">e · segmente + avatare</text>
+        <text x="262" y="504">f · ținta vs cine a venit</text>
+        <text x="262" y="526">g · avatare AI recomandate</text>
+        <text x="262" y="548">h · verificare + pagină</text>
+
+        <rect x="560" y="370" width="190" height="194" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="572" y="394" font-weight="500">culture-audience.json</text>
+        <text x="572" y="418">segmente: cine, durere,</text>
+        <text x="572" y="436">declanșator, unde</text>
+        <text x="572" y="458">avatare, codul cultural</text>
+        <text x="572" y="480">avatare AI, umor</text>
+        <text x="572" y="502">ținta vs cine a venit</text>
+        <text x="572" y="524">avatars.json + pagina</text>
+      </g>
+      <!-- handoff 1 → 2 -->
+      <path d="M655 254 V300 H390 V364" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+      <rect x="400" y="287" width="250" height="26" rx="13" fill="var(--bg)"/>
+      <text x="412" y="304" font-size="12" fill="currentColor">reclame țintite, recenzii, conturi verificate</text>
+      <!-- store -->
+      <rect x="800" y="40" width="230" height="540" rx="16" fill="var(--surface)" stroke="currentColor" stroke-opacity=".35"/>
+      <text x="816" y="68" font-size="15" font-weight="500" fill="currentColor">Vetto · etapa research</text>
+      <text x="816" y="88" font-size="12" fill="currentColor" opacity=".6">un singur corp, două părți</text>
+      <rect x="816" y="104" width="198" height="150" rx="10" fill="var(--d1soft)"/>
+      <g font-size="12.5" fill="currentColor">
+        <text x="828" y="128" font-weight="500">partea piață + brand</text>
+        <text x="828" y="150">scope: brand, market,</text>
+        <text x="828" y="168">competitors, product</text>
+        <text x="828" y="190">competitors, voice,</text>
+        <text x="828" y="208">openings, market_brand</text>
+      </g>
+      <rect x="816" y="384" width="198" height="150" rx="10" fill="var(--d2soft)"/>
+      <g font-size="12.5" fill="currentColor">
+        <text x="828" y="408" font-weight="500">partea cultură + audiență</text>
+        <text x="828" y="430">scope: niche</text>
+        <text x="828" y="452">findings.niche</text>
+        <text x="828" y="474">culture_audience</text>
+      </g>
+      <g font-size="12" fill="currentColor">
+        <text x="828" y="294">merge_research.py</text>
+        <text x="828" y="312" opacity=".7">înlocuiește doar partea ta,</text>
+        <text x="828" y="328" opacity=".7">o păstrează pe cealaltă</text>
+        <text x="828" y="562" opacity=".7">+ JSON în research/&lt;brand&gt;/</text>
+      </g>
+      <path d="M750 167 H812" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+      <path d="M750 467 H812" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="754" y="158" font-size="11" fill="currentColor">salvează</text>
+      <text x="754" y="458" font-size="11" fill="currentColor">salvează</text>
+      <!-- reader -->
+      <rect x="1060" y="200" width="170" height="220" rx="16" fill="var(--surface)" stroke="currentColor" stroke-opacity=".35"/>
+      <g font-size="12.5" fill="currentColor">
+        <text x="1074" y="228" font-size="15" font-weight="500">audience-profile</text>
+        <text x="1074" y="248" opacity=".6">pasul 3 · Strategie</text>
+        <text x="1074" y="278">ia segmentele din 2</text>
+        <text x="1074" y="300">le ascute cu vocea</text>
+        <text x="1074" y="320">și deschiderile din 1</text>
+        <text x="1074" y="348">echipa alege unul</text>
+        <text x="1074" y="370">poziționare, mesaj,</text>
+        <text x="1074" y="390">unghiuri de reclamă</text>
+      </g>
+      <path d="M1030 310 H1056" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+    </svg>
+    </div>
+    <figcaption>Cele două direcții merg în paralel. Direcția 1 îi dă direcției 2 pe cine țintesc reclamele, recenziile și conturile care sigur sunt ale brandului. Amândouă scriu în aceeași etapă „research”, fiecare doar în partea ei, iar Strategia le citește împreună.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cards">
+  <div class="card">
+    <span class="tag t1">Direcția 1</span>
+    <h3>research-market-brand</h3>
+    <dl>
+      <dt>Întrebarea</dt><dd>Cum își ia brandul clienții și unde stă în piață?</dd>
+      <dt>Din ce vine</dt><dd>reverse-engineer-marketing partea 1 + market-research</dd>
+      <dt>Pornește la</dt><dd>„fă research-ul”, „cine sunt concurenții”, „ce reclame are X”, „scanează brandul”, „ce prețuri au”, „recenziile din App Store”</dd>
+      <dt>Salvează</dt><dd><code>vetto_save_stage research</code> (partea piață + brand) și <code>research/&lt;brand&gt;/market-brand/market-brand.json</code></dd>
+      <dt>Costă</dt><dd>gratuit, în afară de scanarea plătită (~5-10 cenți), Spyglass și REM plătit pe concurenți: toate doar după un da</dd>
+      <dt>Nu face</dt><dd>segmente, avatare, cultură</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <span class="tag t2">Direcția 2</span>
+    <h3>research-culture-audience</h3>
+    <dl>
+      <dt>Întrebarea</dt><dd>Cine sunt oamenii, în obiectele, cuvintele și glumele lor?</dd>
+      <dt>Din ce vine</dt><dd>audience-avatars (copia cea mai nouă, cu stand-up și comentarii) + reverse-engineer-marketing partea 2</dd>
+      <dt>Pornește la</dt><dd>„cine e publicul lui X”, „segmentele de audiență”, „avatare pentru”, „fluență culturală”, „ce îi face să râdă”, „intrăm pe piața X”</dd>
+      <dt>Salvează</dt><dd><code>avatars.json</code>, pagina privată, <code>research/&lt;brand&gt;/culture-audience.json</code> și partea cultură + audiență din etapa research</dd>
+      <dt>Costă</dt><dd>gratuit; Spyglass, treg și orice generare doar după un da</dd>
+      <dt>Nu face</dt><dd>concurenți, prețuri, biblioteci de reclame</dd>
+    </dl>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Înainte și după</h2>
+  <table class="stack">
+    <thead><tr><th>Înainte (4 skill-uri)</th><th>După</th><th>Ce s-a întâmplat</th></tr></thead>
+    <tbody>
+      <tr><td>reverse-engineer-marketing, partea 1 (scan, playbook, recenzii)</td><td>research-market-brand</td><td>arhivat în <code>.agents/skills-archive/2026-12-03/</code></td></tr>
+      <tr><td>market-research (concurenți, voce, cerere, deschideri)</td><td>research-market-brand</td><td>arhivat</td></tr>
+      <tr><td>reverse-engineer-marketing, partea 2 (segmente, avatare din postările brandului)</td><td>research-culture-audience</td><td>arhivat</td></tr>
+      <tr><td>audience-avatars (cultură, avatare, avatare AI, umor, metoda pentru o piață nouă)</td><td>research-culture-audience</td><td>arhivat</td></tr>
+      <tr><td>audience-profile (pasul 3)</td><td>rămâne la Strategie</td><td>citește ambele părți și nu mai inventează segmente</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Verificat fără bani, pe Toqi</h2>
+  <div class="ok">
+    <div class="card"><h3>Merge</h3><ul>
+      <li>verificarea paginii pe rularea Toqi Brazilia: 0 erori</li>
+      <li>blocul pentru Vetto: 4 segmente, 14 avatare, 8 avatare AI, 45 KB</li>
+      <li>unirea celor două părți, în orice ordine, fără să se calce</li>
+      <li>descărcarea sare reclamele și recenziile, fără internet</li>
+    </ul></div>
+    <div class="card"><h3>Lipsește</h3><ul>
+      <li>rularea veche nu are durere, declanșator, unde și alternativă pe segmente: scriptul le semnalează</li>
+      <li>nu există încă playbook.md și concurenți pentru Toqi</li>
+      <li>pagina nu arată încă „ținta vs cine a venit”</li>
+    </ul></div>
+    <div class="card stop"><h3>Unde ne-am oprit</h3><ul>
+      <li>o scanare nouă plătită (~5-10 cenți): nerulată, cere un da</li>
+      <li>salvarea în Vetto: Toqi nu are cheie aici, iar Hongry Royalty nu are încă research salvat; testul nu scrie date reale</li>
+    </ul></div>
+  </div>
+</div></section>
+</body>
+</html>
