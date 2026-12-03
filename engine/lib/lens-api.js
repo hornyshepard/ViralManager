@@ -172,6 +172,7 @@ export function overview({ nowSec = Math.floor(Date.now() / 1000) } = {}) {
       look_alikes: p.seen ? { n: p.seen.n, of: p.seen.of, hook_type: p.seen.value, meaning: p.seen.meaning } : null };
   } catch { inFocus = null; }
   const lib = winning.load();
+  const name = one('SELECT name FROM brands WHERE id = ?', B())?.name || 'the brand';
   return {
     question: 'What does our audience already see?',
     saves: { total: saves.n, analysed: saves.done || 0, last_saved: saves.last || null },
@@ -181,7 +182,22 @@ export function overview({ nowSec = Math.floor(Date.now() / 1000) } = {}) {
     ads_library: { ads: (lib.items || []).length, collected_at: lib.collected_at || null },
     in_focus: inFocus,
     next: 'lens_trends for what is rising now, lens_patterns for what the saves share, lens_tensions for the problems the audience lives, lens_accounts for who makes it, lens_ads for ads that won.',
+    try: menu(name, { trends: trendN, tensions: t?.n || 0, analysed: saves.done || 0, saves: saves.n, accounts: accts.length, ads: (lib.items || []).length }),
   };
+}
+
+// What the person can ask now (3 Dec 2026, system/LENS-MCP.md): a question appears only when Vetto holds the data behind
+// it, with that count as its reason. The install line and the chat show this list as the first thing to do.
+export function menu(name, n) {
+  const out = [];
+  if (n.trends) out.push({ ask: `What is rising on TikTok for ${name}?`, tool: 'lens_trends', because: `${n.trends} videos found in the last 30 days` });
+  if (n.tensions) out.push({ ask: `What problems does ${name}'s audience talk about?`, tool: 'lens_tensions', because: `${n.tensions} tensions found` });
+  if (n.analysed) out.push({ ask: `What do ${name}'s saved videos have in common?`, tool: 'lens_patterns', because: `${n.analysed} saves analysed` });
+  if (n.accounts) out.push({ ask: `Who makes the videos ${name}'s audience watches?`, tool: 'lens_accounts', because: `${n.accounts} accounts followed` });
+  if (n.ads) out.push({ ask: `Which ads won in ${name}'s market?`, tool: 'lens_ads', because: `${n.ads} ads in the library` });
+  if (!n.trends && !n.saves) out.push({ ask: `Scan ${name}'s website and accounts`, tool: 'vetto_scan_start', because: `Lens has nothing on ${name} yet: the scan is where it starts` });
+  out.push({ ask: `Widen ${name}'s radar`, tool: 'lens_suggest', because: 'search terms and creators from Vetto\'s own data, each with its source' });
+  return out;
 }
 
 // ---------------------------------------------------------------- the radar widened (3 Dec 2026, system/LENS-MCP.md)

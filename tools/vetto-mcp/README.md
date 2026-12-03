@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.6.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.7.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -14,10 +14,19 @@ stdio.
 curl -fsSL https://staging.vetto.world/api/v1/mcp/install.sh | sh
 ```
 
-It puts the server in `~/.vetto` and sets Vetto up in every app it finds: Claude Code (with the Vetto skill), Claude
-Desktop and Cursor, with the Lens tools (`VETTO_TOOLS=lens`). Node 18 or later. Then open the app (restart a desktop
-app first) and say *"Vetto, sign me up"*: Claude asks for your email, Vetto emails a 6-digit code, and Claude makes
-your account and your brand (`vetto_signup`, `vetto_verify`). No key to copy: the server keeps it.
+It puts the server in `~/.vetto` and sets Vetto up in every app it finds: Claude Code (with the Lens skill), Claude
+Desktop and Cursor, with the Lens tools (`VETTO_TOOLS=lens`). Node 18 or later. Then it signs you up right there:
+Enter takes your email (from git), type the 6-digit code from the email, Enter skips a new brand, arrows and Enter pick
+the brand to work on. It ends with what you can ask Claude now, each question with the data Vetto has behind it. No key
+to copy: the server keeps it. Run it again to pick another brand.
+
+No terminal to type in (`VETTO_SIGNUP=0`): open the app and say *"Vetto, sign me up"* (`vetto_signup`, `vetto_verify`).
+
+Remove it all (the server, the skill, the keys, its place in each app):
+
+```bash
+curl -fsSL https://staging.vetto.world/api/v1/mcp/install.sh | sh -s -- uninstall
+```
 
 Staging (`https://staging.vetto.world`) is the test copy, with its own data; the line from `https://vetto.world` sets up
 production.

@@ -107,7 +107,7 @@ function seedLens(brandId) {
   return { saves, foreign, other };
 }
 
-test('one version: the server, its package.json and the README say 0.6.0', async () => {
+test('one version: the server, its package.json and the README say 0.7.0', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
   const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
   const s = mcp({ VETTO_KEYS: `feedme=${key}` });
@@ -383,6 +383,9 @@ test('the MCP files are downloadable without a key', async () => {
   const k = await fetch(`${base}/api/v1/mcp/SKILL.md`);
   assert.equal(k.status, 200);
   assert.match(await k.text(), /^---\nname: vetto/);
+  const lensSkill = await (await fetch(`${base}/api/v1/mcp/lens-SKILL.md`)).text();
+  assert.match(lensSkill, /^---\nname: vetto/);
+  assert.doesNotMatch(lensSkill, /vetto_test_file|vetto_save_stage|vetto_method/, 'the Lens skill names no hidden tool');
   assert.equal((await fetch(`${base}/api/v1/mcp/other.js`)).status, 401, 'anything else there needs a key');
 });
 
@@ -459,6 +462,65 @@ test('sign-up from the chat: the Lens tool set, an emailed code, an account, a b
   assert.equal(one(`SELECT COUNT(*) AS n FROM users WHERE email = 'gone@x.test' COLLATE NOCASE`).n, 1);
 });
 
+test('the try list: a question only when Vetto holds its data, with the count as its reason', () => {
+  const none = lens.menu('Shop', { trends: 0, tensions: 0, analysed: 0, saves: 0, accounts: 0, ads: 0 });
+  assert.deepEqual(none.map(t => t.tool), ['vetto_scan_start', 'lens_suggest'], 'nothing yet: the scan, then widening');
+  const some = lens.menu('Shop', { trends: 6, tensions: 3, analysed: 0, saves: 2, accounts: 0, ads: 1 });
+  assert.deepEqual(some.map(t => t.tool), ['lens_trends', 'lens_tensions', 'lens_ads', 'lens_suggest']);
+  assert.equal(some[0].ask, 'What is rising on TikTok for Shop?');
+  assert.equal(some[0].because, '6 videos found in the last 30 days');
+  assert.equal(some[1].because, '3 tensions found');
+});
+
+test('sign-up in the terminal: Enter takes the email, the code, a new brand, the brand picked, then the try list; tools use that brand', async () => {
+  const keysFile = path.join(dir, 'cli-keys.json');
+  const email = 'cli@two.test';
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, email, email_verified_at) VALUES ('Cli', 'member', ?, ?, CURRENT_TIMESTAMP)`, token(), email).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'owner', ?)`, uid, token());
+  const cli = (args, feed) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [MCP, 'signup', ...args], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS: '', VETTO_KEYS_FILE: keysFile } });
+    let out = '';
+    child.stdout.on('data', d => { out += d; feed(out, l => child.stdin.write(`${l}\n`)); });
+    child.on('close', c => resolve({ code: c, out }));
+    child.on('error', reject);
+    setTimeout(() => { child.kill(); reject(new Error(`stuck:\n${out}`)); }, 20000);
+  });
+  const sent = new Set();
+  const once = (k, say, l) => { if (!sent.has(k)) { sent.add(k); say(typeof l === 'function' ? l() : l); } };
+  const r = await cli([email], (out, say) => {
+    if (out.includes('Email')) once('email', say, '');                       // Enter: the email given
+    if (out.includes('on its way')) once('code', say, () => auth.issueSignupCode(email));   // issued once: a new code ends the last
+    if (out.includes('New brand')) once('brand', say, 'Cli Shop');
+    if (out.includes('Website')) once('site', say, 'clishop.test');
+    if (out.includes('TikTok')) once('accts', say, '');
+    if (out.includes('Brand:')) once('pick', say, '2');
+  });
+  assert.equal(r.code, 0, r.out);
+  const kept = JSON.parse(fs.readFileSync(keysFile, 'utf8'));
+  assert.equal(Object.keys(kept.keys).length, 2, 'brand 1 and the new one');
+  const picked = r.out.match(/You're in, on (.+?)\./)[1];
+  const slug = one('SELECT slug FROM brands WHERE name = ?', picked).slug;
+  assert.equal(kept.default, slug, 'the picked brand is the default');
+  assert.match(r.out, new RegExp(`Widen ${picked}'s radar`), 'the try list is shown');
+  assert.ok(!r.out.includes(kept.keys[slug]), 'the key is never printed');
+
+  // the second time: no email, no code, straight to the brand
+  sent.clear();
+  const again = await cli([], (out, say) => { if (out.includes('Brand:')) once('pick', say, ''); });
+  assert.equal(again.code, 0, again.out);
+  assert.doesNotMatch(again.out, /Email|Code/);
+  assert.match(again.out, new RegExp(`on ${picked}\\.`), 'Enter keeps the brand picked');
+
+  // a tool that names no brand uses the picked one
+  const s = mcp({ VETTO_KEYS: '', VETTO_KEYS_FILE: keysFile, VETTO_TOOLS: 'lens' });
+  try {
+    await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+    const ov = await s.tool('lens_overview', {});
+    assert.equal(ov.slug, slug);
+    assert.ok(ov.try.length >= 1);
+  } finally { s.close(); }
+});
+
 test('sign-up codes: 3 per email in 15 minutes', async () => {
   const send = () => fetch(`${base}/api/v1/signup/code`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.9' }, body: JSON.stringify({ email: 'many@codes.test' }) });
   for (let i = 0; i < 3; i++) assert.equal((await send()).status, 200);
@@ -480,10 +542,11 @@ test('the install line: one script sets up Claude Code, Claude Desktop and Curso
   const desktop = path.join(home, 'Library', 'Application Support', 'Claude');
   fs.mkdirSync(desktop, { recursive: true });
   // async: the engine answering the script's downloads runs in this process
-  const { stdout: out } = await execFile('sh', ['-c', script], { env: { HOME: home, PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VETTO_URL: base }, encoding: 'utf8', timeout: 30000 });
+  const env = { HOME: home, PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VETTO_URL: base, VETTO_SIGNUP: '0' };
+  const { stdout: out } = await execFile('sh', ['-c', script], { env, encoding: 'utf8', timeout: 30000 });
   assert.match(out, /Claude Code, Claude Desktop, Cursor/);
   assert.equal(fs.readFileSync(path.join(home, '.vetto', 'vetto-mcp.mjs'), 'utf8'), fs.readFileSync(MCP, 'utf8'));
-  assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'vetto', 'SKILL.md'), 'utf8'), /^---\nname: vetto/);
+  assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'vetto', 'SKILL.md'), 'utf8'), /^---\nname: vetto\n.*Vetto Lens in the chat/, 'the Lens skill for the Lens tools');
   const log = fs.readFileSync(path.join(home, 'claude.log'), 'utf8');
   assert.match(log, /mcp add vetto --scope user -e VETTO_URL=http:\/\/127\.0\.0\.1:\d+ -e VETTO_TOOLS=lens -- \S+node \S+vetto-mcp\.mjs/);
   const cursor = JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8'));
@@ -491,4 +554,14 @@ test('the install line: one script sets up Claude Code, Claude Desktop and Curso
   assert.deepEqual(cursor.mcpServers.vetto.env, { VETTO_URL: base, VETTO_TOOLS: 'lens' });
   const claudeDesktop = JSON.parse(fs.readFileSync(path.join(desktop, 'claude_desktop_config.json'), 'utf8'));
   assert.equal(claudeDesktop.mcpServers.vetto.command, process.execPath, 'a desktop app gets node by its full path');
+
+  // uninstall: everything Vetto put there goes, and nothing else
+  fs.mkdirSync(path.join(home, '.config', 'vetto'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.config', 'vetto', 'keys.json'), '{}');
+  const { stdout: gone } = await execFile('sh', ['-c', script, 'sh', 'uninstall'], { env, encoding: 'utf8', timeout: 30000 });
+  assert.match(gone, /Vetto is removed/);
+  assert.match(fs.readFileSync(path.join(home, 'claude.log'), 'utf8'), /mcp remove vetto --scope user\n$/);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8')).mcpServers), ['other']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(desktop, 'claude_desktop_config.json'), 'utf8')).mcpServers, {});
+  for (const p of ['.vetto', '.claude/skills/vetto', '.config/vetto/keys.json']) assert.ok(!fs.existsSync(path.join(home, p)), `${p} is gone`);
 });

@@ -47,3 +47,14 @@ Lens as a standalone MCP: what our audience already sees, in answers an agent ca
   videos with `tikhub.x.tiktok-app-v3-fetch-user-post-videos` ($0.001 a call at treg's catalog price, route cap $0.01), kept under the
   term "@handle". Accounts alone are enough for the daily scan to run.
 - The estimate is calls × $0.001, with calls × $0.01 as the most it can cost.
+
+## Built: tap-tap onboarding (PR 4, 3 Dec 2026, MCP 0.7.0)
+- Decided with Toyesh: sign-up should feel like "tap tap tap done", in the terminal (where a tap is a key) rather than as
+  chat turns. The install line ends with it: email (Enter takes git's), the code, a new brand (Enter skips), the brand
+  picked with the arrows. `node ~/.vetto/vetto-mcp.mjs signup` runs it again; signing up in the chat stays for apps
+  without a terminal.
+- The picked brand is the default in the keys file: a tool that names no brand uses it.
+- "What can I do" is Vetto's, not Claude's guess: `lens_overview` carries `try`, the questions Vetto has data for, each
+  with its count (`lib/lens-api.js` menu). The terminal shows it at the end; the instructions tell Claude to show it.
+- The Lens install gets a Lens skill (`skill/lens/SKILL.md`), which names no hidden tool.
+- `install.sh | sh -s -- uninstall` removes the server, the skill, the keys and the entries in each app.
