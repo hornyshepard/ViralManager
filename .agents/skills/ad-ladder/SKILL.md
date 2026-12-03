@@ -1,6 +1,6 @@
 ---
 name: ad-ladder
-description: 'The ad and content framework for any brand: one ladder of six rungs (Ben Hunt, 0 = no problem yet to 5 = buying) laid over TOFU / MOFU / BOFU, with 26 ideas, 11 formats, 11 static compositions, 6 video structures and 6 copy kits, each with a fill-in formula and an example. Every piece gets a code (R · I · F · C/V · K) so batches can be planned, tagged and read by result. Use it whenever someone plans or writes ads or organic content for a brand: "fă un plan de conținut", "ce postăm pentru", "un lot de reclame", "TOFU MOFU BOFU", "pe ce treaptă e", "scara lui Ben Hunt", "awareness stage", "ce format să folosim", "formule de copy", "un hook pentru", "brief de reclamă", "ad framework", "content framework", "campaign plan", and for the three current tests (Hongry Royalty shop, affiliate links, Nine of Cups). Use it before vetto-studio, brand-design-filter, hypit or ad-creative make anything, so each piece knows its rung, idea and job.'
+description: 'The one entry to ideas (step 4) for any brand: a ladder of six rungs (Ben Hunt, 0 = no problem yet to 5 = buying) over TOFU / MOFU / BOFU, with 26 ideas, 11 formats, 11 compositions, 6 video structures and 6 copy kits. Every idea gets a code (R · I · F · C/V · K), whatever its source: a plan, a trend (trend jacking), a story with the product inside (story placement), a reference or the person''s own idea. Use whenever someone plans or writes ads or organic content: "fă un plan de conținut", "ce postăm pentru", "un lot de reclame", "pe ce treaptă e", "TOFU MOFU BOFU", "un hook pentru", "brief de reclamă", "pe ce trend sărim", "trend jacking", "fă-l pe trendul ăsta", "furăm formatul", "plasare de produs", "o poveste cu produsul", "un mini-serial pentru brand", "branded story", "campaign plan", or a viral post with "cum folosim asta". Use it before vetto-studio, brand-design-filter or ad-creative make anything.'
 ---
 
 # Ad ladder
@@ -8,6 +8,23 @@ description: 'The ad and content framework for any brand: one ladder of six rung
 Every ad or post has one job: move one person up one rung. This skill decides the rung, then the idea, the format,
 the composition (or the video structure) and the copy, and writes them as a code and a brief. It works for any brand.
 The examples come from our three current tests, so they show the method; they are never facts for another brand.
+
+This is the one door to ideas. An idea can start from anything; each source below ends in the same thing: a rung, a
+code, a brief the team approves, then production through `vetto-studio`.
+
+| Source | When | Read | Code |
+|---|---|---|---|
+| A plan or a brief | "fă un plan de conținut", a batch, a campaign | the procedure below | `R1 · I07 · F01 · C01 · K1` |
+| A trend | a trend, a sound, a meme, a creator format, a viral post to use | `references/sources/trend-jacking.md` | `R0 · TJ · <bridge> · F.. · K0` |
+| A story with the product inside | product placement, a branded skit or series | `references/sources/story-placement.md` | `R2 · SP · <engine>` |
+| A reference or the person's own idea | "fă ceva cu asta", their idea | the procedure below, from step 2; if it is unclear why they chose it, ask "Why this one? It would help me do 1, 2, 3." | like a plan |
+
+Copy for any of them (more hooks, headlines, primary text, platform limits, iteration from numbers) comes from
+`ad-creative`; it writes, it does not pick the idea. Hooks, scripts and iteration rules from the creative slip-box:
+`references/craft-notes.md`.
+
+Work in one folder per run: `creative/ideas/<YYYY-MM-DD>-<brand>/` of the team's Vetto folder (briefs, cards,
+read-outs), with the code in every brief's file name.
 
 **Who wins.** The team's words in the chat, then `AGENTS.md`, the team rules and memory, the brand's own facts and
 voice (its Vetto test file, its voice book from `reverse-copy-identity`, its visual book from
@@ -49,13 +66,13 @@ the rung's kit). Put the code on every batch item, brief and tracked link, so re
    change them when the brand's channel or material says otherwise. Video formats take a `V`, statics a `C`.
 5. **Write the copy** from kit `K<N>`, in the brand's voice (its voice book wins over the kit's wording): the on-screen
    hook, the first line, the headline, the button.
-6. **Brief.** `python3 scripts/ladder.py brief "<code>" --brand "<Name>" --lang ro|en` and save it in the job folder
-   with the real copy filled in. It warns when an id does not fit the rung.
+6. **Brief.** `python3 scripts/ladder.py brief "<code>" --brand "<Name>" --lang ro|en` and save it in
+   `creative/ideas/<YYYY-MM-DD>-<brand>/` with the real copy filled in. It warns when an id does not fit the rung.
 7. **Check.** `python3 scripts/ladder.py check --onscreen "..." --line "..." --headline "..." --rung N`: 8 words on
    the image, ~125 characters in the first line, 27 in the headline, AI tells, "up to", offers below R4, unfilled
    slots, claims about a personal attribute. Fix every FIX line.
-8. **Hand off.** Statics to `brand-design-filter` (Figma), pictures and video to `vetto-studio` or `hypit`, more
-   variants of a winner to `ad-creative`, the A/B design to `ab-testing`. Each piece gets its own tracked link
+8. **Hand off.** Statics to `brand-design-filter` (Figma), pictures, video and pages to `vetto-studio` (the one
+   entry to production), more variants of a winner to `ad-creative`, the A/B design to `ab-testing`. Each piece gets its own tracked link
    (`vetto_make_link`) with the code in its name.
 9. **The team decides.** Show the plan (code, rung, hook, format, open facts), wait for a yes or a veto, record it
    (`vetto_decide` in Vetto). Nothing paid without the cost shown and a yes.
@@ -77,6 +94,12 @@ the rung's kit). Put the code on every batch item, brief and tracked link, so re
   (`rodion-*`), Spyglass (`sg-*`) and the Pletor supplements ad library (`pl-*`, with days live). Each idea, format
   and composition in `data/ladder.json` lists its pictures under `pics`, with the source under `src`. Look at them to
   understand the idea; never use them as material, never as input to a paid generation. Our own pieces do not go here.
+- `references/sources/trend-jacking.md` + `references/trend-jacking/` (mechanics, templates, post analysis, the 60
+  analysed posts) + `scripts/trend-jacking/` (`tj.py`, `study.mjs`, `sc.mjs`, `process.py`).
+- `references/sources/story-placement.md` + `references/story-placement/` (engines, interaction, templates, the
+  Revyline example, precedents, the cold viewer test) + `scripts/story-placement/` (`sp.py`, `cold_pack.sh`).
+- `references/craft-notes.md`: which notes of the creative slip-box (`creative/`) to read for hooks, scripts and
+  iteration.
 - `scripts/build_page.py` + `assets/page.html`: the team page (Romanian), the artifact "Scara reclamelor"; it copies
   the pictures next to the page.
 

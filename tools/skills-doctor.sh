@@ -39,7 +39,9 @@ git -C "$REPO" archive "$REF" .agents/skills | tar -x -C "$TMP"
 MAIN="$TMP/.agents/skills"
 
 # archived agent names, e.g. vetto-ops; a match must not run on into a longer name (vetto-design-scout is live)
-NAMES="$(find "$ARCHIVE" -name '*.md' ! -name README.md 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.md$//' | sort -u | paste -sd'|' -)"
+# an archived agent that shares its name with a live skill (vetto-studio) is left out: the name means the skill
+NAMES="$(find "$ARCHIVE" -name '*.md' ! -name README.md 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.md$//' \
+  | while read -r n; do [ -d "$MAIN/$n" ] || echo "$n"; done | sort -u | paste -sd'|' -)"
 
 # count diff -rq lines, leaving out local-only files that git ignores (history, caches)
 count_real() {

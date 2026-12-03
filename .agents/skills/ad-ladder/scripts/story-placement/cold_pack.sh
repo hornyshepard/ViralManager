@@ -1,6 +1,6 @@
 #!/bin/sh
 # The cold viewer test pack of a cut: one frame a second on sheets of 12 (6x2) + the transcript of the sound.
-#   bash scripts/cold_pack.sh VIDEO.mp4 OUT_DIR
+#   bash scripts/story-placement/cold_pack.sh VIDEO.mp4 OUT_DIR
 # Needs ffmpeg; the transcript uses whisper-cli with a ggml model (WHISPER_MODEL, default: the engine's ggml-small).
 set -e
 V="$1"; OUT="$2"

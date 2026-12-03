@@ -6,7 +6,7 @@ Pentru Alina și Dumitru. Totul din `method/` e în engleză (ca restul repo-ulu
 O colecție de 181 de note mici, 13 rețete și 17 matrițe, strânse din 6 videoclipuri, 4 skill-uri și 2 repo-uri. Răspunde la: cum facem o poză, un video scurt sau lung, o animație, un carusel, o variantă după un video care merge. Nu generează nimic singură. Propune; voi decideți.
 
 ## Cum începeți (3 pași)
-1. Spuneți lui Claude ce vreți să faceți, în română, cu skill-ul **vetto-content-method**. Exemplu: „fă-mi un talking head de 20 de secunde cu personajul nostru”.
+1. Spuneți lui Claude ce vreți să faceți, în română, cu skill-ul **vetto-studio** (drumul C, „piesă dintr-un brief”). Exemplu: „fă-mi un talking head de 20 de secunde cu personajul nostru”.
 2. Claude completează un brief scurt (ce, pentru cine, cât durează, ce look, cât costă) și întreabă doar ce lipsește.
 3. Alege rețeta potrivită și vă arată pașii. Înainte de orice plată vă arată **estimarea** și așteaptă un **da** de la voi.
 

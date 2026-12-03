@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Small helpers for the trend-jacking skill. No network, no cost.
+"""Small helpers for the trend source of the ad-ladder skill. No network, no cost.
 
-  tj.py score 2 2 2 1 2 2 2            fit test (7 checks, 0-2 each; see references/templates.md B)
+  tj.py score 2 2 2 1 2 2 2            fit test (7 checks, 0-2 each; see references/trend-jacking/templates.md B)
   tj.py precedents [--bridge inside|outside|founder|carousel] [--kind game] [--top 10] [--file F]
                                         search the analysed posts (default: the Dec 2026 W&N + Robert study)
   tj.py read <study_dir>/<handle>/baseline.json views likes comments
@@ -10,7 +10,7 @@
 import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_PRECEDENTS = os.path.join(HERE, '..', 'references', 'precedents-wn-robert-2026-12.json')
+DEFAULT_PRECEDENTS = os.path.join(HERE, '..', '..', 'references', 'trend-jacking', 'precedents-wn-robert-2026-12.json')
 CHECKS = ['bridge inside the mechanic', 'recognition survives', 'question visible in 0-1 s', 'payoff speed',
           'works muted', 'rights', 'brand fit and vetoes']
 

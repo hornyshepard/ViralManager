@@ -41,7 +41,7 @@ def beats_cold(seconds: float) -> None:
         end = max(3.0, b * seconds) if a == 0 else max(start + 1.0, b * seconds)
         print(f"  {start:5.1f}-{end:5.1f} s  {role}")
         start = end
-    print("  then: the cold viewer test on the brief (references/cold-viewer-test.md)")
+    print("  then: the cold viewer test on the brief (references/story-placement/cold-viewer-test.md)")
 
 
 def beats(seconds: float) -> None:

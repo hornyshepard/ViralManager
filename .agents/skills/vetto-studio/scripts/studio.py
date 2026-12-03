@@ -401,9 +401,11 @@ def cmd_jobs(a):
         except Exception:
             continue
         outs = len(os.listdir(f"{jd}/out")) if os.path.isdir(f"{jd}/out") else 0
-        yes = sum(p["verdict"] == "yes" for p in j.get("picks", []))
+        picks = j.get("picks", [])
+        yes = sum(p["verdict"] == "yes" for p in picks)
         usd = sum(c.get("usd_estimate", 0) for c in j.get("calls", []))
-        print(f"{j['job']}: {outs} out, {yes} yes, ~{usd:.2f} USD; {j.get('brief', '')[:70]}")
+        todo = "  << NO VERDICT YET: studio.py pick" if outs and not picks else ""
+        print(f"{j['job']}: {outs} out, {yes} yes, {len(picks) - yes} no, ~{usd:.2f} USD; {j.get('brief', '')[:70]}{todo}")
 
 
 # ---------- paid commands ----------
