@@ -33,7 +33,10 @@
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/brands                   { name, answers, website?, accounts? }: the brand, its onboarding, its own key
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
-//   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md
+//   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
+// Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
+//   POST /api/v1/signup/code              { email }: a 6-digit code by email (10 minutes)
+//   POST /api/v1/signup/verify            { email, code, name?, brand?: { name, website?, accounts? } }: the account and its keys
 // Limits: 600 calls a minute from one address before the key is checked, 120 a minute per key. A key may have its own
 // monthly cap (memberships.api_cap_usd, lib/api-keys.js) on top of the brand's: a paid call past it answers 402.
 // Viewers read; owners and editors write. Nothing here posts or starts an ad; money is spent only by the paid scan,
@@ -53,6 +56,9 @@ import * as lens from '../lib/lens-api.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
+import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
+import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
+import { config } from '../lib/config.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -71,14 +77,47 @@ const WRITERS = new Set(['owner', 'editor']);
 // The MCP server and its skill (tools/vetto-mcp), before the key: an outside developer downloads them from here, since
 // the repository is private. In the image they are at /app/tools/vetto-mcp (Dockerfile).
 const MCP_DIR = path.resolve(import.meta.dirname, '..', '..', 'tools', 'vetto-mcp');
-const MCP_FILES = { 'server.mjs': ['server.mjs', 'text/javascript; charset=utf-8'], 'SKILL.md': ['skill/SKILL.md', 'text/markdown; charset=utf-8'] };
+const MCP_FILES = { 'server.mjs': ['server.mjs', 'text/javascript; charset=utf-8'], 'SKILL.md': ['skill/SKILL.md', 'text/markdown; charset=utf-8'],
+  'install.sh': ['install.sh', 'text/x-shellscript; charset=utf-8'] };
 apiRouter.get('/api/v1/mcp/:file', (req, res, next) => {
   const f = MCP_FILES[req.params.file];
   if (!f) return next();
   const file = path.join(MCP_DIR, f[0]);
   if (!fs.existsSync(file)) return res.status(404).json({ ok: false, error: 'The MCP files are not in this build.' });
-  res.type(f[1]).set('Cache-Control', 'no-cache').send(fs.readFileSync(file, 'utf8'));
+  // the install line sets up the Vetto it was downloaded from (staging or production)
+  const text = fs.readFileSync(file, 'utf8').replaceAll('__VETTO_URL__', config.baseUrl);
+  res.type(f[1]).set('Cache-Control', 'no-cache').send(text);
 });
+
+// ---------------------------------------------------------------- sign-up from the chat, before any key
+// The same fences as the sign-in page's codes (routes/core.js): 3 codes per email in 15 minutes, 10 per address an hour,
+// 30 tries per address in 15 minutes; a code lives 10 minutes and dies on the fifth wrong try (lib/auth.js).
+const signupEmail = req => normEmail(req.body?.email);
+apiRouter.post('/api/v1/signup/code',
+  limit({ name: 'signup-email', max: 3, windowMs: 15 * 60 * 1000, key: signupEmail, message: 'Three codes in 15 minutes is the most for one email. Try again later.' }),
+  limit({ name: 'signup-ip', max: 10, windowMs: 60 * 60 * 1000, message: 'Too many codes from this network. Try again in an hour.' }),
+  async (req, res) => {
+    const email = signupEmail(req);
+    if (!okEmail(email)) return res.status(400).json({ ok: false, error: 'email: that does not look like an email address.' });
+    const code = issueSignupCode(email, { ip: req.ip });
+    if (mailConfigured()) {
+      const r = await sendMail({ to: email, ...codeEmail(code) });
+      if (!r.sent) { console.error(`[signup] the code email did not go out: ${r.reason}`); return res.status(502).json({ ok: false, error: 'The email did not go out. Try again in a minute.' }); }
+    } else console.log(`[signup] no EMAIL_API_KEY: the code for ${email} is ${code}`);
+    res.set('Cache-Control', 'no-store').json({ ok: true, sent_to: email, expires_minutes: 10, next: 'Ask the person for the 6-digit code in the email, then verify it.' });
+  });
+apiRouter.post('/api/v1/signup/verify',
+  limit({ name: 'signup-check', max: 30, windowMs: 15 * 60 * 1000, message: 'Too many tries from this network. Try again in 15 minutes.' }),
+  (req, res) => {
+    const email = signupEmail(req);
+    const b = req.body?.brand;
+    const brand = b && typeof b === 'object' && !Array.isArray(b) ? b : null;
+    if (!checkSignupCode(email, req.body?.code)) return res.status(400).json({ ok: false, error: WRONG_CODE });
+    let r;
+    try { r = keys.signUp(email, { name: req.body?.name, brand }); } catch (e) { return res.status(e.status || 400).json({ ok: false, error: e.message }); }
+    if (!r) return res.status(400).json({ ok: false, error: WRONG_CODE });   // a disabled account: the same words as a wrong code
+    res.set('Cache-Control', 'no-store').json({ ok: true, you: r.user, brands: r.brands });
+  });
 
 // Two fences (lib/ratelimit.js, by req.ip: the visitor's address, which the Worker sets from CF-Connecting-IP and the
 // engine trusts one hop for, ENGINE_TRUST_PROXY=1): many calls from one address before the key is known stop guessing;

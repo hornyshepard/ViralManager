@@ -24,3 +24,9 @@ Lens as a standalone MCP: what our audience already sees, in answers an agent ca
   Hashtag terms (b): proposed for the user's approval, never added by themselves. Install line at `/api/v1/mcp/install.sh`. Name "Lens" kept for now.
 - Every suggestion Vetto makes (terms, accounts, anything) is built from Vetto's own data, names that source, and is checked by a Vetto tool
   (e.g. one test search with its plays and score) before the user sees it. Claude may phrase and rank; it never invents a suggestion without a source.
+
+## Built: onboarding (PR 2, 3 Dec 2026)
+- `curl -fsSL <vetto>/api/v1/mcp/install.sh | sh`: the server in `~/.vetto`; Claude Code (with the skill), Claude Desktop and Cursor set up with `VETTO_TOOLS=lens`. The engine fills in its own address, so the line from staging sets up staging.
+- Sign-up in the chat: `vetto_signup {email}` → a 6-digit code (the sign-in page's limits: 3 per email in 15 min, 10 per address an hour); `vetto_verify {email, code, brand_name?, website?, accounts?}` → the account and a key for each of the person's brands, kept by the server, never shown.
+- An existing key is kept (a Shortcut or another chat goes on working); a missing one is made. Someone new who names no brand gets one named after their email's domain. A disabled account gets the wrong-code answer.
+- The Lens tool set: `lens_*`, sign-up, `vetto_brands`, the brand questions and `vetto_create_brand`, `vetto_scan_start`, `vetto_scan`.
