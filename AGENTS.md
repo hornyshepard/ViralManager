@@ -14,7 +14,7 @@ Vetto builds the digital persona of a brand and turns it into organic and paid c
 - `production/hypit/`: Hypit, the video production engine, with the Cloudflare Provider. `hypit.runtime.json` binds models to the Cloudflare endpoint.
 - `system/`: specs (CLOUDFLARE, DEPLOY, content brain, brand brain) and the two characters, Fred May (PS2 style) and Frank Mey (realistic), in `system/characters/`.
 - `pitch*/`, `shop/`: decks and the merch shop mock.
-- Skills for this repo: `.cursor/skills/` (hypit, character-swap, feedme-creative).
+- Skills for this repo: `.agents/skills/` (one source, synced by `tools/skills-sync.sh`); archived ones in `.agents/skills-archive/`.
 
 ## Where the app runs
 - Since 28 Oct 2026 the live app is `https://vetto.world` (production). `https://staging.vetto.world` is the test copy, with its own data. Both are behind Cloudflare Access: the team signs in with an email code. `/welcome` (the landing page) and the paths for Shortcuts, Replicate and drop pages stay public (`system/CLOUDFLARE.md`, "Cloudflare Access").
