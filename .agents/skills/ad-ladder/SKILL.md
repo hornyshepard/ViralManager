@@ -1,6 +1,6 @@
 ---
 name: ad-ladder
-description: 'The one entry to ideas (step 4) for any brand: a ladder of six rungs (Ben Hunt, 0 = no problem yet to 5 = buying) over TOFU / MOFU / BOFU, with 26 ideas, 11 formats, 11 compositions, 6 video structures and 6 copy kits. Every idea gets a code (R · I · F · C/V · K), whatever its source: a plan, a trend (trend jacking), a story with the product inside (story placement), a reference or the person''s own idea. Use whenever someone plans or writes ads or organic content: "fă un plan de conținut", "ce postăm pentru", "un lot de reclame", "pe ce treaptă e", "TOFU MOFU BOFU", "un hook pentru", "brief de reclamă", "pe ce trend sărim", "trend jacking", "fă-l pe trendul ăsta", "furăm formatul", "plasare de produs", "o poveste cu produsul", "un mini-serial pentru brand", "branded story", "campaign plan", or a viral post with "cum folosim asta". Use it before vetto-studio, brand-design-filter or ad-creative make anything.'
+description: 'The one entry to ideas (step 4) for any brand: a ladder of six rungs (Ben Hunt, 0 = no problem yet to 5 = buying) over TOFU / MOFU / BOFU, with 26 ideas, 11 formats, 11 compositions, 6 video structures and 6 copy kits. Every idea gets a code (R · I · F · C/V · K), whatever its source: a plan, a trend (trend jacking), a story with the product inside (story placement), a reference or the person''s own idea. Use whenever someone plans or writes ads or organic content: "fă un plan de conținut", "ce postăm pentru", "un lot de reclame", "pe ce treaptă e", "TOFU MOFU BOFU", "un hook pentru", "brief de reclamă", "pe ce trend sărim", "trend jacking", "fă-l pe trendul ăsta", "furăm formatul", "plasare de produs", "o poveste cu produsul", "un mini-serial pentru brand", "branded story", "campaign plan", or a viral post with "cum folosim asta". Use it before vetto-studio, brand-design or ad-creative make anything.'
 ---
 
 # Ad ladder
@@ -71,7 +71,7 @@ the rung's kit). Put the code on every batch item, brief and tracked link, so re
 7. **Check.** `python3 scripts/ladder.py check --onscreen "..." --line "..." --headline "..." --rung N`: 8 words on
    the image, ~125 characters in the first line, 27 in the headline, AI tells, "up to", offers below R4, unfilled
    slots, claims about a personal attribute. Fix every FIX line.
-8. **Hand off.** Statics to `brand-design-filter` (Figma), pictures, video and pages to `vetto-studio` (the one
+8. **Hand off.** Statics to `brand-design` (Figma), pictures, video and pages to `vetto-studio` (the one
    entry to production), more variants of a winner to `ad-creative`, the A/B design to `ab-testing`. Each piece gets its own tracked link
    (`vetto_make_link`) with the code in its name.
 9. **The team decides.** Show the plan (code, rung, hook, format, open facts), wait for a yes or a veto, record it

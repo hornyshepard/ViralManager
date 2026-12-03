@@ -1,6 +1,6 @@
 ---
 name: vetto-studio
-description: 'The one entry to production (step 5) in Vetto: pictures, video and landing pages, from a reference or from a brief. It asks two things (picture, video or page; a reference or only a brief), picks the route (A picture from a reference, B video from a reference video, C a piece from a brief, D a landing page), calls the specialist tools (character-swap, new-person-remake, hypit, video-study, rea-video, the video engine) and keeps the rules: one job folder, "what I understood" before money, cost and a yes before every paid call, the critic before the team sees it, every yes and no recorded. Use whenever someone sends a reference or a brief and wants something made: "fă ceva ca asta", "fă-l pe Frank așa", "remake după poza asta", "clonează video-ul", "fă unul la fel", "un UGC ca ăsta", "o animație ca asta", "storyboard", "scrie promptul", "o reclamă de 15 s", "fă un site", "landing pentru", or a TikTok/IG link with "în stilul ăsta". Not for ideas (ad-ladder) or statics in Figma (brand-design-filter).'
+description: 'The one entry to production (step 5) in Vetto: pictures, video and landing pages, from a reference or from a brief. It asks two things (picture, video or page; a reference or only a brief), picks the route (A picture from a reference, B video from a reference video, C a piece from a brief, D a landing page), calls the specialist tools (character-swap, new-person-remake, hypit, video-study, rea-video, the video engine) and keeps the rules: one job folder, "what I understood" before money, cost and a yes before every paid call, the critic before the team sees it, every yes and no recorded. Use whenever someone sends a reference or a brief and wants something made: "fă ceva ca asta", "fă-l pe Frank așa", "remake după poza asta", "clonează video-ul", "fă unul la fel", "un UGC ca ăsta", "o animație ca asta", "storyboard", "scrie promptul", "o reclamă de 15 s", "fă un site", "landing pentru", or a TikTok/IG link with "în stilul ăsta". Not for ideas (ad-ladder) or statics in Figma (brand-design).'
 ---
 
 # Vetto Studio: the entry to production
@@ -25,7 +25,7 @@ on the job and on every file name.
 | **D · A page** | a landing page or a site for a brand or an offer | `references/page.md` | one HTML file, a private Artifact, Figma copy |
 
 Mixed requests take one route per part (a video whose first frame is a picture: A, then B). Statics, carousels and
-anything that ends in Figma go to `brand-design-filter`. When it is unclear why the reference was chosen (its sound,
+anything that ends in Figma go to `brand-design`. When it is unclear why the reference was chosen (its sound,
 picture, trend, words), ask: "Why this one? It would help me do 1, 2, 3."
 
 ## 2. The tools the routes call (separate skills, unchanged)

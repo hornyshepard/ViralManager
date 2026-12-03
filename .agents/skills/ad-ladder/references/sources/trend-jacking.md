@@ -93,7 +93,7 @@ One jack brief per chosen trend (template C), in the brand's voice (`reverse-cop
   jacks.
 - AI production only after a cost estimate and a yes: `vetto-studio` (pictures, video from a reference),
   `character-swap` / `new-person-remake` (persona or new person in the trend's moves), `hypit` (edit), the Vetto
-  Video Engine for the cut. Statics and carousels go through `brand-design-filter`.
+  Video Engine for the cut. Statics and carousels go through `brand-design`.
 - Check the cut against the brief: frame 0 muted, the reveal frame, the dip and drop, the end card, the safe zones.
 
 ### 6. The team decides, then post
