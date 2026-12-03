@@ -10,6 +10,9 @@
 //   VETTO_KEYS_FILE  where the keys of brands made from the chat are kept (vetto_create_brand), default
 //               ~/.config/vetto/keys.json, readable by you only; VETTO_KEYS wins for a slug in both
 //   VETTO_TOOLS  "lens" (what the install line sets): Lens, sign-up and the scan only; unset or "all": every tool
+//
+// `node server.mjs signup [email]` is the sign-up in the terminal, the install line's last step (3 Dec 2026): the email
+// (Enter takes the one given), the code, a new brand (Enter skips), the brand to work on (arrow keys), then what to ask.
 //   CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET  optional: a Cloudflare Access service token, when /api/v1/* is not
 //               a public path of the Access application
 // Keys never go into a tool's answer or an error.
@@ -18,7 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.6.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.7.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -29,18 +32,23 @@ const fromEnv = Object.fromEntries(String(process.env.VETTO_KEYS || process.env.
 const fileKeys = () => { const f = fromFile(); return f.url === BASE && f.keys && typeof f.keys === 'object' ? f.keys : {}; };
 const KEYS = { ...Object.fromEntries(Object.entries(fileKeys()).filter(([k, v]) => k && typeof v === 'string' && v)), ...fromEnv };
 const slugs = () => Object.keys(KEYS);
+// The brand picked at sign-up: the one a tool uses when it names none and there are several.
+const fileDefault = () => { const f = fromFile(); return f.url === BASE && typeof f.default === 'string' ? f.default : null; };
+function writeKeys(keys, def) {
+  fs.mkdirSync(path.dirname(KEYS_FILE), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(KEYS_FILE, `${JSON.stringify({ url: BASE, keys, ...(def ? { default: def } : {}) }, null, 2)}\n`, { mode: 0o600 });
+  fs.chmodSync(KEYS_FILE, 0o600);
+}
 // A new brand's key: kept in memory for this session and in the keys file for the next.
 function keep(slug, key) {
   KEYS[slug] = key;
-  const keysNow = { ...fileKeys(), [slug]: key };
-  fs.mkdirSync(path.dirname(KEYS_FILE), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(KEYS_FILE, `${JSON.stringify({ url: BASE, keys: keysNow }, null, 2)}\n`, { mode: 0o600 });
-  fs.chmodSync(KEYS_FILE, 0o600);
+  writeKeys({ ...fileKeys(), [slug]: key }, fileDefault());
 }
 
 async function call(brand, method, path, body) {
   const SLUGS = slugs();
-  const slug = brand || (SLUGS.length === 1 ? SLUGS[0] : null);
+  const def = fileDefault();
+  const slug = brand || (SLUGS.length === 1 ? SLUGS[0] : def && KEYS[def] ? def : null);
   if (!slug) throw new Error(`Name the brand: one of ${SLUGS.join(', ') || '(no brand yet: sign up with vetto_signup)'}.`);
   const key = KEYS[slug];
   if (!key) throw new Error(`No key for "${slug}". Brands with a key: ${SLUGS.join(', ') || 'none'}.`);
@@ -81,7 +89,7 @@ function stageView(d, { part, which }) {
     latest: outline(d.latest), approved: same ? 'the same as latest' : outline(d.approved), missing: d.missing, history: d.history };
 }
 
-const brandProp = { brand: { type: 'string', description: 'The brand slug, as in VETTO_KEYS. Optional when only one brand has a key.' } };
+const brandProp = { brand: { type: 'string', description: 'The brand slug, as in VETTO_KEYS. Optional when only one brand has a key, or for the brand picked at sign-up.' } };
 const num = d => ({ type: ['number', 'null'], description: d });
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
 const TOOLS = [
@@ -100,7 +108,7 @@ const TOOLS = [
         try { keep(b.slug, b.key); } catch (e) { KEYS[b.slug] = b.key; where = `the keys work in this session only: they could not be written to ${KEYS_FILE} (${e.code || e.message})`; }
       }
       return { you: r.you, brands: r.brands.map(({ key, ...b }) => b), keys: where,
-        next: 'Use a brand by its slug. A new brand: vetto_scan_start (its website and accounts), then lens_overview.' };
+        next: 'Ask which brand to work on, then lens_overview for it and show its try list (what Vetto can answer now). A new brand: vetto_scan_start (its website and accounts).' };
     } },
   { name: 'vetto_brands', description: 'The brands Claude has a key for: name, money, your role, whether tracked links are on, and the A/B rule.',
     inputSchema: { type: 'object', properties: {} },
@@ -245,8 +253,8 @@ const LENS_SET = new Set(['vetto_signup', 'vetto_verify', 'vetto_brands', 'vetto
   'lens_suggest', 'lens_watch', 'lens_scan_now']);
 const SET = String(process.env.VETTO_TOOLS || 'all').trim().toLowerCase();
 const SHOWN = SET === 'lens' ? TOOLS.filter(t => t.name.startsWith('lens_') || LENS_SET.has(t.name)) : TOOLS;
-const NO_KEY = 'No brand has a key yet: ask for the person\'s email, then vetto_signup and vetto_verify. ';
-const LENS_INSTRUCTIONS = 'Vetto Lens: what a brand\'s audience already sees on TikTok (rising videos, the team\'s saves, their patterns, the audience\'s tensions, competitor accounts, winning ads). Start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it, and say when Lens has nothing rather than guess. A new brand: vetto_scan_start reads its website and accounts. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. Before a paid call, give the estimate and wait for a yes.';
+const NO_KEY = 'No brand has a key yet: the quickest way is `node ~/.vetto/vetto-mcp.mjs signup` in a terminal (Enter, the code, Enter). In the chat: ask for the person\'s email, then vetto_signup and vetto_verify. ';
+const LENS_INSTRUCTIONS = 'Vetto Lens: what a brand\'s audience already sees on TikTok (rising videos, the team\'s saves, their patterns, the audience\'s tensions, competitor accounts, winning ads). Start with lens_overview. When the person asks what they can do, or has just signed up, show lens_overview\'s try list as it is (each question with its reason): those are the questions Vetto has data for. Every lens_* answer carries its evidence (urls, save ids, n, dates): cite it, and say when Lens has nothing rather than guess. A new brand: vetto_scan_start reads its website and accounts. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. Before a paid call, give the estimate and wait for a yes.';
 
 // ---------------------------------------------------------------- JSON-RPC over stdio, one message per line
 const send = m => process.stdout.write(`${JSON.stringify(m)}\n`);
@@ -280,7 +288,85 @@ async function handle(m) {
   return fail(m.id, -32601, `No method ${m.method}.`);
 }
 
-readline.createInterface({ input: process.stdin }).on('line', line => {
+// ---------------------------------------------------------------- the sign-up in the terminal (3 Dec 2026)
+// Tap, tap, done: every step takes Enter for its answer in brackets. Reads the person's own terminal (the install line
+// passes /dev/tty); piped lines work too (the test), and then the brand is picked by its number.
+async function signupCli(given) {
+  const tty = process.stdin.isTTY && process.stdout.isTTY;
+  const dim = t => tty ? `\x1b[2m${t}\x1b[0m` : t, bold = t => tty ? `\x1b[1m${t}\x1b[0m` : t;
+  const out = t => process.stdout.write(`${t}\n`);
+  const rl = readline.createInterface({ input: process.stdin, terminal: false });
+  const lines = rl[Symbol.asyncIterator]();
+  const ask = async (q, def = '') => { process.stdout.write(`  ${q}${def ? ` ${dim(`[${def}]`)}` : ''} `); const r = await lines.next(); if (r.done) throw new Error('Stopped.'); return r.value.trim() || def; };
+
+  out('');
+  if (!slugs().length) {
+    let email = given, sent;
+    for (;;) {
+      email = await ask('Email', email);
+      try { sent = await request('POST', '/signup/code', { email }, null); break; } catch (e) { out(`  ${e.message}`); email = ''; }
+    }
+    out(dim(`  A 6-digit code is on its way to ${sent.sent_to}.`));
+    let r, brand;
+    for (let tries = 0; !r; tries++) {
+      const code = (await ask('Code')).replace(/\s+/g, '');
+      if (brand === undefined) brand = await newBrand(ask);
+      try { r = await request('POST', '/signup/verify', { email, code, brand }, null); } catch (e) { out(`  ${e.message}`); if (tries >= 2) return 1; }
+    }
+    for (const b of r.brands) keep(b.slug, b.key);
+    out(`  ${bold(`Hi ${r.you.name}.`)} ${dim(`Keys kept in ${KEYS_FILE}.`)}`);
+  }
+  const list = await Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(d => ({ slug: s, name: d.brand?.name || d.name || s })).catch(() => ({ slug: s, name: s }))));
+  const at = Math.max(0, list.findIndex(b => b.slug === fileDefault()));
+  const chosen = list.length === 1 ? list[0] : await pick('Brand', list, at, tty ? rl : ask);
+  if (!rl.closed) rl.close();
+  writeKeys(fileKeys(), chosen.slug);
+  let tryList = [];
+  try { tryList = (await call(chosen.slug, 'GET', '/lens')).try || []; } catch (e) { out(dim(`  (Lens did not answer: ${e.message})`)); }
+  out('');
+  out(`  ${bold(`You're in, on ${chosen.name}.`)} Open Claude and ask:`);
+  for (const t of tryList) out(`   • ${t.ask}  ${dim(t.because)}`);
+  out('');
+  return 0;
+}
+
+// A new brand at sign-up: its name, then (only with a name) its website and accounts. Enter skips.
+async function newBrand(ask) {
+  const name = await ask('New brand (Enter to skip)');
+  if (!name) return null;
+  const website = await ask('Website', '');
+  const accounts = await ask('TikTok / Instagram', '');
+  return { name, website: website || undefined, accounts: accounts || undefined };
+}
+
+// One of the list: arrow keys and Enter in a terminal, its number from piped lines.
+async function pick(label, list, at, rlOrAsk) {
+  if (typeof rlOrAsk === 'function') {
+    const n = await rlOrAsk(`${label}: ${list.map((b, i) => `${i + 1}) ${b.name}`).join('  ')}`, String(at + 1));
+    return list[Number(n) - 1] || list[at];
+  }
+  rlOrAsk.close();   // the arrow keys are read raw, past the line reader
+  const draw = first => {
+    if (!first) process.stdout.write(`\x1b[${list.length}A`);
+    list.forEach((b, i) => process.stdout.write(`\x1b[2K  ${i === at ? `\x1b[1m❯ ${b.name}\x1b[0m` : `  \x1b[2m${b.name}\x1b[0m`}\n`));
+  };
+  process.stdout.write(`  ${label} \x1b[2m(↑ ↓, Enter)\x1b[0m\n`);
+  draw(true);
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  return new Promise(res => process.stdin.on('data', k => {
+    const key = k.toString();
+    if (key === '\u0003') { process.stdin.setRawMode(false); process.exit(130); }
+    if (key === '\x1b[A' || key === 'k') at = (at + list.length - 1) % list.length;
+    else if (key === '\x1b[B' || key === 'j') at = (at + 1) % list.length;
+    else if (/^[1-9]$/.test(key) && Number(key) <= list.length) at = Number(key) - 1;
+    else if (key === '\r' || key === '\n') { process.stdin.setRawMode(false); process.stdin.pause(); return res(list[at]); }
+    draw(false);
+  }));
+}
+
+if (process.argv[2] === 'signup') signupCli(process.argv[3] || '').then(c => process.exit(c), e => { process.stdout.write(`\n  ${e.message}\n`); process.exit(1); });
+else readline.createInterface({ input: process.stdin }).on('line', line => {
   if (!line.trim()) return;
   let m;
   try { m = JSON.parse(line); } catch { return fail(null, -32700, 'Not JSON.'); }

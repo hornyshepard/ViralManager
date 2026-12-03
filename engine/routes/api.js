@@ -82,6 +82,7 @@ const WRITERS = new Set(['owner', 'editor']);
 // the repository is private. In the image they are at /app/tools/vetto-mcp (Dockerfile).
 const MCP_DIR = path.resolve(import.meta.dirname, '..', '..', 'tools', 'vetto-mcp');
 const MCP_FILES = { 'server.mjs': ['server.mjs', 'text/javascript; charset=utf-8'], 'SKILL.md': ['skill/SKILL.md', 'text/markdown; charset=utf-8'],
+  'lens-SKILL.md': ['skill/lens/SKILL.md', 'text/markdown; charset=utf-8'],
   'install.sh': ['install.sh', 'text/x-shellscript; charset=utf-8'] };
 apiRouter.get('/api/v1/mcp/:file', (req, res, next) => {
   const f = MCP_FILES[req.params.file];
