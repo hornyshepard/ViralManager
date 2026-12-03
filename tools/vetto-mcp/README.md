@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.5.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.6.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -79,6 +79,9 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
 | `lens_trends`, `lens_saves`, `lens_patterns` | TikTok videos rising in the niche, best score first; the team's saves as Claude read them (one in full by `id`); what the saves share, grouped by a label (free) |
 | `lens_tensions`, `lens_accounts`, `lens_ads` | the audience's problems found in the saves, with evidence; the accounts the saves come from (one profile by `key`); winning ads, strongest first (free) |
+| `lens_suggest` | watch terms and TikTok accounts the radar could add, each with the Vetto data it rests on (rising videos' hashtags, the brand scan, the kit, the tensions) and its check; nothing is added (free) |
+| `lens_watch` | add or remove watch terms and followed accounts in the brand kit, after the person's yes (owner or editor) |
+| `lens_scan_now` | a scan now of the watched terms and accounts, or a test search: without `confirm` only the plan and its cost; with `confirm: true` it runs (owner, paid, under the cap) |
 | `vetto_links`, `vetto_make_link` | tracked links `/go/<code>` and their taps |
 | `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |

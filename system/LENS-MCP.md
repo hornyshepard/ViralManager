@@ -30,3 +30,20 @@ Lens as a standalone MCP: what our audience already sees, in answers an agent ca
 - Sign-up in the chat: `vetto_signup {email}` → a 6-digit code (the sign-in page's limits: 3 per email in 15 min, 10 per address an hour); `vetto_verify {email, code, brand_name?, website?, accounts?}` → the account and a key for each of the person's brands, kept by the server, never shown.
 - An existing key is kept (a Shortcut or another chat goes on working); a missing one is made. Someone new who names no brand gets one named after their email's domain. A disabled account gets the wrong-code answer.
 - The Lens tool set: `lens_*`, sign-up, `vetto_brands`, the brand questions and `vetto_create_brand`, `vetto_scan_start`, `vetto_scan`.
+
+## Built (3 Dec 2026, PR 3: the radar widened, MCP 0.6.0)
+- Three tools: `lens_suggest` (free), `lens_watch` (owner or editor, writes the kit), `lens_scan_now` (without `confirm` only the plan and
+  its cost; with `confirm: true` it runs, the owner only, like the paid brand scan, under the spend guard and the key's own cap).
+- Sources of a suggested term, each with kind, detail, count and evidence: `trend_hashtag` (a tag on at least 2 rising videos; rising = score
+  at least 1), `scan_social` (a tag on at least 2 of the brand's own posts in its latest scan), `scan_seo` (a sitemap section of at least
+  5 pages: the scan keeps no keyword list, so the sitemap is its SEO data), `tension` (a label of the latest run, with its saves),
+  `kit_territory` (with the saves filed under it), `kit_segment` (only when 60 characters or less). Noise tags (fyp, viral…) and site
+  plumbing (blog, about…) are left out.
+- The check every term gets, free: the rising videos that carry it as a tag or say its words in the caption, with their plays. Terms are
+  ranked by that check, then by source (rising hashtags first). A term no rising video carries yet is still shown, marked `untested`,
+  with `lens_scan_now { terms }` as its test search (a search of those terms only, nothing added to the kit). No Claude call in Vetto.
+- Accounts: the top 5 creators of the last 30 days by their best score (at least 1), the followed ones left out. Followed accounts are
+  `content.watch_accounts` in the kit (at most 10 handles; kit-fields version 5). The scan, daily and on demand, reads each one's latest
+  videos with `tikhub.x.tiktok-app-v3-fetch-user-post-videos` ($0.001 a call at treg's catalog price, route cap $0.01), kept under the
+  term "@handle". Accounts alone are enough for the daily scan to run.
+- The estimate is calls × $0.001, with calls × $0.01 as the most it can cost.
