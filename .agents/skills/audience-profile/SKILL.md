@@ -1,6 +1,6 @@
 ---
 name: audience-profile
-description: Turn a Vetto test's approved research into the audience profile - 3-5 segments as people in a situation (who, pain, trigger, where), the one segment the test aims at (picked by the team), the value proposition, one positioning sentence against the real alternative, the main message in the audience's own words, 3-5 ad angles each with a testable hypothesis on the test's outcome, and the assumptions that would sink it with the cheapest check for each. The method for the profile stage of the vetto-tests loop; it saves in that stage's shape. Use whenever Dumitru or Alina ask for the audience, segments, positioning, the message or ad angles of a brand, e.g. "profilul audienței", "cui vindem", "segmentele", "poziționarea", "mesajul principal", "ce unghiuri de reclamă", "pe cine țintim", "propunerea de valoare", or when the profile stage of a test is next.
+description: Turn a Vetto test's approved research (both directions - market and brand, culture and audience) into the audience profile at step 3 Strategy - 3-5 segments as people in a situation (who, pain, trigger, where) taken from the culture-and-audience research, the one segment the test aims at (picked by the team), the value proposition, one positioning sentence against the real alternative, the main message in the audience's own words, 3-5 ad angles each with a testable hypothesis on the test's outcome, and the assumptions that would sink it with the cheapest check for each. The method for the profile stage of the vetto-tests loop; it saves in that stage's shape. Use whenever Dumitru or Alina ask for the audience, segments, positioning, the message or ad angles of a brand, e.g. "profilul audienței", "cui vindem", "segmentele", "poziționarea", "mesajul principal", "ce unghiuri de reclamă", "pe cine țintim", "propunerea de valoare", or when the profile stage of a test is next.
 ---
 
 # Audience profile
@@ -25,29 +25,40 @@ Inside the `vetto-tests` loop, as the `profile` stage: `vetto_method profile` (i
 then this, then `vetto_save_stage profile`, then the team's word with `vetto_decide`.
 
 Read first, and use nothing else as fact:
-- the **approved research** (`vetto_stage research`, the approved version): competitors, voice, openings, prices,
-  demand, unknowns. If research is not approved, say so and ask whether to go on anyway (Vetto keeps the warning);
+- the **approved research** (`vetto_stage research`, the approved version). Since 3 Dec 2026 research has two
+  directions, saved as two parts of that one stage body:
+  - **market and brand** (`research-market-brand`): the brand's playbook, competitors, prices, `ad_messages`,
+    `voice`, `demand`, `openings`, `unknowns`, and `market_brand` (who the brand's ads aim at, its store reviews);
+    the same block is on the Mac at `research/<brand>/market-brand/market-brand.json`;
+  - **culture and audience** (`research-culture-audience`): `findings.niche` and `culture_audience` (segments with
+    `who`, `pain`, `trigger`, `where`, `alternative`, `rests_on`, `aimed_at_today`; avatar cards; the cultural code;
+    AI avatars; humour lessons; `aimed_vs_showed_up`; its page); on the Mac at
+    `research/<brand>/culture-audience.json`, with the long cards in the run folder it names.
+  If research is not approved, say so and ask whether to go on anyway (Vetto keeps the warning). If one direction is
+  missing, say which and what the profile will lack (no culture part: no evidence-based segments, so propose running
+  direction 2 first; no market part: no competitors, openings or ad mechanisms);
 - the **onboarding answers** (`vetto_brands`): what they sell, "Why you", who they think buys;
 - what the team **said no to** before (in the method) and the ADC notes it lists.
 
 General knowledge about "people who like tarot" is not evidence. Every line of the profile points to what it rests
-on (`based_on`): a research finding, a quote, an onboarding answer.
+on (`based_on`): a research finding, a quote, a segment or avatar of the culture part, an onboarding answer.
 
-## 1. Segments: people in a situation (3-5)
+## 1. Segments: take them from the culture part (3-5)
 
-From the voice (who is talking and why), the competitors' audiences, the reviews and the onboarding answers, write 3-5
-segments. Each one is a person in a moment, not an age range:
+Segments are found in research, not here. Start from `culture_audience.segments` and their avatars: copy each
+segment into the stage's shape and keep its `rests_on` pointing to the culture part (`research: culture_audience.
+segments[0]`, the avatar ids). Each one is a person in a moment, not an age range:
 
-- `name`: short and memorable ("Sunday-night overthinkers", "the gift buyer in a rush");
-- `who`: what they are doing in life when this matters;
-- `pain`: what hurts or what they want, in their words (quote from research);
-- `trigger`: the moment that makes them act now (a breakup, a birthday next week, a payday, January);
-- `where`: where they are reachable (the communities and channels the research found; for the tests, mainly TikTok
-  and Instagram, organic and paid);
-- `alternative`: what they do today instead of us (from the competitor list, including the substitutes);
+- `name`, `who`, `pain` (their words, a quote), `trigger`, `where` (for the tests, mainly TikTok and Instagram,
+  organic and paid): from the culture part;
+- `alternative`: what they do today instead of us, checked against the market part's competitors and substitutes;
 - `rests_on`: the research items behind it.
 
-Segments must not overlap much. If the research supports only two, write two and say why.
+Use the market part to sharpen them, never to invent new ones: `voice` quotes for the pain, `openings` for what nobody
+answers, `aimed_vs_showed_up` for the gap between who the ads want and who comes. If a field is empty in the culture
+part, fill it only from a research item you can cite, else write "unknown" and say which check would fill it. If the
+culture part has fewer than two segments, or none, write what the market part supports, mark the profile as resting
+on thin audience evidence, and propose running `research-culture-audience` first.
 
 ## 2. Pick one segment for the test (the person decides)
 
@@ -177,7 +188,8 @@ an arm instead. Never claim willingness to pay without behaviour behind it.
 
 ## Never
 
-- Write a segment, a pain or a quote that the research does not hold.
+- Write a segment, a pain or a quote that the research does not hold, or find new segments here instead of in
+  `research-culture-audience`.
 - Pick the segment or the positioning for the team: propose, show why, let them choose.
 - Put a competitor's words in our message, hook or ideas.
 - Promise what the brand cannot prove (claims only from the brand's own site, the onboarding or the offer facts).
