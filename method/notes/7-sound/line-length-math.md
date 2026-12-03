@@ -5,8 +5,8 @@ stage: 7-sound
 kind: vocab
 applies: video
 status: converged
-sources: S10, S11
-links: dialogue-notation, duration-headroom
+sources: S10, S11, S14, S15
+links: dialogue-notation, duration-headroom, silent-take-when-dialogue-fails
 ---
 **Starting point.**
 
@@ -21,4 +21,4 @@ links: dialogue-notation, duration-headroom
 
 One sentence takes two to three seconds; a short punchy line one to one and a half. A line of more than about eight words in a three-second beat will desync. Two people speaking in one beat split the sync budget: give one the line and the other a reaction. Brand names and digits are the shakiest words.
 
-**Watch.** If the math fails, cut words first, then lines.
+**Watch.** If the math fails, cut words first, then lines. A 12 s clip with too many words left an avatar out of breath; a silent take is the fallback ([[silent-take-when-dialogue-fails]]). The PS2 mentor script ran about 70 words in 26 s, faster than this table.

@@ -37,6 +37,9 @@ Talk to the team in plain Romanian: say what happened, what it costs, what they 
 | photos only | P11 |
 | music or dance | P12 |
 | our character in place of a person (photo or video) | P13 (and the `character-swap` skill) |
+| a script made from a feed item, a meme, a trend or a Radar save | P14 (script card T18, comment sheet T19, script session T22) |
+| an AI person shows or reviews a product (try-on, review) | P15 (UGC clip T23; facts only, never the AI person's own experience) |
+| a stylised world video (Fred in PS2) from a master sheet | P16 (master sheet T20, prose clip T21) |
 
    Playbooks are in `method/playbooks/`. Run the producibility check (`method/notes/0-intent/producibility-check.md`) against our limits.
 3. **Lock** (`method/templates/02-lock-card.md`, `method/notes/3-lock/`): cast, places, props, look mode, one light, voice, seats. Names word for word.
@@ -56,7 +59,7 @@ node method/tools/check-prompt.mjs prompt.txt --duration 12
 ## Finding things
 
 - By problem: `method/INDEX.md#failures-and-fixes` (symptom, cause, one fix).
-- By stage: `method/INDEX.md`.
+- By stage: `method/INDEX.md`. By theme (writing, UGC, the PS2 chain): `method/MAP-REMIX-AND-UGC.md`.
 - A source claim: `method/sources/`. What was left out: `method/COVERAGE.md`.
 - Contested notes (sources disagree) are marked CONTESTED. Do not present them as settled.
 

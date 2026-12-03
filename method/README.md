@@ -4,6 +4,8 @@ How we make any piece of content: a photo, a talking head, a 15-second ad, a lon
 
 It was built on 12 Oct 2026 from six tutorial videos, five skill files (four are copies of one), an 85-file project package and two repositories ([sources/](sources/)), compared with what we already do in `creative/` and in the engine. The method **proposes; the team decides.** Nothing here is a rule about content: every note is a starting point with a stated strength, and a test card turns what we try into a precedent.
 
+A second batch (15 Oct 2026, sources S14 to S20: three live writing sessions, a writing course text, a PS2 work session, an AI UGC tutorial and a prompt pack) added the craft of writing a script from a remix, UGC with an AI person and a stylised world video. Its map is [MAP-REMIX-AND-UGC.md](MAP-REMIX-AND-UGC.md).
+
 ## The spine
 
 Every piece goes through the same stages. Each note is filed under the stage it helps.
@@ -25,8 +27,8 @@ Every piece goes through the same stages. Each note is filed under the stage it 
 ## Three ways in
 
 1. **By what you are making** → a playbook in [playbooks/](playbooks/):
-   P01 persona from zero · P02 talking-head reel · P03 short ad or sketch · P04 story or long piece · P05 storyboard to video · P06 static ads and carousels · P07 adapt a viral piece · P08 animated or stylised · P09 meme or comedy · P10 food, product, ASMR · P11 photo sets · P12 music or dance · P13 our character in place of a person (photo or video).
-2. **By stage** → [INDEX.md](INDEX.md) lists all 181 notes in order.
+   P01 persona from zero · P02 talking-head reel · P03 short ad or sketch · P04 story or long piece · P05 storyboard to video · P06 static ads and carousels · P07 adapt a viral piece · P08 animated or stylised · P09 meme or comedy · P10 food, product, ASMR · P11 photo sets · P12 music or dance · P13 our character in place of a person (photo or video) · P14 script from a remix · P15 AI UGC product clip · P16 stylised world video from a master sheet.
+2. **By stage** → [INDEX.md](INDEX.md) lists all 251 notes in order. **By theme** → [MAP-REMIX-AND-UGC.md](MAP-REMIX-AND-UGC.md) groups the 70 newest.
 3. **By problem** → the failure notes: [INDEX.md#failures-and-fixes](INDEX.md#failures-and-fixes). Each one is symptom, likely cause, one fix.
 
 To start something new, fill [templates/01-brief.md](templates/01-brief.md), then follow the playbook it points to.
@@ -35,14 +37,15 @@ To start something new, fill [templates/01-brief.md](templates/01-brief.md), the
 
 | Folder | What |
 |---|---|
-| `notes/` | 181 atomic notes in 15 folders (S0 to S10, failures, formats, routes, swap). |
-| `playbooks/` | 13 end-to-end recipes with steps, cost on our route, gates. |
-| `templates/` | 17 fill-in sheets: brief, lock card, sheet prompts, location, stills, clips, timed clip, storyboard, shot plan, reframe, QA, manifest, edit log, post plan, test card, requests to a chat model. |
-| `sources/` | One note per source (S01 to S13): what it argues, what we took, what we left, caveats. |
+| `notes/` | 251 atomic notes in 15 folders (S0 to S10, failures, formats, routes, swap). |
+| `playbooks/` | 16 end-to-end recipes with steps, cost on our route, gates. |
+| `templates/` | 23 fill-in sheets: brief, lock card, sheet prompts, location, stills, clips, timed clip, storyboard, shot plan, reframe, QA, manifest, edit log, post plan, test card, requests to a chat model, swap brief, script card, comment sheet, master sheet, prose clip, script session, UGC clip. |
+| `sources/` | One note per source (S01 to S20): what it argues, what we took, what we left, caveats. |
+| `MAP-REMIX-AND-UGC.md` | The map of the second batch: clusters, what is new, tensions, what we do not import. |
 | `tools/` | `check-prompt.mjs` (checks a timed clip prompt before you pay), `lint-notes.mjs` (keeps the notes consistent and builds the index), tests. |
 | `GHID-RO.md` | One page in Romanian for the team. |
 | `COVERAGE.md` | Where every source idea went, what was left out and why, what is missing. |
-| `TESTS.md` | 16 cheap experiments that settle the places where sources disagree. |
+| `TESTS.md` | 16 cheap experiments that settle the places where sources disagree, and a second batch of 8 (not yet in the engine's list). |
 | `ENGINE-MAP.md` | What could move into the engine later (not done). |
 
 ## How the notes are written (slip-box method)

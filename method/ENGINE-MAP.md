@@ -16,5 +16,12 @@ Built so far (12 Oct 2026, vetto-flow): a piece's page shows a proposed **recipe
 | 10 | Test cards as the form of a precedent (question, variable, pieces, result, strength) | Brand brain precedents | vetto-brand | templates/15-test-card.md |
 | 11 | Persona sheet check: how many faces; offer a one-face variant for clips | `engine/lib/characters.js` | vetto-brand | one-face-per-sheet (after TESTS 10) |
 | 12 | Native caption fonts with a one-click shortcut per font | already planned in the native-look work | vetto-design | captions-in-post |
+| 13 | Claims check for UGC-style scripts: flag first-person experience claims by an AI person ("I love", "I finally got", "I get so much attention") next to the language checker | `engine/lib/copylint.js` | vetto-brand | avatar-states-facts-not-experience (after TESTS 22) |
+| 14 | Keep the top comments of a Radar save word for word, as the script room of the piece | Radar save analysis (Spyglass has a comments tool; not wired) | vetto-flow | comments-are-the-script-room, templates/19-comment-mine.md |
+| 15 | Script card as the form of a script (premise, ladder, twist, product line, notes for the editor) next to the shot list | script screen of a piece | vetto-flow | templates/18-script-card.md |
+| 16 | Master sheet step before the clips of a stylised persona: three framings in one image, three references | `framePrompt` in `hypit-source.js` | vetto-production | master-image-sheet (after TESTS 19) |
+| 17 | A 1:1 crop overlay on the preview, so captions stay inside the square | piece page preview | vetto-design | caption-safe-square (after TESTS 24) |
+| 18 | A dissect step after a hit: the four parts plus source and audience, in one form | `engine/lib/learnings.js` | vetto-publish | dissect-the-hit |
+| 19 | Fold TESTS 17 to 24 into the first table of TESTS.md and change the counts in the engine test | `engine/lib/methodtests.js`, `engine/test/method-tests.test.js` | vetto-ops | TESTS.md second batch |
 
 **Not proposed:** a Higgsfield integration, Meta scheduling, a cost-comparison HTML, the vendor skills' command-line steps.
