@@ -29,6 +29,10 @@
 //   GET  /api/v1/lens/tensions            the latest tensions with the saves they rest on
 //   GET  /api/v1/lens/accounts            the accounts the saves come from;  GET /api/v1/lens/accounts/:key  one, with its profile
 //   GET  /api/v1/lens/ads                 the winning-ads library, strongest first (?q, ?channel, ?format, ?limit)
+// The radar widened (3 Dec 2026): suggestions built from Vetto's own data, the person's yes, a scan on demand.
+//   GET  /api/v1/lens/suggest             watch terms and accounts to propose, each with its source and check; free
+//   POST /api/v1/lens/watch               { add_terms, remove_terms, add_accounts, remove_accounts }: the kit's watch lists
+//   POST /api/v1/lens/scan                { terms?, accounts?, confirm? }: the plan and its cost; confirm: true runs it (owner)
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/brands                   { name, answers, website?, accounts? }: the brand, its onboarding, its own key
@@ -36,8 +40,8 @@
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md
 // Limits: 600 calls a minute from one address before the key is checked, 120 a minute per key. A key may have its own
 // monthly cap (memberships.api_cap_usd, lib/api-keys.js) on top of the brand's: a paid call past it answers 402.
-// Viewers read; owners and editors write. Nothing here posts or starts an ad; money is spent only by the paid scan,
-// and only on the owner's word.
+// Viewers read; owners and editors write. Nothing here posts or starts an ad; money is spent only by the paid scan and
+// a confirmed Lens scan, and only on the owner's word.
 // Cloudflare Access must let /api/v1/* through (system/CLOUDFLARE.md, the public paths): the key is the lock.
 import { Router } from 'express';
 import { one, today } from '../lib/db.js';
@@ -241,6 +245,22 @@ apiRouter.get('/api/v1/lens/tensions', wrap((req, res) => ok(res, lens.tensionLi
 apiRouter.get('/api/v1/lens/accounts', wrap((req, res) => ok(res, lens.accountList({ limit: req.query.limit }))));
 apiRouter.get('/api/v1/lens/accounts/:key', wrap((req, res) => ok(res, { account: lens.accountOne(req.params.key) })));
 apiRouter.get('/api/v1/lens/ads', wrap((req, res) => ok(res, lens.adList({ q: req.query.q, channel: req.query.channel || '', format: req.query.format || '', limit: req.query.limit }))));
+// The radar widened (3 Dec 2026): suggestions with their sources (free), the person's yes into the kit, a scan on demand.
+apiRouter.get('/api/v1/lens/suggest', wrap((req, res) => ok(res, lens.suggest())));
+apiRouter.post('/api/v1/lens/watch', wrap((req, res) => {
+  const b = req.body || {};
+  ok(res, lens.watch({ add_terms: b.add_terms, remove_terms: b.remove_terms, add_accounts: b.add_accounts, remove_accounts: b.remove_accounts }));
+}));
+// A scan spends treg money: like the paid brand scan, only the owner confirms it, within the key's own cap.
+apiRouter.post('/api/v1/lens/scan', wrap(async (req, res) => {
+  const b = req.body || {};
+  const ask = { terms: b.terms, accounts: b.accounts, confirm: b.confirm === true };
+  if (ask.confirm) {
+    if (req.member.role !== 'owner') return res.status(403).json({ ok: false, error: 'Only the brand\'s owner confirms a paid scan.' });
+    keys.guard(req.member.membership_id, lens.scanPlan(b.terms !== undefined || b.accounts !== undefined ? { terms: b.terms || [], accounts: b.accounts || [] } : null).at_most_usd);
+  }
+  ok(res, await lens.scanNow(ask));
+}));
 
 // ---------------------------------------------------------------- a new brand (lib/api-keys.js)
 apiRouter.get('/api/v1/questions', (req, res) => ok(res, { questions: keys.questions(),

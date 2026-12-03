@@ -23,7 +23,7 @@ const B1 = FEEDME_BRAND_ID;
 // The start fills brand 1's empty kit fields from scripts/brand1-kit.js once per version, so a value a person cleared later
 // stays cleared. Raise it when brand1-kit.js gains fields that stored kits should receive. The version done is the
 // brand_settings row KIT_FIELDS_KEY of brand 1 (not a kit:* row, so removeKit leaves it).
-export const KIT_FIELDS_VERSION = 4;
+export const KIT_FIELDS_VERSION = 5;
 export const KIT_FIELDS_KEY = 'kit_fields_version';
 // The default brand cap went from $30 to $200 a month (lib/spend.js). The machine `settings` key that says the brands
 // still at the old default were moved, once (migrateBrands).

@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.4.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.5.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -188,6 +188,18 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { ...brandProp, q: { type: 'string', description: 'Words to search, e.g. "meal kit"' }, channel: { type: 'string' }, format: { type: 'string' },
       limit: { type: 'integer', description: '1-25, default 10' } } },
     run: ({ brand, ...q }) => call(brand, 'GET', `/lens/ads?${new URLSearchParams(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')))}`) },
+  // the radar widened (3 Dec 2026): Vetto suggests from its own data, the person says yes, a scan runs only after a yes
+  { name: 'lens_suggest', description: 'Watch terms and TikTok accounts the radar could add, built only from Vetto\'s own data: hashtags on the rising trend videos, the brand scan (its own posts\' hashtags, its sitemap), the kit\'s territories and audience segments, the tension labels; accounts are the creators whose videos beat their follower count. Each names its sources (kind, detail, count, evidence urls or ids) and how the rising videos check it. You may phrase and rank them; never propose a term without a source. Nothing is added: ask the person, then lens_watch. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: ({ brand }) => call(brand, 'GET', '/lens/suggest') },
+  { name: 'lens_watch', description: 'Add or remove the radar\'s watch terms and followed TikTok accounts (in the brand kit), only after the person said yes to each. Answers with what is watched now. Owner or editor.',
+    inputSchema: { type: 'object', properties: { ...brandProp, add_terms: { type: 'array', items: { type: 'string' }, description: '2-60 characters each; at most 10 terms in all' },
+      remove_terms: { type: 'array', items: { type: 'string' } }, add_accounts: { type: 'array', items: { type: 'string' }, description: 'TikTok @handles; at most 10 in all' },
+      remove_accounts: { type: 'array', items: { type: 'string' } } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/lens/watch', b) },
+  { name: 'lens_scan_now', description: 'Scan TikTok now for the watched terms and accounts, or a test search of the terms/accounts given (not added). Without confirm it only answers the plan: what it would search and its cost estimate. Show that to the person; only after their yes call again with confirm: true (the owner; paid, under the brand\'s spend cap).',
+    inputSchema: { type: 'object', properties: { ...brandProp, terms: { type: 'array', items: { type: 'string' }, description: 'A test search of these instead of the watched terms' },
+      accounts: { type: 'array', items: { type: 'string' }, description: 'With terms: these @handles instead of the followed ones' }, confirm: { type: 'boolean' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/lens/scan', b) },
 
   // ---------------------------------------------------------------- a new brand, without the pages
   { name: 'vetto_brand_questions', description: 'The ten onboarding questions of a new brand: each key, the question, its options (pick their value), how many to pick, and what may be written. Ask the person these, in their words, before vetto_create_brand.',
@@ -214,7 +226,7 @@ async function handle(m) {
   if (m.method === 'initialize') {
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it.' });
+      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true.' });
   }
   if (m.method === 'ping') return reply(m.id, {});
   if (m.method === 'tools/list') return reply(m.id, { tools: TOOLS.map(({ run, ...t }) => t) });

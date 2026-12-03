@@ -1,8 +1,9 @@
 // Lens for agents (2 Dec 2026): what Lens already knows about a brand's audience, read-only, in short answers an agent can
 // use as they are (routes/api.js serves them under /api/v1/lens, tools/vetto-mcp wraps them as lens_* tools).
 // Every answer is small (a few thousand characters at most), says what it rests on (n, the window, when it was read) and
-// links each claim to its evidence (a save id, a video url). Nothing here spends money or calls Claude: it reads what the
-// radar scan, the saves' analyses, the tension runs, the account profiles and the ads library already wrote.
+// links each claim to its evidence (a save id, a video url). Nothing here calls Claude, and nothing spends money but
+// scanNow with confirm (3 Dec 2026): the rest reads what the radar scan, the saves' analyses, the tension runs, the
+// account profiles, the brand scan and the ads library already wrote; watch writes the kit's watch lists.
 import { one, all, json } from './db.js';
 import { B } from './brand-context.js';
 import * as trends from './trends.js';
@@ -12,6 +13,9 @@ import * as focus from './radar-focus.js';
 import * as brands from './brands.js';
 import * as winning from './winning.js';
 import * as library from './library.js';
+import * as scans from './brand-scan.js';
+import * as spend from './spend.js';
+import { brandCtx, saveKitGroup } from './brand-kit-store.js';
 
 const DAY = 86400;
 const cut = (t, n) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s || null; };
@@ -178,4 +182,205 @@ export function overview({ nowSec = Math.floor(Date.now() / 1000) } = {}) {
     in_focus: inFocus,
     next: 'lens_trends for what is rising now, lens_patterns for what the saves share, lens_tensions for the problems the audience lives, lens_accounts for who makes it, lens_ads for ads that won.',
   };
+}
+
+// ---------------------------------------------------------------- the radar widened (3 Dec 2026, system/LENS-MCP.md)
+// Suggested watch terms and accounts, each built from Vetto's own rows and naming them: hashtags on the rising trend
+// videos, the brand's own posts and sitemap in its latest scan, the kit's territories and audience segments, the tension
+// labels. Every suggestion carries its source (kind, detail, count, evidence) and a check against the rising videos.
+// Vetto makes no Claude call here and invents nothing: the chat may phrase and rank; only lens_watch adds (the person's yes).
+const SUGGEST_MAX = 12, ACCOUNTS_MAX = 5, EVIDENCE_MAX = 4;
+// Tags on nearly every TikTok, which say nothing of a niche.
+const NOISE_TAGS = new Set(['fyp', 'foryou', 'foryoupage', 'fy', 'fypage', 'viral', 'viralvideo', 'trending', 'trend', 'tiktok', 'tiktokviral',
+  'xyzbca', 'explore', 'explorepage', 'parati', 'capcut', 'duet', 'stitch', 'greenscreen']);
+// Sitemap sections that are site plumbing, not a subject.
+const NOISE_PATHS = new Set(['blog', 'blogs', 'news', 'about', 'help', 'support', 'legal', 'privacy', 'terms', 'careers', 'jobs', 'tag', 'tags', 'category',
+  'categories', 'author', 'authors', 'page', 'pages', 'product', 'products', 'collections', 'shop', 'store', 'account', 'login', 'cdn', 'static', 'assets',
+  'api', 'docs', 'wp content', 'search', 'cart', 'policies', 'press', 'en', 'de', 'fr', 'es', 'nl', 'it']);
+const RISING_MIN_SCORE = 1;   // more plays than the account has followers, age-weighted (SCORE_NOTE)
+const TAG_MIN_VIDEOS = 2;     // one video is not a pattern
+const SEO_MIN_PAGES = 5;
+const KIND_ORDER = ['trend_hashtag', 'scan_social', 'scan_seo', 'tension', 'kit_territory', 'kit_segment'];
+const squash = t => String(t ?? '').toLowerCase().replace(/^#/, '').replace(/[\s_-]+/g, '');
+const tagsIn = text => [...String(text ?? '').matchAll(/#([\p{L}\p{N}_]{2,60})/gu)].map(m => m[1]);
+const playsText = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// The check every term gets: the rising videos that carry it as a hashtag or say all its words in the caption.
+function checkTerm(term, rising) {
+  const sq = squash(term);
+  const words = String(term).toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = rising.filter(v => (v.hashtags || []).some(h => squash(h) === sq) || words.every(w => String(v.desc ?? '').toLowerCase().includes(w)));
+  return { rising_videos: hit.length, of: rising.length, plays: hit.reduce((n, v) => n + (v.plays || 0), 0), urls: hit.slice(0, 3).map(v => v.share_url).filter(Boolean) };
+}
+
+// (b) hashtags on at least TAG_MIN_VIDEOS rising videos: most videos, then most plays first.
+export function hashtagCandidates(rising) {
+  const by = new Map();
+  for (const v of rising) {
+    for (const tag of new Set((v.hashtags || []).map(h => String(h).toLowerCase()))) {
+      if (NOISE_TAGS.has(tag) || tag.length < 2 || tag.length > 60) continue;
+      if (!by.has(tag)) by.set(tag, []);
+      by.get(tag).push(v);
+    }
+  }
+  return [...by].filter(([, vs]) => vs.length >= TAG_MIN_VIDEOS)
+    .map(([tag, vs]) => ({ tag, vs, plays: vs.reduce((n, v) => n + (v.plays || 0), 0) }))
+    .sort((a, b) => b.vs.length - a.vs.length || b.plays - a.plays || a.tag.localeCompare(b.tag))
+    .map(e => ({ term: e.tag, source: { kind: 'trend_hashtag', detail: `#${e.tag}: tag on ${e.vs.length} of ${rising.length} rising videos, ${playsText(e.plays)} plays`,
+      count: e.vs.length, evidence: e.vs.slice(0, EVIDENCE_MAX).map(v => ({ url: v.share_url, score: round(v.score), plays: v.plays })) } }));
+}
+
+// (a) the brand's latest finished scan: hashtags on its own posts (not its ads) and its sitemap's sections. The scan keeps
+// no keyword list; the sitemap's sections are the closest SEO data it has.
+function scanCandidates() {
+  const last = one(`SELECT id FROM brand_scans WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
+  const s = last ? scans.scan(last.id, B(), { bundle: true }) : null;
+  if (!s?.bundle) return [];
+  const out = [];
+  const posts = (s.bundle.content || []).filter(c => c?.url && c.kind !== 'ad');
+  const tags = new Map();
+  for (const c of posts) {
+    for (const t of new Set(tagsIn(c.text || c.title).map(x => x.toLowerCase()))) {
+      if (NOISE_TAGS.has(t)) continue;
+      if (!tags.has(t)) tags.set(t, []);
+      tags.get(t).push(c.url);
+    }
+  }
+  for (const [t, urls] of [...tags].filter(([, u]) => u.length >= TAG_MIN_VIDEOS).sort((a, b) => b[1].length - a[1].length)) {
+    out.push({ term: t, source: { kind: 'scan_social', detail: `#${t}: on ${urls.length} of the brand's own ${posts.length} posts in scan ${s.id}`,
+      count: urls.length, evidence: [{ scan: s.id }, ...urls.slice(0, EVIDENCE_MAX).map(url => ({ url }))] } });
+  }
+  for (const e of (s.bundle.evidence || []).filter(x => x?.source === 'seo' && Array.isArray(x.data?.sections))) {
+    for (const sec of e.data.sections) {
+      const name = String(sec.path || '').replace(/^\//, '').replace(/[-_]+/g, ' ').trim();
+      if (name.length < 2 || name.length > 60 || name.startsWith('(') || NOISE_PATHS.has(name.toLowerCase()) || (sec.count || 0) < SEO_MIN_PAGES) continue;
+      out.push({ term: name, source: { kind: 'scan_seo', detail: `${sec.path}: ${sec.count} pages in the site's sitemap (scan ${s.id})`, count: sec.count,
+        evidence: [{ scan: s.id, evidence_id: e.id || null, url: e.url || null }, ...(sec.examples || []).slice(0, 2).map(p => ({ path: p }))] } });
+    }
+  }
+  return out;
+}
+
+// (a) the kit's territories (with the saves filed under each) and its audience segments short enough to search.
+function kitCandidates() {
+  const ctx = brandCtx();
+  const out = [];
+  for (const t of ctx.content?.territories || []) {
+    const term = String(t.label || t.key || '').trim();
+    if (term.length < 2 || term.length > 60) continue;
+    const saved = t.key ? all(`SELECT id, url FROM radar_items WHERE brand_id = ? AND territory = ? AND status IS NOT 'archived' ORDER BY id DESC`, B(), t.key) : [];
+    out.push({ term, source: { kind: 'kit_territory', detail: `territory "${term}" in the brand kit, ${plural(saved.length, 'save')} filed under it`,
+      count: saved.length, evidence: [{ kit: `content.territories.${t.key}` }, ...saved.slice(0, EVIDENCE_MAX).map(i => ({ id: i.id, url: i.url }))] } });
+  }
+  (ctx.audience?.segments || []).forEach((seg, i) => {
+    const term = String(seg).trim();
+    if (term.length < 2 || term.length > 60) return;
+    out.push({ term, source: { kind: 'kit_segment', detail: `audience segment in the brand kit: "${term}"`, count: 1, evidence: [{ kit: `audience.segments[${i}]` }] } });
+  });
+  return out;
+}
+
+// (a) the latest tension run's labels, each with the saves it rests on (this brand's only).
+function tensionCandidates() {
+  const r = one(`SELECT id FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
+  if (!r) return [];
+  return all('SELECT id, label, item_ids FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', r.id, B()).flatMap(t => {
+    const term = String(t.label || '').trim();
+    if (term.length < 2 || term.length > 60) return [];
+    const ids = json(t.item_ids, []).map(Number).filter(Boolean);
+    const items = ids.length ? all(`SELECT id, url FROM radar_items WHERE brand_id = ? AND id IN (${ids.map(() => '?').join(',')})`, B(), ...ids) : [];
+    return [{ term, source: { kind: 'tension', detail: `tension "${term}", found in ${plural(items.length, 'save')}`, count: items.length,
+      evidence: [{ tension: t.id }, ...items.slice(0, EVIDENCE_MAX).map(i => ({ id: i.id, url: i.url }))] } }];
+  });
+}
+
+// (c) the creators whose videos beat their follower count, by their best score; those already followed left out.
+export function accountCandidates(rows, followed = []) {
+  const skip = new Set(followed.map(h => h.toLowerCase()));
+  const by = new Map();
+  for (const v of rows) {
+    const h = trends.handleOf(v.author);
+    if (!h || skip.has(h.toLowerCase()) || v.score < RISING_MIN_SCORE) continue;
+    if (!by.has(h)) by.set(h, []);
+    by.get(h).push(v);
+  }
+  return [...by].map(([handle, vs]) => ({ handle, vs, best: Math.max(...vs.map(v => v.score)), plays: vs.reduce((n, v) => n + (v.plays || 0), 0) }))
+    .sort((a, b) => b.best - a.best || b.plays - a.plays)
+    .slice(0, ACCOUNTS_MAX)
+    .map(e => ({ handle: e.handle, url: `https://www.tiktok.com/@${e.handle}`, followers: e.vs[0].followers ?? null, best_score: round(e.best), videos: e.vs.length, plays: e.plays,
+      source: { kind: 'trend_creator', detail: `@${e.handle}: best video ${round(e.best, 1)}× its followers, ${plural(e.vs.length, 'rising video')}, ${playsText(e.plays)} plays`,
+        count: e.vs.length, evidence: e.vs.slice(0, EVIDENCE_MAX).map(v => ({ url: v.share_url, score: round(v.score), plays: v.plays })) } }));
+}
+
+export function suggest({ nowSec = Math.floor(Date.now() / 1000) } = {}) {
+  const watching = trends.planned();
+  const have = new Set(watching.terms.map(squash));
+  // the rising videos: the radar's last 30 days (this brand's only) scoring at least RISING_MIN_SCORE, best first
+  const rows = trends.radar({ nowSec, limit: Infinity });
+  const rising = rows.filter(v => v.score >= RISING_MIN_SCORE);
+  const merged = new Map();
+  for (const c of [...hashtagCandidates(rising), ...scanCandidates(), ...tensionCandidates(), ...kitCandidates()]) {
+    const k = squash(c.term);
+    if (!k || have.has(k)) continue;
+    if (merged.has(k)) merged.get(k).sources.push(c.source);
+    else merged.set(k, { term: c.term, sources: [c.source] });
+  }
+  const kind = x => Math.min(...x.sources.map(s => KIND_ORDER.indexOf(s.kind)));
+  const most = x => Math.max(...x.sources.map(s => s.count));
+  const terms = [...merged.values()].map(x => ({ ...x, check: checkTerm(x.term, rising) }))
+    .sort((a, b) => b.check.rising_videos - a.check.rising_videos || b.check.plays - a.check.plays || kind(a) - kind(b) || most(b) - most(a))
+    .slice(0, SUGGEST_MAX)
+    .map(x => (x.check.rising_videos ? x : { ...x, check: { ...x.check, untested: 'No rising video carries it yet: lens_scan_now with this term is its test search.' } }));
+  return {
+    watching: { terms: watching.terms, accounts: watching.accounts },
+    rising_videos: rising.length,
+    rule: 'Each suggestion names the Vetto data it rests on (sources) and how the rising videos check it (check). Nothing is added until the person says yes: then lens_watch.',
+    terms,
+    accounts: accountCandidates(rows, watching.accounts),
+    ...(terms.length ? {} : { empty: 'No source for a term yet: run the brand scan (vetto_scan_start), fill the kit\'s territories, or scan the typed terms first.' }),
+  };
+}
+
+// The person's yes: add or remove watch terms and followed accounts in the brand kit. Answers with what is watched now.
+export function watch({ add_terms = [], remove_terms = [], add_accounts = [], remove_accounts = [] } = {}) {
+  const arr = v => (Array.isArray(v) ? v : v ? [v] : []);
+  const bad = arr(add_accounts).filter(h => !trends.handleOf(h));
+  if (bad.length) throw Object.assign(new Error(`Not a TikTok @handle: ${bad.slice(0, 3).join(', ')}.`), { status: 400 });
+  const now = trends.planned();
+  const dropT = new Set(arr(remove_terms).map(t => String(t).trim().toLowerCase()));
+  const dropA = new Set(arr(remove_accounts).map(h => trends.handleOf(h).toLowerCase()));
+  const wantT = [...now.terms.filter(t => !dropT.has(t.toLowerCase())), ...arr(add_terms)];
+  const wantA = [...now.accounts.filter(h => !dropA.has(h.toLowerCase())), ...arr(add_accounts)];
+  const terms = trends.cleanTerms(wantT), accounts = trends.cleanAccounts(wantA);
+  saveKitGroup(B(), 'content', { ...brandCtx().content, watch_terms: terms, watch_accounts: accounts });
+  return { watching: { terms, accounts },
+    ...(terms.length < wantT.length || accounts.length < wantA.length ? { not_added: `Duplicates, terms outside 2-60 characters, or past the limit (${trends.MAX_WATCH_TERMS} terms, ${trends.MAX_WATCH_ACCOUNTS} accounts) were left out.` } : {}),
+    next: 'The daily scan searches these; lens_scan_now shows what a scan now would cost.' };
+}
+
+// A scan on demand. The plan: the calls and what they cost. terms / accounts: a test search of those instead of the
+// watched ones (nothing is added to the kit).
+export function scanPlan(only = null) {
+  const p = trends.planned(only);
+  const calls = p.terms.length + p.accounts.length;
+  const sub = spend.status().sub.trend;
+  return { would_search: p.terms, would_follow: p.accounts.map(h => `@${h}`), calls,
+    estimate_usd: round(calls * trends.CALL_USD, 4), at_most_usd: round(calls * trends.MAX_CALL_USD, 4),
+    price: `$${trends.CALL_USD} a call at treg's catalog price (3 Dec 2026), never more than $${trends.MAX_CALL_USD}`,
+    trend_month: { spent_usd: round(sub.spent, 4), cap_usd: sub.cap }, search_on: trends.enabled() };
+}
+// Without confirm: only the plan. With confirm: true, the scan, under the spend guard (trends.scan asks it before each call).
+// setScanFetcher: the tests' stand-in for treg, like brand-scan.js setRunner (no test reaches the network).
+let scanFetch = null;
+export const setScanFetcher = f => { scanFetch = f; };
+export async function scanNow({ terms, accounts, confirm = false } = {}, fetcher = scanFetch || fetch) {
+  const only = terms !== undefined || accounts !== undefined ? { terms: terms || [], accounts: accounts || [] } : null;
+  const plan = scanPlan(only);
+  if (!plan.calls) throw Object.assign(new Error('Nothing to search: add a watch term or an account (lens_watch), or name terms for a test search.'), { status: 400 });
+  if (confirm !== true) return { plan, confirm: 'Show the person the estimate; after their yes, call again with confirm: true.' };
+  const r = await trends.scan('manual', fetcher, new Date(), only);
+  return { plan, ran: { terms: r.terms, accounts: r.accounts, videos: r.videos, cost_usd: round(r.costUsd, 4), stopped: r.stopped,
+    errors: r.errors.slice(0, 5), runs: r.runs.map(x => ({ term: x.term, videos: x.videos, cost_usd: round(x.costUsd, 4), ok: x.ok })) },
+    next: 'lens_trends for what it found; lens_suggest for the terms and accounts it points to.' };
 }

@@ -19,6 +19,7 @@ const { createApp } = await import('../server.js');
 const { one, run, token } = await import('../lib/db.js');
 const scans = await import('../lib/brand-scan.js');
 const writer = await import('../lib/prompts/stage.js');
+const lens = await import('../lib/lens-api.js');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP_DIR = path.join(HERE, '..', '..', 'tools', 'vetto-mcp');
 const MCP = path.join(MCP_DIR, 'server.mjs');
@@ -103,7 +104,7 @@ function seedLens(brandId) {
   return { saves, foreign, other };
 }
 
-test('one version: the server, its package.json and the README say 0.4.0', async () => {
+test('one version: the server, its package.json and the README say 0.5.0', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
   const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
   const s = mcp({ VETTO_KEYS: `feedme=${key}` });
@@ -122,7 +123,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 33);
+    assert.equal(names.length, 36);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -239,8 +240,74 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const ad = await L('lens_ads', { q: 'pizza' });
     assert.equal(ad.matched, 0, 'no library in a fresh engine: an empty answer, not an error');
 
+    // the radar widened: suggestions with their sources, the person's yes, a scan's plan, then the scan on a fake treg
+    const sg = await L('lens_suggest', {});
+    const tension = sg.terms.find(x => x.term === 'No time to cook');
+    assert.equal(tension.sources[0].kind, 'tension');
+    assert.deepEqual(tension.sources[0].evidence.filter(e => e.id).map(e => e.id), seeded.saves, 'a tension cites this brand\'s saves only');
+    assert.deepEqual(sg.accounts.map(a => a.handle), ['small', 'big'], 'creators by best score; another brand\'s never');
+    assert.match(sg.accounts[0].source.detail, /^@small: best video/);
+    await assert.rejects(L('lens_watch', { add_accounts: ['not a handle!'] }), /Not a TikTok @handle/);
+    const w = await L('lens_watch', { add_terms: ['weeknight dinners'], add_accounts: ['@small'] });
+    assert.ok(w.watching.terms.includes('weeknight dinners'));
+    assert.deepEqual(w.watching.accounts, ['small']);
+    assert.ok(!(await L('lens_suggest', {})).accounts.some(a => a.handle === 'small'), 'a followed account is not suggested again');
+    const plan = await L('lens_scan_now', {});
+    assert.equal(plan.plan.calls, w.watching.terms.length + 1);
+    assert.deepEqual(plan.plan.would_follow, ['@small']);
+    assert.equal(plan.ran, undefined, 'without confirm nothing runs');
+    const aweme = (id, author) => ({ aweme_id: id, create_time: Math.floor(Date.now() / 1000) - 3600, desc: 'pasta #weeknight', share_url: `https://www.tiktok.com/@${author}/video/${id}`,
+      author: { unique_id: author, follower_count: 2000 }, statistics: { play_count: 9000 }, text_extra: [{ hashtag_name: 'weeknight' }] });
+    const calls = [];
+    lens.setScanFetcher(async url => {
+      calls.push(url);
+      const body = url.includes('unique_id=') ? { data: { aweme_list: [aweme('501', 'small')] } } : { data: { search_item_list: [{ aweme_info: aweme(`6${calls.length}`, 'cook') }] } };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'X-Treg-Cost-Micro': '1000' } });
+    });
+    process.env.TREG_TOKEN = 'test-token';
+    try {
+      const ran = await L('lens_scan_now', { confirm: true });
+      assert.equal(ran.ran.accounts, 1);
+      assert.equal(ran.ran.terms, w.watching.terms.length);
+      assert.ok(ran.ran.runs.some(r => r.term === '@small' && r.videos === 1));
+      assert.ok(calls.some(u => u.includes('tiktok-app-v3-fetch-user-post-videos?unique_id=small')));
+    } finally { delete process.env.TREG_TOKEN; lens.setScanFetcher(null); }
+    assert.ok((await L('lens_trends', { limit: 25 })).videos.some(v => v.url === 'https://www.tiktok.com/@small/video/501'), 'the followed account\'s video is on the radar');
+
     assert.deepEqual(names.filter(n => !used.has(n)), [], 'every tool was called');
   } finally { s.close(); }
+});
+
+// The suggestion rule (3 Dec 2026): a hashtag on more rising videos ranks first and cites those videos; a tag on one
+// video, a noise tag, and every row of another brand (however big) never count. Runs after the test above (seedLens).
+test('lens_suggest ranks hashtags by the rising videos that carry them, cites them, and never reads another brand', async () => {
+  const now = Math.floor(Date.now() / 1000), DAY = 86400;
+  const other = one(`SELECT id FROM brands WHERE slug = 'lens-other'`).id;
+  const url = id => `https://www.tiktok.com/@c${id}/video/${id}`;
+  const video = (b, id, tags, plays) => {
+    run(`INSERT INTO trend_videos (brand_id, id, author, followers, "desc", hashtags, created_at, share_url, first_term, first_seen) VALUES (?, ?, ?, 1000, 'x', ?, ?, ?, 'quick dinner', ?)`,
+      b, id, `c${id}`, JSON.stringify(tags), now - DAY, url(id), now - DAY);
+    run('INSERT INTO trend_snapshots (brand_id, video_id, plays, followers, taken_at) VALUES (?, ?, ?, 1000, ?)', b, id, plays, now - DAY);
+  };
+  video(1, '21', ['CheapEats', 'fyp'], 50000);
+  video(1, '22', ['cheapeats', 'mealprep'], 40000);
+  video(1, '23', ['cheapeats', 'mealprep'], 30000);
+  video(1, '24', ['onlyonce'], 9e6);
+  video(1, '25', ['flop', 'mealprep'], 10);   // not rising (score under 1): its tags do not count
+  for (const id of ['31', '32', '33', '34', '35']) video(other, id, ['mealprep', 'theirtag'], 1e8);
+  const r = await (await api('/lens/suggest')).json();
+  assert.equal(r.ok, true);
+  assert.equal(r.terms[0].term, 'cheapeats', 'the tag on the most rising videos first');
+  const [first, second] = r.terms.filter(t => t.sources.some(s => s.kind === 'trend_hashtag'));
+  assert.deepEqual([first.term, second.term], ['cheapeats', 'mealprep']);
+  assert.deepEqual(first.sources[0].evidence.map(e => e.url).sort(), [url('21'), url('22'), url('23')]);
+  assert.match(first.sources[0].detail, /^#cheapeats: tag on 3 of \d+ rising videos, 120K plays$/);
+  assert.equal(first.sources[0].count, 3);
+  assert.equal(first.check.rising_videos, 3);
+  assert.equal(second.sources[0].count, 2, 'another brand\'s five videos with the tag are not counted');
+  assert.deepEqual(second.sources[0].evidence.map(e => e.url).sort(), [url('22'), url('23')]);
+  for (const t of ['fyp', 'onlyonce', 'flop', 'theirtag']) assert.ok(!r.terms.some(x => x.term === t), `${t} is not suggested`);
+  assert.ok(!r.accounts.some(a => /^c3\d$/.test(a.handle)), 'another brand\'s creators are never suggested');
 });
 
 test('a long stage comes as an outline, and a part in full', async () => {

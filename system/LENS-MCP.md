@@ -24,3 +24,20 @@ Lens as a standalone MCP: what our audience already sees, in answers an agent ca
   Hashtag terms (b): proposed for the user's approval, never added by themselves. Install line at `/api/v1/mcp/install.sh`. Name "Lens" kept for now.
 - Every suggestion Vetto makes (terms, accounts, anything) is built from Vetto's own data, names that source, and is checked by a Vetto tool
   (e.g. one test search with its plays and score) before the user sees it. Claude may phrase and rank; it never invents a suggestion without a source.
+
+## Built (3 Dec 2026, PR 3: the radar widened, MCP 0.5.0)
+- Three tools: `lens_suggest` (free), `lens_watch` (owner or editor, writes the kit), `lens_scan_now` (without `confirm` only the plan and
+  its cost; with `confirm: true` it runs, the owner only, like the paid brand scan, under the spend guard and the key's own cap).
+- Sources of a suggested term, each with kind, detail, count and evidence: `trend_hashtag` (a tag on at least 2 rising videos; rising = score
+  at least 1), `scan_social` (a tag on at least 2 of the brand's own posts in its latest scan), `scan_seo` (a sitemap section of at least
+  5 pages: the scan keeps no keyword list, so the sitemap is its SEO data), `tension` (a label of the latest run, with its saves),
+  `kit_territory` (with the saves filed under it), `kit_segment` (only when 60 characters or less). Noise tags (fyp, viral…) and site
+  plumbing (blog, about…) are left out.
+- The check every term gets, free: the rising videos that carry it as a tag or say its words in the caption, with their plays. Terms are
+  ranked by that check, then by source (rising hashtags first). A term no rising video carries yet is still shown, marked `untested`,
+  with `lens_scan_now { terms }` as its test search (a search of those terms only, nothing added to the kit). No Claude call in Vetto.
+- Accounts: the top 5 creators of the last 30 days by their best score (at least 1), the followed ones left out. Followed accounts are
+  `content.watch_accounts` in the kit (at most 10 handles; kit-fields version 5). The scan, daily and on demand, reads each one's latest
+  videos with `tikhub.x.tiktok-app-v3-fetch-user-post-videos` ($0.001 a call at treg's catalog price, route cap $0.01), kept under the
+  term "@handle". Accounts alone are enough for the daily scan to run.
+- The estimate is calls × $0.001, with calls × $0.01 as the most it can cost.

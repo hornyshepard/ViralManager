@@ -10,8 +10,14 @@ import { guard, SpendCapError } from './spend.js';
 import * as ledger from './ledger.js';
 
 export const TREND_TOOL = 'tikhub.tiktok.search.videos';
+// Followed accounts (3 Dec 2026, system/LENS-MCP.md): one call per account for its latest videos. Catalog price on 3 Dec
+// 2026: $0.001 a call for both tools; the route cap below (X-Treg-Route-Max-Cost) is what one call may cost at most.
+export const ACCOUNT_TOOL = 'tikhub.x.tiktok-app-v3-fetch-user-post-videos';
+export const CALL_USD = 0.001;
+export const MAX_CALL_USD = 0.01;
 export const TREND_PER_TERM = 20;
 export const MAX_WATCH_TERMS = 10;
+export const MAX_WATCH_ACCOUNTS = 10;
 export const HALF_LIFE_DAYS = 7;
 export const MIN_FOLLOWERS = 1000;
 
@@ -24,11 +30,17 @@ const str = v => (typeof v === 'string' && v ? v : null);
 // below are kept.
 export function parseSearch(json) {
   const list = json?.data?.search_item_list;
-  if (!Array.isArray(list)) return [];
+  return Array.isArray(list) ? parseAwemes(list.map(item => item?.aweme_info)) : [];
+}
+// An account's latest videos (ACCOUNT_TOOL): data.aweme_list[], the same video objects as the search's.
+export function parsePosts(json) {
+  const list = json?.data?.aweme_list;
+  return Array.isArray(list) ? parseAwemes(list) : [];
+}
+function parseAwemes(list) {
   const out = [];
   const seen = new Set();
-  for (const item of list) {
-    const a = item?.aweme_info;
+  for (const a of list) {
     const id = str(a?.aweme_id);
     const created = num(a?.create_time);
     if (!a || !id || created === null || a.is_ads === true || seen.has(id)) continue;
@@ -63,6 +75,22 @@ export function outperformance(v, nowSec) {
   return v.plays / Math.max(v.followers ?? 0, MIN_FOLLOWERS) * 0.5 ** (ageDays / HALF_LIFE_DAYS);
 }
 
+// A followed account: a TikTok @handle, without the @ or the profile url around it; '' when it is not one.
+export function handleOf(v) {
+  const h = String(v ?? '').trim().replace(/^https?:\/\/(www\.)?tiktok\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  return /^[\w.]{2,30}$/.test(h) ? h : '';
+}
+// Handles, case-insensitive duplicates dropped, at most MAX_WATCH_ACCOUNTS.
+export function cleanAccounts(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    const h = handleOf(x);
+    if (h && !out.some(o => o.toLowerCase() === h.toLowerCase())) out.push(h);
+    if (out.length === MAX_WATCH_ACCOUNTS) break;
+  }
+  return out;
+}
+
 // Trimmed, case-insensitive duplicates dropped, 2-60 characters each, at most MAX_WATCH_TERMS.
 export function cleanTerms(list) {
   const out = [];
@@ -88,8 +116,16 @@ export class TregError extends Error {
 // One treg call. region is the caller's (the brand's market), never a constant here.
 export async function searchTrend({ token, term, region, idempotencyKey }, fetcher = fetch) {
   const url = `${process.env.TREG_BASE_URL || 'https://treg.to'}/call/${TREND_TOOL}?keyword=${encodeURIComponent(term)}${region ? `&region=${encodeURIComponent(region)}` : ''}&count=${TREND_PER_TERM}&sort_type=0`;
+  return callTreg(url, { token, idempotencyKey }, fetcher, parseSearch);
+}
+// A followed account's latest videos, one treg call.
+export async function accountVideos({ token, handle, region, idempotencyKey }, fetcher = fetch) {
+  const url = `${process.env.TREG_BASE_URL || 'https://treg.to'}/call/${ACCOUNT_TOOL}?unique_id=${encodeURIComponent(handle)}${region ? `&region=${encodeURIComponent(region)}` : ''}&count=${TREND_PER_TERM}&sort_type=0`;
+  return callTreg(url, { token, idempotencyKey }, fetcher, parsePosts);
+}
+async function callTreg(url, { token, idempotencyKey }, fetcher, parse) {
   const res = await fetcher(url, {
-    headers: { 'X-Treg-Token': token, 'Idempotency-Key': idempotencyKey, 'X-Treg-Route-Max-Cost': '0.01', accept: 'application/json' },
+    headers: { 'X-Treg-Token': token, 'Idempotency-Key': idempotencyKey, 'X-Treg-Route-Max-Cost': String(MAX_CALL_USD), accept: 'application/json' },
     signal: AbortSignal.timeout(30000),
   });
   const micro = Number(res.headers.get('X-Treg-Cost-Micro') ?? 0);
@@ -99,7 +135,7 @@ export async function searchTrend({ token, term, region, idempotencyKey }, fetch
   if (!res.ok) throw new TregError({ status: res.status, message: `treg answered HTTP ${res.status}: ${text.slice(0, 200)}`, costUsd, callId });
   let body;
   try { body = JSON.parse(text); } catch { throw new TregError({ status: 502, message: 'treg answer is not JSON', costUsd, callId }); }
-  return { videos: parseSearch(body), costUsd, callId };
+  return { videos: parse(body), costUsd, callId };
 }
 
 export function ensureTables(d) {
@@ -141,41 +177,51 @@ function keepVideos(brandId, term, videos, at) {
   });
 }
 
-// The current brand's watch terms, one treg search each. The cap is asked before every term; a call that fails still
-// records what it cost. stopped: 'cap' (a term was not run), 'no_token', 'no_terms', or null. `now` is the clock of the
-// caller (the scheduler passes its own), used for the day in the Idempotency-Key and for the stored times. A daily scan's
-// key is one per brand, day and term, so a retry is not paid twice; each manual scan gets its own run id in the key
-// (product ruling), so a second Scan now on the same day is a new search, not the first one's replay.
-export async function scan(trigger = 'daily', fetcher = fetch, now = new Date()) {
-  const out = { terms: 0, videos: 0, costUsd: 0, stopped: null, errors: [] };
+// The current brand's watch terms, one treg search each, then its followed accounts (content.watch_accounts, 3 Dec
+// 2026), one call each for their latest videos, kept like a search's under the term "@handle". The cap is asked before
+// every call; a call that fails still records what it cost. stopped: 'cap' (a call was not made), 'no_token', 'no_terms'
+// (no term and no account), or null. `now` is the clock of the caller (the scheduler passes its own), used for the day in
+// the Idempotency-Key and for the stored times. A daily scan's key is one per brand, day and term, so a retry is not paid
+// twice; each manual scan gets its own run id in the key (product ruling), so a second Scan now on the same day is a new
+// search, not the first one's replay. only: { terms, accounts } searches those instead of the kit's (a test search from
+// lens_scan_now; the kit is not changed). runs: one line per call made.
+export function planned(only = null) {
+  const c = brandCtx().content || {};
+  return { terms: cleanTerms(only ? only.terms : c.watch_terms), accounts: cleanAccounts(only ? only.accounts : c.watch_accounts) };
+}
+export async function scan(trigger = 'daily', fetcher = fetch, now = new Date(), only = null) {
+  const out = { terms: 0, accounts: 0, videos: 0, costUsd: 0, stopped: null, errors: [], runs: [] };
   const token = process.env.TREG_TOKEN;
   if (!token) return { ...out, stopped: 'no_token' };
   const ctx = brandCtx();
-  const terms = cleanTerms(ctx.content?.watch_terms);
-  if (!terms.length) return { ...out, stopped: 'no_terms' };
+  const { terms, accounts } = planned(only);
+  if (!terms.length && !accounts.length) return { ...out, stopped: 'no_terms' };
   const brandId = B();
   const region = ctx.market?.country || undefined;
   const at = Math.floor(now.getTime() / 1000);
   const utcDay = now.toISOString().slice(0, 10);
   const runKey = trigger === 'manual' ? `:${crypto.randomUUID()}` : '';
-  for (const term of terms) {
+  const jobs = [...terms.map(term => ({ term, tool: TREND_TOOL, call: k => searchTrend({ token, term, region, idempotencyKey: k }, fetcher) })),
+    ...accounts.map(h => ({ term: `@${h}`, tool: ACCOUNT_TOOL, account: true, call: k => accountVideos({ token, handle: h, region, idempotencyKey: k }, fetcher) }))];
+  for (const { term, tool, account, call } of jobs) {
     try { guard('trend'); } catch (e) {
       if (e instanceof SpendCapError) { out.stopped = 'cap'; break; }
       throw e;
     }
-    out.terms++;
+    out[account ? 'accounts' : 'terms']++;
     const idempotencyKey = `trend:${brandId}:${utcDay}:${trigger}${runKey}:${encodeURIComponent(term)}`;
     // Each scan row is also a ledger cost event, keyed to the row so it is written once.
     const row = (ok, videos, costUsd, callId, error) => {
       const id = Number(run(
         `INSERT INTO trend_scans (brand_id, term, trigger, tool, call_id, videos, cost_usd, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        brandId, term, trigger, TREND_TOOL, callId, videos, costUsd, ok, error, at).lastInsertRowid);
+        brandId, term, trigger, tool, callId, videos, costUsd, ok, error, at).lastInsertRowid);
       ledger.record({ vetto: true }, { kind: 'cost', action: 'trend_scan', subject: { type: 'trend_scan', id }, dedupeKey: `trend_scans:${id}`,
-        payload: { task: 'trend_scan', usd: costUsd, term, tool: TREND_TOOL, videos, ok: Boolean(ok) } });
+        payload: { task: 'trend_scan', usd: costUsd, term, tool, videos, ok: Boolean(ok) } });
+      out.runs.push({ term, tool, videos, costUsd, ok: Boolean(ok) });
     };
     let r;
     try {
-      r = await searchTrend({ token, term, region, idempotencyKey }, fetcher);
+      r = await call(idempotencyKey);
       keepVideos(brandId, term, r.videos, at);
       row(1, r.videos.length, r.costUsd, r.callId, null);
       out.videos += r.videos.length;

@@ -121,9 +121,11 @@ async function brandWork(now, deps = {}) {
       deps.onDaily?.(job);
     }
   } catch (e) { log(currentBrand().slug, 'daily set failed:', e.message); }
-  // trend radar, once a day (UTC): the day is recorded before the paid scan, so a crash cannot run it twice
+  // trend radar, once a day (UTC): the day is recorded before the paid scan, so a crash cannot run it twice. Followed
+  // accounts alone are enough to scan (3 Dec 2026).
   const utcDay = now.toISOString().slice(0, 10);
-  if (trends.enabled() && trends.cleanTerms(brandCtx().content?.watch_terms).length && bget('last_trend_scan_day') !== utcDay) {
+  const watched = trends.planned();
+  if (trends.enabled() && (watched.terms.length || watched.accounts.length) && bget('last_trend_scan_day') !== utcDay) {
     bset('last_trend_scan_day', utcDay);
     try {
       const r = await trends.scan('daily', deps.trendFetch, now);

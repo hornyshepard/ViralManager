@@ -104,6 +104,8 @@ export const SCHEMA = {
     } }, 20),
     native_share: { type: 'number', min: 0, max: 1, default: 0.9 },
     watch_terms: list(short('A TikTok search term the trend radar watches, 2-60 characters', 'desk setup', { min: 2, max: 60 }), 10, { default: [] }),
+    // 3 Dec 2026: TikTok accounts the radar follows (their latest videos each scan), added by a person, never by themselves.
+    watch_accounts: list(short('A TikTok @handle the trend radar follows, without @', 'deskcreator', { pattern: /^[\w.]{2,30}$/ }), 10, { default: [] }),
     daily_options: { type: 'number', min: 0, max: 5, default: 0 },   // carousels in the daily set; 0 is no daily set. Readers use Math.round.
   },
   goal: {
