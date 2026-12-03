@@ -47,6 +47,8 @@ count_real() {
   while IFS= read -r line; do
     if [[ "$line" == "Only in $real"* ]]; then
       rest="${line#Only in }"; f="${rest%%: *}/${rest#*: }"
+      # an empty folder: git cannot hold it, so it is not a difference
+      if [ -d "$f" ] && [ -z "$(find "$f" -type f ! -name .DS_Store -print -quit)" ]; then continue; fi
       top="$(git -C "$(dirname "$f")" rev-parse --show-toplevel 2>/dev/null || true)"
       if [ -n "$top" ] && git -C "$top" check-ignore -q "$f" 2>/dev/null; then continue; fi
     fi
