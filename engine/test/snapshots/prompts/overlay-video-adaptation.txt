@@ -84,7 +84,7 @@ kb_refs (array of knowledge-base ids the words are built on).
       "style": "pink"
     }
   ],
-  "cta": "Stop scrolling. Just eat.",
+  "cta": "[demo] the end line.",
   "caption": "[demo] the thumb decides. #FeedMe",
   "fit_note": "",
   "kb_refs": [

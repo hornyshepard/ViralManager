@@ -75,7 +75,7 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
           end_state: '[demo] Sam close to the cone, grinning, the fridge closed behind him' },
       ],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
-      caption: level === 'human' ? first : `${first} #FeedMe`, cta: level === 'human' ? '' : 'Stop scrolling. Just eat.',
+      caption: level === 'human' ? first : `${first} ${'#' + ctx.core.name.replace(/[^\p{L}\p{N}]/gu, '')}`, cta: level === 'human' ? '' : '[demo] the end line.',
     }, d, kbNotes, cast);
   }
   const mascotName = (shotlist.mascotOf(ctx)?.name || '');
@@ -127,7 +127,7 @@ export async function writeOverlay({ brand, kind, duration, images = [], adaptat
     return cleanOverlay({ title: `[demo] ${adaptation?.title || `Your ${kind}`}`,
       beats: [{ start: 0.2, end: Math.min(3, duration - 2), text: adaptation?.hook || '[demo] The fridge won\'t decide.' },
         { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: level === 'human' ? '[demo] same every night.' : '[demo] SWIPE. EAT.', style: 'pink' }],
-      cta: level === 'human' ? '' : 'Stop scrolling. Just eat.', caption: level === 'human' ? '[demo] the fridge decides.' : '[demo] the thumb decides. #FeedMe' }, duration, kbNotes);
+      cta: level === 'human' ? '' : '[demo] the end line.', caption: level === 'human' ? '[demo] the fridge decides.' : `[demo] the thumb decides. ${'#' + ctx.core.name.replace(/[^\p{L}\p{N}]/gu, '')}` }, duration, kbNotes);
   }
   const r = await ask(`${RULEBOOK(ctx)}
 ${brand}
@@ -297,7 +297,7 @@ export async function writeVariants({ brand, axis, count = 3, note = '', parent,
         anchor: '[demo] the sign-up voucher', anchor_words: `€${voucherAt(i)}` }
       : { title: name(i), beats: timing.map((b, k) => ({ start: b.start, end: b.end, style: b.style,
         text: `[demo] ${spec.label.toLowerCase()} ${i + 1}: ${(own[k]?.text || 'swipe. eat.').replace(/^\[demo\]\s*/, '')}` })),
-      cta: parent?.cta || 'Stop scrolling. Just eat.', caption: `[demo] variant ${i + 1}. #FeedMe`, variant_note: notes[i % Math.max(1, notes.length)] || '',
+      cta: parent?.cta || '[demo] the end line.', caption: `[demo] variant ${i + 1}. ${'#' + ctx.core.name.replace(/[^\p{L}\p{N}]/gu, '')}`, variant_note: notes[i % Math.max(1, notes.length)] || '',
       anchor: '[demo] the swipe', anchor_words: '[demo] swipe' })));
   }
   const timed = own.map(b => `  ${b.start}-${b.end} s (${accent(b.style)}): "${b.text}"`).join('\n') || '  -';

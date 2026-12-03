@@ -68,7 +68,7 @@ export const defaultTarget = () => brandCtx().links?.target || brief().site;
 
 export function create({ name, question, outcome, value_each } = {}, userId = null) {
   const n = text(name, 80);
-  if (!n) throw new Error('Give the experiment a name, e.g. "Shop · Hongry Royalty".');
+  if (!n) throw new Error('Give the experiment a name, e.g. "Shop · first week".');
   const id = Number(run(`INSERT INTO experiments (brand_id, name, question, outcome, value_each, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
     B(), n, text(question, 300), text(outcome, 60) || 'Purchase intent', num(value_each), userId).lastInsertRowid);
   linksOn();

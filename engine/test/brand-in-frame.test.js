@@ -145,7 +145,7 @@ test('the shot list prompt follows the branding level: a branded one names the a
     assert.equal(h.cta, '');
     assert.doesNotMatch(h.caption, /#FeedMe/);
     const b = await claude.writeScript({ concept: { hook: 'Five people. One order.' }, brand: 'rulebook' });
-    assert.equal(b.cta, 'Stop scrolling. Just eat.');
+    assert.equal(b.cta, '[demo] the end line.');
     assert.match(b.caption, /#FeedMe/);
   } finally { modes.claude = was; }
 });

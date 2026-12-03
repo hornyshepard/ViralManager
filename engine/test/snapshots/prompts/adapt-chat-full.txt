@@ -285,7 +285,7 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
       }
     ],
     "caption": "[demo] the thumb decides. #feedme",
-    "cta": "just eat.",
+    "cta": "[demo] the end line.",
     "pacing": {
       "duration_s": 10,
       "cuts": 3,
