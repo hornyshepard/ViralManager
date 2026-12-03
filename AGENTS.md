@@ -3,6 +3,7 @@
 Vetto builds the digital persona of a brand and turns it into organic and paid content. This month it is judged on one proof with FeedMe: **1,500 downloads by 31 Oct 2026**.
 
 ## Read this first
+0. `VETTO.md`: the charter of the product (what Vetto is, its principles, stages, formats, what is frozen and what is still open). Every agent follows it; it wins over older notes. Changes to it go through a PR, approved by Dumitru.
 1. `.claude/board/REGULI.md`: the team rules. `.claude/board/DECIZII.md`: every decision by Dumitru and Alina, dated. `.claude/board/STARE.md`: state of the platform. These live on the main checkout only (not in git); the team memory is in `~/.claude/projects/-Users-dumitrubabara-Downloads-ViralManager/memory/`.
 2. The old snapshot of that history (`cursor-context/`: decisions, state, chat transcripts, PRs, memory, agent boards) was removed from `main` in Nov 2026. It is under the git tag `feedme-legacy-2026-11`.
 3. `.cursor/rules/vetto.mdc`: the hard rules (secrets, money, main, language).
