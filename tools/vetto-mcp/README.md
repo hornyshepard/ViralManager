@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.5.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.6.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -8,41 +8,29 @@ remembers it and speaks up about what it sees. Vetto never posts anything or sta
 One file, no dependencies: Node 18 or later. It talks to Vetto's brand API (`/api/v1`) over HTTPS and to Claude over
 stdio.
 
-## Start in five minutes
+## Start in one line
 
-### 1. An account and a key
+```bash
+curl -fsSL https://staging.vetto.world/api/v1/mcp/install.sh | sh
+```
 
-1. Someone at Vetto invites you on **People** (your work email; to your own brand, or to theirs with a role). Open
-   the email, sign in with the code Vetto sends, and set up your account.
-2. In the brand, open **Signal → Experiments → Claude's key** and press **Make my key**. The key opens that one brand
-   as you: an owner or an editor writes, a viewer reads. Making a new key ends the old one (and your iPhone Shortcut
-   for that brand, if you have one).
-3. The brand's slug is in Vetto's address: `https://staging.vetto.world/b/<slug>/…`.
+It puts the server in `~/.vetto` and sets Vetto up in every app it finds: Claude Code (with the Vetto skill), Claude
+Desktop and Cursor, with the Lens tools (`VETTO_TOOLS=lens`). Node 18 or later. Then open the app (restart a desktop
+app first) and say *"Vetto, sign me up"*: Claude asks for your email, Vetto emails a 6-digit code, and Claude makes
+your account and your brand (`vetto_signup`, `vetto_verify`). No key to copy: the server keeps it.
 
-Staging (`https://staging.vetto.world`) is the test copy, with its own data. Use it until the Vetto team says
-otherwise; a staging key does not open production.
+Staging (`https://staging.vetto.world`) is the test copy, with its own data; the line from `https://vetto.world` sets up
+production.
 
-### 2. Install
+### By hand, or with a key you already have
+
+In a brand, **Signal → Experiments → Claude's key → Make my key** gives a key for that one brand (making a new one ends
+the old). Then:
 
 ```bash
 mkdir -p ~/.vetto && curl -fsSL https://staging.vetto.world/api/v1/mcp/server.mjs -o ~/.vetto/vetto-mcp.mjs
-```
-
-```bash
-mkdir -p ~/.claude/skills/vetto && curl -fsSL https://staging.vetto.world/api/v1/mcp/SKILL.md -o ~/.claude/skills/vetto/SKILL.md
-```
-
-```bash
 claude mcp add vetto --scope user -e VETTO_URL=https://staging.vetto.world -e VETTO_KEYS="your-brand=YOUR_KEY" -- node ~/.vetto/vetto-mcp.mjs
 ```
-
-The first file is the server, the second the way of working (a Claude skill), the third adds it to Claude Code. With
-the Vetto repository checked out, run `node <checkout>/tools/vetto-mcp/server.mjs` instead of the download.
-
-### 3. Try it
-
-Open Claude Code and say: *"Vetto: what brands do I have, and what does Vetto see?"* Claude calls `vetto_brands` and
-`vetto_insights`.
 
 ## Settings
 
@@ -50,6 +38,7 @@ Open Claude Code and say: *"Vetto: what brands do I have, and what does Vetto se
 |---|---|
 | `VETTO_URL` | `https://staging.vetto.world` (default) or `https://vetto.world` |
 | `VETTO_KEYS` | one key per brand, `slug=key,slug=key`. With one brand, the tools need no `brand` |
+| `VETTO_TOOLS` | `lens` (what the install line sets): Lens, sign-up and the scan; unset or `all`: every tool |
 | `VETTO_KEYS_FILE` | where the keys of brands made from the chat are kept (`vetto_create_brand`); default `~/.config/vetto/keys.json`, readable by you only, for that `VETTO_URL` only. `VETTO_KEYS` wins for a slug in both |
 | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | only if the Vetto team gives you a Cloudflare Access service token; not needed today (`/api/v1/*` is public, the key is the lock) |
 
@@ -78,6 +67,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 
 | Tool | What it does |
 |---|---|
+| `vetto_signup`, `vetto_verify` | sign up or sign in from the chat: an emailed code, then the account, a brand and its key (kept, never shown) |
 | `vetto_brands` | the brands with a key: name, money, your role, your key's own cap, the A/B rule, the onboarding |
 | `vetto_brand_questions`, `vetto_create_brand` | a new brand with its onboarding answers; you own it (see "Who may make a brand") |
 | `vetto_insights` | what Vetto sees in its own data, worst first, with its numbers, what to do and the tool (free) |

@@ -20,6 +20,9 @@ const { one, run, token } = await import('../lib/db.js');
 const scans = await import('../lib/brand-scan.js');
 const writer = await import('../lib/prompts/stage.js');
 const lens = await import('../lib/lens-api.js');
+const auth = await import('../lib/auth.js');
+const { promisify } = await import('node:util');
+const execFile = promisify((await import('node:child_process')).execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP_DIR = path.join(HERE, '..', '..', 'tools', 'vetto-mcp');
 const MCP = path.join(MCP_DIR, 'server.mjs');
@@ -104,7 +107,7 @@ function seedLens(brandId) {
   return { saves, foreign, other };
 }
 
-test('one version: the server, its package.json and the README say 0.5.0', async () => {
+test('one version: the server, its package.json and the README say 0.6.0', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
   const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
   const s = mcp({ VETTO_KEYS: `feedme=${key}` });
@@ -123,7 +126,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 36);
+    assert.equal(names.length, 38);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -239,6 +242,11 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal(a1.account.label_mix.hook_type[0].value, 'curiosity');
     const ad = await L('lens_ads', { q: 'pizza' });
     assert.equal(ad.matched, 0, 'no library in a fresh engine: an empty answer, not an error');
+
+    // sign-up from the chat (the full journey is its own test below)
+    assert.equal((await t('vetto_signup', { email: 'every@tool.test' })).sent_to, 'every@tool.test');
+    const sv2 = await t('vetto_verify', { email: 'every@tool.test', code: auth.issueSignupCode('every@tool.test') });
+    assert.equal(sv2.brands.length, 1);
 
     // the radar widened: suggestions with their sources, the person's yes, a scan's plan, then the scan on a fake treg
     const sg = await L('lens_suggest', {});
@@ -394,4 +402,93 @@ test('the rate fences: 120 a minute per key, whatever the address; 600 a minute 
   for (let i = 0; i < 600; i++) await api('/brand', { auth: 'guess', ip: '203.0.113.7' });
   assert.equal((await api('/brand', { auth: 'guess', ip: '203.0.113.7' })).status, 429);
   assert.equal((await api('/brand', { auth: 'guess', ip: '203.0.113.8' })).status, 401);
+});
+
+test('sign-up from the chat: the Lens tool set, an emailed code, an account, a brand and its key, never shown', async () => {
+  const keysFile = path.join(dir, 'signup-keys.json');
+  const s = mcp({ VETTO_KEYS: '', VETTO_KEYS_FILE: keysFile, VETTO_TOOLS: 'lens' });
+  try {
+    const init = await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+    assert.match(init.result.instructions, /vetto_signup/, 'with no key, the instructions start with sign-up');
+    const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
+    assert.ok(names.every(n => n.startsWith('lens_') || ['vetto_signup', 'vetto_verify', 'vetto_brands', 'vetto_brand_questions', 'vetto_create_brand', 'vetto_scan_start', 'vetto_scan'].includes(n)), names.join());
+    assert.ok(names.includes('lens_overview') && names.includes('vetto_signup'));
+    assert.ok(!names.includes('vetto_save_day'), 'the rest of Vetto stays hidden');
+    assert.match((await s.ask('tools/call', { name: 'vetto_save_day', arguments: {} })).error.message, /No tool/);
+
+    await assert.rejects(s.tool('vetto_signup', { email: 'not an email' }), /email/);
+    assert.equal((await s.tool('vetto_signup', { email: 'Ana@NewShop.test' })).sent_to, 'ana@newshop.test');
+    await assert.rejects(s.tool('vetto_verify', { email: 'ana@newshop.test', code: '000000' }), /does not work/);
+    const code = auth.issueSignupCode('ana@newshop.test');
+    const v = await s.tool('vetto_verify', { email: 'ana@newshop.test', code, name: 'Ana', brand_name: 'New Shop', website: 'newshop.test' });
+    assert.equal(v.you.name, 'Ana');
+    assert.equal(v.brands.length, 1);
+    const [b] = v.brands;
+    assert.equal(b.name, 'New Shop');
+    assert.equal(b.role, 'owner');
+    assert.equal(b.new, true);
+    const key = one('SELECT m.api_token, m.api_cap_usd FROM memberships m JOIN brands x ON x.id = m.brand_id WHERE x.slug = ?', b.slug);
+    assert.equal(key.api_cap_usd, null, 'no cap of its own (decided 3 Dec 2026)');
+    assert.ok(!JSON.stringify(v).includes(key.api_token), 'the key is never in an answer');
+    assert.equal(JSON.parse(fs.readFileSync(keysFile, 'utf8')).keys[b.slug], key.api_token, 'kept for the next session');
+    await assert.rejects(s.tool('vetto_verify', { email: 'ana@newshop.test', code }), /does not work/, 'a code works once');
+
+    // the new key opens the new brand only, and Lens answers for it (empty, not another brand's)
+    const ov = await s.tool('lens_overview', { brand: b.slug });
+    assert.equal(ov.slug, b.slug);
+    assert.equal(ov.saves.total, 0);
+  } finally { s.close(); }
+
+  // signing up again keeps the account and its key (a Shortcut or another chat goes on working); no second brand
+  const before = one('SELECT m.api_token FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ?', 'ana@newshop.test').api_token;
+  const again = await fetch(`${base}/api/v1/signup/verify`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'ana@newshop.test', code: auth.issueSignupCode('ana@newshop.test') }) }).then(r => r.json());
+  assert.equal(again.brands.length, 1);
+  assert.equal(one('SELECT m.api_token FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ?', 'ana@newshop.test').api_token, before);
+
+  // someone new who names no brand gets one after their email's domain
+  const plain = await fetch(`${base}/api/v1/signup/verify`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'bo@pizzaplace.test', code: auth.issueSignupCode('bo@pizzaplace.test') }) }).then(r => r.json());
+  assert.equal(plain.brands[0].name, 'Pizzaplace');
+
+  // a disabled account gets the wrong-code answer, not a new account
+  run(`INSERT INTO users (name, role, api_token, email, disabled_at) VALUES ('Gone', 'member', ?, 'gone@x.test', CURRENT_TIMESTAMP)`, token());
+  const gone = await fetch(`${base}/api/v1/signup/verify`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'gone@x.test', code: auth.issueSignupCode('gone@x.test') }) });
+  assert.equal(gone.status, 400);
+  assert.equal(one(`SELECT COUNT(*) AS n FROM users WHERE email = 'gone@x.test' COLLATE NOCASE`).n, 1);
+});
+
+test('sign-up codes: 3 per email in 15 minutes', async () => {
+  const send = () => fetch(`${base}/api/v1/signup/code`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.9' }, body: JSON.stringify({ email: 'many@codes.test' }) });
+  for (let i = 0; i < 3; i++) assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 429);
+});
+
+test('the install line: one script sets up Claude Code, Claude Desktop and Cursor with the Lens tools, keeping their other servers', async () => {
+  const served = await fetch(`${base}/api/v1/mcp/install.sh`);
+  assert.equal(served.status, 200);
+  const script = await served.text();
+  assert.doesNotMatch(script, /__VETTO_URL__/, 'the engine fills in its own address');
+  const home = fs.mkdtempSync(path.join(dir, 'home-'));
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  // a stand-in for the claude CLI that writes down what it was asked
+  fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\necho "$@" >> "${home}/claude.log"\n`, { mode: 0o755 });
+  fs.mkdirSync(path.join(home, '.cursor'));
+  fs.writeFileSync(path.join(home, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
+  const desktop = path.join(home, 'Library', 'Application Support', 'Claude');
+  fs.mkdirSync(desktop, { recursive: true });
+  // async: the engine answering the script's downloads runs in this process
+  const { stdout: out } = await execFile('sh', ['-c', script], { env: { HOME: home, PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VETTO_URL: base }, encoding: 'utf8', timeout: 30000 });
+  assert.match(out, /Claude Code, Claude Desktop, Cursor/);
+  assert.equal(fs.readFileSync(path.join(home, '.vetto', 'vetto-mcp.mjs'), 'utf8'), fs.readFileSync(MCP, 'utf8'));
+  assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'vetto', 'SKILL.md'), 'utf8'), /^---\nname: vetto/);
+  const log = fs.readFileSync(path.join(home, 'claude.log'), 'utf8');
+  assert.match(log, /mcp add vetto --scope user -e VETTO_URL=http:\/\/127\.0\.0\.1:\d+ -e VETTO_TOOLS=lens -- \S+node \S+vetto-mcp\.mjs/);
+  const cursor = JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8'));
+  assert.deepEqual(Object.keys(cursor.mcpServers).sort(), ['other', 'vetto'], 'the other servers stay');
+  assert.deepEqual(cursor.mcpServers.vetto.env, { VETTO_URL: base, VETTO_TOOLS: 'lens' });
+  const claudeDesktop = JSON.parse(fs.readFileSync(path.join(desktop, 'claude_desktop_config.json'), 'utf8'));
+  assert.equal(claudeDesktop.mcpServers.vetto.command, process.execPath, 'a desktop app gets node by its full path');
 });

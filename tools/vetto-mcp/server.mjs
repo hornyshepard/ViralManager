@@ -9,6 +9,7 @@
 //   VETTO_KEYS  one key per brand, "slug=key,slug=key" (Signal → Experiments → Claude's key, in each brand)
 //   VETTO_KEYS_FILE  where the keys of brands made from the chat are kept (vetto_create_brand), default
 //               ~/.config/vetto/keys.json, readable by you only; VETTO_KEYS wins for a slug in both
+//   VETTO_TOOLS  "lens" (what the install line sets): Lens, sign-up and the scan only; unset or "all": every tool
 //   CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET  optional: a Cloudflare Access service token, when /api/v1/* is not
 //               a public path of the Access application
 // Keys never go into a tool's answer or an error.
@@ -17,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.5.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.6.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -40,10 +41,15 @@ function keep(slug, key) {
 async function call(brand, method, path, body) {
   const SLUGS = slugs();
   const slug = brand || (SLUGS.length === 1 ? SLUGS[0] : null);
-  if (!slug) throw new Error(`Name the brand: one of ${SLUGS.join(', ') || '(no key set: add VETTO_KEYS)'}.`);
+  if (!slug) throw new Error(`Name the brand: one of ${SLUGS.join(', ') || '(no brand yet: sign up with vetto_signup)'}.`);
   const key = KEYS[slug];
   if (!key) throw new Error(`No key for "${slug}". Brands with a key: ${SLUGS.join(', ') || 'none'}.`);
-  const headers = { authorization: `Bearer ${key}`, accept: 'application/json' };
+  return { slug, ...await request(method, path, body, key) };
+}
+
+// One call to the brand API; key null is a call before any key (sign-up).
+async function request(method, path, body, key) {
+  const headers = { accept: 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (process.env.CF_ACCESS_CLIENT_ID) Object.assign(headers, { 'cf-access-client-id': process.env.CF_ACCESS_CLIENT_ID, 'cf-access-client-secret': process.env.CF_ACCESS_CLIENT_SECRET || '' });
   const res = await fetch(`${BASE}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
@@ -52,7 +58,7 @@ async function call(brand, method, path, body) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error(`Vetto answered ${res.status} with no JSON (${text.slice(0, 120).replace(/\s+/g, ' ')}).`); }
   if (!res.ok || data.ok === false) throw new Error(data.error || `Vetto answered ${res.status}.`);
-  return { slug, ...data };
+  return data;
 }
 
 // A tool answer longer than this does not fit Claude's chat (Claude Code stops at about 25,000 tokens): a stage is given
@@ -79,6 +85,23 @@ const brandProp = { brand: { type: 'string', description: 'The brand slug, as in
 const num = d => ({ type: ['number', 'null'], description: d });
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
 const TOOLS = [
+  // ---------------------------------------------------------------- sign-up, before any key (3 Dec 2026)
+  { name: 'vetto_signup', description: 'Sign up or sign in to Vetto from the chat: Vetto emails a 6-digit code to the person. Ask for their work email first. Then vetto_verify with the code. Free.',
+    inputSchema: { type: 'object', required: ['email'], properties: { email: { type: 'string', description: 'The person\'s email' } } },
+    run: ({ email }) => request('POST', '/signup/code', { email }, null) },
+  { name: 'vetto_verify', description: 'The code from the email: Vetto opens the account (made now if new) and gives this server a key for each of the person\'s brands (kept, never shown). Name a brand to make one (its name, website, social accounts); someone new without one gets a brand named after their email\'s domain. Then vetto_scan_start on the brand, and lens_overview. Free.',
+    inputSchema: { type: 'object', required: ['email', 'code'], properties: { email: { type: 'string' }, code: { type: 'string', description: 'The 6 digits' },
+      name: { type: 'string', description: 'The person\'s name, for a new account' }, brand_name: { type: 'string', description: 'A new brand to make' },
+      website: { type: 'string', description: 'The new brand\'s website' }, accounts: { type: 'string', description: 'The new brand\'s social accounts, links or @names' } } },
+    run: async ({ email, code, name, brand_name, website, accounts }) => {
+      const r = await request('POST', '/signup/verify', { email, code, name, brand: brand_name ? { name: brand_name, website, accounts } : null }, null);
+      let where = `the keys are kept in ${KEYS_FILE}, for this Vetto (${BASE})`;
+      for (const b of r.brands) {
+        try { keep(b.slug, b.key); } catch (e) { KEYS[b.slug] = b.key; where = `the keys work in this session only: they could not be written to ${KEYS_FILE} (${e.code || e.message})`; }
+      }
+      return { you: r.you, brands: r.brands.map(({ key, ...b }) => b), keys: where,
+        next: 'Use a brand by its slug. A new brand: vetto_scan_start (its website and accounts), then lens_overview.' };
+    } },
   { name: 'vetto_brands', description: 'The brands Claude has a key for: name, money, your role, whether tracked links are on, and the A/B rule.',
     inputSchema: { type: 'object', properties: {} },
     run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(({ ok, ...d }) => d).catch(e => ({ slug: s, error: e.message })))) },
@@ -216,6 +239,15 @@ const TOOLS = [
     } },
 ];
 
+// The tool sets (3 Dec 2026, system/LENS-MCP.md): "lens" is what the install line sets up, Lens and what it needs; the
+// rest of Vetto joins later behind the same install. Unset or "all": every tool.
+const LENS_SET = new Set(['vetto_signup', 'vetto_verify', 'vetto_brands', 'vetto_brand_questions', 'vetto_create_brand', 'vetto_scan_start', 'vetto_scan',
+  'lens_suggest', 'lens_watch', 'lens_scan_now']);
+const SET = String(process.env.VETTO_TOOLS || 'all').trim().toLowerCase();
+const SHOWN = SET === 'lens' ? TOOLS.filter(t => t.name.startsWith('lens_') || LENS_SET.has(t.name)) : TOOLS;
+const NO_KEY = 'No brand has a key yet: ask for the person\'s email, then vetto_signup and vetto_verify. ';
+const LENS_INSTRUCTIONS = 'Vetto Lens: what a brand\'s audience already sees on TikTok (rising videos, the team\'s saves, their patterns, the audience\'s tensions, competitor accounts, winning ads). Start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it, and say when Lens has nothing rather than guess. A new brand: vetto_scan_start reads its website and accounts. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. Before a paid call, give the estimate and wait for a yes.';
+
 // ---------------------------------------------------------------- JSON-RPC over stdio, one message per line
 const send = m => process.stdout.write(`${JSON.stringify(m)}\n`);
 const reply = (id, result) => send({ jsonrpc: '2.0', id, result });
@@ -226,12 +258,12 @@ async function handle(m) {
   if (m.method === 'initialize') {
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true.' });
+      instructions: (slugs().length ? '' : NO_KEY) + (SET === 'lens' ? LENS_INSTRUCTIONS : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true.') });
   }
   if (m.method === 'ping') return reply(m.id, {});
-  if (m.method === 'tools/list') return reply(m.id, { tools: TOOLS.map(({ run, ...t }) => t) });
+  if (m.method === 'tools/list') return reply(m.id, { tools: SHOWN.map(({ run, ...t }) => t) });
   if (m.method === 'tools/call') {
-    const tool = TOOLS.find(t => t.name === m.params?.name);
+    const tool = SHOWN.find(t => t.name === m.params?.name);
     if (!tool) return fail(m.id, -32602, `No tool ${m.params?.name}.`);
     try {
       const out = await tool.run(m.params?.arguments || {});
