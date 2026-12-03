@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.3.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.4.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -164,6 +164,31 @@ const TOOLS = [
   { name: 'vetto_scan_update', description: 'Vetto writes what the scan found again, without what was vetoed.',
     inputSchema: { type: 'object', required: ['id'], properties: { ...brandProp, id: { type: 'integer' } } }, run: ({ brand, id }) => call(brand, 'POST', `/scan/${Number(id)}/update`, {}) },
 
+  // ---------------------------------------------------------------- Lens: what the audience already sees (read-only, free)
+  { name: 'lens_overview', description: 'Start here for any question about a brand\'s audience, trends, competitors or what to make next. What Lens has for the brand (saves, trend videos, tensions, accounts, ads library, each with its date) and the one save in focus with why. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: ({ brand }) => call(brand, 'GET', '/lens') },
+  { name: 'lens_trends', description: 'TikTok videos rising in the brand\'s niche now (the daily radar scan of its watch terms, last 30 days), best outperformance first: url, author, plays, shares, saves, age, score, caption. The score is explained in the answer. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, limit: { type: 'integer', description: '1-25, default 10' } } },
+    run: ({ brand, limit }) => call(brand, 'GET', `/lens/trends${limit ? `?limit=${Number(limit)}` : ''}`) },
+  { name: 'lens_saves', description: 'The videos and ads the team saved as worth learning from, as Claude read them: format, hook, hook type, views and outlier (views ÷ the creator\'s usual). With id: one save in full (format, mechanics, hook and why it works, beat structure, what to keep and avoid, labels). Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer', description: 'One save' }, limit: { type: 'integer', description: '1-40, default 15' },
+      kind: { type: 'string', enum: ['save', 'study', 'all'], description: 'save (chosen by the team, default), study (an account\'s recent videos) or all' } } },
+    run: ({ brand, id, limit, kind }) => call(brand, 'GET', id ? `/lens/saves/${Number(id)}` : `/lens/saves?${new URLSearchParams({ ...(limit ? { limit } : {}), ...(kind ? { kind } : {}) })}`) },
+  { name: 'lens_patterns', description: 'What the saves have in common: grouped by one label (hook_type by default; also angle_type, awareness_stage, framework and more), with n, median outlier, share rate and views per group, and example saves. Says what it cannot prove. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, by: { type: 'string', description: 'The label to group by, default hook_type; a wrong one answers with the list' },
+      source: { type: 'string', enum: ['all', 'save', 'study'] }, examples: { type: 'integer', description: '0-5 per group, default 3' } } },
+    run: ({ brand, ...q }) => call(brand, 'GET', `/lens/patterns?${new URLSearchParams(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')))}`) },
+  { name: 'lens_tensions', description: 'The lived problems and desires of the audience that keep coming back in the saves (Claude grouped them), strongest first, each with the saves it rests on and when it was found. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, evidence: { type: 'integer', description: 'Saves per tension, 0-8, default 4' } } },
+    run: ({ brand, evidence }) => call(brand, 'GET', `/lens/tensions${evidence !== undefined ? `?evidence=${Number(evidence)}` : ''}`) },
+  { name: 'lens_accounts', description: 'The accounts (competitors, creators) the saves come from, with their numbers and whether a profile is written. With key ("tiktok:handle"): one account with its written profile, its label mix and comparisons. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, key: { type: 'string', description: 'e.g. tiktok:handle' }, limit: { type: 'integer', description: '1-40, default 15' } } },
+    run: ({ brand, key, limit }) => call(brand, 'GET', key ? `/lens/accounts/${encodeURIComponent(key)}` : `/lens/accounts${limit ? `?limit=${Number(limit)}` : ''}`) },
+  { name: 'lens_ads', description: 'Winning ads (ran long or reached many people; one library for every brand, refreshed about weekly), strongest first: brand, channel, format, hook, why it won, mechanism, patterns. Filter by words, channel (META_AD, TIKTOK, INSTAGRAM) or format (VIDEO, IMAGE, CAROUSEL). Learn the mechanism; never copy. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, q: { type: 'string', description: 'Words to search, e.g. "meal kit"' }, channel: { type: 'string' }, format: { type: 'string' },
+      limit: { type: 'integer', description: '1-25, default 10' } } },
+    run: ({ brand, ...q }) => call(brand, 'GET', `/lens/ads?${new URLSearchParams(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')))}`) },
+
   // ---------------------------------------------------------------- a new brand, without the pages
   { name: 'vetto_brand_questions', description: 'The ten onboarding questions of a new brand: each key, the question, its options (pick their value), how many to pick, and what may be written. Ask the person these, in their words, before vetto_create_brand.',
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/questions') },
@@ -189,7 +214,7 @@ async function handle(m) {
   if (m.method === 'initialize') {
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard.' });
+      instructions: 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it.' });
   }
   if (m.method === 'ping') return reply(m.id, {});
   if (m.method === 'tools/list') return reply(m.id, { tools: TOOLS.map(({ run, ...t }) => t) });

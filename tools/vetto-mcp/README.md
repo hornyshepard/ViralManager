@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.3.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.4.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -86,6 +86,9 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes, or veto with the reason |
 | `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, a few cents, under the cap) |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
+| `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
+| `lens_trends`, `lens_saves`, `lens_patterns` | TikTok videos rising in the niche, best score first; the team's saves as Claude read them (one in full by `id`); what the saves share, grouped by a label (free) |
+| `lens_tensions`, `lens_accounts`, `lens_ads` | the audience's problems found in the saves, with evidence; the accounts the saves come from (one profile by `key`); winning ads, strongest first (free) |
 | `vetto_links`, `vetto_make_link` | tracked links `/go/<code>` and their taps |
 | `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |

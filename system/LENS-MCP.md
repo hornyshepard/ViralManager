@@ -1,0 +1,26 @@
+# Lens MCP: decisions
+
+Lens as a standalone MCP: what our audience already sees, in answers an agent can use. Newest decision last.
+
+## Direction
+- 2 Dec 2026: Lens is the focus, as an MCP whose answers are small, cite their evidence and are free to read (`lens_*` tools, `engine/lib/lens-api.js`).
+- 3 Dec 2026: the first audience is a person who built a social radar of their own that underperforms. We don't know what it does, so we show ours at its best.
+
+## Decided (3 Dec 2026)
+- Onboarding first, in the style of boxd.sh: one install line, sign-up in the chat, a first answer the same day. Our own flavour, not a copy.
+- Scope: Lens and the parts it needs. More tools come later behind the same install (a tool-set setting, e.g. `VETTO_TOOLS=lens`).
+- Platforms: TikTok only for now; more later.
+- No spending cap on sign-up: the tool is used internally for now.
+- Build and demo on staging; production only after the demo works. (Staging runs #271, production #264.)
+- Sign-up is open to any email for now, no list, no cap. Known risk: anyone with the install line can spend our treg money; revisit before sharing it outside.
+- The install line sets up every app it finds: Claude Code, Claude Desktop and Cursor (same stdio server, a different config file each).
+- Two PRs: (1) the `lens_*` tools, (2) onboarding.
+- The radar widens beyond the typed terms, each new paid search shown before it runs:
+  (a) the agent proposes watch terms from the brand scan, the user edits them;
+  (b) new terms from the hashtags of the rising videos already found;
+  (c) following the creators whose videos beat their follower count.
+  (d) competitor ads: later.
+- Demo date dropped: build it properly, not to a date. Following accounts (c): the top 5 creators by score after each scan, user adds or removes.
+  Hashtag terms (b): proposed for the user's approval, never added by themselves. Install line at `/api/v1/mcp/install.sh`. Name "Lens" kept for now.
+- Every suggestion Vetto makes (terms, accounts, anything) is built from Vetto's own data, names that source, and is checked by a Vetto tool
+  (e.g. one test search with its plays and score) before the user sees it. Claude may phrase and rank; it never invents a suggestion without a source.
