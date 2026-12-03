@@ -17,6 +17,10 @@ curl -s "https://api.openverse.org/v1/images/?q=<words>&license_type=commercial,
 - Do not use the media of a real person in an ad without a model release; Openverse does not give one.
 
 ## Fonts
+- **fontpool** MCP (user scope, `npx -y fontpool@1.4.1`, MIT, code read 1 Dec 2026: it fetches only from the font
+  providers and writes only inside the project): one search over Fontshare, Fontsource and Google, 2,168 families
+  with categories and the foundry's description; it can download woff2 and write `@font-face` for HTML renders.
+  Which of them work in Figma: SKILL.md, Gate 5, "Fonts: choose wide, build with what Figma has".
 - Google Fonts list with licences: `external/ui-ux-pro-max-skill/src/ui-ux-pro-max/data/google-fonts.csv` and
   `google-font-licenses.json` (all OFL or Apache: free for ads and merch).
 - Pairings by mood (the typical ones, to move away from): `search.py "<mood>" --domain typography`.

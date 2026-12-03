@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Vetto Studio: a reference in, pictures and video out, built on what we already have.
 
-One folder per job in creative/studio/<date>-<slug>/ (main checkout; notes and job.json in git, media stays local):
+One folder per job in creative/studio/<date>-<slug>/ of the team's Vetto folder (VETTO_HOME, else the main checkout;
+notes and job.json in git, media stays local):
   ref/       what the team sent (photos, videos, a downloaded TikTok/IG link)
   look/      free, local: video info, a contact sheet, key frames
   out/       what was generated
@@ -37,7 +38,26 @@ Paths in --ref/--first/--last can be relative to the repo root (system/character
 import argparse, base64, datetime as dt, glob, hashlib, io, json, os, re, shutil, subprocess, sys, threading, time
 import urllib.error, urllib.request
 
-ROOT = "/Users/dumitrubabara/Downloads/ViralManager"  # main checkout: engine/.env holds the keys
+# The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
+# Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
+_MAC = "/Users/dumitrubabara/Downloads/ViralManager"
+ROOT = os.path.abspath(os.path.expanduser(os.environ.get("VETTO_HOME") or (_MAC if os.path.isdir(_MAC) else os.getcwd())))
+
+
+def load_env():
+    """Keys from the environment first, then from VETTO_ENV_FILE, ~/.vetto/config.env or $VETTO_HOME/engine/.env. Never printed."""
+    vals = {}
+    path = os.path.expanduser(os.environ.get("VETTO_ENV_FILE") or "~/.vetto/config.env")
+    if not os.path.exists(path):
+        path = f"{ROOT}/engine/.env"
+    if os.path.exists(path):
+        for line in open(path):
+            if re.match(r"^[A-Z_]+=", line):
+                k, v = line.split("=", 1)
+                vals[k] = v.strip().strip('"')
+    vals.update({k: v for k, v in os.environ.items() if k.startswith(("CLOUDFLARE_", "REPLICATE_")) or k == "PUBLIC_BASE_URL"})
+    vals.setdefault("REPLICATE_API_KEY", vals.get("REPLICATE_API_TOKEN", ""))   # Replicate calls it a token
+    return vals
 STUDIO = f"{ROOT}/creative/studio"
 TASTE = f"{STUDIO}/taste.jsonl"
 SPEND = f"{STUDIO}/spend.jsonl"
@@ -92,12 +112,7 @@ def rel(p):
 
 
 def env():
-    vals = {}
-    for line in open(f"{ROOT}/engine/.env"):
-        if re.match(r"^[A-Z_]+=", line):
-            k, v = line.split("=", 1)
-            vals[k] = v.strip().strip('"')
-    return vals
+    return load_env()
 
 
 def probe(path):
@@ -150,7 +165,9 @@ def next_name(jd, tag, ext):
 
 def vetto_cost():
     """Vetto's one cost record (system/COST-RECORD.md), from this checkout's tools/vetto-cost."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/vetto-cost"))
+    # the repo this skill was read from first (a clean copy of main has it too), then the team's Vetto folder
+    sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/vetto-cost"),
+                    os.path.join(ROOT, "tools/vetto-cost")]
     try:
         import vetto_cost as vc
     except ImportError:

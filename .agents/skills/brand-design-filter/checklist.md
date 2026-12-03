@@ -29,6 +29,13 @@ ui-ux-pro-max brand checklists (MIT), the team's own rules.
 - [ ] No gradient text. No purple-violet gradient, no cyan on dark, no neon glow halo, no radial "spotlight" glow.
 - [ ] No cream or beige ground by habit (fine when the brand book sets it, like FeedMe's cream).
 - [ ] No small uppercase label sitting above a headline. No 01 / 02 / 03 numbering unless it is a real sequence.
+- [ ] None of the five AI looks from Gate 2 by habit: cream + serif + terracotta; black + one acid accent;
+      broadsheet hairlines; the identical card kit; template chrome ("A · B · C" lines, "WORD — fragment", "→" after
+      button text, #111 for black, mono for small labels, one headline word in another colour or italic).
+- [ ] Boldness in one place: one element is the memorable thing, the rest is quiet. Before showing it, take one
+      decoration off.
+- [ ] Pictures: the brand's own first, library pictures only in detail slots (at most 1 in 3 when the brand has its
+      own), no empty slot, every picture looked at full size.
 - [ ] No row of same-size cards with an icon tile on top. No cards inside cards.
 - [ ] No thick coloured border on one side of a card. No hard offset shadow outside a chosen neo-brutal world.
 - [ ] No scene built from a pile of basic shapes standing in for an illustration. No geometric mask pretending to be

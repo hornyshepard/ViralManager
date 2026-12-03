@@ -1,0 +1,1907 @@
+[
+ {
+  "account": "robertmckeaveney",
+  "n": 1,
+  "code": "DgWudhQzv8R",
+  "url": "https://www.instagram.com/reel/DgWudhQzv8R/",
+  "date": "2026-11-30",
+  "type": "clips",
+  "views": 231603,
+  "likes": 9506,
+  "comments": 44,
+  "x_median": 0.47,
+  "seconds": 63,
+  "trend": "\"We found this and made this\" (found-vs-made side-by-side); itself jacks the \"Hi I'm X and I'm Y, we're both N-year-olds trying to...\" founder-intro format",
+  "trend_kind": [
+   "creator format credited by name",
+   "visual template/format"
+  ],
+  "hook_type": "proof screenshot (view count) + curiosity gap via found/made template",
+  "bridge": "Product as payoff of each copied clip (character ends up wearing W&N) + founders wearing W&N on the sofa (Robert in W-crest rugby shirt) + W&N profile card \"UP TO 50% OFF NOW!\" (53-55 s) + Robert/Liam profile cards (62-63 s).",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "none found (Shazam null on all 3 windows)",
+  "formula": "[viral original with view count] \u2192 \"and made this\" \u2192 [our copy where the product is the payoff] \u00d73 \u2192 name the method \u2192 follow CTA",
+  "transfer": {
+   "food_app": "\"We found this / and made this\": a viral cooking or \"what I eat\" clip, then the same shot where the meal arrives through the app.",
+   "merch": "Viral dance or game clip, then the same game where the loser has to wear the Hongry Royalty tee.",
+   "b2b": "Viral \"expectation vs reality\" clip, then our version where the client report or dashboard is the reveal."
+  },
+  "folder": "robertmckeaveney/posts/01-DgWudhQzv8R"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 2,
+  "code": "DgUClS7zxWf",
+  "url": "https://www.instagram.com/reel/DgUClS7zxWf/",
+  "date": "2026-11-29",
+  "type": "clips",
+  "views": 444063,
+  "likes": 13587,
+  "comments": 116,
+  "x_median": 0.91,
+  "seconds": 22,
+  "trend": "\"If you're X, make videos about Y\" (journey-content advice list)",
+  "trend_kind": [
+   "meme phrase",
+   "visual template/format"
+  ],
+  "hook_type": "direct address conditional + before/after proof images",
+  "bridge": "Founder as the proof (his own journey) + W&N signature logo on his grey zip hoodie + profile card \"Co-owner of @wantsandneedsbrand_\" (19.4-21.9).",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "\"New Computers\" by Girlfriends (Shazam, start, middle and end windows)",
+  "formula": "[If you're <weakness>, make videos about <transformation>] \u00d73 with before/after pictures \u2192 reframe \u2192 follow CTA",
+  "transfer": {
+   "food_app": "\"If you can't cook, make videos about learning one recipe a week; order the rest.\"",
+   "merch": "\"If you're just starting, post every drop from sketch to sold-out.\"",
+   "b2b": "\"If your startup has no clients, post the road to client one.\""
+  },
+  "folder": "robertmckeaveney/posts/02-DgUClS7zxWf"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 3,
+  "code": "DgOzzqyOu-H",
+  "url": "https://www.instagram.com/reel/DgOzzqyOu-H/",
+  "date": "2026-11-27",
+  "type": "clips",
+  "views": 4806071,
+  "likes": 524427,
+  "comments": 2131,
+  "x_median": 9.85,
+  "seconds": 66,
+  "trend": "\"My husband left me today\" (woman crying, sliding down a door) as a stitch hook; then \"They stole my video\" reaction framing",
+  "trend_kind": [
+   "meme phrase",
+   "stitch/react/duet",
+   "creator format credited by name"
+  ],
+  "hook_type": "pattern interrupt meme (stitch hook) + bait-and-switch complaint frame",
+  "bridge": "Product as payoff inside the replayed W&N clips (black panel sweatpants 7-11 s, navy W&N set 33-34 s) + Robert wears navy W&N hoodie with script logo throughout + profile card.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "Meme song unidentified here (Shazam null); post 09 Shazams the same meme start as \"Hold Me While You Wait\" (Livingston) \u2013 likely the same audio",
+  "formula": "[our viral clip] \u2192 \"but then this happened\" \u2192 [copy that beat us, with views] \u00d72 \u2192 flip: \"this makes me happy\" \u2192 [format + twist = your version] \u2192 follow CTA",
+  "transfer": {
+   "food_app": "Show our viral food-reveal ad, then the restaurant that copied it with more views: \"steal it, here's how\".",
+   "merch": "Show the Hongry Royalty drop video, then a fan or brand remake that won: celebrate it and give the template.",
+   "b2b": "Show our case-study post and the competitor version that out-performed it; draw the formula slide."
+  },
+  "folder": "robertmckeaveney/posts/03-DgOzzqyOu-H"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 4,
+  "code": "DgJ0rZAzCNX",
+  "url": "https://www.instagram.com/reel/DgJ0rZAzCNX/",
+  "date": "2026-11-25",
+  "type": "clips",
+  "views": 237648,
+  "likes": 6419,
+  "comments": 55,
+  "x_median": 0.49,
+  "seconds": 49,
+  "trend": "Green-screen \"you watch this and you ask...\" hook breakdown over other creators' viral clips",
+  "trend_kind": [
+   "stitch/react/duet",
+   "visual template/format"
+  ],
+  "hook_type": "stitch/react hook + text thesis",
+  "bridge": "Wardrobe only: black W&N hoodie with large cream \"Wants&Needs\" script across the chest, in frame every second; profile card 46-48 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "none found (Shazam null)",
+  "formula": "[text thesis] + [viral clip inset] \u2192 \"you watch this and you ask...\" \u00d7N \u2192 rule \u2192 CTA; brand only as worn logo",
+  "transfer": {
+   "food_app": "React to viral food clips: \"you watch this and ask: will it taste good?\" \u2192 rule for menu photos.",
+   "merch": "Merch owner reacts to viral unboxings in the brand hoodie.",
+   "b2b": "Marketer reacts to viral B2B ads and names the question each opens."
+  },
+  "folder": "robertmckeaveney/posts/04-DgJ0rZAzCNX"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 5,
+  "code": "DgHUE9ozzWU",
+  "url": "https://www.instagram.com/reel/DgHUE9ozzWU/",
+  "date": "2026-11-24",
+  "type": "clips",
+  "views": 1400950,
+  "likes": 58687,
+  "comments": 351,
+  "x_median": 2.87,
+  "seconds": 60,
+  "trend": "Tier list / \"Really matters \u2013 Doesn't matter \u2013 Hurts your account\" ranking",
+  "trend_kind": [
+   "visual template/format"
+  ],
+  "hook_type": "number/stakes + contrarian verdict (tier list)",
+  "bridge": "Wardrobe (black tee, small W&N logo on chest, crown on sleeve) + profile card 57-59.8 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "none (Shazam null)",
+  "formula": "[3-column verdict tier list incl. a red \"hurts you\" column] + [one icon per myth, verdict in 1 word, reason in 1 line] \u2192 end on the CTA item",
+  "transfer": {
+   "food_app": "\"Really matters / doesn't / ruins your order\": tipping, delivery time, rating the driver...",
+   "merch": "Tier list of merch myths: heavyweight cotton, drops vs restocks, influencer seeding.",
+   "b2b": "Tier list of sales habits: cold email length, LinkedIn posting time, demos."
+  },
+  "folder": "robertmckeaveney/posts/05-DgHUE9ozzWU"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 6,
+  "code": "DgB81DrOExl",
+  "url": "https://www.instagram.com/reel/DgB81DrOExl/",
+  "date": "2026-11-22",
+  "type": "clips",
+  "views": 1774170,
+  "likes": 62449,
+  "comments": 374,
+  "x_median": 3.63,
+  "seconds": 20,
+  "trend": "Escalating \"level up\" ladder (each line better, view counter climbing \u00d710) \u2013 the hook-levels format",
+  "trend_kind": [
+   "visual template/format",
+   "meme phrase"
+  ],
+  "hook_type": "escalation ladder / number-stakes, meta hook",
+  "bridge": "Wardrobe: W&N navy/cream rugby shirt with W crest and script logo; CTA \"following the best marketer in the world\" + profile card 19-20 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "\"New Computers\" by Girlfriends (Shazam start + end windows)",
+  "formula": "[same line rewritten 5x, each with one more layer] + [counter \u00d710 per level] \u2192 [top level = our CTA/product]",
+  "transfer": {
+   "food_app": "Level 1 sandwich \u2192 level 10 (the one only the app's partner restaurant makes); counter in calories or stars.",
+   "merch": "\"Basic tee \ud83d\udc41100 \u2192 heavyweight \u2192 embroidery \u2192 Hongry Royalty drop \ud83d\udc4110M\".",
+   "b2b": "Cold email level 1-5, last level \"book a call with us\"."
+  },
+  "folder": "robertmckeaveney/posts/06-DgB81DrOExl"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 7,
+  "code": "Df_ZFViTW-C",
+  "url": "https://www.instagram.com/reel/Df_ZFViTW-C/",
+  "date": "2026-11-21",
+  "type": "clips",
+  "views": 458180,
+  "likes": 16249,
+  "comments": 195,
+  "x_median": 0.94,
+  "seconds": 37,
+  "trend": "\"Marketing explained as dating\" (if you go to a bar and no girls see you, you have a reach problem)",
+  "trend_kind": [
+   "meme phrase"
+  ],
+  "hook_type": "analogy / relatable POV",
+  "bridge": "White W&N tee with black script logo; W&N profile card shows for \"good branding\" (33 s); profile card CTA 36-37 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "none (Shazam null)",
+  "formula": "[relatable life scene] = [funnel metric], 1 line each \u00d78 \u2192 [our brand = \"good branding\"] \u2192 CTA",
+  "transfer": {
+   "food_app": "\"If you open the fridge and nothing's there, you have a supply problem...\" ending on the app.",
+   "merch": "\"If people see your tee but don't ask where it's from, you have a design problem.\"",
+   "b2b": "Sales funnel as a dating analogy for founders."
+  },
+  "folder": "robertmckeaveney/posts/07-Df_ZFViTW-C"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 8,
+  "code": "Df6cd3RTHnU",
+  "url": "https://www.instagram.com/reel/Df6cd3RTHnU/",
+  "date": "2026-11-19",
+  "type": "clips",
+  "views": 253561,
+  "likes": 14318,
+  "comments": 105,
+  "x_median": 0.52,
+  "seconds": 41,
+  "trend": "\"Hater DM receipt \u2192 prove them wrong\" founder story",
+  "trend_kind": [
+   "visual template/format"
+  ],
+  "hook_type": "story + receipt screenshot (underdog)",
+  "bridge": "Founder story: brand as the proof of the comeback; W&N profile card 10-12 s; brown W&N hoodie (tonal logo); Liam photo + \"TOP 10 clothing brands\" whiteboard 23-26 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "\"New Computers\" by Girlfriends (Shazam middle window)",
+  "formula": "[hater receipt screenshot] \u2192 [where they are vs where we are + brand proof card with offer] \u2192 [the person who believed = partner] \u2192 \"prove them wrong\" \u2192 CTA",
+  "transfer": {
+   "food_app": "Screenshot of \"no one will order that\" from launch day \u2192 order count now.",
+   "merch": "\"You'll never sell a tee\" DM \u2192 sold-out drop card.",
+   "b2b": "Rejection email \u2192 client logo wall."
+  },
+  "folder": "robertmckeaveney/posts/08-Df6cd3RTHnU"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 9,
+  "code": "Df1E8ZJOdzF",
+  "url": "https://www.instagram.com/reel/Df1E8ZJOdzF/",
+  "date": "2026-11-17",
+  "type": "clips",
+  "views": 318800,
+  "likes": 13969,
+  "comments": 145,
+  "x_median": 0.65,
+  "seconds": 80,
+  "trend": "\"My husband left me today\" stitch hook (his first viral ad), broken down as a \"let's break it down\" video",
+  "trend_kind": [
+   "stitch/react/duet",
+   "meme phrase",
+   "creator format credited by name"
+  ],
+  "hook_type": "proof (numbers) + behind-the-scenes breakdown",
+  "bridge": "Product as the reason he is on screen: while stuck he presents \"BLACK BAGGY SWEATPANTS $70.00\" (product card 3-4 s), heavyweight, two inverted logos, back pocket, \"available on our website\" (58.74-61.40); \"001 AVAILABLE NOW!\" crown graphic 70-73 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "\"Hold Me While You Wait\" \u2013 Livingston (Shazam start window; the window contains the meme audio, so likely the meme's song)",
+  "formula": "[meme clip as stitch hook] \u2192 [we are on the other side of the meme's situation] \u2192 [product shown while the situation persists, cutting back to the meme = open loop] \u2192 [CTA in voice] \u2192 [situation resolves = payoff]",
+  "transfer": {
+   "food_app": "Meme of someone fainting from hunger \u2192 you, behind the door, unpacking the delivery: \"check out this order\".",
+   "merch": "Meme of someone crying at a door \u2192 you stuck inside, presenting the new hoodie until you push out.",
+   "b2b": "Meme of a boss screaming \u2192 you behind the wall showing the dashboard that fixes it."
+  },
+  "folder": "robertmckeaveney/posts/09-Df1E8ZJOdzF"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 10,
+  "code": "DfwL2leTrZE",
+  "url": "https://www.instagram.com/reel/DfwL2leTrZE/",
+  "date": "2026-11-15",
+  "type": "clips",
+  "views": 452340,
+  "likes": 19840,
+  "comments": 104,
+  "x_median": 0.93,
+  "seconds": 45,
+  "trend": "\"Take this and add a transition\" (original viral clip \u2192 W&N remake that transitions into the outfit)",
+  "trend_kind": [
+   "creator format credited by name",
+   "visual template/format",
+   "challenge"
+  ],
+  "hook_type": "imperative recipe + stitch",
+  "bridge": "Transition into the worn product at the climax (outfit reveal), product captions in the W&N clip UI: \"Sweatsuits Restocking Soon! Join the email list\" (5.6-11.4), \"Brown set is CLEAN\" (17-22.8), \"Sweatsuits Restocked! Get 10% off when...\" (29.8-35.7); Robert wears black W&N sweatshirt with W monogram.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "\"Bigmac Freestyle\" \u2013 lilpowderdonut (Shazam start window, i.e. under the treadmill/W&N clips); comment asks \"Song name for the first transition tho??\"",
+  "formula": "[viral challenge] + [same challenge where the fail/peak is a transition into our product] + [product line in caption/clip text]",
+  "transfer": {
+   "food_app": "Viral \"don't drop the ball\" game where the drop cuts to the courier at the door.",
+   "merch": "Viral letter-game effect where \"H\" lands on a Hongry Royalty tee.",
+   "b2b": "Viral treadmill-stunt clip transitions into the \"after\" dashboard."
+  },
+  "folder": "robertmckeaveney/posts/10-DfwL2leTrZE"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 11,
+  "code": "Dftdu9XTCFK",
+  "url": "https://www.instagram.com/reel/Dftdu9XTCFK/",
+  "date": "2026-11-14",
+  "type": "clips",
+  "views": 193278,
+  "likes": 5248,
+  "comments": 76,
+  "x_median": 0.4,
+  "seconds": 37,
+  "trend": "Caveman / 'Why use many word when few word do trick' speech (Kevin Malone, The Office)",
+  "trend_kind": [
+   "meme phrase"
+  ],
+  "hook_type": "direct address question + proof screenshot + meme register",
+  "bridge": "Founder as teacher wearing the product: W&N navy/cream rugby polo with W crest and script logo in every frame; inserted thumbnails of his own and W&N viral reels with view counts (1.2M, 4.1M, 7.4M); ends on profile card 'Co-owner of @wantsandneedsbrand_ TAKE ACTION.'",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "none",
+  "formula": "[meme speech register] + [one technical idea said in it] + [own proof screenshots] + [founder in product] + [catchphrase follow CTA]",
+  "transfer": {
+   "food_delivery_app": "Caveman explains group ordering: 'Friends hungry. One app. One bill. Good.'",
+   "merch_brand": "Caveman explains the drop: 'Drop Friday. Few hoodie. Fast or sad.'",
+   "b2b_service": "Caveman explains one metric (churn, CAC) to show the concept is simple."
+  },
+  "folder": "robertmckeaveney/posts/11-Dftdu9XTCFK"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 12,
+  "code": "DfrEJGFTZ7J",
+  "url": "https://www.instagram.com/reel/DfrEJGFTZ7J/",
+  "date": "2026-11-13",
+  "type": "clips",
+  "views": 1412389,
+  "likes": 43716,
+  "comments": 306,
+  "x_median": 2.89,
+  "seconds": 28,
+  "trend": "'If your [graph] looks like this, then\u2026' diagnosis template",
+  "trend_kind": [
+   "visual template/format"
+  ],
+  "hook_type": "self-diagnosis / 'if your X looks like this' + curiosity gap",
+  "bridge": "Founder as teacher; grey sherpa fleece with faint script logo (not legible in most frames); brand only on the end profile card 'Co-owner of @wantsandneedsbrand_' + 'wantsandneeds.com and 1 more' (26-28 s).",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "none",
+  "formula": "['If your X looks like this'] x3 with 3 pasted pictures + [3 fixes each as chips] + [the good X] + [follow CTA]",
+  "transfer": {
+   "food_delivery_app": "'If your fridge looks like this\u2026' (empty, chaotic, all sauces) \u2192 what to order / group order.",
+   "merch_brand": "'If your hoodie looks like this after 3 washes\u2026' \u2192 fabric weight, our tee.",
+   "b2b_service": "'If your funnel / invoice ageing / pipeline chart looks like this\u2026' \u2192 the 3 fixes."
+  },
+  "folder": "robertmckeaveney/posts/12-DfrEJGFTZ7J"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 13,
+  "code": "DfllQ1gTBQp",
+  "url": "https://www.instagram.com/reel/DfllQ1gTBQp/",
+  "date": "2026-11-11",
+  "type": "clips",
+  "views": 3911857,
+  "likes": 189304,
+  "comments": 1128,
+  "x_median": 8.01,
+  "seconds": 28,
+  "trend": "'This creator copied me. Just watch.' callout (side-by-side 'Our video / His video'); inside it the W&N jack of the phone-drop trend 'When your phone falls 51 floors, and survives'",
+  "trend_kind": [
+   "stitch/react/duet",
+   "creator format credited by name"
+  ],
+  "hook_type": "callout/drama + side-by-side proof + reversal",
+  "bridge": "Product placement through proof: W&N's reel is on screen 2-10 s with its handle; Robert wears a cream tee with W&N script logo; end card 'Co-owner of @wantsandneedsbrand_ wantsandneeds.com'. The bigger creator's 7.3M profile borrows reach.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "unknown: a comment asks 'What's the song name on 15 seconds'; Shazam found nothing (voice covers it).",
+  "formula": "[big creator's profile] + ['X copied me. Just watch.'] + [side-by-side, silent] + ['I don't care: that's how the game works'] + [format + twist lesson] + [follow CTA]",
+  "transfer": {
+   "food_delivery_app": "'This restaurant copied our order hack. Just watch.' side by side, then 'good, steal it'.",
+   "merch_brand": "'This brand copied our drop video' side by side; flex your version and the drop date.",
+   "b2b_service": "'A competitor copied our landing page' \u2192 why that is fine and what they cannot copy."
+  },
+  "folder": "robertmckeaveney/posts/13-DfllQ1gTBQp"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 14,
+  "code": "Dfi_e6Kzw66",
+  "url": "https://www.instagram.com/reel/Dfi_e6Kzw66/",
+  "date": "2026-11-10",
+  "type": "clips",
+  "views": 234346,
+  "likes": 7479,
+  "comments": 59,
+  "x_median": 0.48,
+  "seconds": 54,
+  "trend": "'What to do with your\u2026' Problem / You / Need / What to do table (presenter at a screen)",
+  "trend_kind": [
+   "creator format credited by name"
+  ],
+  "hook_type": "problem-agitate-solve, credited creator format",
+  "bridge": "Founder in W&N white tee with small W crest on the sleeve (hard to read at this distance), wide jeans and boots; brand named only on the end card '@wantsandneedsbrand_' (53-54 s).",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "none",
+  "formula": "[Problem | You | Need | What to do table] x3 rows about [audience pain] + [last row = follow/buy]",
+  "transfer": {
+   "food_delivery_app": "Problem 'friends can't decide' / You 'scroll 3 apps' / Need 'one shared cart' / Do 'open group order'.",
+   "merch_brand": "Problem 'nothing to wear to X' / You 'buy fast fashion' / Need 'a piece that lasts' / Do 'drop link'.",
+   "b2b_service": "Natural fit: one row per buyer pain, last row = book a call."
+  },
+  "folder": "robertmckeaveney/posts/14-Dfi_e6Kzw66"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 15,
+  "code": "DfgwAuTT8Ec",
+  "url": "https://www.instagram.com/reel/DfgwAuTT8Ec/",
+  "date": "2026-11-09",
+  "type": "clips",
+  "views": 488168,
+  "likes": 23325,
+  "comments": 175,
+  "x_median": 1.0,
+  "seconds": 84,
+  "trend": "Creator breaks down his own viral videos ('This hook makes you ask\u2026') with a hook/buildup/payoff progress bar; inside: W&N jacks of 'POV: The greatest transition ever' (drill + string) and 'Least amount of bounces wins' (ball off the balcony challenge)",
+  "trend_kind": [
+   "creator format credited by name",
+   "challenge"
+  ],
+  "hook_type": "curiosity gap borrowed from an inner viral video + analysis/react",
+  "bridge": "Product as the payoff inside the analysed videos: the string-on-drill transition ends on grey W&N sweatpants on a hanger (15-19 s); the bounce challenge ends with the navy sweatsuit thrown onto the other guy (64-69 s). The W&N clip caption reads '002 Sweatpants Available Now! Get 10% off\u2026'. Robert wears a black W&N script hoodie.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "unknown (Shazam null; inner clip audio not identified)",
+  "formula": "[our past viral video inside frame] + [narrate the viewer's question live] + [progress bar hook/buildup/payoff] + [product is the payoff] + [lesson + follow]",
+  "transfer": {
+   "food_delivery_app": "Break down your best-performing ad: 'this hook makes you ask why he orders 40 burgers\u2026' the payoff is the group order.",
+   "merch_brand": "Break down the drop video: question \u2192 reveal is the tee.",
+   "b2b_service": "Case-study teardown: 'this demo makes you ask\u2026' then the result metric."
+  },
+  "folder": "robertmckeaveney/posts/15-DfgwAuTT8Ec"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 16,
+  "code": "DfeHCLFTFes",
+  "url": "https://www.instagram.com/reel/DfeHCLFTFes/",
+  "date": "2026-11-08",
+  "type": "clips",
+  "views": 1616485,
+  "likes": 112768,
+  "comments": 535,
+  "x_median": 3.31,
+  "seconds": 44,
+  "trend": "'What happens when you don't quit' year-by-year glow-up with follower counts, on Interstellar theme slowed + reverb",
+  "trend_kind": [
+   "visual template/format",
+   "sound/song"
+  ],
+  "hook_type": "glow-up timeline / underdog + number stakes",
+  "bridge": "Founder story where the brand is the plot: 2024 clip 'This guy's designing in class' with sweatpants drawn on a laptop (18.3-21.4 s); 2025 grey hoodie with W&N script; 2026 W&N rugby polo next to the 13.5M 'can pause at the right time' reel and an order-number counter 30,638 (32.5-37 s): 'This two second reel got me 30,000 followers and sold out a drop from my clothing brand.' Voice 36.98-41.38 names 'wants and needs'.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "S.T.A.Y (Interstellar Main Theme) [slowed + reverb], StarSounds",
+  "formula": "['What happens when you don't quit:'] + [year: number labels over oldest cringe clips \u2192 now] + [Interstellar slowed] + [brand moment as the turning year]",
+  "transfer": {
+   "food_delivery_app": "Year-by-year: '2023: 12 orders' (founders delivering by bike) \u2192 '2026: 40,000 orders'.",
+   "merch_brand": "Hongry Royalty: first hand-printed tee \u2192 first drop sold \u2192 today, with order counts.",
+   "b2b_service": "'2019: 1 client (my uncle)' \u2192 '2026: 120 clients', office photos per year."
+  },
+  "folder": "robertmckeaveney/posts/16-DfeHCLFTFes"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 17,
+  "code": "DfbjqxJzd6k",
+  "url": "https://www.instagram.com/reel/DfbjqxJzd6k/",
+  "date": "2026-11-07",
+  "type": "clips",
+  "views": 968545,
+  "likes": 63298,
+  "comments": 617,
+  "x_median": 1.98,
+  "seconds": 87,
+  "trend": "'I once knew a guy who\u2026' storytime with the twist 'that guy was me'",
+  "trend_kind": [
+   "visual template/format",
+   "meme phrase"
+  ],
+  "hook_type": "storytime + warning ('Don't be this guy') + delayed twist",
+  "bridge": "Founder origin story: the brand is the kept promise. Brown hoodie with no visible logo and an MLB beanie: no product visible. Brand only in voice/captions 72.96-82.52 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "none",
+  "formula": "['Don't be this guy'] + ['I once knew a guy who\u2026'] + [escalating flaw] + ['that guy was me'] + [brand = the promise I kept]",
+  "transfer": {
+   "food_delivery_app": "'I once knew a guy who said 'let's grab dinner' for 2 years and never did\u2026 that guy was me.' \u2192 group order made it happen.",
+   "merch_brand": "Founder twist: the guy who never finished anything; the brand is the first thing he finished.",
+   "b2b_service": "'I once knew a CEO who\u2026' (bad process) \u2192 'it was me' \u2192 why we built the service."
+  },
+  "folder": "robertmckeaveney/posts/17-DfbjqxJzd6k"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 18,
+  "code": "DfY-8rETTPs",
+  "url": "https://www.instagram.com/reel/DfY-8rETTPs/",
+  "date": "2026-11-06",
+  "type": "clips",
+  "views": 1863662,
+  "likes": 99521,
+  "comments": 517,
+  "x_median": 3.82,
+  "seconds": 52,
+  "trend": "'10/10 [things], but it gets increasingly more niche/specific'",
+  "trend_kind": [
+   "meme phrase",
+   "visual template/format"
+  ],
+  "hook_type": "list meme + number stakes",
+  "bridge": "Founder in W&N rugby polo (W crest + script logo, readable all 52 s); inserted W&N proof clips: the beige jacket reel original 15.1M vs repost 14.7M (17.4-21.4 s), a gym treadmill trend and the W&N version with sweats (28.4-32.5 s), trial-reel grid of his juggling videos (21.4-28.4 s); end card '@wantsandneedsbrand_ wantsandneeds.com'.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "none",
+  "formula": "['10/10 X, but it gets increasingly more niche'] + [numbered items each with our own proof clip] + [last item = follow/buy as the joke]",
+  "transfer": {
+   "food_delivery_app": "'10/10 group-dinner hacks, increasingly niche' ending with 'split the bill in the app'.",
+   "merch_brand": "'10/10 ways to style one hoodie, increasingly niche' with the drop as #10.",
+   "b2b_service": "'10/10 [industry] tips, increasingly niche' with case-study screenshots as proof."
+  },
+  "folder": "robertmckeaveney/posts/18-DfY-8rETTPs"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 19,
+  "code": "DfT295wzl6g",
+  "url": "https://www.instagram.com/reel/DfT295wzl6g/",
+  "date": "2026-11-04",
+  "type": "clips",
+  "views": 316640,
+  "likes": 13184,
+  "comments": 65,
+  "x_median": 0.65,
+  "seconds": 40,
+  "trend": "'This video got us the most X, but didn't get us a lot of Y' comparison chain",
+  "trend_kind": [
+   "visual template/format"
+  ],
+  "hook_type": "proof screenshot + contrast chain",
+  "bridge": "The analysed winner is a product video: 'Only 1% can pause at the right time!' with the sweatsuit, reveal 'NEW SWEATSUIT SEPT. 30' and 'DM us screenshot for discount' (18-22 s). Robert wears the grey W&N sherpa fleece with script.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "none",
+  "song": "'New Computers' by Girlfriends (middle window only); unknown whether a bed or bleed from an inserted clip",
+  "formula": "['This got the most X but not Y'] x3 with our analytics + ['this one got everything'] + [name the 3 parts: concept, branding, mechanism]",
+  "transfer": {
+   "food_delivery_app": "Show three own ads: most views / most installs / most orders; then the one that did all and why.",
+   "merch_brand": "Most views (meme), most follows (founder), most sales (drop countdown); the golden one combines them.",
+   "b2b_service": "Most impressions (hot take), most leads (case study), most closed deals (demo); combine."
+  },
+  "folder": "robertmckeaveney/posts/19-DfT295wzl6g"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 20,
+  "code": "DfRRba9TFda",
+  "url": "https://www.instagram.com/reel/DfRRba9TFda/",
+  "date": "2026-11-03",
+  "type": "clips",
+  "views": 3670963,
+  "likes": 152136,
+  "comments": 160,
+  "x_median": 7.52,
+  "seconds": 33,
+  "trend": "Head, shoulders, knees and toes juggling challenge (pass the ball 2x head, 4x shoulders, 6x knees, 8x feet) on 'Figa De Guin\u00e9'",
+  "trend_kind": [
+   "challenge",
+   "sound/song"
+  ],
+  "hook_type": "challenge progress meter + expectation subversion (anti-ad)",
+  "bridge": "Founder accounts only: end cards for Robert (312K) and Liam Jonsson (21.4K), both 'Co-owner of @wantsandneedsbrand_' (31.1-32.8 s). No identifiable product (Robert's white tee logo too small to read).",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "'Figa De Guin\u00e9', Mari Froes",
+  "formula": "[physical challenge with on-screen progress meter] + [trending song] + [fails then win] + [no ad, where the audience expects one] + [self-aware follow CTA]",
+  "transfer": {
+   "food_delivery_app": "Food challenge with a meter (bites, seconds) and no app pitch, after a run of branded ones: banks trust.",
+   "merch_brand": "Team challenge in the merch with a counter; alternate ad and no-ad versions.",
+   "b2b_service": "Office challenge with a meter; no pitch, team faces = recruitment and trust."
+  },
+  "folder": "robertmckeaveney/posts/20-DfRRba9TFda"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 21,
+  "code": "DfOc5_bTDrS",
+  "url": "https://www.instagram.com/reel/DfOc5_bTDrS/",
+  "date": "2026-11-02",
+  "type": "clips",
+  "views": 1400331,
+  "likes": 76845,
+  "comments": 195,
+  "x_median": 2.87,
+  "seconds": 61,
+  "trend": "Take the structure and change the niche (format-swap lesson built from 6 viral reels)",
+  "trend_kind": [
+   "creator format credited by name",
+   "stitch/react/duet"
+  ],
+  "hook_type": [
+   "proof screenshot",
+   "cryptic command / curiosity gap",
+   "borrowed viral hook"
+  ],
+  "bridge": "Founder as teacher; brand only on a profile card at 59-60.5 s ('Co-owner of @wantsandneedsbrand_ TAKE ACTION. wantsandneeds.com'). He wears a grey zip hoodie with chest script embroidery; not legible here, but it matches the grey 'Wants&Needs' script zip hoodie readable in post 23 (17.5 s) and post 25, so likely W&N.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "Shazam start 'Last Christmas (\u5723\u8bde\u8282)' by DJ\u5c0f\u7ea2\u5e3d and middle 'Ivory Check-In' by ma-su, both from the inserted reels; end null (voice only)",
+  "formula": "[2-word rule refrain] + [proven viral clip A] + [same structure in niche B] x3 + [name the rule on a card] + [follow CTA]",
+  "transfer": {
+   "food_delivery_app": "Show a viral ASMR unboxing, then the same skeleton with a delivery bag being opened: 'same structure, new niche'.",
+   "merch_hongry_royalty": "'DO NOT show this to a car addict' skeleton becomes 'DO NOT show this to a hungry person' with the tee as the reveal.",
+   "b2b_service": "An agency teaches 'take the format' with client before/after reels in pairs."
+  },
+  "folder": "robertmckeaveney/posts/21-DfOc5_bTDrS"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 22,
+  "code": "DfIy-hNzmT5",
+  "url": "https://www.instagram.com/reel/DfIy-hNzmT5/",
+  "date": "2026-10-30",
+  "type": "clips",
+  "views": 247350,
+  "likes": 8572,
+  "comments": 97,
+  "x_median": 0.51,
+  "seconds": 53,
+  "trend": "1 bounce challenge (soccer: ball must bounce once before going in; penalty-style best of 3)",
+  "trend_kind": [
+   "challenge"
+  ],
+  "hook_type": [
+   "challenge",
+   "cold open in medias res"
+  ],
+  "bridge": "Founder-as-personality only. Both wear plain tees (white tee with small chest print on Robert, black tee with small chest logo on Liam), grey long shorts; brand not legible, unknown if W&N. No brand name in text or caption.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "none (Shazam null on start/middle/end)",
+  "formula": "[simple 2-player challenge] + [emoji scoreboard on top] + [live trash talk captions] + [decider] \u2014 and on his account, the expected [sike cut to the product] that the audience now waits for",
+  "transfer": {
+   "food_delivery_app": "Two friends' 1-bounce challenge where the loser pays the group order; the app order screen is the stake shown at the decider.",
+   "merch_hongry_royalty": "Best-of-3 challenge wearing the tees; loser wears the 'Hongry' tee for a week (product as forfeit).",
+   "b2b_service": "Two team members compete on a quick skill game; scoreboard; the loser writes the client report. Low fit."
+  },
+  "folder": "robertmckeaveney/posts/22-DfIy-hNzmT5"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 23,
+  "code": "DfESrU8T_Gv",
+  "url": "https://www.instagram.com/reel/DfESrU8T_Gv/",
+  "date": "2026-10-29",
+  "type": "clips",
+  "views": 1830699,
+  "likes": 109434,
+  "comments": 368,
+  "x_median": 3.75,
+  "seconds": 26,
+  "trend": "Stitch reply to a 'those who can't do, teach' / anti-guru take",
+  "trend_kind": [
+   "stitch/react/duet",
+   "meme phrase"
+  ],
+  "hook_type": [
+   "stitch of a provocative claim",
+   "accusation the creator must answer",
+   "proof screenshot (in the payoff)"
+  ],
+  "bridge": "Founder story as proof + worn product: Wants and Needs script logo on white tee (14.1-16.3), navy/white rugby polo with 'W' crest (16.3-17.5, 24.3-26.4), grey 'Wants&Needs' script hoodie (17.5-18.6); W&N profile screenshots 19.8-24.3 (33 followers on 13 Nov 2024 \u2192 100K on 17 Jul 2025 \u2192 878K on 29 Oct 2026, bio 'Black Sweatsuit RESTOCKED').",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "Shazam middle+end: 'Please Me' by Gregor Salto & Florian T feat. Chappell (source: Shazam). Whisper heard 'Fire away, fire away' (20.2 s), which reads like the 'Titanium' lyric; possibly a remix/sample. Treat Shazam as the ID, lyric match uncertain.",
+  "formula": "[stitch a creator's blanket claim against our kind] + [hard cut to music] + [wordless receipts: before/after numbers on screenshots] + ['2 years.' / '2 MONTHS.' labels] + [text CTA]",
+  "transfer": {
+   "food_delivery_app": "Stitch 'delivery apps are a rip-off' \u2192 silent montage of real receipts: group order split, voucher saving, '\u20ac4 each'.",
+   "merch_hongry_royalty": "Stitch 'merch brands never sell out' \u2192 screenshots of the drop going from 0 to sold out, 'Sold out in 6 hours.'",
+   "b2b_service": "Stitch 'agencies can't grow their own accounts' \u2192 own follower and client-result screenshots with dates."
+  },
+  "folder": "robertmckeaveney/posts/23-DfESrU8T_Gv"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 24,
+  "code": "De_AqYOTedK",
+  "url": "https://www.instagram.com/reel/De_AqYOTedK/",
+  "date": "2026-10-27",
+  "type": "clips",
+  "views": 5234655,
+  "likes": 308380,
+  "comments": 742,
+  "x_median": 10.72,
+  "seconds": 47,
+  "trend": "Guess-which quiz ('Which video do you think got us more sales?') told with two of W&N's own reels; one of them (11.7M) is itself a jack of the interactive-TV game trend (screen says PULL / THROW, the person on the TV loses and gets back his clothes)",
+  "trend_kind": [
+   "game/quiz/illusion",
+   "visual template/format"
+  ],
+  "hook_type": [
+   "question / quiz",
+   "curiosity gap with counterintuitive answer",
+   "proof screenshot"
+  ],
+  "bridge": "Product as proof and wardrobe: Robert wears the W&N navy/white rugby polo (crest 'W' + 'Wants&Needs' script) the whole time; the reels show W&N black hoodie + sweatpants (14-15 s) and grey/black baggy sweatpants with white piping (16-25.8 s, IG search tag 'Gray and black baggy sweatpants', account 'wantsandneedsbrand_').",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "unknown (Shazam null on all windows; the inserted reels' music is not identified)",
+  "formula": "[Which of our 2 posts did X?] + [show viral post (big views)] + [show plain product post (small views)] + [counterintuitive answer + exact numbers] + [name the principle: funnel / content mix] + [follow CTA], founder wearing the product throughout",
+  "transfer": {
+   "food_delivery_app": "'Which video got us more downloads?' \u2014 a 2M-view meme vs a 20K-view 'how to split a group order' demo; the demo wins; '50% for eyes, 50% for orders'.",
+   "merch_hongry_royalty": "'Which post sold more tees?' \u2014 viral skit vs plain flat-lay with price; flat-lay wins; wear the tee while explaining.",
+   "b2b_service": "'Which post got us more demo calls?' \u2014 viral take vs a case-study carousel; case study wins."
+  },
+  "folder": "robertmckeaveney/posts/24-De_AqYOTedK"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 25,
+  "code": "De8V83UsvDX",
+  "url": "https://www.instagram.com/reel/De8V83UsvDX/",
+  "date": "2026-10-26",
+  "type": "clips",
+  "views": 460596,
+  "likes": 21555,
+  "comments": 53,
+  "x_median": 0.94,
+  "seconds": 28,
+  "trend": "Green-screen explainer: 'The psychology of X can help you make better content' (analogy lesson) over borrowed b-roll",
+  "trend_kind": [
+   "visual template/format"
+  ],
+  "hook_type": [
+   "curiosity gap",
+   "promise/how-to ('use this to FORCE')",
+   "analogy"
+  ],
+  "bridge": "Product as the example + worn product: grey zip hoodie with 'Wants&Needs' script embroidery (whole video); W&N reel 15-25.8 s ends on grey W&N sweatpants with script logo hanging (22-25.8 s); profile card 25.8-28.2 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "none (Shazam null on all windows)",
+  "formula": "[promise text: 'Use this to FORCE people to\u2026'] + [everyday-psychology analogy shown in b-roll] + ['same concept applies to content'] + [our own product reel as the example] + [one-line rule] + [follow CTA]",
+  "transfer": {
+   "food_delivery_app": "'The psychology of smelling food from a neighbour' \u2192 why food close-ups beat menus; end on the app's own sizzle clip.",
+   "merch_hongry_royalty": "'Why people stare at a stranger's tee' \u2192 a short text joke on a shirt creates a question; show the Hongry tee.",
+   "b2b_service": "'Why a closed door makes you curious' \u2192 reports should open with the question, not the chart; show own client report."
+  },
+  "folder": "robertmckeaveney/posts/25-De8V83UsvDX"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 26,
+  "code": "De6G1gzzKCA",
+  "url": "https://www.instagram.com/reel/De6G1gzzKCA/",
+  "date": "2026-10-25",
+  "type": "clips",
+  "views": 326165,
+  "likes": 19965,
+  "comments": 84,
+  "x_median": 0.67,
+  "seconds": 58,
+  "trend": "'If you find this, then make this' \u2014 source viral reel \u2192 W&N's jack of it, 4 pairs; names the method 'trend jacking'",
+  "trend_kind": [
+   "creator format credited by name",
+   "challenge",
+   "game/quiz/illusion",
+   "stitch/react/duet"
+  ],
+  "hook_type": [
+   "formula/command ('if you find this, then make this')",
+   "borrowed viral hook",
+   "challenge"
+  ],
+  "bridge": "Product as the payoff of the trend: at 24 s the outline fills with Robert in the sweatsuit + text 'DM us screenshot for discount\ud83d\ude4f', 'NEW SWEATSUIT SEPT. 30', 'YOU DID IT! \ud83d\ude2e\u200d\ud83d\udca8' \u2014 the reward for winning the game is a discount. Robert wears the white W&N script tee (talking parts). W&N profile card 47-48 s ('Black Sweatsuit RESTOCKED').",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "Shazam start 'Hey Ya!' by Outkast (also the IG audio tag on realrahsaun's reel); middle 'New Computers' by Girlfriends (from the W&N pause reel); end null (voice)",
+  "formula": "[source viral trend, exact text kept] + [same trend with our person/product in the subject slot] + [product as the reward of the game: 'DM us screenshot for discount'] \u2014 taught as: [if you find this] \u2192 [then make this] \u00d74 \u2192 ['this is called trend jacking']",
+  "transfer": {
+   "food_delivery_app": "'Only 1% can pause at the right time' with a pizza outline; the pause frame reveals a voucher code: 'screenshot it, use it in the app'.",
+   "merch_hongry_royalty": "Broom-drop game in Hongry tees; loser drops the broom and the camera lands on the new drop; 'DM us the screenshot for 10% off'.",
+   "b2b_service": "'Make it exist first, make it good later' before/after: our first ugly client report vs today's."
+  },
+  "folder": "robertmckeaveney/posts/26-De6G1gzzKCA"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 27,
+  "code": "De2zeMpOa7E",
+  "url": "https://www.instagram.com/reel/De2zeMpOa7E/",
+  "date": "2026-10-24",
+  "type": "clips",
+  "views": 396136,
+  "likes": 13656,
+  "comments": 211,
+  "x_median": 0.81,
+  "seconds": 49,
+  "trend": "Silent-reaction react video to viral AI-generated dropshipping ads (news/culture moment: AI slop ads)",
+  "trend_kind": [
+   "stitch/react/duet",
+   "news/culture moment"
+  ],
+  "hook_type": [
+   "outrage/judgement",
+   "react",
+   "delayed reveal (it's AI)"
+  ],
+  "bridge": "Founder authority ('As someone who films real ads every single day') + worn product: W&N navy/white rugby polo with crest and script the whole video; his own W&N real ads shown 39.1-43.6 s (19.3M 'Only 1% can pause\u2026', 16.4M 'POV\u2026', 13.2M) as the contrast.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "Shazam start 'Boombastic (Sting Remix)' by Shaggy (from the inserted balaclava ad); middle/end null",
+  "formula": "[silent judging face under a viral ad in our category] + ['This is not okay' / 'This is even worse'] + [reveal the flaw] + [our real work as contrast] + ['What do you think?'] + [follow CTA]",
+  "transfer": {
+   "food_delivery_app": "React to viral 'fake' food ads (AI burgers, staged portions) \u2014 then show a real order unboxed: 'this is what actually arrives'.",
+   "merch_hongry_royalty": "React to AI-generated merch mockups; show the real tee with print close-ups; 'what do you think?'",
+   "b2b_service": "React to AI-written 'case studies'; show a real client dashboard."
+  },
+  "folder": "robertmckeaveney/posts/27-De2zeMpOa7E"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 28,
+  "code": "DexwuW4uC_O",
+  "url": "https://www.instagram.com/reel/DexwuW4uC_O/",
+  "date": "2026-10-22",
+  "type": "clips",
+  "views": 2244646,
+  "likes": 156951,
+  "comments": 458,
+  "x_median": 4.6,
+  "seconds": 53,
+  "trend": "'You watch that and you go\u2026' \u2014 hook breakdown over 4 viral reels, voicing the viewer's inner questions",
+  "trend_kind": [
+   "stitch/react/duet",
+   "creator format credited by name"
+  ],
+  "hook_type": [
+   "borrowed viral hook",
+   "silent watch / pattern interrupt",
+   "curiosity gap (payoffs withheld)"
+  ],
+  "bridge": "Founder-teacher wearing W&N: white oversized tee with black 'Wants&Needs' script the whole video; profile card 51-53 s. No product moment, which comments notice ('Where's the hoodie?', 'I was waiting for the ad this time').",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "unknown (Shazam null; one comment mentions waiting 'for Macarena song to finish' \u2014 unverified)",
+  "formula": "[silent creator watching a borrowed viral hook] + ['You watch that and you go\u2026' voicing the viewer's question] \u00d74 + [withhold every payoff] + [state the rule] + [show payoffs as proof] + [follow CTA]",
+  "transfer": {
+   "food_delivery_app": "Show 3 viral food hooks (giant pizza cut, sauce pour) and voice 'you go: how many people does that feed?' \u2192 the app's group order is the answer.",
+   "merch_hongry_royalty": "Show viral 'what is he drawing?' reels, voice the question, end on the tee print reveal.",
+   "b2b_service": "Show 3 viral case-study hooks; voice the question each opens; teach 'your proposal's first line must ask a question'."
+  },
+  "folder": "robertmckeaveney/posts/28-DexwuW4uC_O"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 29,
+  "code": "Deviwtgzxzi",
+  "url": "https://www.instagram.com/reel/Deviwtgzxzi/",
+  "date": "2026-10-21",
+  "type": "clips",
+  "views": 705147,
+  "likes": 25778,
+  "comments": 65,
+  "x_median": 1.44,
+  "seconds": 30,
+  "trend": "'State Property' meme sound (old man in a truck: 'I thought it was state property' / 'This ain't no state property. This is private property' / 'My name is Hubert Jones') \u2014 the 'do a rep every time he says the word' workout format",
+  "trend_kind": [
+   "sound/song",
+   "meme phrase",
+   "challenge"
+  ],
+  "hook_type": [
+   "trending sound",
+   "sync challenge",
+   "pattern recognition"
+  ],
+  "bridge": "Worn product, passive: both in W&N sweatpants \u2014 Robert light grey, Liam grey/black with white piping (the 'Gray and black baggy sweatpants' from post 24) \u2014 visible 100% of the video; white tank tops. No logo close-up, no text, no CTA.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "essential",
+  "song": "'Lock Em Up' \u2014 The Rick Burgess Show (Shazam, all 3 windows)",
+  "formula": "[trending meme sound with a repeated word] + [one person per word, labelled on screen] + [an action on each word] + [product worn, not mentioned] (+ on his account: the expected sike)",
+  "transfer": {
+   "food_delivery_app": "Two friends labelled with two repeated words from a trending sound; each takes a bite / adds an item to the group cart on his word.",
+   "merch_hongry_royalty": "Two people in Hongry tees doing reps or bites on the meme's words; tees visible the whole time.",
+   "b2b_service": "Two teammates labelled 'Client' / 'Deadline', a stamp or a tick on each word of a trending sound. Low fit."
+  },
+  "folder": "robertmckeaveney/posts/29-Deviwtgzxzi"
+ },
+ {
+  "account": "robertmckeaveney",
+  "n": 30,
+  "code": "Des5kd1TjL9",
+  "url": "https://www.instagram.com/reel/Des5kd1TjL9/",
+  "date": "2026-10-20",
+  "type": "clips",
+  "views": 453279,
+  "likes": 32062,
+  "comments": 123,
+  "x_median": 0.93,
+  "seconds": 51,
+  "trend": "'You see this video\u2026 And then you watch this\u2026 But when you watch this\u2026' comparison script (perfectionism lesson), credited creator format",
+  "trend_kind": [
+   "creator format credited by name",
+   "stitch/react/duet"
+  ],
+  "hook_type": [
+   "comparison / 'you see this'",
+   "borrowed own viral clip",
+   "expectation flip"
+  ],
+  "bridge": "Product in proof clips + worn: black hoodie with large white 'Wants&Needs' script (whole talking part); W&N reels show the grey/black piped sweatpants at the urinal (2.4-3.5 s) and team members; 'Wants and Needs' account header on screen; profile card 48.3-51 s.",
+  "bridge_class": "founder",
+  "bridge_name": null,
+  "sound_dependency": "helps",
+  "song": "Shazam start 'Passin' Me By' by The Pharcyde (also the IG audio tag on the urinal reel); middle 'I Am Not My Body' by Kaivon (from the hardikk.singhh edit); end null",
+  "formula": "[You see this (our lo-fi viral clip)] + [you don't notice flaw X] + [and this (lo-fi clip 2)] + [but when you watch this (polished clip)] + [you think yours isn't good enough] + [the format matters, not polish] + [follow CTA] \u2014 credit the script's creator in the caption",
+  "transfer": {
+   "food_delivery_app": "Two shaky phone clips of real group orders that went viral vs a glossy food ad: 'nobody cares if the camera shakes, they care if the pizza is shared'.",
+   "merch_hongry_royalty": "Two lo-fi Hongry posts that sold vs a studio lookbook: 'post the tee today, not perfect next month'.",
+   "b2b_service": "Two scrappy LinkedIn posts that brought clients vs a polished brand video."
+  },
+  "folder": "robertmckeaveney/posts/30-Des5kd1TjL9"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 1,
+  "code": "DgZDilOBNLZ",
+  "url": "https://www.instagram.com/reel/DgZDilOBNLZ/",
+  "date": "2026-12-01",
+  "type": "clips",
+  "views": 97768,
+  "likes": 1663,
+  "comments": 15,
+  "x_median": 0.38,
+  "seconds": 24,
+  "trend": "5 cut challenge (bread-slicing face filter game)",
+  "trend_kind": [
+   "game/quiz/illusion",
+   "platform feature (AR filter)",
+   "challenge"
+  ],
+  "hook_type": "challenge play-along + bait (the audience expects a twist; comment 'Holy hook')",
+  "bridge": "Product as the obstacle that makes the player lose, then caught and worn; offer said to camera.",
+  "bridge_class": "outside",
+  "bridge_name": "product-is-the-obstacle",
+  "sound_dependency": "helps",
+  "song": "Shazam middle: 'For the Car Community', Bug Kid (offset 4.98); end: 'Sike', Chryze (offset 52.8). Source: Shazam. Comments 'Siiiiike' (5 likes) and 'Psych is the best part' (3) suggest a 'sike' vocal near the reveal; the transcript does not show it, so this is inferred.",
+  "formula": "[popular AR filter game played for real] + [our product enters the game as the thing that makes you lose] + [product drops into hands, then worn] + [spoken offer + site]",
+  "transfer": {
+   "a_food_delivery_app": "Knife filter game; the app's pizza box is lowered into the knife path, 'You Lose', box lands, group-order code said to camera.",
+   "b_merch_hongry_royalty": "Tee lowered on a string into the knife path, 'You Lose', presenter wears it, drop link on screen.",
+   "c_b2b_service": "Filter game where the obstacle is the client's messy spreadsheet; it falls away and the tool's dashboard is shown."
+  },
+  "folder": "wantsandneedsbrand_/posts/01-DgZDilOBNLZ"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 2,
+  "code": "DgWtDdkh2cG",
+  "url": "https://www.instagram.com/reel/DgWtDdkh2cG/",
+  "date": "2026-11-30",
+  "type": "clips",
+  "views": 231725,
+  "likes": 3722,
+  "comments": 22,
+  "x_median": 0.9,
+  "seconds": 21,
+  "trend": "Concept vs Result",
+  "trend_kind": [
+   "visual template/format",
+   "seasonal/calendar (Christmas song)"
+  ],
+  "hook_type": "format template + curiosity gap + seasonal sound",
+  "bridge": "The product is the subject of the template: the making-of story of the item on sale.",
+  "bridge_class": "outside",
+  "bridge_name": "template-subject",
+  "sound_dependency": "helps",
+  "song": "0-~10 s: 'All I Want for Christmas Is You (Lietru & DOMII & SANE Techno Remix)', Mariah Carey (Shazam start, offset 61.3; lyric in transcript). ~10 s to end: 'Set Mega after do Touro', Dj Mariano Moraes (Shazam middle/end).",
+  "formula": "[Concept vs Result text frame] + [real crude prototype of our product, binned] + [finished product on a song switch] + [worn lookbook] + [% text at end]",
+  "transfer": {
+   "a_food_delivery_app": "Concept = a sad home attempt at a dish thrown out; Vs = the restaurant version arriving via the app; group-order % at end.",
+   "b_merch_hongry_royalty": "Concept = tee mocked up with tape and marker; Vs = the printed tee worn; drop % at end.",
+   "c_b2b_service": "Concept = napkin sketch of the client's workflow; Vs = the shipped dashboard."
+  },
+  "folder": "wantsandneedsbrand_/posts/02-DgWtDdkh2cG"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 3,
+  "code": "DgWBRZYFVPo",
+  "url": "https://www.instagram.com/p/DgWBRZYFVPo/",
+  "date": "2026-11-29",
+  "type": "carousel_container",
+  "views": null,
+  "likes": 12587,
+  "comments": 48,
+  "x_median": null,
+  "seconds": null,
+  "trend": "Fake iPhone lock-screen notification meme (friend text + Breaking News alert)",
+  "trend_kind": [
+   "meme format/visual template",
+   "news/culture parody"
+  ],
+  "hook_type": null,
+  "bridge": "The offer is the punchline: slide 2 shows two items at 35% off adding up to $104.00, the 'robbery'. Slide 3 shows the 'robber' wearing the set.",
+  "bridge_class": "carousel",
+  "bridge_name": null,
+  "sound_dependency": null,
+  "song": null,
+  "formula": "[fake notification pair: friend teaser + breaking news with a number] -> swipe -> [cart that totals that number after discount] -> swipe -> [friend wearing/using it]",
+  "transfer": {
+   "a_food_delivery_app": "'Breaking News: local group ate like kings for 7.40 each' -> app checkout with the group split -> friends eating.",
+   "b_merch_hongry_royalty": "'Breaking News: man stole the whole drop for 25' -> cart -> him wearing the tee.",
+   "c_b2b_service": "'Breaking News: team closes the month in 4 minutes' -> product screen with the plan price -> team photo."
+  },
+  "folder": "wantsandneedsbrand_/posts/03-DgWBRZYFVPo"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 4,
+  "code": "DgT8rtMhl89",
+  "url": "https://www.instagram.com/reel/DgT8rtMhl89/",
+  "date": "2026-11-29",
+  "type": "clips",
+  "views": 174792,
+  "likes": 3266,
+  "comments": 35,
+  "x_median": 0.68,
+  "seconds": 11,
+  "trend": "unknown. Comments call it 'curious george method' (3 likes) and 'parking garage method' (3); one says 'This reminds me of a trend'. Caption: 'Monkey business\ud83d\ude4f'.",
+  "trend_kind": [
+   "visual template/format (fit-check stunt)",
+   "sound/song (IG licensed track)"
+  ],
+  "hook_type": "pattern interrupt / visual mystery",
+  "bridge": "Worn product: navy/cream rugby polo with W crest (caption of 07: 'Rugby Polo: Unreleased\ud83e\udd2b') + black baggy jeans with W&N script on the pocket.",
+  "bridge_class": "outside",
+  "bridge_name": "worn-only",
+  "sound_dependency": "helps",
+  "song": "'mr popular', predayed. Source: IG licensed music (meta.audio.music) and Shazam (all 3 windows, offset 7.8).",
+  "formula": "[impossible-looking stunt in a dull spot] + [unreleased product worn] + [no CTA -> 'drop when?' demand in comments]",
+  "transfer": {
+   "a_food_delivery_app": "Courier hangs from a garage beam holding the bag, drops and hands it over; teaser for a new feature.",
+   "b_merch_hongry_royalty": "Hang-and-drop fit shot in the next tee before the drop; let comments ask 'when'.",
+   "c_b2b_service": "Founder in an odd spot with the new device/screen; launch teaser."
+  },
+  "folder": "wantsandneedsbrand_/posts/04-DgT8rtMhl89"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 5,
+  "code": "DgRoXPSB7Az",
+  "url": "https://www.instagram.com/reel/DgRoXPSB7Az/",
+  "date": "2026-11-28",
+  "type": "clips",
+  "views": 221469,
+  "likes": 3648,
+  "comments": 36,
+  "x_median": 0.86,
+  "seconds": 19,
+  "trend": "Broken phone / fake brick prank",
+  "trend_kind": [
+   "stitch/react (reused viral clip)",
+   "meme"
+  ],
+  "hook_type": "borrowed viral hook + pattern interrupt",
+  "bridge": "The offer replaces the expected damage on the phone screen; worn hoodie; outfit change black tee -> hoodie hidden in the cutaway.",
+  "bridge_class": "outside",
+  "bridge_name": "offer-on-the-prop",
+  "sound_dependency": "helps",
+  "song": "'worry (slowed)', Gordon Frankson (Shazam, all 3 windows).",
+  "formula": "[viral prank clip as hook] + [our person copies it for real] + [cut back: 'it was fake'] + [the damaged object shows our offer instead]",
+  "transfer": {
+   "a_food_delivery_app": "Viral 'dropped the pizza' clip; our guy drops his phone for real; the screen shows the app's group deal.",
+   "b_merch_hongry_royalty": "Viral shirt-rip prank; our guy rips his tee; it is fine and the phone shows the drop.",
+   "c_b2b_service": "Viral 'deleted the whole database' prank; our guy does it; screen shows the backup product and price."
+  },
+  "folder": "wantsandneedsbrand_/posts/05-DgRoXPSB7Az"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 6,
+  "code": "DgQ4DAEBC8L",
+  "url": "https://www.instagram.com/reel/DgQ4DAEBC8L/",
+  "date": "2026-11-27",
+  "type": "clips",
+  "views": 115087,
+  "likes": 1519,
+  "comments": 15,
+  "x_median": 0.45,
+  "seconds": 12,
+  "trend": "Fabric swatch throw transition (name people use: unknown; no comment names it)",
+  "trend_kind": [
+   "visual template/transition",
+   "sound/song (popular track)"
+  ],
+  "hook_type": "transformation template / curiosity",
+  "bridge": "Product as the result of the transformation, then a beat-cut detail montage.",
+  "bridge_class": "outside",
+  "bridge_name": "template-subject",
+  "sound_dependency": "helps",
+  "song": "'SexyBack', Justin Timberlake feat. Timbaland (Shazam, all 3 windows; offsets 4.08-4.62 s into the song in every window, so a short section is looped or slowed; how is unknown).",
+  "formula": "[blank item + labelled colour swatches] -> [toss + whip-pan] -> [finished product] + [beat-cut detail montage] + [% text]",
+  "transfer": {
+   "a_food_delivery_app": "Plain dough + labelled topping cards tossed -> finished pizza -> app price.",
+   "b_merch_hongry_royalty": "Blank tee + ink swatches tossed -> printed tee -> drop price.",
+   "c_b2b_service": "Blank wireframe + 'data' and 'AI' stickers tossed -> finished dashboard."
+  },
+  "folder": "wantsandneedsbrand_/posts/06-DgQ4DAEBC8L"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 7,
+  "code": "DgQXZ-WFSXP",
+  "url": "https://www.instagram.com/p/DgQXZ-WFSXP/",
+  "date": "2026-11-27",
+  "type": "carousel_container",
+  "views": null,
+  "likes": 2189,
+  "comments": 26,
+  "x_median": null,
+  "seconds": null,
+  "trend": "Mostly not a trend jack. Slide 1 uses a ceiling-hang gag (comments: 'curious george ah', 10 likes), which became reel 04 two days later. The audience read the new model as a video-game unlock: 'New character unlocked' (39), 'Trevor, Michael and Franklin ahh\ud83d\ude2d' (GTA V).",
+  "trend_kind": [
+   "visual gag",
+   "audience-made meme reading (game character select)"
+  ],
+  "hook_type": null,
+  "bridge": "Plain worn product; prices only in the caption, one block per slide 2-7.",
+  "bridge_class": "carousel",
+  "bridge_name": null,
+  "sound_dependency": null,
+  "song": null,
+  "formula": "[absurd cover gag + new cast member] + [catalogue slides] + [price list in caption in slide order]",
+  "transfer": {
+   "a_food_delivery_app": "Courier hanging from a beam on the cover, then one dish per slide with the price in the caption.",
+   "b_merch_hongry_royalty": "Cover gag, then each tee per slide; 'unreleased' tee in the middle.",
+   "c_b2b_service": "Team photo with one absurd pose, then one feature per slide."
+  },
+  "folder": "wantsandneedsbrand_/posts/07-DgQXZ-WFSXP"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 8,
+  "code": "DgOwWoEBY0Z",
+  "url": "https://www.instagram.com/reel/DgOwWoEBY0Z/",
+  "date": "2026-11-27",
+  "type": "clips",
+  "views": 73475,
+  "likes": 1318,
+  "comments": 32,
+  "x_median": 0.29,
+  "seconds": 35,
+  "trend": "'Tell me your good news' street interview (@smilefornewyork)",
+  "trend_kind": [
+   "creator format credited by name",
+   "stitch/react (reused footage)"
+  ],
+  "hook_type": "credited creator format + caption promise (wait for the end)",
+  "bridge": "Brand person inserted as 'the news at the end'; offer spoken.",
+  "bridge_class": "outside",
+  "bridge_name": "last-in-a-compilation",
+  "sound_dependency": "essential",
+  "song": "Shazam middle: 'Olha Como To', eloy buono; end: 'Crush x Burnt rice (Slowed)', skarlix. Start: not found (voices cover it).",
+  "formula": "[credited street-interview format] + [our person as the last guest] + [offer as 'the news'] + [caption: 'the news at the end']",
+  "transfer": {
+   "a_food_delivery_app": "'Tell me your good news' -> last guest: 'group orders now split the bill for you'.",
+   "b_merch_hongry_royalty": "Last guest: 'the new drop is live'.",
+   "c_b2b_service": "Last guest: 'we cut onboarding to one day'."
+  },
+  "folder": "wantsandneedsbrand_/posts/08-DgOwWoEBY0Z"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 9,
+  "code": "DgLLRN3hBZH",
+  "url": "https://www.instagram.com/reel/DgLLRN3hBZH/",
+  "date": "2026-11-25",
+  "type": "clips",
+  "views": 1005157,
+  "likes": 12479,
+  "comments": 2378,
+  "x_median": 3.92,
+  "seconds": 6,
+  "trend": "Only 1% can pause at the right time",
+  "trend_kind": [
+   "game/quiz/illusion",
+   "challenge",
+   "visual template/format"
+  ],
+  "hook_type": "challenge 'only 1% can' + hidden reward",
+  "bridge": "Offer hidden as the game's prize. At 1.63, 3.63 and 5.63 s (one frame at 30 fps) the man sits exactly in the outline with 'YOU DID IT!' \ud83d\ude2e\u200d\ud83d\udca8, arrows and 'DM us \u201cCAR\u201d for exclusive Black Friday discount!\ud83d\ude4f'. Two frames earlier (1.57-1.60, 3.57-3.60, 5.57-5.60): 'ALMOST HAD IT / 2 frames off...' with a yellow pointing hand.",
+  "bridge_class": "inside",
+  "bridge_name": "offer-is-the-prize",
+  "sound_dependency": "helps",
+  "song": "unknown: Shazam null in all windows; the voice clip's source is not identified.",
+  "formula": "['Only 1% can pause' template] + [our person/product as the moving object] + [1-frame prize = offer + DM keyword] + [caption: 'comment if you got it']",
+  "transfer": {
+   "a_food_delivery_app": "Courier scooter crosses the outline; prize frame 'DM FEED for free delivery on your first group order'.",
+   "b_merch_hongry_royalty": "Tee thrown across the frame; prize frame 'DM ROYAL for 20% off the drop'.",
+   "c_b2b_service": "Cursor flies across a dashboard; prize frame 'DM DEMO for a free audit'."
+  },
+  "folder": "wantsandneedsbrand_/posts/09-DgLLRN3hBZH"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 10,
+  "code": "DgJz_WYB0hb",
+  "url": "https://www.instagram.com/reel/DgJz_WYB0hb/",
+  "date": "2026-11-25",
+  "type": "clips",
+  "views": 399277,
+  "likes": 6399,
+  "comments": 39,
+  "x_median": 1.56,
+  "seconds": 17,
+  "trend": "Time Warp Scan (filter)",
+  "trend_kind": [
+   "platform feature (filter)",
+   "compilation of other creators' clips"
+  ],
+  "hook_type": "borrowed filter content + bait (the audience knows a twist is coming)",
+  "bridge": "Product as the filter's transformation ('scanned on'), then lookbook.",
+  "bridge_class": "outside",
+  "bridge_name": "product-is-the-filter-result",
+  "sound_dependency": "helps",
+  "song": "'MONTAGEM VOZES TALENTINHO (Instrumental, Super Slowed)', heapper & DJ JUAN (Shazam start/middle); end window 'LIGHT PINK', Luxury gustavo.",
+  "formula": "[2 strangers' clips of a trending filter] + [our person uses the same filter to 'scan on' the product] + [lookbook] + [% text]",
+  "transfer": {
+   "a_food_delivery_app": "Scan line turns an empty plate into a full meal from the app; deal at the end.",
+   "b_merch_hongry_royalty": "Scan turns a plain tee into the printed one.",
+   "c_b2b_service": "Scan turns a messy desk into the clean dashboard."
+  },
+  "folder": "wantsandneedsbrand_/posts/10-DgJz_WYB0hb"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 11,
+  "code": "DgHTRBqAaEu",
+  "url": "https://www.instagram.com/reel/DgHTRBqAaEu/",
+  "date": "2026-11-24",
+  "type": "clips",
+  "views": 256397,
+  "likes": 5036,
+  "comments": 32,
+  "x_median": 1.0,
+  "seconds": 26,
+  "trend": "Elevator roulette (middle finger at opening elevator doors)",
+  "trend_kind": [
+   "visual template/format",
+   "meme phrase"
+  ],
+  "hook_type": "pattern interrupt + curiosity gap on a known format",
+  "bridge": "Brand is the last 'who is behind the door': the ad is the trend's final punchline; three real clips first disguise it as a plain compilation.",
+  "bridge_class": "outside",
+  "bridge_name": "last-in-a-compilation",
+  "sound_dependency": "helps",
+  "song": "MF DOOM - Arrow Root",
+  "formula": "[compilation of a known prank format, 3 real payoffs] + [last instance = our person holding the offer sign] + [short spoken pitch]",
+  "transfer": {
+   "food_delivery_app": "Doorbell roulette: three delivery-door surprises, last door is a courier with a 'first order 50% off' sign.",
+   "merch_hongry_royalty": "Door roulette ending on a model in the new drop holding the price.",
+   "b2b_service": "Inbox roulette of real cold-email horrors, the last one is our clean offer."
+  },
+  "folder": "wantsandneedsbrand_/posts/11-DgHTRBqAaEu"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 12,
+  "code": "DgEm--Fhswa",
+  "url": "https://www.instagram.com/reel/DgEm--Fhswa/",
+  "date": "2026-11-23",
+  "type": "clips",
+  "views": 120297,
+  "likes": 1287,
+  "comments": 19,
+  "x_median": 0.47,
+  "seconds": 10,
+  "trend": "Skinny or... baggy (fit comparison meme)",
+  "trend_kind": [
+   "visual template/format",
+   "meme phrase",
+   "sound/song"
+  ],
+  "hook_type": "this-or-that curiosity gap + cringe pattern interrupt",
+  "bridge": "Product as the unspoken punchline answer.",
+  "bridge_class": "outside",
+  "bridge_name": "unspoken-answer",
+  "sound_dependency": "helps",
+  "song": "Melodia Extraordin\u00e1ria (Super Slowed) - DJ LE4K, Rodricci & motty",
+  "formula": "['X or...' text over a cringe example of the old way] + [hard cut to our product as the unspoken answer] + [lookbook + offer text]",
+  "transfer": {
+   "food_delivery_app": "'Cooking after a 10-hour shift or...' over a burnt pan, cut to the order arriving.",
+   "merch_hongry_royalty": "'Plain tee or...' over a sad blank tee, cut to the drop.",
+   "b2b_service": "'Spreadsheet reporting or...' over a messy sheet, cut to the dashboard."
+  },
+  "folder": "wantsandneedsbrand_/posts/12-DgEm--Fhswa"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 13,
+  "code": "DgCR-5vBlHP",
+  "url": "https://www.instagram.com/reel/DgCR-5vBlHP/",
+  "date": "2026-11-22",
+  "type": "clips",
+  "views": 137620,
+  "likes": 1332,
+  "comments": 56,
+  "x_median": 0.54,
+  "seconds": 8,
+  "trend": "Pause at the right time / only 1% can pause it",
+  "trend_kind": [
+   "challenge",
+   "game/quiz/illusion"
+  ],
+  "hook_type": "challenge 'can you' + number",
+  "bridge": "Product is the game target; caption turns the win screenshot into a product vote.",
+  "bridge_class": "inside",
+  "bridge_name": "product-is-the-target",
+  "sound_dependency": "none",
+  "song": "Apollo Brown - Butter",
+  "formula": "['Can you pause all N ___?'] + [our products as split-second targets] + [offer on the paused frame] + [comment instruction = proof of win]",
+  "transfer": {
+   "food_delivery_app": "'Can you pause all 5 dishes?' with price on the paused frame.",
+   "merch_hongry_royalty": "Tees snapping onto a model; 'pause your fav, comment it'.",
+   "b2b_service": "'Pause on the dashboard with the highest ROI' as screens fly past."
+  },
+  "folder": "wantsandneedsbrand_/posts/13-DgCR-5vBlHP"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 14,
+  "code": "Df_j1mYh1Bm",
+  "url": "https://www.instagram.com/reel/Df_j1mYh1Bm/",
+  "date": "2026-11-21",
+  "type": "clips",
+  "views": 453511,
+  "likes": 9310,
+  "comments": 73,
+  "x_median": 1.77,
+  "seconds": 24,
+  "trend": "POV: Highest water bucket clutch ever (Minecraft MLG water bucket)",
+  "trend_kind": [
+   "visual template/format",
+   "news/culture moment",
+   "sound/song"
+  ],
+  "hook_type": "POV + record claim + nostalgia",
+  "bridge": "Brand is the landing spot of the clutch; presenter in unreleased rugby polo over a flat-lay of two sweatsuits.",
+  "bridge_class": "inside",
+  "bridge_name": "brand-is-the-landing",
+  "sound_dependency": "helps",
+  "song": "C418 - Aria Math",
+  "formula": "[game/culture POV with escalating 'how far'] + [impossible destination = our room/product] + [spoken time-boxed offer]",
+  "transfer": {
+   "food_delivery_app": "'Longest delivery route ever' world-map zoom landing on a doorstep + 'free delivery 24 h'.",
+   "merch_hongry_royalty": "Fall-through-the-game POV landing on the new tee flat-lay.",
+   "b2b_service": "'Deepest data dig ever' through spreadsheets landing in our dashboard."
+  },
+  "folder": "wantsandneedsbrand_/posts/14-Df_j1mYh1Bm"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 15,
+  "code": "Df8780LBUq9",
+  "url": "https://www.instagram.com/reel/Df8780LBUq9/",
+  "date": "2026-11-20",
+  "type": "clips",
+  "views": 386037,
+  "likes": 3941,
+  "comments": 432,
+  "x_median": 1.51,
+  "seconds": 6,
+  "trend": "Only 1% can find me / Can you find me",
+  "trend_kind": [
+   "game/quiz/illusion",
+   "visual template/format"
+  ],
+  "hook_type": "challenge 'only 1%' + search game",
+  "bridge": "Brand is the prize giver, not on screen; only account name + caption.",
+  "bridge_class": "inside",
+  "bridge_name": "offer-is-the-prize",
+  "sound_dependency": "none",
+  "song": "VOGELGRIEP - Niet Alle Vogels Fluiten (Intro)",
+  "formula": "['Only 1% can find me' wide shot] + [chain of pointer labels as decoys] + [hidden person: 'You found me! comment/DM CODE for a free ___']",
+  "transfer": {
+   "food_delivery_app": "Food-court wide shot, hidden courier: 'DM FOUND for a free delivery'.",
+   "merch_hongry_royalty": "Festival crowd, hidden model in the new tee: 'DM FOUND for the tee'.",
+   "b2b_service": "'Only 1% can find the error' in a busy dashboard; the error label offers a free audit."
+  },
+  "folder": "wantsandneedsbrand_/posts/15-Df8780LBUq9"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 16,
+  "code": "Df6aA7yBgOT",
+  "url": "https://www.instagram.com/reel/Df6aA7yBgOT/",
+  "date": "2026-11-19",
+  "type": "clips",
+  "views": 252202,
+  "likes": 8704,
+  "comments": 75,
+  "x_median": 0.98,
+  "seconds": 25,
+  "trend": "POV: you go AFK in GTA (idle cinematic camera)",
+  "trend_kind": [
+   "visual template/format",
+   "news/culture moment"
+  ],
+  "hook_type": "POV + culture moment + recognition",
+  "bridge": "The AFK cinematic is a lookbook; product is the character's skin; caption frames a collab 'GTA 6 X W&N??'.",
+  "bridge_class": "outside",
+  "bridge_name": "game-skin-lookbook",
+  "sound_dependency": "helps",
+  "song": "Geovarius - Into the Night (playing part); GLM-RST - still love you (Slowed) (AFK part)",
+  "formula": "['POV: you go AFK in <hyped game>' with HUD] + [HUD drops = idle cinematic = lookbook of worn product on the beat] + [offer text]",
+  "transfer": {
+   "food_delivery_app": "AFK in GTA 6 at a drive-thru; idle camera circles the order bag.",
+   "merch_hongry_royalty": "AFK cinematic on a model in the new tee at a corner shop.",
+   "b2b_service": "'POV: your team goes AFK' game HUD over a dashboard; idle camera shows automated reports running."
+  },
+  "folder": "wantsandneedsbrand_/posts/16-Df6aA7yBgOT"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 17,
+  "code": "Df3dggHPXUQ",
+  "url": "https://www.instagram.com/reel/Df3dggHPXUQ/",
+  "date": "2026-11-18",
+  "type": "clips",
+  "views": 206061,
+  "likes": 7255,
+  "comments": 93,
+  "x_median": 0.8,
+  "seconds": 26,
+  "trend": "What do you want to say to the next person? (street-interview chain)",
+  "trend_kind": [
+   "visual template/format",
+   "meme phrase"
+  ],
+  "hook_type": "street interview / curiosity chain",
+  "bridge": "Brand is the last link; pitch is the absurd answer; then beat-cut outfit montage.",
+  "bridge_class": "outside",
+  "bridge_name": "last-in-a-compilation",
+  "sound_dependency": "essential",
+  "song": "Duy Tu - A Long Way Home (interview bed); GLM-RST - still love you (Slowed) (montage)",
+  "formula": "[street-interview chain] + [last link = our person whose answer is the offer] + [signature sign-off] + [beat-cut product montage + offer text]",
+  "transfer": {
+   "food_delivery_app": "'What do you want to order for the next person?' chain; last person: 'free delivery today'.",
+   "merch_hongry_royalty": "Chain ending with the model 'new drop is live', then tee montage.",
+   "b2b_service": "'What advice for the next founder?' at an event; last founder names our tool."
+  },
+  "folder": "wantsandneedsbrand_/posts/17-Df3dggHPXUQ"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 18,
+  "code": "Df2XX3elQzs",
+  "url": "https://www.instagram.com/p/Df2XX3elQzs/",
+  "date": "2026-11-17",
+  "type": "carousel_container",
+  "views": null,
+  "likes": 7115,
+  "comments": 38,
+  "x_median": null,
+  "seconds": null,
+  "trend": "Parent sends money for bills -> what I actually bought",
+  "trend_kind": [
+   "meme phrase",
+   "visual template/format"
+  ],
+  "hook_type": null,
+  "bridge": "Product is what the bill money bought; discount math is part of the joke ($112 < $120).",
+  "bridge_class": "carousel",
+  "bridge_name": null,
+  "sound_dependency": null,
+  "song": null,
+  "formula": "[notification from parent/boss: money for something boring] + [our checkout screenshot with discount math as punchline] + [worn product slide]",
+  "transfer": {
+   "food_delivery_app": "'Mom: I sent you $30 for groceries' -> basket '2 burgers $24.00 (20% off)'.",
+   "merch_hongry_royalty": "'Dad: $50 for your textbook' -> cart with tee + hoodie at drop price.",
+   "b2b_service": "'CFO: $5K for a new hire' -> our annual plan checkout at $4.8K."
+  },
+  "folder": "wantsandneedsbrand_/posts/18-Df2XX3elQzs"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 19,
+  "code": "Dfz9W5nIKP2",
+  "url": "https://www.instagram.com/p/Dfz9W5nIKP2/",
+  "date": "2026-11-16",
+  "type": "carousel_container",
+  "views": null,
+  "likes": 3469,
+  "comments": 27,
+  "x_median": null,
+  "seconds": null,
+  "trend": "none",
+  "trend_kind": [
+   "none"
+  ],
+  "hook_type": null,
+  "bridge": "Product-only: restocked black baggy jeans in all 6 slides with rotating tops.",
+  "bridge_class": "carousel",
+  "bridge_name": null,
+  "sound_dependency": null,
+  "song": null,
+  "formula": "[one location, one hero item in every slide] + [rotating tops for cross-sell] + [offer in caption] (baseline, not a trend jack)",
+  "transfer": {
+   "food_delivery_app": "One dish shot six ways + promo in caption.",
+   "merch_hongry_royalty": "The tee in six fits on one street.",
+   "b2b_service": "Six screenshots of one feature in different use cases."
+  },
+  "folder": "wantsandneedsbrand_/posts/19-Dfz9W5nIKP2"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 20,
+  "code": "Dfz7FL-PNHF",
+  "url": "https://www.instagram.com/reel/Dfz7FL-PNHF/",
+  "date": "2026-11-16",
+  "type": "clips",
+  "views": 801196,
+  "likes": 35799,
+  "comments": 167,
+  "x_median": 3.12,
+  "seconds": 24,
+  "trend": "Rain typing on a keyboard / 'I always wondered what rain would say.'",
+  "trend_kind": [
+   "visual template/format",
+   "meme phrase"
+  ],
+  "hook_type": "curiosity gap + experiment POV on a known template",
+  "bridge": "The brand is the trend's answer ('what would rain say?'); inset frame breaks to full screen as presenter in W&N set walks in.",
+  "bridge_class": "inside",
+  "bridge_name": "brand-is-the-answer",
+  "sound_dependency": "helps",
+  "song": "unknown (none identified)",
+  "formula": "['I always wondered what X would say/do' experiment template] + [X 'chooses' our store/product as its answer] + [frame breaks, person enters with the offer]",
+  "transfer": {
+   "food_delivery_app": "'I always wondered what my cat would order': paws open the app and land on a burger + promo.",
+   "merch_hongry_royalty": "Rain/cat 'types' and opens the Hongry Royalty drop page.",
+   "b2b_service": "'I always wondered what our data would say': random-input demo ending on the dashboard + offer."
+  },
+  "folder": "wantsandneedsbrand_/posts/20-Dfz7FL-PNHF"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 21,
+  "code": "DfyxlbwvPMD",
+  "url": "https://www.instagram.com/reel/DfyxlbwvPMD/",
+  "date": "2026-11-16",
+  "type": "clips",
+  "views": 455604,
+  "likes": 20518,
+  "comments": 57,
+  "x_median": 1.78,
+  "seconds": 25,
+  "trend": "Least bounces wins (throw a football high, fewest bounces wins) + 'changed clothes while the ball was in the air'",
+  "trend_kind": [
+   "challenge",
+   "game/quiz/illusion",
+   "visual template/format"
+  ],
+  "hook_type": "challenge/game + wait-for-it (where will the ball land)",
+  "bridge": "Product as the payoff of the wait: the sky shot that the trend already uses as suspense hides the outfit change (caption 'Bro changed his clothes in 2 seconds').",
+  "bridge_class": "inside",
+  "bridge_name": "motion-hides-reveal",
+  "sound_dependency": "helps",
+  "song": "MUJER INFIEL, YFZ+1, DRJOTA ON THE BEATS & DreamBig Records",
+  "formula": "[real 2-player game trend] + [the trend's own suspense gap hides an outfit change] + [music drop on the reveal] + [offer text on the last 2 s, sale in caption]",
+  "transfer": {
+   "food_delivery": "Ball-in-the-air game between friends; when it lands the table is full of delivered food ('ordered in 2 seconds').",
+   "merch_hongry_royalty": "Same throw game; the third thrower lands in a Hongry Royalty tee, crown print on the back shot.",
+   "b2b_service": "Office 'least bounces' game; while the ball is up the messy desk becomes the organised dashboard of the tool."
+  },
+  "folder": "wantsandneedsbrand_/posts/21-DfyxlbwvPMD"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 22,
+  "code": "DfwH4xWv7N4",
+  "url": "https://www.instagram.com/reel/DfwH4xWv7N4/",
+  "date": "2026-11-15",
+  "type": "clips",
+  "views": 377845,
+  "likes": 8081,
+  "comments": 44,
+  "x_median": 1.47,
+  "seconds": 26,
+  "trend": "When your phone falls 51 floors, and survives",
+  "trend_kind": [
+   "visual template/format",
+   "news/culture moment"
+  ],
+  "hook_type": "curiosity gap + spectacle (POV of an accident)",
+  "bridge": "The brand is the person who finds the phone: the fall ends in the hand of the model, so the hoodie logo fills the frame (17.5 s) as he speaks.",
+  "bridge_class": "inside",
+  "bridge_name": "brand-is-the-answer",
+  "sound_dependency": "helps",
+  "song": "CRUSHTEKK (Slowed), Silver Seraph",
+  "formula": "[POV accident clip with outcome text] + [the person who finds the object wears the product] + [one spoken line with the offer] + [fit cuts on beat] + [date text + email list in caption]",
+  "transfer": {
+   "food_delivery": "Phone falls from a balcony; the delivery rider at the bottom picks it up, order bag in hand.",
+   "merch_hongry_royalty": "Phone drop POV; it lands at the feet of someone in the Hongry Royalty hoodie who says the drop date.",
+   "b2b_service": "Laptop/phone tumble POV ends on the support agent who 'catches' it: 'we pick up when things fall'."
+  },
+  "folder": "wantsandneedsbrand_/posts/22-DfwH4xWv7N4"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 23,
+  "code": "DftfgJ_vqpP",
+  "url": "https://www.instagram.com/reel/DftfgJ_vqpP/",
+  "date": "2026-11-14",
+  "type": "clips",
+  "views": 779510,
+  "likes": 26568,
+  "comments": 131,
+  "x_median": 3.04,
+  "seconds": 18,
+  "trend": "Spin the wheel to decide (hand-drawn paper wheel, key as spinner) / 'Just gotta accept my fate'",
+  "trend_kind": [
+   "game/quiz/illusion",
+   "meme phrase",
+   "visual template/format"
+  ],
+  "hook_type": "game/fate + relatable dilemma",
+  "bridge": "Product as the fate: the wheel turns into the jeans. Self-aware joke on the viewer's own temptation; the brand is the inevitable outcome.",
+  "bridge_class": "inside",
+  "bridge_name": "product-is-the-fate",
+  "sound_dependency": "helps",
+  "song": "the kill 2 -1 (feat. Lex Amarni), Lex_offline & 2muchmotion",
+  "formula": "[decision-wheel game] + [options = buy our thing vs the sensible choice] + [rig it against us, it still lands on us] + [prop turns into the product] + [beat drop on first worn shot] + [restock date card]",
+  "transfer": {
+   "food_delivery": "Wheel 'ORDER IN / COOK' keeps landing on ORDER IN while the cook slice grows; the wheel becomes the delivered bag.",
+   "merch_hongry_royalty": "Wheel 'BUY THE TEE / PAY RENT'; the wheel becomes the folded tee with the crown.",
+   "b2b_service": "Wheel 'HIRE US / DO IT IN-HOUSE' lands on HIRE US every time; the wheel becomes the finished deliverable."
+  },
+  "folder": "wantsandneedsbrand_/posts/23-DftfgJ_vqpP"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 24,
+  "code": "DfqdAUhP_aw",
+  "url": "https://www.instagram.com/reel/DfqdAUhP_aw/",
+  "date": "2026-11-13",
+  "type": "clips",
+  "views": 1216468,
+  "likes": 36904,
+  "comments": 130,
+  "x_median": 4.74,
+  "seconds": 13,
+  "trend": "Spin the bottle to pick one (four options on the floor, the loser gets destroyed)",
+  "trend_kind": [
+   "game/quiz/illusion",
+   "visual template/format"
+  ],
+  "hook_type": "game (random pick) + identity debate",
+  "bridge": "Product as the winner by elimination: the style debate (baggy vs skinny) is the trend content; the brand's jeans are what remain after the rival style burns.",
+  "bridge_class": "inside",
+  "bridge_name": "winner-by-elimination",
+  "sound_dependency": "helps",
+  "song": "starly (Slowed), LONOWN & riserayss",
+  "formula": "[spin-the-bottle among labelled rival options] + [the rival style is picked and destroyed] + [our product is the survivor] + [lookbook cuts on beat] + [restock date card] in under 13 s",
+  "transfer": {
+   "food_delivery": "Bottle among 'microwave meal / cereal / instant noodles / our app'; the picked sad meal goes in the bin, the delivered order arrives.",
+   "merch_hongry_royalty": "Bottle among four tee styles (logo-less, fast-fashion, band tee, Hongry Royalty); the fast-fashion tee gets thrown out.",
+   "b2b_service": "Bottle among 'spreadsheet / sticky notes / email chains / our tool'; the spreadsheet printout gets shredded."
+  },
+  "folder": "wantsandneedsbrand_/posts/24-DfqdAUhP_aw"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 25,
+  "code": "DfoTLoJvzMU",
+  "url": "https://www.instagram.com/reel/DfoTLoJvzMU/",
+  "date": "2026-11-12",
+  "type": "clips",
+  "views": 98185,
+  "likes": 1531,
+  "comments": 22,
+  "x_median": 0.38,
+  "seconds": 22,
+  "trend": "Haircut transformation compilation: 'You're not ugly / You just have the wrong barber'",
+  "trend_kind": [
+   "visual template/format",
+   "meme phrase"
+  ],
+  "hook_type": "glow-up/transformation compilation",
+  "bridge": "Product as the transformation: clothes replace the haircut as the glow-up (caption 'Last haircut is the best\ud83d\ude2e\u200d\ud83d\udca8').",
+  "bridge_class": "outside",
+  "bridge_name": "template-subject",
+  "sound_dependency": "helps",
+  "song": "COLOCAD4O (ULTRA SLOWED), M4GN & M4XXX (start, middle); still love you (Slowed), GLM-RST (end)",
+  "formula": "[before/after compilation of a niche] + [last 'before' is our person] + [the 'after' is our product, not the niche's result] + [SIKE shout] + [LINK IN BIO card]",
+  "transfer": {
+   "food_delivery": "Kitchen glow-up compilation; last 'after' is just the delivery bag on the table.",
+   "merch_hongry_royalty": "Room makeover compilation; last makeover is a guy who only changed into the Hongry Royalty tee.",
+   "b2b_service": "Office before/after compilation; last 'after' is the same messy desk with the tool open on screen."
+  },
+  "folder": "wantsandneedsbrand_/posts/25-DfoTLoJvzMU"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 26,
+  "code": "Dflx9FIvxJH",
+  "url": "https://www.instagram.com/reel/Dflx9FIvxJH/",
+  "date": "2026-11-11",
+  "type": "clips",
+  "views": 211424,
+  "likes": 4280,
+  "comments": 36,
+  "x_median": 0.82,
+  "seconds": 37,
+  "trend": "Drawing in 10 sec / 1 min / 10 min / 1 hour",
+  "trend_kind": [
+   "visual template/format",
+   "challenge"
+  ],
+  "hook_type": "escalation/process format",
+  "bridge": "Logo as the subject of the trend: the 'masterpiece' is the brand mark, and the paper drawing becomes the stitched product (caption 'Contrast-stitch Set link in bio\ud83e\udee1').",
+  "bridge_class": "outside",
+  "bridge_name": "template-subject",
+  "sound_dependency": "helps",
+  "song": "Golden Brown, The Stranglers (0-30 s); rap track after 30 s unknown (Shazam end window still returned Golden Brown, so the second track is not identified)",
+  "formula": "[10 sec / 1 min / 10 min / 1 hour format] + [subject = our logo] + [last box is the logo outline] + [dissolve into the product with the logo] + [drop at the dissolve] + [ONLINE NOW + link in caption]",
+  "transfer": {
+   "food_delivery": "Cooking in 10 sec / 1 min / 10 min / 1 hour; the 1-hour version is ordering in.",
+   "merch_hongry_royalty": "Drawing the Hongry Royalty crown in four times; the last becomes the printed tee.",
+   "b2b_service": "Making a report in 10 sec / 1 min / 1 hour / with our tool (done in 10 sec, best quality)."
+  },
+  "folder": "wantsandneedsbrand_/posts/26-Dflx9FIvxJH"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 27,
+  "code": "DfjRy8MvSUZ",
+  "url": "https://www.instagram.com/reel/DfjRy8MvSUZ/",
+  "date": "2026-11-10",
+  "type": "clips",
+  "views": 1409815,
+  "likes": 59973,
+  "comments": 282,
+  "x_median": 5.5,
+  "seconds": 29,
+  "trend": "Android camera stabilizer battle (phones taped to a car wheel)",
+  "trend_kind": [
+   "visual template/format",
+   "news/culture moment"
+  ],
+  "hook_type": "curiosity + tribal contest (phone brands)",
+  "bridge": "Match-rotation transition: the trend's own spin becomes the camera move that reveals the fit. Caption 'Black Sweatsuit Link in bio\ud83e\udee1'.",
+  "bridge_class": "inside",
+  "bridge_name": "motion-hides-reveal",
+  "sound_dependency": "none",
+  "song": "Make U Whole, Andronicus (end window)",
+  "formula": "[contest/test format from another niche] + [last contestant's motion continues into our person] + [match transition] + [short lookbook] + [ONLINE NOW + link in caption]",
+  "transfer": {
+   "food_delivery": "'Which delivery bag keeps pizza level' test on a bike; the last bag's spin turns into the app's rider handing over the pizza.",
+   "merch_hongry_royalty": "Phone camera zoom battle; the last phone's zoom-in ends on the crown print of a Hongry Royalty tee.",
+   "b2b_service": "'Which laptop survives the drop test'; the last drop rotates into the team using the tool."
+  },
+  "folder": "wantsandneedsbrand_/posts/27-DfjRy8MvSUZ"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 28,
+  "code": "Dfgy_YpPuAv",
+  "url": "https://www.instagram.com/reel/Dfgy_YpPuAv/",
+  "date": "2026-11-09",
+  "type": "clips",
+  "views": 415557,
+  "likes": 16239,
+  "comments": 156,
+  "x_median": 1.62,
+  "seconds": 30,
+  "trend": "'New sound?' feed-scroll mashup (meme sounds stitched while scrolling TikTok)",
+  "trend_kind": [
+   "sound/song",
+   "meme phrase",
+   "platform feature",
+   "visual template/format"
+  ],
+  "hook_type": "sound-remix curiosity + native-feed disguise",
+  "bridge": "Brand as the next video in the feed: the product enters as native content inside a fake scroll, introduced by the 'SIKE' meme (22 s).",
+  "bridge_class": "outside",
+  "bridge_name": "next-in-a-fake-feed",
+  "sound_dependency": "essential",
+  "song": "Collage; Shazam gave three different weak matches (\u0414\u0430\u0439\u0442\u0435 by vinqee at start; 'I Want You' Charles Kreamer and 'Higher Height' Duy Tu with negative offsets) so the lookbook bed is unknown. 'Can we skip to the good part' line identified from the transcript and on-screen clip label ('Contains: The Good Part...').",
+  "formula": "[screen-recorded feed scroll] + [stack of meme sound bites under 'New sound?'] + [SIKE meme] + [next video in the feed is our product] + [ONLINE NOW + link in caption]",
+  "transfer": {
+   "food_delivery": "Feed scroll of food meme sounds ('it's corn', 'mukbang' bites) that lands on the app's order-confirmed screen.",
+   "merch_hongry_royalty": "Feed scroll mashup ending on a Hongry Royalty post in the same UI.",
+   "b2b_service": "LinkedIn feed scroll of corporate meme sounds ending on the tool's demo post."
+  },
+  "folder": "wantsandneedsbrand_/posts/28-Dfgy_YpPuAv"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 29,
+  "code": "DfeJurfvSXW",
+  "url": "https://www.instagram.com/reel/DfeJurfvSXW/",
+  "date": "2026-11-08",
+  "type": "clips",
+  "views": 244698,
+  "likes": 8226,
+  "comments": 91,
+  "x_median": 0.95,
+  "seconds": 19,
+  "trend": "Minecraft 'used all of my luck' (digging straight down, emerald drops, lava, water-bucket clutch)",
+  "trend_kind": [
+   "game/quiz/illusion",
+   "meme phrase",
+   "visual template/format"
+  ],
+  "hook_type": "gamer suspense / known-danger tension",
+  "bridge": "Product as what you find at the bottom of the hole: the ultimate 'luck' is the fit. Caption 'Black Sweatsuit | Link in bio\ud83d\ude2e\u200d\ud83d\udca8'.",
+  "bridge_class": "inside",
+  "bridge_name": "product-is-the-find",
+  "sound_dependency": "helps",
+  "song": "unknown: Shazam returned three unrelated matches ('Just Breathe' Brianne Larkin, 'Defying Gravity' Cynthia Erivo at offset 417 s, 'Night, Blooming Jasmine.' fakemink with negative offsets), so none is reliable; Whisper heard only 'oh, oh, oh'",
+  "formula": "[known video-game tension clip] + [the hole/door/portal opens onto a real shot of our product] + [audio build from silence] + [ONLINE NOW + link in caption]",
+  "transfer": {
+   "food_delivery": "Minecraft digging down; the hole opens onto a real top-down shot of a delivered meal on a table.",
+   "merch_hongry_royalty": "Minecraft chest opening; inside is a real flat-lay of the Hongry Royalty tee.",
+   "b2b_service": "Game 'loot box' opening ends on the tool's dashboard as the rare drop."
+  },
+  "folder": "wantsandneedsbrand_/posts/29-DfeJurfvSXW"
+ },
+ {
+  "account": "wantsandneedsbrand_",
+  "n": 30,
+  "code": "DfbrGRSvqL4",
+  "url": "https://www.instagram.com/reel/DfbrGRSvqL4/",
+  "date": "2026-11-07",
+  "type": "clips",
+  "views": 700387,
+  "likes": 18355,
+  "comments": 108,
+  "x_median": 2.73,
+  "seconds": 22,
+  "trend": "Shaving-cream 'beard' prank on 'Cry' by Cigarettes After Sex (a small dab of foam, then the partner smothers you in foam)",
+  "trend_kind": [
+   "sound/song",
+   "visual template/format",
+   "challenge"
+  ],
+  "hook_type": "trend-sound recognition + prank anticipation",
+  "bridge": "Product as the prank's victim, then revealed clean: the sweatpants replace the partner. A viewer comment names it: 'the shaving cream bit ending on the sweatpants is a sneaky way to show a drop'.",
+  "bridge_class": "inside",
+  "bridge_name": "product-is-the-victim",
+  "sound_dependency": "helps",
+  "song": "Cry, Cigarettes After Sex",
+  "formula": "[2 original trend clips back to back] + [our person does the same opening] + [the trend's 'victim' is our product] + [pull-away reveal of the clean product] + [ONLINE NOW]",
+  "transfer": {
+   "food_delivery": "Foam prank trend; the camera turns to a foam-covered sad home-cooked plate, pull away: the delivered meal.",
+   "merch_hongry_royalty": "Same prank; the foam-covered thing is a Hongry Royalty tee, wiped to show the print.",
+   "b2b_service": "Same prank; the 'victim' is a laptop covered in sticky notes, pulled away to the clean tool screen."
+  },
+  "folder": "wantsandneedsbrand_/posts/30-DfbrGRSvqL4"
+ }
+]

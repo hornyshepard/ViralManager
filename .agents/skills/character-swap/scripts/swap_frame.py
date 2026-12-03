@@ -12,7 +12,26 @@ fridge door). --pose describes what the person does in this frame: place, size, 
 import argparse, base64, hashlib, io, json, os, re, sys, time, urllib.request
 from PIL import Image
 
-ROOT = "/Users/dumitrubabara/Downloads/ViralManager"  # main checkout: engine/.env holds the Cloudflare keys
+# The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
+# Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
+_MAC = "/Users/dumitrubabara/Downloads/ViralManager"
+ROOT = os.path.abspath(os.path.expanduser(os.environ.get("VETTO_HOME") or (_MAC if os.path.isdir(_MAC) else os.getcwd())))
+
+
+def load_env():
+    """Keys from the environment first, then from VETTO_ENV_FILE, ~/.vetto/config.env or $VETTO_HOME/engine/.env. Never printed."""
+    vals = {}
+    path = os.path.expanduser(os.environ.get("VETTO_ENV_FILE") or "~/.vetto/config.env")
+    if not os.path.exists(path):
+        path = f"{ROOT}/engine/.env"
+    if os.path.exists(path):
+        for line in open(path):
+            if re.match(r"^[A-Z_]+=", line):
+                k, v = line.split("=", 1)
+                vals[k] = v.strip().strip('"')
+    vals.update({k: v for k, v in os.environ.items() if k.startswith(("CLOUDFLARE_", "REPLICATE_")) or k == "PUBLIC_BASE_URL"})
+    vals.setdefault("REPLICATE_API_KEY", vals.get("REPLICATE_API_TOKEN", ""))   # Replicate calls it a token
+    return vals
 PERSONA_DIR = f"{ROOT}/system/characters/frank-mey"  # the approved sheet (system/characters/frank-mey/character.json, sources)
 MODEL = "google/nano-banana-pro"
 RATIOS = ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
@@ -53,11 +72,7 @@ AVOID: a brighter or lit-up person, studio lighting, a wider view, a smaller or 
 
 
 def env():
-    vals = {}
-    for line in open(f"{ROOT}/engine/.env"):
-        if re.match(r"^[A-Z_]+=", line):
-            k, v = line.split("=", 1); vals[k] = v.strip()
-    return vals
+    return load_env()
 
 
 def uri(img):

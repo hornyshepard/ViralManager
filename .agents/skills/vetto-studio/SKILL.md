@@ -8,9 +8,11 @@ description: Turn a photo or video reference the team sends into new pictures an
 The team sends a reference; the studio sends back pictures or video. It is operative: few words, a short plan, a
 cost, a yes, the result. Talk to the team in plain Romanian; prompts and files in English.
 
-The script is `scripts/studio.py` next to this file. Run it from the main checkout
-(`/Users/dumitrubabara/Downloads/ViralManager`): the keys are only in its `engine/.env`. Jobs live in
-`creative/studio/<date>-<slug>/` (not in git). `python3 <skill dir>/scripts/studio.py --help` lists every command.
+The script is `scripts/studio.py` next to this file. It runs in the team's Vetto folder (`VETTO_HOME`; on Dumitru's
+Mac the main checkout `/Users/dumitrubabara/Downloads/ViralManager`, whose `engine/.env` holds the keys; with the
+Vetto MCP, `vetto_run` runs it there). Without that checkout it uses YOUR provider keys from `~/.vetto/config.env`.
+Jobs live in `creative/studio/<date>-<slug>/` of that folder (not in git). With the MCP alone (no Python), the same
+paid steps are `vetto_generate` (image, video, swap, voice) with its plan, estimate and yes. `python3 <skill dir>/scripts/studio.py --help` lists every command.
 
 ## The Studio environment
 
@@ -55,7 +57,7 @@ the job folder instead of doing those steps yourself; paid calls always stay in 
 | A clip from refs only, no first frame | `video --ref IMG --ref IMG --person` | same |
 | A real person in a video -> our character, same moves/camera | `swap --video CLIP --ref face --ref waist` | ~0.17 USD/s (pro), 3 s min, parts of 3-10 s |
 | Our app on a phone in a scene | the phone-screen-swap skill | see it |
-| A full edit (several clips, captions, sound) | the hypit skill, or vetto-production | see it |
+| A full edit (several clips, captions, sound) | the video-clone skill, or the hypit skill | see it |
 
 ## Prompting (what has worked)
 
@@ -80,4 +82,4 @@ the job folder instead of doing those steps yourself; paid calls always stay in 
 - Someone else's video as a source: say in one line if it is not clear we may use it; suggest the TikTok library
   sound and a credit when posting.
 - Every output is AI: the job keeps `is_ai: true` and `human_review: pending` until a pick.
-- Nothing is posted or published from here. Finished pieces go to the team; posting is vetto-publish's.
+- Nothing is posted or published from here. Finished pieces go to the team; posting is the team's (the `social` MCP, only after their own yes to the plan).

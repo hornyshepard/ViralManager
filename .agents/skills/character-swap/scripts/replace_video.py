@@ -11,7 +11,26 @@ The safety checker stays on: never pass disable_safety_checker.
 import argparse, base64, hashlib, io, json, os, re, secrets, shutil, subprocess, sys, time, urllib.request
 from PIL import Image
 
-ROOT = "/Users/dumitrubabara/Downloads/ViralManager"
+# The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
+# Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
+_MAC = "/Users/dumitrubabara/Downloads/ViralManager"
+ROOT = os.path.abspath(os.path.expanduser(os.environ.get("VETTO_HOME") or (_MAC if os.path.isdir(_MAC) else os.getcwd())))
+
+
+def load_env():
+    """Keys from the environment first, then from VETTO_ENV_FILE, ~/.vetto/config.env or $VETTO_HOME/engine/.env. Never printed."""
+    vals = {}
+    path = os.path.expanduser(os.environ.get("VETTO_ENV_FILE") or "~/.vetto/config.env")
+    if not os.path.exists(path):
+        path = f"{ROOT}/engine/.env"
+    if os.path.exists(path):
+        for line in open(path):
+            if re.match(r"^[A-Z_]+=", line):
+                k, v = line.split("=", 1)
+                vals[k] = v.strip().strip('"')
+    vals.update({k: v for k, v in os.environ.items() if k.startswith(("CLOUDFLARE_", "REPLICATE_")) or k == "PUBLIC_BASE_URL"})
+    vals.setdefault("REPLICATE_API_KEY", vals.get("REPLICATE_API_TOKEN", ""))   # Replicate calls it a token
+    return vals
 PERSONA_DIR = f"{ROOT}/system/characters/frank-mey"  # the approved sheet (system/characters/frank-mey/character.json, sources)
 MODELS = {"replace": "pruna/p-video-replace", "animate": "pruna/p-video-animate"}
 RATE = {"720p": 0.03, "1080p": 0.06}
@@ -69,10 +88,7 @@ def urls(o):
 
 
 MODEL = MODELS[a.mode]
-env = {}
-for line in open(f"{ROOT}/engine/.env"):
-    if re.match(r"^[A-Z_]+=", line):
-        k, v = line.split("=", 1); env[k] = v.strip()
+env = load_env()
 # Requests above about 6.5 MB failed with "property input is required" (9 Oct 2026), so the video goes as a URL:
 # served from the engine's public /static folder under a random name for the length of the call, then deleted.
 hosted = f"{ROOT}/engine/public/tmp-swap-{secrets.token_hex(16)}.mp4"

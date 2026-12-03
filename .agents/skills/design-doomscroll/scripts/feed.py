@@ -27,8 +27,12 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+# DESIGN_FEED_DIR, else research/design-feed of the team's Vetto folder: VETTO_HOME, else the main checkout on
+# Dumitru's Mac, else the folder you run from. Never this skill's own repo: skills may be read from a clean copy.
+_MAC = Path("/Users/dumitrubabara/Downloads/ViralManager")
 ROOT = Path(os.environ.get("DESIGN_FEED_DIR") or
-            Path(__file__).resolve().parents[4] / "research" / "design-feed")
+            Path(os.path.expanduser(os.environ.get("VETTO_HOME") or (_MAC if _MAC.is_dir() else os.getcwd())))
+            / "research" / "design-feed")
 LIB = ROOT / "library.jsonl"
 TAGS_FILE = Path(__file__).resolve().parents[1] / "tags.md"
 REQUIRED = ["url", "source", "title", "problem", "idea", "decisions", "steal", "limit", "tags", "score"]
