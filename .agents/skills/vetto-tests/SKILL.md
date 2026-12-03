@@ -1,6 +1,6 @@
 ---
 name: vetto-tests
-description: Run a brand's test through Vetto from the Claude chat, end to end - research (brand, market, competitors, product, service, niche), profile (segments, positioning, message), goals, organic and paid channels, the point of sale checked end to end, the visual language, the funnel and tools (email, SMS), and the content batches with funnel stage, dates, budget and days - with Vetto keeping every version, the team's yes or veto, and every dollar. Use whenever Dumitru or Alina work on one of the three tests (Hongry Royalty shop, the affiliate brand, Nine of Cups Start Plus) or any brand in Vetto from the chat, e.g. "hai să lucrăm la testul X", "fă research-ul pentru", "unde suntem cu testul", "ce urmează", "profilul audienței", "pâlnia", "ce conținut facem", "pune bugetul pe batch", or when the Vetto MCP tools (vetto_test_file, vetto_method, vetto_save_stage) are available and a brand's work is asked for.
+description: 'Run a brand''s test through Vetto from the chat, stage by stage (research, profile, goals, channels, sale, look, system, content, the evening numbers), with every version, yes or veto and dollar saved in Vetto. Use for the three tests (Hongry Royalty shop, the affiliate brand, Nine of Cups) or any brand in Vetto: "hai să lucrăm la testul X", "unde suntem cu testul", "ce urmează", "pâlnia", "pune bugetul pe batch", or when vetto_test_file is available.'
 ---
 
 # Vetto tests, in the chat
@@ -62,6 +62,12 @@ Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto 
 | `content` | the batches: name, funnel stage, origin (vetto or team), channel, first day, organic/paid/both, budget and days for paid, the arm's link code, the pieces | `vetto_start_experiment` + `vetto_add_arm` for every paid batch (its code goes in the batch, so Vetto reads what it spent); the `vetto-studio` skill to make the pieces; `ad-creative` for ad copy |
 
 Ask, in `content`, whether the person wants Vetto's recommendations or brings their own ideas, and write it in `origin`.
+
+- **Goal is downloads (an app) → `aso`.** In `goals`, when the main goal is downloads, run the `aso` skill on the
+  store listing before `channels`: every paid and organic tap converts or leaks there.
+- **An experiment starts → `ab-testing`.** Before `vetto_start_experiment`, design it with the `ab-testing` skill
+  (one variable, the metric, how many days and how much), and read it with the same skill when its numbers come in.
+- **`look` for a brand that already has one** → the `reverse-brand-identity` skill (look part); new pieces → `brand-design`.
 
 ## 3. Money (always)
 

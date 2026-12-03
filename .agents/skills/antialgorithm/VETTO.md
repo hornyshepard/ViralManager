@@ -1,7 +1,8 @@
 # antialgorithm in Vetto
 
 Upstream: https://github.com/mankidev/antialgorithm, commit a6392c0 (MIT, see LICENSE). Installed 25 Nov 2026 for the
-Vetto agents and skills (the vetto-studio agent, brand-design-filter, vetto-studio, and any agent making a creative choice). SKILL.md, visuals.md and
+Vetto agents and skills (brand-design, vetto-studio, and any agent making a creative choice; the vetto-studio agent
+that once read it was archived on 3 Dec 2026, its rules now in the vetto-studio skill). SKILL.md, visuals.md and
 the scripts are kept as they came, so an update is a plain copy; everything Vetto-specific lives in this file.
 
 Read this before SKILL.md. Where the two disagree, this file wins, and the team's rules (AGENTS.md, DESIGN.md,

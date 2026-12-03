@@ -1,6 +1,6 @@
 ---
 name: design-doomscroll
-description: 'The daily design scroll: opens a few design showcase sites (Verve, Logosystem, Designeer, HorizonX), picks new strong projects and writes down WHY each works (idea, mark, system, type, colour, motion, the move worth stealing, where it would not work) into the design library that the brand-design-filter skill searches. Runs Mon-Fri at 11:00 Amsterdam as a scheduled task; also use when Dumitru or Alina say "doom-scroll", "ce e nou pe site-urile de design", "adaugă în biblioteca de design", "citește proiectul ăsta" with a design project link, or "caută în biblioteca de design".'
+description: 'The daily design scroll, a design-research system of its own: opens design showcase sites (Verve, Logosystem, Designeer, HorizonX), picks strong new projects and writes WHY each works into the design library that brand-design searches. Runs Mon-Fri at 11:00 Amsterdam; also for "doom-scroll", "ce e nou pe site-urile de design", "adaugă în biblioteca de design", "citește proiectul ăsta" with a design project link, "caută în biblioteca de design".'
 ---
 
 # Design doom-scroll
@@ -66,7 +66,7 @@ Scripts are in `scripts/` of this skill folder; run them with `python3 -I` from 
 python3 -I .agents/skills/design-doomscroll/scripts/feed.py search --tags logo,food --text "container"
 python3 -I .agents/skills/design-doomscroll/scripts/feed.py search --tags identity-system --min 10 --json
 ```
-The `brand-design-filter` skill does this at its Gate 3.
+The `brand-design` skill does this at its Gate 3.
 
 ## Adding a source
 Add a function in `scripts/sources.py` (one request: a sitemap with lastmod, an RSS or a markdown list), a section in

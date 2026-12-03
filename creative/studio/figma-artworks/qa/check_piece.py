@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a Figma piece before the team sees it (fix 5 of the 26 Nov 2026 Figma audit).
 
-It automates the measurable lines of brand-design-filter's Gate 7 checklist and Dumitru's standing rules. It reads what
+It automates the measurable lines of brand-design's Gate 7 checklist and Dumitru's standing rules. It reads what
 read_piece.js returned from Figma (use_figma, read-only) and reports pass / warn / fail per check. It flags; people
 decide. The eye checks of Gate 7 (one job, eye order, the AI finish, three options different in kind) stay manual.
 
@@ -282,7 +282,7 @@ def report(spec, R):
     ex = spec.get("export") or {}
     if "jpg" in ex:
         lines += ["", f'Export at 1x: PNG {ex["png"] // 1024} KB, JPG {ex["jpg"] // 1024} KB (guides included if visible).']
-    lines += ["", "Still by eye (brand-design-filter checklist.md): one job, eye order, small size, the AI finish, options different in kind."]
+    lines += ["", "Still by eye (brand-design checklist.md): one job, eye order, small size, the AI finish, options different in kind."]
     return "\n".join(lines) + "\n"
 
 

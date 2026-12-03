@@ -1,6 +1,6 @@
 ---
 name: ab-testing
-description: When the user wants to plan, design, or implement an A/B test or experiment, or build a growth experimentation program. Also use when the user mentions "A/B test," "split test," "experiment," "test this change," "variant copy," "multivariate test," "hypothesis," "should I test this," "which version is better," "test two versions," "statistical significance," "how long should I run this test," "growth experiments," "experiment velocity," "experiment backlog," "ICE score," "experimentation program," or "experiment playbook." Use this whenever someone is comparing two approaches and wants to measure which performs better, or when they want to build a systematic experimentation practice. For tracking implementation, see analytics. For page-level conversion optimization, see cro.
+description: 'Plan, design and read an A/B test or growth experiment: hypothesis, one variable, metric, sample size, duration, significance, backlog and ICE score. In Vetto it is the Measure/Learn step: use it when an experiment starts (vetto-tests, vetto_start_experiment) and when its numbers are read. Use for "A/B test", "split test", "test two versions", "which version is better", "statistical significance", "how long should I run this test", "testăm două variante".'
 metadata:
   version: 2.0.4
 ---

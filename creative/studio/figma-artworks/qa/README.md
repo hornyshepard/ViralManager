@@ -1,6 +1,6 @@
 # Figma piece check
 
-The automatic part of brand-design-filter's Gate 7 (fix 5 of the 26 Nov 2026 Figma audit). Free and read-only in Figma.
+The automatic part of brand-design's Gate 7, once brand-design-filter (fix 5 of the 26 Nov 2026 Figma audit). Free and read-only in Figma.
 
 1. `python3 creative/studio/figma-artworks/qa/check_piece.py --reader <frame id>` prints the use_figma code.
 2. Run that code with the official Figma MCP (`use_figma`, the file's key). Save the returned JSON as `<job>/piece.json`.
