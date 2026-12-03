@@ -78,7 +78,32 @@ function mcp(env) {
   return { ask, tool, raw: async (name, args = {}) => (await ask('tools/call', { name, arguments: args })).result, close: () => child.kill() };
 }
 
-test('one version: the server, its package.json and the README say 0.3.0', async () => {
+// Lens data for one brand, as the radar scan, the analysis and a tension run write it, plus another brand's rows that must
+// never show: a trend video, a save, and a tension that names that save's id.
+function seedLens(brandId) {
+  const now = Math.floor(Date.now() / 1000), DAY = 86400;
+  const other = Number(run(`INSERT INTO brands (slug, name) VALUES ('lens-other', 'Other')`).lastInsertRowid);
+  const analysis = (hook, why) => JSON.stringify({ format_name: 'Kitchen POV', hook: { verbal: hook, why }, structure: [{ t: '0-2s', block: 'hook', what: 'a pan', job: 'stop the scroll' }],
+    anatomy: { version: 'radar-anatomy-v2', labels: { hook_type: { value: 'curiosity', confidence: 0.9 } } } });
+  const pack = views => JSON.stringify({ stats: { views, share_rate: 0.01, upload_date: '20261001' }, creator: { outlier: views / 1000 } });
+  const save = (b, n) => Number(run(`INSERT INTO radar_items (brand_id, url, author_name, author_url, analysis, analysis_status, pack, platform) VALUES (?, ?, 'chef', 'https://www.tiktok.com/@chef', ?, 'done', ?, 'tiktok')`,
+    b, `https://www.tiktok.com/@chef/video/${n}`, analysis(`Hook ${n}`, 'The gap closes at the end'), pack(n * 1000)).lastInsertRowid);
+  const saves = [save(brandId, 11), save(brandId, 12)];
+  const foreign = save(other, 13);
+  const video = (b, id, author, followers, plays) => {
+    run(`INSERT INTO trend_videos (brand_id, id, author, followers, "desc", hashtags, created_at, share_url, first_term, first_seen) VALUES (?, ?, ?, ?, 'cooking', '[]', ?, ?, 'quick dinner', ?)`,
+      b, id, author, followers, now - 2 * DAY, `https://www.tiktok.com/@${author}/video/${id}`, now - DAY);
+    run('INSERT INTO trend_snapshots (brand_id, video_id, plays, followers, taken_at) VALUES (?, ?, ?, ?, ?)', b, id, plays, followers, now - DAY);
+  };
+  video(brandId, '1', 'big', 1e6, 2e6);      // 2 plays per follower
+  video(brandId, '2', 'small', 1e4, 1e5);    // 10 plays per follower: first
+  video(other, '3', 'theirs', 1e3, 1e7);
+  const runId = Number(run(`INSERT INTO tension_runs (brand_id, status) VALUES (?, 'done')`, brandId).lastInsertRowid);
+  run('INSERT INTO tensions (brand_id, run_id, label, summary, item_ids, strength) VALUES (?, ?, ?, ?, ?, 3)', brandId, runId, 'No time to cook', 'Weeknights', JSON.stringify([...saves, foreign]));
+  return { saves, foreign, other };
+}
+
+test('one version: the server, its package.json and the README say 0.4.0', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
   const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
   const s = mcp({ VETTO_KEYS: `feedme=${key}` });
@@ -97,7 +122,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 26);
+    assert.equal(names.length, 33);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -188,6 +213,31 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const nb = await t('vetto_brands');
     assert.deepEqual(nb.map(x => x.slug).sort(), ['feedme', 'pizza-nonna']);
     assert.equal(nb.find(x => x.slug === 'pizza-nonna').onboarding.website, 'pizzanonna.example');
+
+    // Lens, read-only: what the brand's audience already sees, each answer with its evidence
+    const seeded = seedLens(1);
+    const L = (name, args = {}) => t(name, { brand: 'feedme', ...args });
+    const ov = await L('lens_overview', {});
+    assert.equal(ov.saves.analysed, 2);
+    assert.equal(ov.tensions.n, 1);
+    const tr = await L('lens_trends', { limit: 5 });
+    assert.deepEqual(tr.videos.map(v => v.url), ['https://www.tiktok.com/@small/video/2', 'https://www.tiktok.com/@big/video/1'], 'best score first');
+    const sv = await L('lens_saves', {});
+    assert.equal(sv.newest_first[0].hook_type, 'curiosity');
+    const one1 = await L('lens_saves', { id: seeded.saves[0] });
+    assert.equal(one1.save.hook.why, 'The gap closes at the end');
+    const pt = await L('lens_patterns', { by: 'hook_type' });
+    assert.equal(pt.groups[0].value, 'curiosity');
+    assert.equal(pt.groups[0].n, 2);
+    const tn = await L('lens_tensions', {});
+    assert.equal(tn.tensions[0].label, 'No time to cook');
+    assert.deepEqual(tn.tensions[0].evidence.map(e => e.id), seeded.saves, 'only this brand\'s saves, never another\'s');
+    const ac = await L('lens_accounts', {});
+    assert.equal(ac.accounts[0].key, 'tiktok:chef');
+    const a1 = await L('lens_accounts', { key: 'tiktok:chef' });
+    assert.equal(a1.account.label_mix.hook_type[0].value, 'curiosity');
+    const ad = await L('lens_ads', { q: 'pizza' });
+    assert.equal(ad.matched, 0, 'no library in a fresh engine: an empty answer, not an error');
 
     assert.deepEqual(names.filter(n => !used.has(n)), [], 'every tool was called');
   } finally { s.close(); }

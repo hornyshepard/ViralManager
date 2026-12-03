@@ -21,6 +21,14 @@
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
+// Lens, read-only (lib/lens-api.js, 2 Dec 2026): what the brand's audience already sees, in short answers with their evidence.
+//   GET  /api/v1/lens                     what Lens has and the save in focus
+//   GET  /api/v1/lens/trends              the radar's TikTok videos, best score first (?limit)
+//   GET  /api/v1/lens/saves               the saves, newest first (?limit, ?kind=save|study|all);  GET /api/v1/lens/saves/:id  one, read
+//   GET  /api/v1/lens/patterns            the saves grouped by one label (?by=hook_type…, ?source=save|study|all)
+//   GET  /api/v1/lens/tensions            the latest tensions with the saves they rest on
+//   GET  /api/v1/lens/accounts            the accounts the saves come from;  GET /api/v1/lens/accounts/:key  one, with its profile
+//   GET  /api/v1/lens/ads                 the winning-ads library, strongest first (?q, ?channel, ?format, ?limit)
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/brands                   { name, answers, website?, accounts? }: the brand, its onboarding, its own key
@@ -41,6 +49,7 @@ import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
+import * as lens from '../lib/lens-api.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
@@ -221,6 +230,17 @@ apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
     then: 'After the marks, POST /api/v1/scan/:id/update has Vetto write what it found again without what was vetoed.' });
 }));
 apiRouter.post('/api/v1/scan/:id/update', wrap((req, res) => ok(res, { scan: scanOut(scans.rewrite(req.params.id, B())) })));
+
+// ---------------------------------------------------------------- Lens, read-only (lib/lens-api.js)
+apiRouter.get('/api/v1/lens', wrap((req, res) => ok(res, lens.overview())));
+apiRouter.get('/api/v1/lens/trends', wrap((req, res) => ok(res, lens.trendList({ limit: req.query.limit }))));
+apiRouter.get('/api/v1/lens/saves', wrap((req, res) => ok(res, lens.saveList({ limit: req.query.limit, kind: String(req.query.kind || 'save') }))));
+apiRouter.get('/api/v1/lens/saves/:id', wrap((req, res) => ok(res, { save: lens.saveOne(req.params.id) })));
+apiRouter.get('/api/v1/lens/patterns', wrap((req, res) => ok(res, lens.patternGroups({ by: String(req.query.by || 'hook_type'), source: String(req.query.source || 'all'), examples: req.query.examples }))));
+apiRouter.get('/api/v1/lens/tensions', wrap((req, res) => ok(res, lens.tensionList({ evidence: req.query.evidence }))));
+apiRouter.get('/api/v1/lens/accounts', wrap((req, res) => ok(res, lens.accountList({ limit: req.query.limit }))));
+apiRouter.get('/api/v1/lens/accounts/:key', wrap((req, res) => ok(res, { account: lens.accountOne(req.params.key) })));
+apiRouter.get('/api/v1/lens/ads', wrap((req, res) => ok(res, lens.adList({ q: req.query.q, channel: req.query.channel || '', format: req.query.format || '', limit: req.query.limit }))));
 
 // ---------------------------------------------------------------- a new brand (lib/api-keys.js)
 apiRouter.get('/api/v1/questions', (req, res) => ok(res, { questions: keys.questions(),
