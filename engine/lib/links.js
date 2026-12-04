@@ -31,7 +31,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const cleanCode = s => String(s ?? '').trim().toLowerCase();
 export function checkCode(code) {
-  if (!CODE.test(code)) throw new Error('The code has only lower-case letters, digits and "_", at most 30 characters (e.g. tt_fmpt2_bio).');
+  if (!CODE.test(code)) throw new Error('The code has only lower-case letters, digits and "_", at most 30 characters (e.g. tt_main_bio).');
   return code;
 }
 // The address a click is sent on to: the link's own target (https), else the brand kit's links.target; {code} in it
