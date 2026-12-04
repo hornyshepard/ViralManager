@@ -105,3 +105,20 @@ test('recent() lists the newest first and filters by where it came from', () => 
   assert.ok(steps.recent(1, { source: 'mcp' }).every(s => s.source === 'mcp'));
   assert.equal(all('SELECT * FROM steps WHERE brand_id = 2').length, 0, 'another brand sees none of it');
 });
+
+test('Core → What Vetto did: one Claude conversation is one piece of work, in plain words', async () => {
+  const page = await (await fetch(`${base}/core/steps`, { headers: { cookie } })).text();
+  assert.match(page, /What Vetto did/);
+  assert.match(page, /A conversation in Claude · 1 step/);
+  assert.match(page, /Recorded a cost paid outside Vetto · \d+ things? saved · \$0\.85/);
+  assert.match(page, /vetto-studio/, 'the skill it followed');
+  const mcpOnly = await (await fetch(`${base}/core/steps?source=app`, { headers: { cookie } })).text();
+  assert.doesNotMatch(mcpOnly, /A conversation in Claude · /);
+});
+
+test('GET /api/v1/steps gives the same work to Claude', async () => {
+  const r = await (await api('/steps?conversation=conv-1')).json();
+  assert.equal(r.work.length, 1);
+  assert.equal(r.work[0].conversation, 'conv-1');
+  assert.equal(r.work[0].steps[0].tool, 'vetto_cost');
+});

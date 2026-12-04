@@ -34,6 +34,8 @@
 //   POST /api/v1/lens/watch               { add_terms, remove_terms, add_accounts, remove_accounts }: the kit's watch lists
 //   POST /api/v1/lens/scan                { terms?, accounts?, confirm? }: the plan and its cost; confirm: true runs it (owner)
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
+// The step log (lib/steps.js, 4 Dec 2026): what was done in the brand, from the app and through this API.
+//   GET  /api/v1/steps                    the work, newest first: one Claude conversation's calls together (?limit, ?conversation, ?source)
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/brands                   { name, answers, website?, accounts? }: the brand, its onboarding, its own key
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
@@ -60,6 +62,7 @@ import * as lens from '../lib/lens-api.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
+import * as steps from '../lib/steps.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import { config } from '../lib/config.js';
@@ -250,6 +253,13 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
 apiRouter.post('/api/v1/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, { cost: stages.addCost(req.body || {}, req.member.user_id) });
+}));
+
+// ---------------------------------------------------------------- the step log (lib/steps.js): read only
+apiRouter.get('/api/v1/steps', wrap((req, res) => {
+  const q = req.query || {};
+  const source = ['app', 'api', 'mcp'].includes(q.source) ? q.source : null;
+  ok(res, { work: steps.work(B(), { limit: q.limit, conversation: q.conversation ? String(q.conversation).slice(0, 120) : null, source }) });
 }));
 
 // ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)
