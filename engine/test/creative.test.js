@@ -18,7 +18,10 @@ const notes = pb.notes();
 const byId = Object.fromEntries(notes.map(n => [n.id, n]));
 
 test('slip-box notes are atomic, unique and linked', () => {
-  const files = fs.readdirSync(pb.CREATIVE_DIR, { recursive: true }).filter(f => f.endsWith('.md'));
+  // Only the index files and the numbered stage folders (1-capture … 6-connect) hold notes; other folders under
+  // creative/ (studio jobs, accounts, campaigns…) live there untracked on the Mac and are not part of the slip-box.
+  const inSlipBox = f => !f.includes(path.sep) || /^\d-/.test(f.split(path.sep)[0]);
+  const files = fs.readdirSync(pb.CREATIVE_DIR, { recursive: true }).filter(f => f.endsWith('.md') && inSlipBox(f));
   const meta = files.filter(f => ['00-index.md', 'SOURCES.md', 'LICENSES-THIRD-PARTY.md'].includes(path.basename(f)));
   assert.equal(notes.length, files.length - meta.length, 'every note except the index, the sources and the licenses has frontmatter');
   assert.equal(new Set(notes.map(n => n.id)).size, notes.length, 'ids are unique');
