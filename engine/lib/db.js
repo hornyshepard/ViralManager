@@ -24,6 +24,8 @@ const guardThrows = process.env.ENGINE_BRAND_GUARD === 'throw';
 const warned = new Set();
 // Whether the statement comes from a test file: the first caller outside this file.
 const fromTest = () => /[\\/]test[\\/][^\\/]+\.js/.test((new Error().stack || '').split('\n').slice(1).find(l => !l.includes('/lib/db.js')) || '');
+// The step log (lib/steps.js) sets fn: it watches the statements a request runs (which tables it read, what it wrote).
+export const sqlWatch = { fn: null };
 const prepareSql = db.prepare.bind(db);
 db.prepare = sql => {
   if (BRAND_TABLE_SQL.test(sql) && !NAMES_BRAND.test(sql)) {
@@ -31,7 +33,8 @@ db.prepare = sql => {
     if (guardThrows) { if (!fromTest()) throw new Error(msg); }
     else if (!warned.has(sql)) { warned.add(sql); console.warn('[brands]', msg); }
   }
-  return prepareSql(sql);
+  const st = prepareSql(sql);
+  return sqlWatch.fn ? sqlWatch.fn(sql, st) : st;
 };
 
 // users.name is not unique: two people with one name can work in two brands (lib/brand-migrate.js rebuilds an older table).
