@@ -1,0 +1,22 @@
+[
+  {
+    "file": "SKILL.md",
+    "find": "(Hongry Royalty shop, the affiliate brand, Nine of Cups) or any brand in Vetto",
+    "replace": "(a shop, an affiliate brand, an app) or any brand in Vetto"
+  },
+  {
+    "file": "SKILL.md",
+    "find": "Talk to the team in plain Romanian, short, no jargon.",
+    "replace": "Talk to the person in their language, short, no jargon."
+  },
+  {
+    "file": "SKILL.md",
+    "find": "`vetto_scoreboard`: the table for Floris.",
+    "replace": "`vetto_scoreboard`: the table for the manager."
+  },
+  {
+    "file": "SKILL.md",
+    "find": "No brand or an error → the setup in `tools/vetto-mcp/README.md` (a brand per test, its key from\n   Signal → Experiments → Claude's key, `claude mcp add vetto …`). Say plainly which step is missing; do not guess keys.",
+    "replace": "No brand or an error → `vetto_signup` (the person's email, then the 6-digit code they receive; the\n   key is kept in `~/.config/vetto/keys.json`). Say plainly which step is missing; never ask for or guess keys."
+  }
+]

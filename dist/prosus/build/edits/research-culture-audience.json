@@ -1,0 +1,78 @@
+[
+  {
+    "file": "SKILL.md",
+    "regex": true,
+    "find": "> \\*\\*Vetto note\\.\\*\\* Made on 3 Dec 2026[\\s\\S]*?> reads both\\.\\n> \\*\\*Who wins\\.\\*\\* The team's words in the chat, then `VETTO\\.md`, `AGENTS\\.md` and memory, then this skill\\. Talk to the\\n> team in plain Romanian; write files in English\\.",
+    "replace": "> **Vetto note.** One of Vetto's two research directions. Direction 1, `research-market-brand`, does the brand, its\n> channels and its competitors; `audience-profile` (step 3 Strategy, needs a Vetto account) reads both.\n> **Who wins.** The person's words in the chat, then this skill. Talk to the person in their language; write files in\n> English."
+  },
+  {
+    "file": "SKILL.md",
+    "find": "Fred May or Frank Mey could play it,",
+    "replace": "one of the brand's own AI characters could play it,"
+  },
+  {
+    "file": "SKILL.md",
+    "find": "In plain Romanian: the link,",
+    "replace": "In plain words, in their language: the link,"
+  },
+  {
+    "file": "SKILL.md",
+    "find": "Publish it as a private artifact (files from `pub/files.json`), Romanian, in the\nVetto look",
+    "replace": "Publish it as a private artifact (files from `pub/files.json`), in the\nVetto look (the page's labels are in Romanian for now)"
+  },
+  {
+    "file": "references/ai-avatars.md",
+    "find": "- **Cast fit**: could Fred May (PS2 airbrush look) or Frank Mey (realistic, pink buzzcut) play this role\n  (`system/characters/*/character.json`)?",
+    "replace": "- **Cast fit**: could one of the brand's own AI characters play this role (`characters/*/character.json` in your\n  work folder; none = say so)?"
+  },
+  {
+    "file": "references/schema.md",
+    "find": "\"cast_fit\": \"Fred May: no, because …; Frank Mey: no, because …\",",
+    "replace": "\"cast_fit\": \"<character>: no, because …\","
+  },
+  {
+    "file": "scripts/build_page.py",
+    "find": "<dt>Fred / Frank</dt>",
+    "replace": "<dt>Personaje</dt>"
+  },
+  {
+    "file": "references/brand-audience.md",
+    "find": "From `reverse-engineer-marketing` part 2 (1 Dec 2026, test run on Toqi, archived in\n`.agents/skills-archive/2026-12-03/reverse-engineer-marketing/`).",
+    "replace": "From `reverse-engineer-marketing` part 2 (https://github.com/dansugc/reverse-engineer-marketing, MIT; first run\n1 Dec 2026 on a pilot app)."
+  },
+  {
+    "file": "references/market-method.md",
+    "find": "natives (Romania, Moldova, or the Romanian diaspora in the Netherlands) and let Dumitru or Alina do phase 7.",
+    "replace": "natives (your own home culture) and let a native on the team do phase 7."
+  },
+  {
+    "file": "references/market-method.md",
+    "find": "One private page in the Vetto look, Romanian,",
+    "replace": "One private page in the Vetto look, in the team's language,"
+  },
+  {
+    "file": "references/format.md",
+    "find": "**Stay close to the reference set (Dumitru, 1 Dec 2026).**",
+    "replace": "**Stay close to the reference set (1 Dec 2026).**"
+  },
+  {
+    "file": "scripts/laughs.py",
+    "find": "os.path.join(ROOT, 'engine/data/models/ggml-small.bin')",
+    "replace": "os.path.expanduser('~/.vetto/models/ggml-small.bin')"
+  },
+  {
+    "file": "scripts/standup_fetch.sh",
+    "find": "MODEL=${WHISPER_MODEL:-$ROOT/engine/data/models/ggml-small.bin}",
+    "replace": "MODEL=${WHISPER_MODEL:-$HOME/.vetto/models/ggml-small.bin}"
+  },
+  {
+    "file": "scripts/fetch_posts.mjs",
+    "find": "path.join(root, 'engine/data/models/ggml-small.bin'), path.join(mainRoot, 'engine/data/models/ggml-small.bin')",
+    "replace": "path.join(process.env.HOME || '.', '.vetto/models/ggml-small.bin')"
+  },
+  {
+    "file": "scripts/fetch_posts.mjs",
+    "find": "(WHISPER_MODEL, engine/data/models/ggml-small.bin)",
+    "replace": "(WHISPER_MODEL, ~/.vetto/models/ggml-small.bin)"
+  }
+]

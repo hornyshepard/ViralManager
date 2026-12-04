@@ -1,0 +1,8 @@
+[
+  { "file": "materials.md", "find": "- Fonts that come into Figma as live text through the DesignAgent bridge: memory `figma-designagent-bridge-quirks`.\n", "replace": "- Fonts through the DesignAgent bridge: text written as SVG `<text>` keeps its face; plain HTML text lands in Inter.\n" },
+  { "file": "materials.md", "find": "- Never generate or redraw a brand's face or mascot (FeedMe's: `examples/feedme.md`), never", "replace": "- Never generate or redraw a brand's face or mascot, never" },
+  { "file": "checklist.md", "find": " A brand's face or mascot is never redrawn (FeedMe: `examples/feedme.md`).", "replace": " A brand's face or mascot is never redrawn." },
+  { "file": "checklist.md", "find": "- [ ] Characters (Frank Mey, Fred May) only from approved refs.", "replace": "- [ ] A brand's own AI characters only from the references the brand approved." },
+  { "file": "blind-critic.md", "find": "First used in the blind test of 1 Dec 2026 (`creative/studio/figma-artworks/2026-12-01-blind-test-nine-of-cups/`,\n`judge/verdict.md` is a worked answer).", "replace": "First used in a blind test of 1 Dec 2026." },
+  { "file": "scripts/kit.py", "find": "Worked example: creative/studio/figma-artworks/2026-12-01-cari-test/build_duetje.py and build_lichtlek.py.", "replace": "" }
+]

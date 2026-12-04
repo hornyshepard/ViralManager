@@ -1,0 +1,9 @@
+[
+  {
+    "file": "SKILL.md",
+    "regex": true,
+    "find": "> \\*\\*Vetto note\\.\\*\\* Copied from .*\\n> House rules beat this skill: .*\\n",
+    "replace": "> **Vetto note.** Copied from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (MIT, commit 88c79f6; licence in the plugin's NOTICE). Use it to plan a test (hypothesis, variants, how long, what counts as a win) before money is spent, e.g. a boost of the best organic posts or two hooks for the same ad.\n> House rules beat this skill: claims only from the brand's confirmed facts; show the cost and wait for a yes before any paid call; it proposes starting points, the person decides. The skill is written for SaaS: skip what does not fit a consumer brand.\n",
+    "count": 1
+  }
+]

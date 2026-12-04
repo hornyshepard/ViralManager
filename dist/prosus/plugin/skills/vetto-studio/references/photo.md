@@ -1,0 +1,67 @@
+# Route A: a picture (or a clip from our own picture) from a reference
+
+Part of the `vetto-studio` entry. Read the entry's shared rules first; this file is the how.
+
+## The loop (every job)
+
+1. **Intake (free).** `studio.py new REF... --brief "<what they asked, their words>"`. A TikTok/IG link is
+   downloaded. Videos get info, a contact sheet and key frames in `look/`. Look at them (Read the jpgs).
+2. **Read the reference by parts (free).** Write `parts` into the plan you show: style (look, grade, medium),
+   layout (framing, camera, distance, ratio), copy (any text), strategy (why it works: hook, joke, format).
+   Say which parts you KEEP from the reference and which you CHANGE. Default: keep the structure, change the subject
+   to ours; never a 1:1 copy of someone else's piece (remix, not copy).
+3. **Pull what is already built (free).** `studio.py assets` (add `--all` for each character's must_keep/never).
+   - A brand's own AI character in the picture: refs from `characters/<id>/` in your work folder (face.jpg first,
+     then waist/full), only the refs the brand approved (`characters/approved-refs.json`). Copy their `must_keep`
+     and `never` into the prompt. A character.json holds name, look, refs, must_keep, never.
+   - Props: `props/<name>/` in your work folder.
+   - Past YES picks: reuse their prompt and refs as the starting point. Past NO's: say how you avoid them.
+   - Brand book is knowledge, not a rule. No BLOB and no logo unless they ask for it.
+4. **Plan + cost, then wait.** Show in a few lines: the parts (keep/change), which assets go in, the route, how many
+   variants, and the estimate the script prints (run the paid command WITHOUT `--go`). Then stop and wait for a yes.
+5. **Generate (paid, after the yes).** The same command with `--go`. Cheapest proof first:
+   - picture first, video after: get a key frame right with `image` (about 0.15 USD), then animate it with
+     `video --first <that frame>`; a wrong picture never becomes a paid video;
+   - 2-3 variants at most per round, different on purpose (say what differs);
+   - for a real person swapped out of a video: `swap` on the riskiest 5 s first, the rest only after that is right.
+6. **Show and check.** `studio.py sheet JOB` for a side-by-side; look at it yourself first (hands, face drift,
+   extra objects, garbled text, the "so AI" look). Send the files to the team with one line each.
+7. **Record the verdict.** Every yes or no from the team: `studio.py pick JOB FILE yes|no --why "<their words>"`.
+   This feeds the taste log the next job reads in step 3.
+
+## Routes
+
+| Want | Command | Cost |
+|---|---|---|
+| A picture from refs (a character in a new scene, a prop, a remake of a photo's framing) | `image --ref ... --prompt` | ~0.15 USD each |
+| A clip from our own picture (first frame, or first+last) | `video --first IMG [--last IMG] --person` | mini 0.09 USD/s, fast 0.12, full ~0.15 (720p, 4-12 s) |
+| A clip from refs only, no first frame | `video --ref IMG --ref IMG --person` | same |
+| A real person in a video -> our character, same moves/camera | `swap --video CLIP --ref face --ref waist` | ~0.17 USD/s (pro), 3 s min, parts of 3-10 s |
+| Our app on a phone in a scene | green-screen keying in your own editor | keying free |
+| A full edit (several clips, captions, sound) | route B (`references/video-from-reference.md`) | see it |
+
+## Prompting (what has worked)
+
+- Name the refs by order: "Image 1 is the character: face, hair and clothes exactly from it. Image 2 is the place:
+  geometry only." Kling: `<<<video_1>>>`, `<<<image_1>>>`.
+- Describe the face (narrow face, long prominent nose) and the exact outfit, "from the very first frame", or it
+  drifts to a generic face and the source's clothes.
+- Native look by default: "phone photo/phone camera, natural hand sway, soft real light, slightly imperfect,
+  lived-in", "no captions, no text on screen, no watermark". Text goes on later, by hand or in the edit.
+- Say the camera distance and what must be visible ("whole body down to the sneakers") or the person comes out too
+  big. Describe the place, never the camera position as an object ("from inside the fridge" drew a fridge door).
+- Small text on clothes = a print: make it exact locally, show it LARGE in a ref.
+
+## Hard limits
+
+- **No paid call without a yes in chat for that call.** The script refuses to call without `--go`. Report the real
+  total after (`studio.py spend`). With a brand in Vetto, name it (`--brand SLUG`, once per job): with `--go` the script asks Vetto
+  whether the brand's cap allows the call and writes the cost into Vetto after it. If Vetto says no, or cannot be
+  reached, stop and say so; `VETTO_COST=off` only after their yes for that. Without a brand, the cost is logged in
+  `studio/spend.jsonl` only. A retry that fixes your own prompt mistake is part of the same yes; say so.
+- **Real people:** Seedance refuses inputs that show a real person. Do not blur, mask or disguise a person to get
+  past a filter. Use `swap` (Kling) or a still frame instead.
+- Someone else's video as a source: say in one line if it is not clear we may use it; suggest the TikTok library
+  sound and a credit when posting.
+- Every output is AI: the job keeps `is_ai: true` and `human_review: pending` until a pick.
+- Nothing is posted or published from here. Finished pieces go to the team; posting is the team's (the `social` MCP, only after their own yes to the plan).

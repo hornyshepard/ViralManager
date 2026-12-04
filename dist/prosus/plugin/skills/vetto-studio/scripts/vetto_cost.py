@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Vetto's one cost record, for scripts that pay a provider outside the engine (system/COST-RECORD.md).
+
+Before a paid call, after the person's yes:  check(brand, usd)   -> stops when the brand's cap does not allow it
+After it:                                     record(brand, what, provider, usd)
+
+Both go to the brand's API (POST /api/v1/spend/check, POST /api/v1/costs), the same calls as the Vetto MCP's
+vetto_spend_check and vetto_cost. Standard library only: another repository may copy this one file.
+
+Settings, from the environment first, then from ~/.vetto/config.env (VETTO_ENV_FILE to point elsewhere):
+  VETTO_URL      e.g. https://staging.vetto.world
+  VETTO_KEYS     one key per brand, "slug=key,slug=key" (in Vetto: Signal -> Experiments -> Claude's key)
+  CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET   only when /api/v1/* is not a public path in Cloudflare Access
+  VETTO_COST=off the person chose to pay without Vetto's check; costs wait in ~/.vetto/cost-pending.jsonl
+
+  vetto_cost.py check  --brand SLUG --usd 0.45
+  vetto_cost.py record --brand SLUG --usd 0.45 --provider cloudflare --what "studio: JOB image (MODEL)"
+  vetto_cost.py flush  send what waited in the pending file
+"""
+import argparse, json, os, re, sys, time
+import urllib.error, urllib.request
+
+MAIN_ENV = os.path.expanduser(os.environ.get("VETTO_ENV_FILE") or "~/.vetto/config.env")
+PENDING = os.path.expanduser("~/.vetto/cost-pending.jsonl")
+NAMES = ("VETTO_URL", "VETTO_KEYS", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET", "VETTO_COST")
+
+
+class CostError(Exception):
+    """The paid call must not run: the cap is reached, or Vetto could not be asked."""
+
+
+def settings():
+    vals = {}
+    if os.path.exists(MAIN_ENV):
+        for line in open(MAIN_ENV):
+            m = re.match(r"^([A-Z_]+)=(.*)$", line.strip())
+            if m and m.group(1) in NAMES:
+                vals[m.group(1)] = m.group(2).strip().strip('"')
+    vals.update({k: os.environ[k] for k in NAMES if os.environ.get(k)})
+    return vals
+
+
+def off():
+    return settings().get("VETTO_COST", "").lower() == "off"
+
+
+def _key(s, brand):
+    keys = dict(p.split("=", 1) for p in s.get("VETTO_KEYS", "").split(",") if "=" in p)
+    keys = {k.strip(): v.strip() for k, v in keys.items()}
+    if not brand:
+        raise CostError("Name the brand (its slug in Vetto) before a paid call.")
+    if brand not in keys:
+        raise CostError(f"No Vetto key for brand '{brand}' in VETTO_KEYS (have: {', '.join(keys) or 'none'}).")
+    return keys[brand]
+
+
+def _call(brand, method, path, body):
+    s = settings()
+    url = s.get("VETTO_URL", "").rstrip("/")
+    if not url:
+        raise CostError("VETTO_URL is not set (environment or ~/.vetto/config.env).")
+    headers = {"authorization": f"Bearer {_key(s, brand)}", "accept": "application/json",
+               "content-type": "application/json", "user-agent": "vetto-cost/1"}
+    if s.get("CF_ACCESS_CLIENT_ID"):
+        headers["CF-Access-Client-Id"] = s["CF_ACCESS_CLIENT_ID"]
+        headers["CF-Access-Client-Secret"] = s.get("CF_ACCESS_CLIENT_SECRET", "")
+    req = urllib.request.Request(f"{url}/api/v1{path}", method=method, headers=headers,
+                                 data=json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise CostError(f"Vetto answered {e.code}: {e.read()[:300].decode('utf-8', 'replace')}")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+        raise CostError(f"Vetto could not be reached at {url}: {e}")
+
+
+def check(brand, usd):
+    """Before a paid call. Returns Vetto's answer; raises CostError when the call must not run.
+    With VETTO_COST=off it asks nothing and returns {"allowed": True, "off": True}."""
+    if off():
+        return {"allowed": True, "off": True}
+    ans = _call(brand, "POST", "/spend/check", {"usd": round(float(usd), 4)})
+    if not ans.get("allowed"):
+        raise CostError(ans.get("why") or "The brand's monthly cap does not allow this call.")
+    return ans
+
+
+def _pend(row, why):
+    os.makedirs(os.path.dirname(PENDING), exist_ok=True)
+    with open(PENDING, "a") as f:
+        f.write(json.dumps({**row, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "why": why}, ensure_ascii=False) + "\n")
+
+
+def record(brand, what, provider, usd, stage=None):
+    """After a paid call. Never raises: what Vetto did not take waits in the pending file for flush()."""
+    row = {"brand": brand, "what": str(what)[:200], "provider": provider or "", "usd": round(float(usd), 4)}
+    if stage:
+        row["stage"] = stage
+    if off():
+        _pend(row, "VETTO_COST=off")
+        return {"pending": True}
+    try:
+        return _call(brand, "POST", "/costs", {k: v for k, v in row.items() if k != "brand"})
+    except CostError as e:
+        _pend(row, str(e))
+        return {"pending": True, "why": str(e)}
+
+
+def flush():
+    """Send what waited. Returns (sent, left)."""
+    if not os.path.exists(PENDING):
+        return 0, 0
+    rows = [json.loads(l) for l in open(PENDING) if l.strip()]
+    left, sent = [], 0
+    for r in rows:
+        try:
+            _call(r["brand"], "POST", "/costs", {k: r[k] for k in ("what", "provider", "usd", "stage") if k in r})
+            sent += 1
+        except CostError as e:
+            left.append({**r, "why": str(e)})
+    tmp = PENDING + ".tmp"
+    with open(tmp, "w") as f:
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in left)
+    os.replace(tmp, PENDING)
+    return sent, len(left)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = p.add_subparsers(dest="cmd", required=True)
+    x = s.add_parser("check"); x.add_argument("--brand", required=True); x.add_argument("--usd", type=float, required=True)
+    x = s.add_parser("record"); x.add_argument("--brand", required=True); x.add_argument("--usd", type=float, required=True)
+    x.add_argument("--what", required=True); x.add_argument("--provider", default=""); x.add_argument("--stage")
+    s.add_parser("flush")
+    a = p.parse_args()
+    try:
+        if a.cmd == "check":
+            print(json.dumps(check(a.brand, a.usd)))
+        elif a.cmd == "record":
+            ans = record(a.brand, a.what, a.provider, a.usd, a.stage)
+            print(json.dumps(ans))
+            if ans.get("pending"):
+                print(f"Not in Vetto yet: waits in {PENDING} (run flush later).", file=sys.stderr)
+        else:
+            sent, left = flush()
+            print(f"sent {sent}, still waiting {left}")
+            sys.exit(1 if left else 0)
+    except CostError as e:
+        print(f"STOP: {e}", file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

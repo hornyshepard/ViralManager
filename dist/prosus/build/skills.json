@@ -1,0 +1,93 @@
+{
+  "_doc": "The skills the plugin ships, same names as in .agents/skills. tier: free = works without a Vetto account; account = needs a Vetto brand and the MCP. Paths are relative to the skill folder; add.from is relative to the repository.",
+  "skills": {
+    "video-study": {
+      "tier": "free"
+    },
+    "reverse-brand-identity": {
+      "tier": "free"
+    },
+    "ad-ladder": {
+      "tier": "free",
+      "drop": [
+        "assets/refs/**",
+        "assets/page.html",
+        "scripts/build_page.py",
+        "references/craft-notes.md"
+      ],
+      "transform": {
+        "data/ladder.json": "ladder"
+      },
+      "after": [
+        [
+          "python3",
+          "-I",
+          "scripts/ladder.py",
+          "md"
+        ]
+      ]
+    },
+    "antialgorithm": {
+      "tier": "free"
+    },
+    "research-market-brand": {
+      "tier": "free",
+      "drop": [
+        "TESTS.md"
+      ]
+    },
+    "research-culture-audience": {
+      "tier": "free",
+      "drop": [
+        "TESTS.md"
+      ]
+    },
+    "brand-design": {
+      "tier": "free",
+      "drop": [
+        "examples/**",
+        "reference/aesthetic-lab.md",
+        "reference/lessons.md",
+        "reference/blind-judge-prompt.md",
+        "scripts/blind_test.py",
+        "scripts/check_numbers.py"
+      ]
+    },
+    "design-doomscroll": {
+      "tier": "free"
+    },
+    "vetto-studio": {
+      "tier": "free",
+      "add": [
+        {
+          "from": "tools/vetto-cost/vetto_cost.py",
+          "to": "scripts/vetto_cost.py"
+        }
+      ]
+    },
+    "vetto-tests": {
+      "tier": "account"
+    },
+    "audience-profile": {
+      "tier": "account"
+    },
+    "ab-testing": {
+      "tier": "third-party",
+      "licence": "MIT, coreyhaines31/marketingskills"
+    },
+    "ad-creative": {
+      "tier": "third-party",
+      "licence": "MIT, coreyhaines31/marketingskills"
+    },
+    "aso": {
+      "tier": "third-party",
+      "licence": "MIT, coreyhaines31/marketingskills"
+    }
+  },
+  "mcp": [
+    {
+      "from": "tools/vetto-mcp/server.mjs",
+      "to": "mcp/server.mjs"
+    }
+  ]
+}
