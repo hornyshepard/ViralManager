@@ -12,6 +12,8 @@ export const FEEDME_BRAND_ID = 1;
 
 // One table per line, so stages that add a table touch one line each.
 export const BRAND_TABLES = [
+  // lib/steps.js: the step log, one row per request
+  'steps',
   // lib/db.js
   'tiktok_accounts',
   'publications',

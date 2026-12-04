@@ -65,6 +65,7 @@ import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
 import * as health from './lib/health.js';
 import './lib/ledger.js';
+import { middleware as stepsMiddleware } from './lib/steps.js';
 
 // A file linked as /static/x.css?v=<version> is kept by the browser for a year, with no check at all. That is safe only if
 // the version changes with the file. html.js builds it from the newest asset's mtime. units.css and library.* use the
@@ -106,6 +107,7 @@ export function createApp() {
   app.use(brandMiddleware(notFound));
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
+  app.use(stepsMiddleware); // the step log: one row per request that changes something or calls the brand API (lib/steps.js)
   app.use(apiRouter); // the brand API (routes/api.js): JSON only, before the pages
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
   app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
