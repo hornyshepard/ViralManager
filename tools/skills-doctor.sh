@@ -65,6 +65,8 @@ for entry in "$DIR"/*; do
   name="$(basename "$entry")"
   [ -e "$entry" ] || [ -L "$entry" ] || continue
   [ -d "$entry" ] || [ -L "$entry" ] || continue
+  # ~/.claude/skills/synced is the Claude app's own folder of skills synced from claude.ai, not a skill
+  [ "$name" = synced ] && [ ! -f "$entry/SKILL.md" ] && continue
   total=$((total + 1)); red=0
 
   # link
@@ -115,5 +117,6 @@ PY
   printf '%-28s %s %s %s %s\n' "$name" "$(pad "$l" 8)" "$(pad "$m" 22)" "$(pad "$a" 14)" "$d"
 done
 echo
-if [ $fails = 0 ]; then echo "$(ok "all $total green") ($DIR vs $REF)"; exit 0
+if [ $total = 0 ]; then echo "$(bad 'no skills found') ($DIR): run tools/skills-sync.sh sync, then link --yes"; exit 1
+elif [ $fails = 0 ]; then echo "$(ok "all $total green") ($DIR vs $REF)"; exit 0
 else echo "$(bad "$fails of $total red") ($DIR vs $REF)"; exit 1; fi

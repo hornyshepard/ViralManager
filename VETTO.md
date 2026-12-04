@@ -232,4 +232,4 @@ Each phase has a proof, and the next phase starts only when the proof passes. Ev
 4. Removing works list first, then a yes, item by item, with what happens after each; it can be undone from git (15).
 5. A full freeze until phase 6 (14).
 6. The order of phases in section 15 stays, each phase starting only when the previous proof passes.
-- Three skill notes still name archived agents (`vetto-studio` and `vetto-content-method` SKILL.md, `antialgorithm/VETTO.md`). They are fixed in phase 1, along with the duplicate `vetto-studio` agent next to the `vetto-studio` skill.
+- **Phase 1 closed on 4 Dec 2026.** No skill note names an archived agent any more, and the duplicate `vetto-studio` agent is gone (only its `studio-reader` and `studio-critic` helpers remain). A clean clone of `main`, synced and linked into an empty skills folder, loads the same 15 skills and the doctor is green. The Vetto MCP on Dumitru's Mac runs from the clean copy of `main` (`~/.vetto-skills`, MCP 0.7.0), no longer from an old worktree. Still to do by a person: Alina or Toyesh runs the same on their own laptop.
