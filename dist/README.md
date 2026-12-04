@@ -8,8 +8,8 @@ Decided 4 Dec 2026 by Dumitru (verdict page: https://claude.ai/artifact/MLn8kAcY
 
 | Package | Folder | Skills | Audience | Where it is published |
 |---|---|---|---|---|
-| Open source | `dist/open-source/` | `video-study`, `reverse-brand-identity`, `ad-ladder` (method only), `antialgorithm`: **one plugin per skill**, in the marketplace `vetto-open` | anyone | nowhere yet: waits for Prosus's approval and Dumitru's yes |
-| Prosus | `dist/prosus/plugin/` | the plugin `vetto` with 14 skills: the 4 above, `research-market-brand`, `research-culture-audience`, `brand-design`, `design-doomscroll`, `vetto-studio`, `vetto-tests`, `audience-profile`, and the MIT `ab-testing`, `ad-creative`, `aso`; plus the Vetto MCP | Prosus colleagues | nowhere yet: the org plugin library waits for Dumitru's yes |
+| Open source | `dist/open-source/` | `video-study`, `reverse-brand-identity`, `ad-ladder` (method only), `antialgorithm`: **one plugin per skill**, in the marketplace `vetto-open` | anyone | each skill in its own private repository `hornyshepard/<skill>`; public waits for Prosus's approval and Dumitru's yes |
+| Prosus | `dist/prosus/plugin/` | the plugin `vetto` with 14 skills: the 4 above, `research-market-brand`, `research-culture-audience`, `brand-design`, `design-doomscroll`, `vetto-studio`, `vetto-tests`, `audience-profile`, and the MIT `ab-testing`, `ad-creative`, `aso`; plus the Vetto MCP | Prosus colleagues | each of the 7 in its own private repository `hornyshepard/<skill>`; the whole plugin and the org plugin library wait for Dumitru's yes |
 
 Never shared, in any package: `character-swap`, `new-person-remake`, `rea-video`.
 
@@ -22,29 +22,33 @@ Never shared, in any package: `character-swap`, `new-person-remake`, `rea-video`
 - **Decisions** (what is shared, licence holder, any public release, the org library) are Dumitru's, and a public
   release also needs Prosus's approval. Until Prosus decides, `LICENSE` names "The Vetto authors".
 
-## One repository per audience, not per skill
+## One private repository per skill
 
-The packages are meant for two outside repositories, one per audience, each filled only by `dist/export.mjs`:
+Decided by Dumitru on 4 Dec 2026: each of the 11 skills has its own **private** repository under `hornyshepard`,
+named like the skill, filled only by `dist/export.mjs skill <name>`. Each repository is a plugin named like the skill
+and a one-plugin marketplace of the same name:
 
-- **public:** the open-source marketplace. Each skill is its own plugin, so people still install one skill at a time:
+```
+/plugin marketplace add hornyshepard/<skill>
+/plugin install <skill>@<skill>
+```
 
-  ```
-  /plugin marketplace add <owner>/<repo>
-  /plugin install video-study@vetto-open
-  ```
+| Repository (private) | Built from |
+|---|---|
+| `hornyshepard/video-study`, `reverse-brand-identity`, `ad-ladder`, `antialgorithm` | `dist/open-source/plugins/<skill>/` (the stricter scrub, ready for a public release) |
+| `hornyshepard/research-market-brand`, `research-culture-audience`, `brand-design`, `design-doomscroll`, `vetto-studio` | `dist/prosus/plugin/skills/<skill>/` + `config.example.env` |
+| `hornyshepard/vetto-tests`, `audience-profile` | the same, plus the Vetto MCP (`.mcp.json`, `mcp/`) |
 
-  (shell: `claude plugin marketplace add <owner>/<repo>`, then `claude plugin install video-study@vetto-open`.)
-- **private:** the Prosus plugin, `/plugin install vetto@vetto`, and later the org plugin library.
+Making any of them public waits for Prosus's approval and a separate yes from Dumitru. The packages in `dist/` stay
+as they are: the `vetto-open` marketplace (all four open-source skills in one place) and the Prosus plugin `vetto`
+(all 14) can still be exported with `node dist/export.mjs open-source|prosus <folder>`, but have no repository of
+their own for now (`vetto-creative`, below, is the candidate for `vetto`).
 
-Why not one repository per skill: 11 repositories would mean 11 copies of the licence, CI, README, issues and releases
-to keep in step, and 11 places to check for a leak. A marketplace already gives per-skill installs, versions and
-updates from one repository, with one leak check and one release. Stars and links from all four skills land on one
-page, which promotes better than four small ones. A skill gets a repository of its own only when it earns its own
-audience (outside contributors, issues of its own, or its own launch); the build can then export that one plugin folder
-alone.
+A skill alone does not bring the skills it calls (for example `vetto-studio` calls `video-study`): install those too,
+or use the Prosus plugin `vetto`, which has them all.
 
-Claude Code adds a marketplace only from the root of a repository (no subfolder flag), so each package has to be the
-root of its own repository: this repository cannot be the marketplace, and the scrub rules must never ship with it.
+Claude Code adds a marketplace only from the root of a repository (no subfolder flag), so each package is the root of
+its own repository, and the scrub rules and ban lists never leave this repository.
 
 ## How a change in `.agents/skills` reaches each package
 
@@ -102,6 +106,12 @@ A release copies a built package into its outside repository. Only with Dumitru'
 
    ```bash
    node dist/export.mjs prosus ~/Projects/vetto-creative
+   ```
+
+   One skill into its own repository (the usual release, one per changed skill):
+
+   ```bash
+   node dist/export.mjs skill video-study ~/Projects/skills/video-study
    ```
 
 6. Read the diff in the target (`git -C <folder> diff --stat`, and every new file), commit there with the versions in
