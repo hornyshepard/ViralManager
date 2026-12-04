@@ -1,6 +1,7 @@
 # vetto-open: four creative skills for Claude
 
-Four skills from the team that builds Vetto, packaged as one Claude Code plugin. They are free to run, work on your own
+Four skills from the team that builds Vetto. Each skill is its own Claude Code plugin in one marketplace, so you
+install only the ones you want. They are free to run, work on your own
 machine and files, and never post, pay or log in anywhere for you.
 
 | Skill | In one sentence |
@@ -12,14 +13,19 @@ machine and files, and never post, pay or log in anywhere for you.
 
 ## Install
 
-In Claude Code, from a local copy of this folder:
+Add the marketplace once, then install the skills you want, each on its own. In Claude Code:
 
 ```
-/plugin marketplace add ./path/to/this/folder
-/plugin install vetto-open@vetto-open
+/plugin marketplace add <owner>/<repo>
+/plugin install video-study@vetto-open
+/plugin install reverse-brand-identity@vetto-open
+/plugin install ad-ladder@vetto-open
+/plugin install antialgorithm@vetto-open
 ```
 
-Or copy a single skill folder from `skills/` into `~/.claude/skills/`.
+From a shell: `claude plugin marketplace add <owner>/<repo>`, then `claude plugin install <skill>@vetto-open`. A local
+copy of this folder works too: `/plugin marketplace add ./path/to/this/folder`. Without plugins, copy one skill folder,
+`plugins/<skill>/skills/<skill>/`, into `~/.claude/skills/`. Each plugin's own folder has its README and licence.
 
 ## video-study
 
@@ -77,4 +83,4 @@ the team's names, clients, internal tools and third-party examples taken out. Se
 
 ## Licence
 
-MIT, see `LICENSE`, which also lists third-party credits. `skills/antialgorithm` keeps its upstream MIT licence.
+MIT, see `LICENSE`, which also lists third-party credits. `plugins/antialgorithm/skills/antialgorithm` keeps its upstream MIT licence.

@@ -1,0 +1,16 @@
+{
+  "name": "reverse-brand-identity",
+  "version": "0.1.0",
+  "description": "Turns the public material and files of a brand you work for into a brand book (look and voice), proven by a blind test.",
+  "author": {
+    "name": "The Vetto authors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "brand",
+    "brand-book",
+    "design",
+    "copywriting",
+    "skills"
+  ]
+}

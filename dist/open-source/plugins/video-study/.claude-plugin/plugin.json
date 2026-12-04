@@ -1,0 +1,16 @@
+{
+  "name": "video-study",
+  "version": "0.1.0",
+  "description": "Measures how a short video is edited (pace, punch-ins, grade, music, beat sync) and draws its storyboard, with a number behind every claim.",
+  "author": {
+    "name": "The Vetto authors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "editing",
+    "storyboard",
+    "creative",
+    "skills"
+  ]
+}

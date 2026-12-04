@@ -1,0 +1,16 @@
+{
+  "name": "antialgorithm",
+  "version": "0.1.0",
+  "description": "Stops the safe, average first pick on any creative choice left open to the AI: names, stories, palettes, layouts, slogans.",
+  "author": {
+    "name": "The Vetto authors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "creative",
+    "naming",
+    "design",
+    "writing",
+    "skills"
+  ]
+}
