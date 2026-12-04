@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Builds the open-source plugin's skills from the team's source of truth, .agents/skills on main.
+// Builds the open-source marketplace from the team's source of truth, .agents/skills on main: one plugin per skill,
+// plugins/<name>/ (plugin.json, LICENSE, README, skills/<name>/), and .claude-plugin/marketplace.json, from plugins.json.
 //
-//   node dist/open-source/build.mjs            rebuild dist/open-source/skills/, then run check.mjs
+//   node dist/open-source/build.mjs            rebuild dist/open-source/plugins/ and the marketplace, then run check.mjs
 //   node dist/open-source/build.mjs --no-check rebuild only
 //
-// Never edit dist/open-source/skills/ by hand: the next build overwrites it. To change a skill, change the source in
+// Never edit dist/open-source/plugins/ or .claude-plugin/ by hand: the next build overwrites it. To change a skill, change the source in
 // .agents/skills (a PR in the main repo), or the scrub for this distribution in overrides/<skill>/:
 //   overrides/<skill>/rules.json   which files to drop, exact text edits per file, text replaced in every file
 //   overrides/<skill>/files/...    whole files that replace the source file at the same path (or add a new one)
@@ -18,9 +19,11 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
 const SRC = path.join(REPO, '.agents/skills');
-const OUT = path.join(HERE, 'skills');
+const OUT = path.join(HERE, 'plugins');
 const OVR = path.join(HERE, 'overrides');
-const SKILLS = ['video-study', 'reverse-brand-identity', 'ad-ladder', 'antialgorithm'];
+const CFG = JSON.parse(fs.readFileSync(path.join(HERE, 'plugins.json'), 'utf8'));
+const SKILLS = Object.keys(CFG.plugins);
+const README = fs.readFileSync(path.join(HERE, 'README.md'), 'utf8');
 const TEXT = /\.(md|txt|json|jsonl|py|mjs|js|sh|swift|html|css|yml|yaml|toml)$|(^|\/)LICENSE$/i;
 const SKIP = /(^|\/)(\.DS_Store|__pycache__|node_modules|history\.jsonl)(\/|$)|\.pyc$/;
 
@@ -50,7 +53,21 @@ function scrubLadder(json, rules) {
   return JSON.stringify(out, null, 1) + '\n';
 }
 
+// A plugin's README is its section of the top README ("## <name>" up to the next "## "), plus how to install it alone.
+function pluginReadme(name) {
+  const m = README.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## )`, 'm'));
+  if (!m) die(`README.md has no "## ${name}" section`);
+  const mk = CFG.marketplace.name;
+  return `# ${name}\n\n${CFG.plugins[name].description}\n\n## Install\n\n` +
+    `In Claude Code, after adding the marketplace (see the README at the top of this repository):\n\n` +
+    '```\n' + `/plugin install ${name}@${mk}\n` + '```\n\n' +
+    `Or copy \`skills/${name}/\` into \`~/.claude/skills/\`.\n\n${m[1].trim()}\n\n` +
+    `## Licence\n\nMIT, see \`LICENSE\`. Generated from the team's source by a script; do not edit by hand.\n`;
+}
+
 fs.rmSync(OUT, { recursive: true, force: true });
+fs.rmSync(path.join(HERE, 'skills'), { recursive: true, force: true });       // the old one-plugin layout
+fs.rmSync(path.join(HERE, '.claude-plugin/plugin.json'), { force: true });
 let total = 0;
 for (const name of SKILLS) {
   const src = path.join(SRC, name);
@@ -61,7 +78,8 @@ for (const name of SKILLS) {
   const filesDir = path.join(OVR, name, 'files');
   const overrideFiles = fs.existsSync(filesDir) ? walk(filesDir) : [];
   const used = new Set();
-  const dst = path.join(OUT, name);
+  const root = path.join(OUT, name);
+  const dst = path.join(root, 'skills', name);
   const written = [];
 
   const all = new Set([...walk(src), ...overrideFiles]);
@@ -91,10 +109,25 @@ for (const name of SKILLS) {
   }
   // Generated files are regenerated from the scrubbed source, never copied.
   for (const cmd of rules.after || []) execFileSync(cmd[0], cmd.slice(1), { cwd: dst, stdio: 'inherit' });
-  console.log(`${name}: ${written.length} files${overrideFiles.length ? ` (${overrideFiles.length} from overrides)` : ''}`);
+  // The plugin around the skill.
+  const meta = CFG.plugins[name];
+  fs.mkdirSync(path.join(root, '.claude-plugin'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude-plugin/plugin.json'), JSON.stringify({
+    name, version: meta.version, description: meta.description, author: CFG.author, license: CFG.license, keywords: meta.keywords,
+  }, null, 2) + '\n');
+  fs.copyFileSync(path.join(HERE, 'LICENSE'), path.join(root, 'LICENSE'));
+  fs.writeFileSync(path.join(root, 'README.md'), pluginReadme(name));
+  console.log(`${name} ${meta.version}: ${written.length} files${overrideFiles.length ? ` (${overrideFiles.length} from overrides)` : ''}`);
   total += written.length;
 }
-console.log(`built ${SKILLS.length} skills, ${total} files, into ${path.relative(REPO, OUT)}/`);
+fs.mkdirSync(path.join(HERE, '.claude-plugin'), { recursive: true });
+fs.writeFileSync(path.join(HERE, '.claude-plugin/marketplace.json'), JSON.stringify({
+  name: CFG.marketplace.name,
+  owner: CFG.marketplace.owner,
+  metadata: { description: CFG.marketplace.description },
+  plugins: SKILLS.map((name) => ({ name, source: `./plugins/${name}`, description: CFG.plugins[name].description, version: CFG.plugins[name].version })),
+}, null, 2) + '\n');
+console.log(`built ${SKILLS.length} plugins, ${total} skill files, into ${path.relative(REPO, OUT)}/ and .claude-plugin/marketplace.json`);
 
 if (!process.argv.includes('--no-check')) {
   try { execFileSync(process.execPath, [path.join(HERE, 'check.mjs')], { stdio: 'inherit' }); }

@@ -1,11 +1,35 @@
 {
   "name": "vetto-open",
-  "owner": { "name": "The Vetto authors" },
+  "owner": {
+    "name": "The Vetto authors"
+  },
+  "metadata": {
+    "description": "Free, local creative skills from the Vetto team. Each skill is its own plugin: install only the ones you want."
+  },
   "plugins": [
     {
-      "name": "vetto-open",
-      "source": "./",
-      "description": "video-study, reverse-brand-identity, ad-ladder and antialgorithm: four free, local creative skills."
+      "name": "video-study",
+      "source": "./plugins/video-study",
+      "description": "Measures how a short video is edited (pace, punch-ins, grade, music, beat sync) and draws its storyboard, with a number behind every claim.",
+      "version": "0.1.0"
+    },
+    {
+      "name": "reverse-brand-identity",
+      "source": "./plugins/reverse-brand-identity",
+      "description": "Turns the public material and files of a brand you work for into a brand book (look and voice), proven by a blind test.",
+      "version": "0.1.0"
+    },
+    {
+      "name": "ad-ladder",
+      "source": "./plugins/ad-ladder",
+      "description": "Plans ads and posts on a six-rung awareness ladder (TOFU, MOFU, BOFU), so every idea gets a rung, a code and a brief.",
+      "version": "0.1.0"
+    },
+    {
+      "name": "antialgorithm",
+      "source": "./plugins/antialgorithm",
+      "description": "Stops the safe, average first pick on any creative choice left open to the AI: names, stories, palettes, layouts, slogans.",
+      "version": "0.1.0"
     }
   ]
 }

@@ -1,0 +1,32 @@
+{
+  "_about": "The open-source marketplace: one plugin per skill, same name as the skill. build.mjs writes .claude-plugin/marketplace.json and every plugins/<name>/ from this file. Bump a plugin's version whenever its skill's output changes (dist/README.md, release checklist).",
+  "marketplace": {
+    "name": "vetto-open",
+    "owner": { "name": "The Vetto authors" },
+    "description": "Free, local creative skills from the Vetto team. Each skill is its own plugin: install only the ones you want."
+  },
+  "author": { "name": "The Vetto authors" },
+  "license": "MIT",
+  "plugins": {
+    "video-study": {
+      "version": "0.1.0",
+      "description": "Measures how a short video is edited (pace, punch-ins, grade, music, beat sync) and draws its storyboard, with a number behind every claim.",
+      "keywords": ["video", "editing", "storyboard", "creative", "skills"]
+    },
+    "reverse-brand-identity": {
+      "version": "0.1.0",
+      "description": "Turns the public material and files of a brand you work for into a brand book (look and voice), proven by a blind test.",
+      "keywords": ["brand", "brand-book", "design", "copywriting", "skills"]
+    },
+    "ad-ladder": {
+      "version": "0.1.0",
+      "description": "Plans ads and posts on a six-rung awareness ladder (TOFU, MOFU, BOFU), so every idea gets a rung, a code and a brief.",
+      "keywords": ["advertising", "content-strategy", "ads", "creative", "skills"]
+    },
+    "antialgorithm": {
+      "version": "0.1.0",
+      "description": "Stops the safe, average first pick on any creative choice left open to the AI: names, stories, palettes, layouts, slogans.",
+      "keywords": ["creative", "naming", "design", "writing", "skills"]
+    }
+  }
+}

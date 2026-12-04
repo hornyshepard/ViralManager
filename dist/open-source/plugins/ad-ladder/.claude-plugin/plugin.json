@@ -1,0 +1,16 @@
+{
+  "name": "ad-ladder",
+  "version": "0.1.0",
+  "description": "Plans ads and posts on a six-rung awareness ladder (TOFU, MOFU, BOFU), so every idea gets a rung, a code and a brief.",
+  "author": {
+    "name": "The Vetto authors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "advertising",
+    "content-strategy",
+    "ads",
+    "creative",
+    "skills"
+  ]
+}
