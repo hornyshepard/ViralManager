@@ -1,0 +1,75 @@
+{
+  "_doc": "The leak check, run at the end of every build over everything in dist/prosus/plugin/. re = a JavaScript regular expression, flags default gi. skip = path prefixes (in the plugin) where the rule does not apply. A hit stops the build: fix the source of the text (replace.json, edits/, overrides/), never this list, unless the term is truly fine.",
+  "allow_binary": [],
+  "terms": [
+    {
+      "why": "team member",
+      "re": "\\b(dumitru|alina|dumi|toyesh|floris|marino|gowtham|nikolas|babara|berdan)\\b"
+    },
+    {
+      "why": "personal account or repo",
+      "re": "hornyshepard|dumitrubabara|alinaberdan|viralmanager"
+    },
+    {
+      "why": "internal brand (FeedMe and its accounts)",
+      "re": "feed ?me|feedmeplzthanks|fmpt2|hongry"
+    },
+    {
+      "why": "internal or client brand",
+      "re": "nine[ -]?of[ -]?cups|nineofcups|\\btoqi\\b|mytoqi|lebkov"
+    },
+    {
+      "why": "team character",
+      "re": "\\b(frank|fred) ?m[ae]y\\b|frank-mey|fred-may"
+    },
+    {
+      "why": "team character",
+      "re": "\\b(Frank|Fred)\\b",
+      "flags": "g"
+    },
+    {
+      "why": "internal library (CARI)",
+      "re": "\\bCARI\\b|research/cari",
+      "flags": "g"
+    },
+    {
+      "why": "team rules or memory",
+      "re": "REGULI\\.md|DECIZII\\.md|\\.claude/board|team memory|memory `|plain Romanian|team in Romanian"
+    },
+    {
+      "why": "private artifact link",
+      "re": "claude\\.ai/artifact/|artifact [A-Za-z0-9]{6,}…"
+    },
+    {
+      "why": "MCP tool this plugin does not have",
+      "re": "\\bvetto_(run|generate|skill|looks|job|material[a-z_]*|taste|pick|providers)\\b"
+    },
+    {
+      "why": "the team's key file",
+      "re": "engine/\\.env"
+    },
+    {
+      "why": "absolute path",
+      "re": "/Users/|/home/[a-z]|C:\\\\Users|~/Downloads/|~/Projects/"
+    },
+    {
+      "why": "key-like string",
+      "re": "\\bsk-(ant-)?[A-Za-z0-9_-]{20,}|\\br8_[A-Za-z0-9]{20,}|\\bAKIA[0-9A-Z]{16}\\b|\\bgh[pousr]_[A-Za-z0-9]{30,}|\\bxox[abprs]-[A-Za-z0-9-]{10,}|\\bAIza[0-9A-Za-z_-]{30,}",
+      "flags": "g"
+    },
+    {
+      "why": "key-like string",
+      "re": "(KEY|TOKEN|SECRET)S?\\s*[=:]\\s*[\"']?[A-Za-z0-9_\\-]{20,}",
+      "flags": "g"
+    },
+    {
+      "why": "key-like string",
+      "re": "Bearer [A-Za-z0-9_\\-.]{24,}",
+      "flags": "g"
+    },
+    {
+      "why": "team-only provider or engine path",
+      "re": "\\btreg\\b|engine/lib/|humour-lab|\\bon the Mac\\b"
+    }
+  ]
+}

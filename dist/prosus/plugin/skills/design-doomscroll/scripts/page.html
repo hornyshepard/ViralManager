@@ -1,0 +1,133 @@
+<title>Design Feed</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap">
+<style>
+/* Layout: one reading column of project notes, newest day first; the idea is the headline, the move to steal is the one marked line. */
+:root {
+  --bg: #F4F3F0; --card: #FFFFFF; --ink: #1C1A1B; --muted: #6B6865; --hair: #E2E0DC; --chip: #ECEAE6;
+  --steal: #FEA048; --pip: #1C1A1B; --pip-off: #DCD9D4;
+  --spectrum: linear-gradient(90deg,#FC1D1D,#FEA048,#FCDB1D,#1DFC72,#3CE2FF,#421DFC,#FE48B7);
+  --display: "Koh Santepheap", "Iowan Old Style", Georgia, serif;
+  --body: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121112; --card: #1C1A1B; --ink: #F1EFEB; --muted: #A7A29C; --hair: #2E2B2C; --chip: #2A2728;
+  --steal: #FEA048; --pip: #F1EFEB; --pip-off: #3A3637; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121112; --card: #1C1A1B; --ink: #F1EFEB; --muted: #A7A29C; --hair: #2E2B2C; --chip: #2A2728;
+  --steal: #FEA048; --pip: #F1EFEB; --pip-off: #3A3637; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--body); }
+.wrap { max-width: 760px; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.thread { height: 3px; background: var(--spectrum); border-radius: 2px; width: 72px; }
+h1 { font: 300 40px/44px var(--display); margin: 14px 0 6px; text-wrap: balance; }
+.meta { color: var(--muted); font-size: 13px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 8px; align-items: center; }
+.bar input, .bar select { font: inherit; font-size: 14px; color: var(--ink); background: var(--card);
+  border: 1px solid var(--hair); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+.bar input { flex: 1 1 200px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.tag { font-size: 12px; letter-spacing: .02em; border: 0; background: var(--chip); color: var(--ink);
+  border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+.tag[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.tag:focus-visible, .bar input:focus-visible, .bar select:focus-visible, summary:focus-visible { outline: 2px solid var(--steal); outline-offset: 2px; }
+.day { font: 300 22px/28px var(--display); margin: 30px 0 12px; color: var(--muted); }
+.list { display: grid; gap: 12px; }
+.card { background: var(--card); border-radius: 12px; padding: 18px 20px; display: grid; gap: 10px; min-width: 0; }
+.top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.title { font-weight: 500; font-size: 15px; color: var(--ink); text-decoration: none; }
+.title:hover { text-decoration: underline; }
+.by { color: var(--muted); font-size: 13px; }
+.score { display: flex; gap: 10px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.pips { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: middle; }
+.pips i { width: 6px; height: 6px; border-radius: 50%; background: var(--pip-off); display: block; }
+.pips i.on { background: var(--pip); }
+.shots { display: flex; gap: 8px; overflow-x: auto; margin: 0 -4px; padding: 0 4px; scroll-snap-type: x mandatory; }
+.shots figure { margin: 0; flex: 0 0 auto; width: min(100%, 520px); scroll-snap-align: start; display: grid; gap: 4px; }
+.shots figure:only-child { width: 100%; }
+.shots img { width: 100%; max-width: 100%; height: auto; display: block; border-radius: 8px; background: var(--chip); }
+.shots figcaption { font-size: 12px; color: var(--muted); }
+.idea { font: 400 20px/27px var(--display); margin: 0; text-wrap: pretty; }
+.steal { margin: 0; background: var(--chip); border-radius: 8px; padding: 10px 12px; }
+.steal b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--steal); margin-right: 6px; vertical-align: 1px; }
+.steal b, dt { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 500; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+dl { margin: 10px 0 0; display: grid; gap: 8px; }
+dd { margin: 2px 0 0; }
+.ctags { display: flex; flex-wrap: wrap; gap: 4px; }
+.ctags span { font-size: 11px; color: var(--muted); background: var(--chip); border-radius: 999px; padding: 2px 8px; }
+.empty { background: var(--card); border-radius: 12px; padding: 22px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <div class="thread"></div>
+  <h1>Design Feed</h1>
+  <div class="meta"><span id="count">__COUNT__</span> projects read for the reasoning behind them · updated __UPDATED__ · Mon–Fri at 11:00</div>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search ideas, studios, moves" aria-label="Search">
+    <select id="src" aria-label="Source"><option value="">All sources</option></select>
+    <select id="min" aria-label="Minimum score">
+      <option value="8">Score 8+</option><option value="10">Score 10+</option><option value="0">Any score</option>
+    </select>
+  </div>
+  <div class="tags" id="tags"></div>
+  <div id="out"><div class="empty">Loading the library…</div></div>
+</div>
+
+<script>
+(function () {
+  var all = [], on = new Set();
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); };
+  function pips(n) { var s = ""; for (var i = 0; i < 3; i++) s += '<i class="' + (i < n ? "on" : "") + '"></i>'; return '<span class="pips">' + s + "</span>"; }
+  function niceDay(d) { try { return new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); } catch (e) { return d; } }
+  function card(p) {
+    var sc = p.score || {};
+    var dec = (p.decisions || []).map(function (d) { return "<dt>" + esc(d.area) + "</dt><dd>" + esc(d.choice) + ". " + esc(d.why) + "</dd>"; }).join("");
+    return '<article class="card">' +
+      '<div class="top"><div><a class="title" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.title) + '</a> <span class="by">' + esc(p.studio || "") + " · " + esc(p.source) + "</span></div>" +
+      '<div class="score" title="' + p.total + '/12">' + ["idea", "system", "craft", "surprise"].map(function (k) { return "<span>" + k + pips(sc[k] || 0) + "</span>"; }).join("") + "</div></div>" +
+      ((p.shots || []).length ? '<div class="shots">' + p.shots.map(function (s) {
+        return '<figure><a href="' + esc(p.url) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(s.file) + '" alt="' + esc(p.title + (s.caption ? ": " + s.caption : "")) + '"></a>' +
+          "<figcaption>" + esc(s.caption ? s.caption + " · " : "") + "© " + esc(p.studio || p.source) + "</figcaption></figure>";
+      }).join("") + "</div>" : "") +
+      '<p class="idea">' + esc(p.idea) + "</p>" +
+      '<p class="steal"><b>Move worth stealing</b><br>' + esc(p.steal) + "</p>" +
+      "<details><summary>Problem, decisions, limit</summary><dl><dt>Problem</dt><dd>" + esc(p.problem) + "</dd>" + dec +
+      "<dt>Where it would not work</dt><dd>" + esc(p.limit) + "</dd></dl></details>" +
+      '<div class="ctags">' + (p.tags || []).map(function (t) { return "<span>" + esc(t) + "</span>"; }).join("") + "</div></article>";
+  }
+  function render() {
+    var q = $("q").value.trim().toLowerCase(), src = $("src").value, min = +$("min").value;
+    var hits = all.filter(function (p) {
+      if ((p.total || 0) < min) return false;
+      if (src && p.source !== src) return false;
+      for (var t of on) if ((p.tags || []).indexOf(t) < 0) return false;
+      return !q || JSON.stringify(p).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!hits.length) { $("out").innerHTML = '<div class="empty">Nothing matches. Clear a tag or lower the score.</div>'; return; }
+    var html = "", day = "";
+    hits.forEach(function (p) {
+      if (p.date !== day) { if (day) html += "</div>"; day = p.date; html += '<h2 class="day">' + esc(niceDay(day)) + '</h2><div class="list">'; }
+      html += card(p);
+    });
+    $("out").innerHTML = html + "</div>";
+  }
+  function setup() {
+    var tc = {}, sources = {};
+    all.forEach(function (p) { sources[p.source] = 1; (p.tags || []).forEach(function (t) { tc[t] = (tc[t] || 0) + 1; }); });
+    Object.keys(sources).sort().forEach(function (s) { var o = document.createElement("option"); o.value = s; o.textContent = s; $("src").appendChild(o); });
+    Object.keys(tc).sort(function (a, b) { return tc[b] - tc[a]; }).slice(0, 24).forEach(function (t) {
+      var b = document.createElement("button"); b.className = "tag"; b.type = "button"; b.textContent = t + " " + tc[t];
+      b.setAttribute("aria-pressed", "false");
+      b.onclick = function () { on.has(t) ? on.delete(t) : on.add(t); b.setAttribute("aria-pressed", on.has(t)); render(); };
+      $("tags").appendChild(b);
+    });
+    ["q", "src", "min"].forEach(function (id) { $(id).addEventListener("input", render); });
+    render();
+  }
+  fetch("library.json").then(function (r) { return r.json(); }).then(function (d) { all = d; setup(); })
+    .catch(function () { $("out").innerHTML = '<div class="empty">The library file did not load. It is published next to this page as library.json.</div>'; });
+})();
+</script>

@@ -1,0 +1,17 @@
+[
+  {
+    "file": "SKILL.md",
+    "find": "Use whenever Dumitru or Alina ask for the audience,",
+    "replace": "Use whenever someone asks for the audience,"
+  },
+  {
+    "file": "SKILL.md",
+    "find": "; talk to the team in plain Romanian, save in English. The plan is on the private artifact \"Piață și\n> concurenți\" (https://claude.ai/artifact/2mZMrzZr1VyENTW7CJBTN3).",
+    "replace": "; talk to the person in their language, save in English."
+  },
+  {
+    "file": "SKILL.md",
+    "find": "For Nine of Cups, say\nwhere Start Plus sits against the paid tiers people already accept.",
+    "replace": "For an app, say\nwhere its paid tier sits against the paid tiers people already accept."
+  }
+]

@@ -1,0 +1,68 @@
+Vetto plugin: third-party notices
+
+The skills ab-testing, ad-creative and aso are copied, with a short note added at the top of each SKILL.md, from
+coreyhaines31/marketingskills (https://github.com/coreyhaines31/marketingskills, commit 88c79f6), MIT licence:
+
+MIT License
+
+Copyright (c) 2025 Corey Haines
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------------------------------------------------------
+
+The skill antialgorithm is copied from mankidev/antialgorithm (https://github.com/mankidev/antialgorithm, commit
+a6392c0); its own LICENSE file (MIT, Copyright (c) 2026 mankidev) is in skills/antialgorithm/LICENSE. Vetto's additions
+are in skills/antialgorithm/VETTO.md.
+
+----------------------------------------------------------------------------------------------------------------------
+
+research-market-brand runs the reverse-engineer-marketing CLI (https://github.com/dansugc/reverse-engineer-marketing)
+with npx; nothing of it is copied here. Its licence:
+
+MIT License
+
+Copyright (c) 2026 Daniel Hangan (DansUGC)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------------------------------------------------------
+
+Ideas only, no code copied: video-study follows JuneYaooo/rea-video (Apache-2.0); audience-profile and
+research-market-brand follow phuryn/pm-skills (MIT, (c) 2026 Pawel Huryn); research-market-brand also follows
+ALucek/deep-competitive-analyst (Apache-2.0), dialog-tools/reddit-research-mcp (MIT) and akvise/trends-checker (MIT);
+brand-design reads impeccable, Anthropic's frontend-design skill (Apache-2.0), taste-skill and learn-taste (MIT).
+
+Everything else in this plugin is Vetto's own work, for use inside Prosus.

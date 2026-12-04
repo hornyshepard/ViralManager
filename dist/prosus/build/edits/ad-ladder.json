@@ -1,0 +1,122 @@
+[
+  {
+    "file": "SKILL.md",
+    "find": " Hooks, scripts and iteration rules from the creative slip-box:\n`references/craft-notes.md`.",
+    "replace": ""
+  },
+  {
+    "file": "SKILL.md",
+    "find": "`creative/ideas/<YYYY-MM-DD>-<brand>/` of the team's Vetto folder",
+    "replace": "`ideas/<YYYY-MM-DD>-<brand>/` in your work folder (`VETTO_HOME`, default `~/Vetto`)"
+  },
+  {
+    "file": "SKILL.md",
+    "find": "`creative/ideas/<YYYY-MM-DD>-<brand>/` with",
+    "replace": "`ideas/<YYYY-MM-DD>-<brand>/` with"
+  },
+  {
+    "file": "SKILL.md",
+    "regex": true,
+    "find": "- `assets/refs/`:[\\s\\S]*?Our own pieces do not go here\\.\\n",
+    "replace": ""
+  },
+  {
+    "file": "SKILL.md",
+    "regex": true,
+    "find": "- `references/craft-notes\\.md`:[\\s\\S]*?iteration\\.\\n",
+    "replace": ""
+  },
+  {
+    "file": "SKILL.md",
+    "regex": true,
+    "find": "- `scripts/build_page\\.py` \\+ `assets/page\\.html`:[\\s\\S]*?next to the page\\.\\n",
+    "replace": ""
+  },
+  {
+    "file": "SKILL.md",
+    "regex": true,
+    "find": "To change the framework:[\\s\\S]*?\\(https://claude\\.ai/artifact/[A-Za-z0-9]+\\)\\.",
+    "replace": "`references/framework.md` is made from `data/ladder.json` by `python3 scripts/ladder.py md`; both come from Vetto's own copy of this skill."
+  },
+  {
+    "file": "SKILL.md",
+    "find": " (artifact VqG9HzQ6…, modules 4 and 8)",
+    "replace": " (modules 4 and 8)"
+  },
+  {
+    "file": "SKILL.md",
+    "find": ", read frame by frame (artifact DZvm1ni9…).",
+    "replace": ", read frame by frame."
+  },
+  {
+    "file": "scripts/ladder.py",
+    "find": "Worked examples (the three current tests)",
+    "replace": "Worked examples (three example tests)"
+  },
+  {
+    "file": "references/sources/trend-jacking.md",
+    "find": "(`research/hr-split/join.py`, finals in\n`research/hr-split/final/`). Learned from Dumitru's notes",
+    "replace": "Learned from the team's notes"
+  },
+  {
+    "file": "references/sources/trend-jacking.md",
+    "regex": true,
+    "find": "## First test: Hongry Royalty\\n[\\s\\S]*?(?=## Files)",
+    "replace": "## Example: a merch brand's fake-door test\n\nBefore it starts, the open facts: handles and who can be on camera, the drop's items and prices, the offer ladder,\nthe team's vetoes. Ideas a study like this suggests (proposals for the team, not decided):\n- Winner by elimination: spin the bottle among four tee types (logo tee, fast-fashion, band tee, the brand's tee);\n  the losers meet a comic end; ours remains.\n- Offer is the prize: an \"only 1% can pause\" or \"find the crown\" game whose one hidden frame holds the drop's code\n  word; caption \"comment if you got it\".\n- Product is the fate: an \"Order food / Cook at home\" wheel always lands on the delivery, and the rider wears the merch.\n- UI parody carousel: the lock-screen notification where the \"crime\" total equals the drop's price.\n- Cross a niche: a food or delivery trend (the restaurant paper as a trophy) with the merch as the find.\n\n"
+  },
+  {
+    "file": "references/sources/trend-jacking.md",
+    "find": "`scripts/trend-jacking/study.mjs` (treg, ~0.45 USD",
+    "replace": "`scripts/trend-jacking/study.mjs` (Scrape Creators on your own key `SCRAPECREATORS_API_KEY`, ~0.45 USD"
+  },
+  {
+    "file": "references/sources/trend-jacking.md",
+    "find": "through\n  treg, cached and capped",
+    "replace": "through\n  Scrape Creators on your own key, cached and capped"
+  },
+  {
+    "file": "references/story-placement/precedents.md",
+    "find": " (`creative/story-placements/2026-12-02-nine-of-cups/`)",
+    "replace": ""
+  },
+  {
+    "file": "scripts/trend-jacking/process.py",
+    "find": "mlx_whisper (default: the Vetto Video Engine venv; override with WHISPER=/path/to/mlx_whisper).",
+    "replace": "mlx_whisper (default: mlx_whisper on your PATH, pip install mlx-whisper; override with WHISPER=/path/to/mlx_whisper)."
+  },
+  {
+    "file": "scripts/trend-jacking/process.py",
+    "find": "os.environ.get('WHISPER') or os.path.expanduser('~/Projects/vetto-video-engine/.venv/bin/mlx_whisper')",
+    "replace": "os.environ.get('WHISPER') or 'mlx_whisper'"
+  },
+  {
+    "file": "scripts/trend-jacking/study.mjs",
+    "find": "const PER = 0.00188; // USD per treg call that returns data (Nov 2026)",
+    "replace": "const PER = Number(process.env.SC_USD_PER_CALL || 0.002); // USD per Scrape Creators call, an estimate: check your plan's price per credit"
+  },
+  {
+    "file": "scripts/story-placement/cold_pack.sh",
+    "find": "(WHISPER_MODEL, default: the engine's ggml-small)",
+    "replace": "(WHISPER_MODEL, default: ~/.vetto/models/ggml-small.bin)"
+  },
+  {
+    "file": "scripts/story-placement/cold_pack.sh",
+    "find": "${WHISPER_MODEL:-/Users/dumitrubabara/Downloads/ViralManager/engine/data/models/ggml-small.bin}",
+    "replace": "${WHISPER_MODEL:-$HOME/.vetto/models/ggml-small.bin}"
+  },
+  {
+    "file": "references/sources/trend-jacking.md",
+    "find": "- AI production only after a cost estimate and a yes: `vetto-studio` (pictures, video from a reference),\n  `character-swap` / `new-person-remake` (persona or new person in the trend's moves), `hypit` (edit), the Vetto\n  Video Engine for the cut.",
+    "replace": "- AI production only after a cost estimate and a yes: `vetto-studio` (pictures, video from a reference, a brand\n  character or an invented person in the trend's moves), your own editor for the cut."
+  },
+  {
+    "file": "references/sources/trend-jacking.md",
+    "find": "swap them for our persona with `character-swap` (Kling on the source)",
+    "replace": "swap them for the brand's own character with `vetto-studio` (`studio.py swap`, Kling on the source)"
+  },
+  {
+    "file": "references/sources/story-placement.md",
+    "find": "`vetto-studio` (characters, scenes), `hypit` (video), the\n  Vetto Video Engine for the cut;",
+    "replace": "`vetto-studio` (characters, scenes, video), your own\n  editor for the cut;"
+  }
+]

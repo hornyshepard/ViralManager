@@ -1,0 +1,78 @@
+[
+  {
+    "file": "SKILL.md",
+    "find": "description: 'Reverse-engineer an existing brand''s identity (Lebkov, Toqi, a new client) from public material,",
+    "replace": "description: 'Reverse-engineer an existing brand''s identity (a client, a prospect, a competitor) from public material,"
+  },
+  {
+    "file": "SKILL.md",
+    "find": "- **Paths** are relative to the Vetto main checkout (`/Users/dumitrubabara/Downloads/ViralManager`).\n- **Who wins.** The team's words in the chat, `AGENTS.md`, the team memory, then this skill.",
+    "replace": "- **Paths** are relative to your work folder (`VETTO_HOME`, default `~/Vetto`); run the commands from there.\n- **Who wins.** The person's words in the chat, then this skill."
+  },
+  {
+    "file": "SKILL.md",
+    "find": "- **Scope.** Static only for the look (Dumitru, 1 Dec 2026):",
+    "replace": "- **Scope.** Static only for the look:"
+  },
+  {
+    "file": "reference/look.md",
+    "find": "**Scope: static only** (Dumitru, 1 Dec 2026).",
+    "replace": "**Scope: static only.**"
+  },
+  {
+    "file": "reference/look.md",
+    "find": "**Who wins.** The team's words in the chat, `AGENTS.md`, the team memory, then this skill.",
+    "replace": "**Who wins.** The person's words in the chat, then this skill."
+  },
+  {
+    "file": "reference/look.md",
+    "find": "**Paths.** Relative to the Vetto main checkout (`/Users/dumitrubabara/Downloads/ViralManager`). The skill folder is",
+    "replace": "**Paths.** Relative to your work folder (`VETTO_HOME`, default `~/Vetto`). The skill folder is"
+  },
+  {
+    "file": "reference/look.md",
+    "find": "The showcase must use **the same font**, not a look-alike (Dumitru, 1 Dec 2026).",
+    "replace": "The showcase must use **the same font**, not a look-alike."
+  },
+  {
+    "file": "reference/look.md",
+    "regex": true,
+    "find": "\\*\\*Lineage \\(the CARI library, free\\)\\.\\*\\*[\\s\\S]*?never a reference image for a paid generation\\.\\n",
+    "replace": "**Lineage.** Most brand looks borrow from a named consumer aesthetic. Name the closest ones (an aesthetics wiki or a\ndated design source; the exact name, not the decade), confirm by eye against their typical pieces, and write the\nresult as `V-LIN-*` rules: which aesthetic(s) the brand borrows from, by which parts (palette, type, surface,\nlayout), and what it leaves out. This gives the decider a \"why\" with evidence. Galleries are for reference only:\nnever a material, never a reference image for a paid generation.\n"
+  },
+  {
+    "file": "scripts/collect_site.mjs",
+    "find": "const ROOT = path.resolve(HERE, '../../../..');",
+    "replace": "const ROOT = path.resolve(process.env.VETTO_HOME || path.join(process.env.HOME || '.', 'Vetto'));   // your work folder; playwright-core in its external/design-tools"
+  },
+  {
+    "file": "scripts/font_match.mjs",
+    "find": "const ROOT = path.resolve(HERE, '../../../..');",
+    "replace": "const ROOT = path.resolve(process.env.VETTO_HOME || path.join(process.env.HOME || '.', 'Vetto'));   // your work folder; playwright-core in its external/design-tools"
+  },
+  {
+    "file": "scripts/measure_layout.py",
+    "find": "ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))",
+    "replace": "ROOT = os.path.abspath(os.path.expanduser(os.environ.get('VETTO_HOME') or '~/Vetto'))   # your work folder"
+  },
+  {
+    "file": "scripts/proof_compare.py",
+    "find": "ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))",
+    "replace": "ROOT = os.path.abspath(os.path.expanduser(os.environ.get('VETTO_HOME') or '~/Vetto'))   # your work folder"
+  },
+  {
+    "file": "scripts/font_match.mjs",
+    "find": "the free fonts in\n// engine/public/fonts, and any folder",
+    "replace": "the free fonts in\n// your work folder's fonts/, and any folder"
+  },
+  {
+    "file": "scripts/font_match.mjs",
+    "find": "path.join(ROOT, 'engine/public/fonts')",
+    "replace": "path.join(ROOT, 'fonts')"
+  },
+  {
+    "file": "reference/look.md",
+    "find": "against `tokens.json` (add `creative/studio/figma-artworks/qa/brands/<brand>.json` from it).",
+    "replace": "against `tokens.json` (its colours, fonts and sizes are the numbers the piece is read against)."
+  }
+]

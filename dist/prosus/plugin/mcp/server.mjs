@@ -1,0 +1,414 @@
+#!/usr/bin/env node
+// Vetto as MCP tools for Claude (25 Nov 2026; the test file, money and the scan on 26 Nov): the brand API
+// (engine/routes/api.js) over stdio, no dependencies.
+// Claude makes the tracked links, starts the experiments and their arms, writes each evening's numbers and reads the one
+// number (ROAS) for every test, all into Vetto, while the team works in a Claude chat.
+//
+// Setup (README.md next to this file):
+//   VETTO_URL   https://staging.vetto.world (default) or https://vetto.world
+//   VETTO_KEYS  one key per brand, "slug=key,slug=key" (Signal → Experiments → Claude's key, in each brand)
+//   VETTO_KEYS_FILE  where the keys of brands made from the chat are kept (vetto_create_brand), default
+//               ~/.config/vetto/keys.json, readable by you only; VETTO_KEYS wins for a slug in both
+//   VETTO_TOOLS  "lens" (what the install line sets): Lens, sign-up and the scan only; unset or "all": every tool
+//
+// `node server.mjs signup [email]` is the sign-up in the terminal, the install line's last step (3 Dec 2026): the email
+// (Enter takes the one given), the code, a new brand (Enter skips), the brand to work on (arrow keys), then what to ask.
+//   CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET  optional: a Cloudflare Access service token, when /api/v1/* is not
+//               a public path of the Access application
+// Keys never go into a tool's answer or an error.
+import readline from 'node:readline';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export const VERSION = '0.7.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
+const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
+const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+const fromEnv = Object.fromEntries(String(process.env.VETTO_KEYS || process.env.VETTO_KEY && `default=${process.env.VETTO_KEY}` || '')
+  .split(',').map(s => s.trim()).filter(Boolean).map(s => { const i = s.indexOf('='); return [s.slice(0, i).trim(), s.slice(i + 1).trim()]; })
+  .filter(([k, v]) => k && v));
+// The file's keys are for this Vetto only (a staging key does not open production).
+const fileKeys = () => { const f = fromFile(); return f.url === BASE && f.keys && typeof f.keys === 'object' ? f.keys : {}; };
+const KEYS = { ...Object.fromEntries(Object.entries(fileKeys()).filter(([k, v]) => k && typeof v === 'string' && v)), ...fromEnv };
+const slugs = () => Object.keys(KEYS);
+// The brand picked at sign-up: the one a tool uses when it names none and there are several.
+const fileDefault = () => { const f = fromFile(); return f.url === BASE && typeof f.default === 'string' ? f.default : null; };
+function writeKeys(keys, def) {
+  fs.mkdirSync(path.dirname(KEYS_FILE), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(KEYS_FILE, `${JSON.stringify({ url: BASE, keys, ...(def ? { default: def } : {}) }, null, 2)}\n`, { mode: 0o600 });
+  fs.chmodSync(KEYS_FILE, 0o600);
+}
+// A new brand's key: kept in memory for this session and in the keys file for the next.
+function keep(slug, key) {
+  KEYS[slug] = key;
+  writeKeys({ ...fileKeys(), [slug]: key }, fileDefault());
+}
+
+async function call(brand, method, path, body) {
+  const SLUGS = slugs();
+  const def = fileDefault();
+  const slug = brand || (SLUGS.length === 1 ? SLUGS[0] : def && KEYS[def] ? def : null);
+  if (!slug) throw new Error(`Name the brand: one of ${SLUGS.join(', ') || '(no brand yet: sign up with vetto_signup)'}.`);
+  const key = KEYS[slug];
+  if (!key) throw new Error(`No key for "${slug}". Brands with a key: ${SLUGS.join(', ') || 'none'}.`);
+  return { slug, ...await request(method, path, body, key) };
+}
+
+// One call to the brand API; key null is a call before any key (sign-up).
+async function request(method, path, body, key) {
+  const headers = { accept: 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (process.env.CF_ACCESS_CLIENT_ID) Object.assign(headers, { 'cf-access-client-id': process.env.CF_ACCESS_CLIENT_ID, 'cf-access-client-secret': process.env.CF_ACCESS_CLIENT_SECRET || '' });
+  const res = await fetch(`${BASE}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400) throw new Error(`Vetto sent a redirect (${res.status}): Cloudflare Access is asking for a sign-in. Make /api/v1/* a public path, or set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET.`);
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error(`Vetto answered ${res.status} with no JSON (${text.slice(0, 120).replace(/\s+/g, ' ')}).`); }
+  if (!res.ok || data.ok === false) throw new Error(data.error || `Vetto answered ${res.status}.`);
+  return data;
+}
+
+// A tool answer longer than this does not fit Claude's chat (Claude Code stops at about 25,000 tokens): a stage is given
+// as an outline instead, and anything else that long says how to ask for less.
+const MAX_TEXT = 60000;
+const size = x => JSON.stringify(x ?? null).length;
+const outline = v => v && { version: v.version, status: v.status, reason: v.reason || undefined, summary: v.summary, author: v.author, created_at: v.created_at,
+  sources: Array.isArray(v.sources) ? v.sources.length : undefined, notes: v.notes,
+  body_parts: Object.fromEntries(Object.entries(v.body || {}).map(([k, x]) => [k, `${size(x)} characters`])) };
+function stageView(d, { part, which }) {
+  const v = which === 'approved' ? d.approved : d.latest;
+  if (part) {
+    if (!v) throw new Error(`No ${which} version of this stage yet.`);
+    if (!(part in (v.body || {}))) throw new Error(`No part "${part}" in version ${v.version}. Parts: ${Object.keys(v.body || {}).join(', ') || 'none'}.`);
+    return { slug: d.slug, version: v.version, status: v.status, part, [part]: v.body[part] };
+  }
+  if (size(d) <= MAX_TEXT / 2) return d;
+  const same = d.approved && d.latest && d.approved.version === d.latest.version;
+  return { slug: d.slug, long: 'This stage is long: here is its outline. Read a part in full with part (and which: "approved" for the approved version).',
+    latest: outline(d.latest), approved: same ? 'the same as latest' : outline(d.approved), missing: d.missing, history: d.history };
+}
+
+const brandProp = { brand: { type: 'string', description: 'The brand slug, as in VETTO_KEYS. Optional when only one brand has a key, or for the brand picked at sign-up.' } };
+const num = d => ({ type: ['number', 'null'], description: d });
+const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
+const TOOLS = [
+  // ---------------------------------------------------------------- sign-up, before any key (3 Dec 2026)
+  { name: 'vetto_signup', description: 'Sign up or sign in to Vetto from the chat: Vetto emails a 6-digit code to the person. Ask for their work email first. Then vetto_verify with the code. Free.',
+    inputSchema: { type: 'object', required: ['email'], properties: { email: { type: 'string', description: 'The person\'s email' } } },
+    run: ({ email }) => request('POST', '/signup/code', { email }, null) },
+  { name: 'vetto_verify', description: 'The code from the email: Vetto opens the account (made now if new) and gives this server a key for each of the person\'s brands (kept, never shown). Name a brand to make one (its name, website, social accounts); someone new without one gets a brand named after their email\'s domain. Then vetto_scan_start on the brand, and lens_overview. Free.',
+    inputSchema: { type: 'object', required: ['email', 'code'], properties: { email: { type: 'string' }, code: { type: 'string', description: 'The 6 digits' },
+      name: { type: 'string', description: 'The person\'s name, for a new account' }, brand_name: { type: 'string', description: 'A new brand to make' },
+      website: { type: 'string', description: 'The new brand\'s website' }, accounts: { type: 'string', description: 'The new brand\'s social accounts, links or @names' } } },
+    run: async ({ email, code, name, brand_name, website, accounts }) => {
+      const r = await request('POST', '/signup/verify', { email, code, name, brand: brand_name ? { name: brand_name, website, accounts } : null }, null);
+      let where = `the keys are kept in ${KEYS_FILE}, for this Vetto (${BASE})`;
+      for (const b of r.brands) {
+        try { keep(b.slug, b.key); } catch (e) { KEYS[b.slug] = b.key; where = `the keys work in this session only: they could not be written to ${KEYS_FILE} (${e.code || e.message})`; }
+      }
+      return { you: r.you, brands: r.brands.map(({ key, ...b }) => b), keys: where,
+        next: 'Ask which brand to work on, then lens_overview for it and show its try list (what Vetto can answer now). A new brand: vetto_scan_start (its website and accounts).' };
+    } },
+  { name: 'vetto_brands', description: 'The brands Claude has a key for: name, money, your role, whether tracked links are on, and the A/B rule.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(({ ok, ...d }) => d).catch(e => ({ slug: s, error: e.message })))) },
+  { name: 'vetto_scoreboard', description: 'The one number for every experiment of every brand: ROAS (revenue ÷ ad spend) in total, this week and last week, spend, revenue, and the A/B call of each round.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/experiments').then(d => d.experiments.map(e => ({ brand: s, experiment: e.name, id: e.id, status: e.status,
+      roas: e.totals.roas, spend: e.totals.spend, revenue: e.totals.revenue, outcomes: e.totals.outcomes, clicks_per_dollar: e.totals.clicks_per_dollar,
+      this_week: { roas: e.this_week.roas, spend: e.this_week.spend, revenue: e.this_week.revenue }, last_week: { roas: e.last_week.roas, spend: e.last_week.spend, revenue: e.last_week.revenue },
+      rounds: e.rounds.map(r => ({ round: r.round, verdict: r.call.verdict, why: r.call.why })) }))).catch(e => [{ brand: s, error: e.message }]))).then(x => x.flat()) },
+  { name: 'vetto_experiments', description: 'Every experiment of a brand in full: arms with their link codes, per-day numbers, totals, rounds and the A/B call, weeks.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/experiments') },
+  { name: 'vetto_start_experiment', description: 'Start an experiment in a brand: what counts as revenue (outcome) and what one is worth (value_each, in the brand money).',
+    inputSchema: { type: 'object', required: ['name'], properties: { ...brandProp, name: { type: 'string' }, question: { type: 'string', description: 'The research question' },
+      outcome: { type: 'string', description: 'What counts, e.g. "Buy with an email", "Sale", "Start Plus tap"' }, value_each: num('Worth of one outcome') } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/experiments', b) },
+  { name: 'vetto_update_experiment', description: 'Change an experiment: name, question, outcome, value_each, status (running, paused, stopped).',
+    inputSchema: { type: 'object', required: ['id'], properties: { ...brandProp, id: { type: 'integer' }, name: { type: 'string' }, question: { type: 'string' }, outcome: { type: 'string' },
+      value_each: num('Worth of one outcome'), status: { type: 'string', enum: ['running', 'paused', 'stopped'] } } },
+    run: ({ brand, id, ...b }) => call(brand, 'POST', `/experiments/${Number(id)}`, b) },
+  { name: 'vetto_add_arm', description: 'Add an arm (A, B…) to a round of an experiment, with its own tracked link code (made if new). kind "ad" is in the A/B, "organic" counts revenue only. Put the returned url in the ad or post.',
+    inputSchema: { type: 'object', required: ['experiment_id', 'label', 'code'], properties: { ...brandProp, experiment_id: { type: 'integer' }, label: { type: 'string' },
+      round: { type: 'integer' }, kind: { type: 'string', enum: ['ad', 'organic'] }, code: { type: 'string', description: 'Lower-case letters, digits, _ (max 30), e.g. hr_r1_a' },
+      target: { type: 'string', description: 'Where the link sends (https), for a new code; empty = the brand default' } } },
+    run: ({ brand, experiment_id, ...b }) => call(brand, 'POST', `/experiments/${Number(experiment_id)}/arms`, b) },
+  { name: 'vetto_stop_arm', description: 'Stop an arm (the loser of a round). Its days stay.',
+    inputSchema: { type: 'object', required: ['arm_id'], properties: { ...brandProp, arm_id: { type: 'integer' } } },
+    run: ({ brand, arm_id }) => call(brand, 'POST', `/arms/${Number(arm_id)}/stop`, {}) },
+  { name: 'vetto_save_day', description: "Write one arm's numbers for one day (the arm by id or by its link code). Spend and impressions from the ads report, outcomes and revenue from the shop, partner or app. Clicks only to replace Vetto's own link taps. A field left out keeps what was there; null is unknown.",
+    inputSchema: { type: 'object', properties: { ...brandProp, arm: { type: 'integer' }, code: { type: 'string' }, day: { type: 'string', description: 'YYYY-MM-DD, default today' },
+      spend: num('Ad spend that day'), impressions: num('Impressions'), clicks: num('Only to replace the link taps'), outcomes: num('Outcomes that day'), revenue: num('Revenue that day; empty = outcomes × value_each') } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/days', b) },
+  { name: 'vetto_links', description: 'The tracked links of a brand with their taps (people only).',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/links') },
+  { name: 'vetto_make_link', description: 'Make a tracked link /go/<code> in a brand: kind bio, ad or other; target = where it sends (https).',
+    inputSchema: { type: 'object', required: ['code'], properties: { ...brandProp, code: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: ['bio', 'ad', 'other'] }, target: { type: 'string' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/links', b) },
+
+  // ---------------------------------------------------------------- the test file: eight stages, research to content
+  { name: 'vetto_test_file', description: 'Where a brand\'s test stands: each of the eight stages (research, profile, goals, channels, sale, look, system, content) with its state (empty, proposed, approved, vetoed) and what it still lacks, the next stage to work on, the content money (planned budget against what each batch\'s arm spent) and this month\'s spend against the cap. Start every session here.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/stages') },
+  { name: 'vetto_method', description: 'Vetto\'s method for one stage, to follow before doing it: what to ask the person, the rules the work is checked against, the shape to save, the approved stages it builds on, what the team said no to before, and the ADC notes for the step. Recommendations rest on this, not on general knowledge.',
+    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE } }, run: ({ brand, stage }) => call(brand, 'GET', `/stages/${stage}/method`) },
+  { name: 'vetto_stage', description: 'One stage: the latest version, the approved one, what it lacks, the history with the reasons of every veto. A long stage comes as an outline (each part of its body with its size): read a part with part, e.g. part "competitors".',
+    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE, part: { type: 'string', description: 'One part of the body to read in full (a key of body), from the outline' },
+      which: { type: 'string', enum: ['latest', 'approved'], description: 'With part: which version, default latest' } } },
+    run: async ({ brand, stage, part, which = 'latest' }) => stageView(await call(brand, 'GET', `/stages/${stage}`), { part, which }) },
+  { name: 'vetto_save_stage', description: 'Save a new version of a stage, as a proposal for the team. body follows the stage\'s shape (vetto_method); sources are the links and scan ids it rests on; notes are the ADC note ids used; cost_usd is what making it cost in the chat (counted in the brand\'s spend). Vetto answers with what is still missing.',
+    inputSchema: { type: 'object', required: ['stage', 'summary', 'body'], properties: { ...brandProp, stage: STAGE, summary: { type: 'string', description: 'Two or three plain lines for the team' },
+      body: { type: 'object' }, sources: { type: 'array', items: { type: 'string' } }, notes: { type: 'array', items: { type: 'string' } }, cost_usd: num('What the chat paid to make it') } },
+    run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}`, b) },
+  { name: 'vetto_decide', description: 'Record the person\'s word on a stage: approved, or vetoed with the reason in their own words. Only when the person said it in the chat; never decide for them.',
+    inputSchema: { type: 'object', required: ['stage', 'verdict'], properties: { ...brandProp, stage: STAGE, verdict: { type: 'string', enum: ['approved', 'vetoed'] },
+      reason: { type: 'string', description: 'Required for a veto: why, in the person\'s words' }, version: { type: 'integer', description: 'Optional: a version other than the latest' } } },
+    run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/decide`, b) },
+
+  { name: 'vetto_insights', description: 'What Vetto sees in its own data, worst first, free: A/B calls (a loser to stop), arms spending with nothing back, missing evening numbers, ROAS week on week, the next stage and its gap, money planned before the sale is checked, a veto to answer, batches over budget or idle, the scan\'s verdict, the cap, what the team keeps saying no to. Each with its numbers, what to do and the tool. Call it at the start of every conversation about a brand and say them to the person as Vetto\'s, before anything else.',
+    inputSchema: { type: 'object', properties: { ...brandProp, about: { type: 'string', enum: ['experiments', 'stages', 'content', 'scan', 'spend', 'taste'] } } },
+    run: ({ brand, about }) => call(brand, 'GET', `/insights${about ? `?about=${about}` : ''}`) },
+  { name: 'vetto_recommend', description: 'Vetto writes a stage itself, with its own brain: from the stage\'s method, the approved stages before it, the onboarding answers, the brand scan, the last veto, what the team said no to, the ADC notes, and the material the chat brings (searches, competitor ads, the person\'s words). It saves a new version as Vetto\'s, with its recommendations (each with why and what it rests on), insights and questions. One Claude call in Vetto (a few cents), counted under the brand\'s cap. Use it for Vetto\'s view; present its words as Vetto\'s, then ask the person.',
+    inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE, ask: { type: 'string', description: 'The person\'s question or wish, in their words' },
+      material: { type: 'string', description: 'What the chat found for this stage: findings with sources, competitor ads, notes. Up to ~40,000 characters.' } } },
+    run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/recommend`, b) },
+
+  // ---------------------------------------------------------------- money
+  { name: 'vetto_spend', description: 'This month\'s spend of a brand against its cap, by part (text, media, trend data, what the chat paid), and the chat\'s costs.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/spend') },
+  { name: 'vetto_spend_check', description: 'Before any paid call (a picture, a clip, a paid scan, data): does the brand\'s cap allow this much? Then show the estimate to the person and wait for a yes.',
+    inputSchema: { type: 'object', required: ['usd'], properties: { ...brandProp, usd: { type: 'number' } } }, run: ({ brand, usd }) => call(brand, 'POST', '/spend/check', { usd }) },
+  { name: 'vetto_cost', description: 'After a paid call made from the chat: write what it was, who was paid and how much, so Vetto counts it under the brand\'s cap.',
+    inputSchema: { type: 'object', required: ['what', 'usd'], properties: { ...brandProp, what: { type: 'string' }, provider: { type: 'string', description: 'e.g. cloudflare, replicate, scrapecreators' }, usd: { type: 'number' }, stage: STAGE } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
+
+  // ---------------------------------------------------------------- the brand scan
+  { name: 'vetto_scan_start', description: 'Start Vetto\'s brand scan (website, pixels, SEO, app stores, ad libraries, socials, founders) in the background. link defaults to the onboarding website; name is what the brand goes by. paid: true reads ads and social numbers (about $0.10, the owner only): ask the person first.',
+    inputSchema: { type: 'object', properties: { ...brandProp, link: { type: 'string' }, name: { type: 'string' }, handles: { type: 'object', description: 'e.g. { "tiktok": "name", "instagram": "name" }' }, paid: { type: 'boolean' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/scan', b) },
+  { name: 'vetto_scan', description: 'The latest brand scan and what it found (or one scan by id, with all its evidence). A running scan says so: ask again in a minute.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer' } } }, run: ({ brand, id }) => call(brand, 'GET', id ? `/scan/${Number(id)}` : '/scan') },
+  { name: 'vetto_scan_mark', description: 'The person\'s yes or veto on one finding of a scan (a channel, a post or ad by its url, a founder by name). Then vetto_scan_update.',
+    inputSchema: { type: 'object', required: ['id', 'kind', 'key', 'mark'], properties: { ...brandProp, id: { type: 'integer' }, kind: { type: 'string', enum: ['channel', 'item', 'founder'] },
+      key: { type: 'string' }, mark: { type: 'string', enum: ['yes', 'veto', ''] }, label: { type: 'string' } } },
+    run: ({ brand, id, ...b }) => call(brand, 'POST', `/scan/${Number(id)}/mark`, b) },
+  { name: 'vetto_scan_update', description: 'Vetto writes what the scan found again, without what was vetoed.',
+    inputSchema: { type: 'object', required: ['id'], properties: { ...brandProp, id: { type: 'integer' } } }, run: ({ brand, id }) => call(brand, 'POST', `/scan/${Number(id)}/update`, {}) },
+
+  // ---------------------------------------------------------------- Lens: what the audience already sees (read-only, free)
+  { name: 'lens_overview', description: 'Start here for any question about a brand\'s audience, trends, competitors or what to make next. What Lens has for the brand (saves, trend videos, tensions, accounts, ads library, each with its date) and the one save in focus with why. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: ({ brand }) => call(brand, 'GET', '/lens') },
+  { name: 'lens_trends', description: 'TikTok videos rising in the brand\'s niche now (the daily radar scan of its watch terms, last 30 days), best outperformance first: url, author, plays, shares, saves, age, score, caption. The score is explained in the answer. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, limit: { type: 'integer', description: '1-25, default 10' } } },
+    run: ({ brand, limit }) => call(brand, 'GET', `/lens/trends${limit ? `?limit=${Number(limit)}` : ''}`) },
+  { name: 'lens_saves', description: 'The videos and ads the team saved as worth learning from, as Claude read them: format, hook, hook type, views and outlier (views ÷ the creator\'s usual). With id: one save in full (format, mechanics, hook and why it works, beat structure, what to keep and avoid, labels). Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer', description: 'One save' }, limit: { type: 'integer', description: '1-40, default 15' },
+      kind: { type: 'string', enum: ['save', 'study', 'all'], description: 'save (chosen by the team, default), study (an account\'s recent videos) or all' } } },
+    run: ({ brand, id, limit, kind }) => call(brand, 'GET', id ? `/lens/saves/${Number(id)}` : `/lens/saves?${new URLSearchParams({ ...(limit ? { limit } : {}), ...(kind ? { kind } : {}) })}`) },
+  { name: 'lens_patterns', description: 'What the saves have in common: grouped by one label (hook_type by default; also angle_type, awareness_stage, framework and more), with n, median outlier, share rate and views per group, and example saves. Says what it cannot prove. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, by: { type: 'string', description: 'The label to group by, default hook_type; a wrong one answers with the list' },
+      source: { type: 'string', enum: ['all', 'save', 'study'] }, examples: { type: 'integer', description: '0-5 per group, default 3' } } },
+    run: ({ brand, ...q }) => call(brand, 'GET', `/lens/patterns?${new URLSearchParams(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')))}`) },
+  { name: 'lens_tensions', description: 'The lived problems and desires of the audience that keep coming back in the saves (Claude grouped them), strongest first, each with the saves it rests on and when it was found. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, evidence: { type: 'integer', description: 'Saves per tension, 0-8, default 4' } } },
+    run: ({ brand, evidence }) => call(brand, 'GET', `/lens/tensions${evidence !== undefined ? `?evidence=${Number(evidence)}` : ''}`) },
+  { name: 'lens_accounts', description: 'The accounts (competitors, creators) the saves come from, with their numbers and whether a profile is written. With key ("tiktok:handle"): one account with its written profile, its label mix and comparisons. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, key: { type: 'string', description: 'e.g. tiktok:handle' }, limit: { type: 'integer', description: '1-40, default 15' } } },
+    run: ({ brand, key, limit }) => call(brand, 'GET', key ? `/lens/accounts/${encodeURIComponent(key)}` : `/lens/accounts${limit ? `?limit=${Number(limit)}` : ''}`) },
+  { name: 'lens_ads', description: 'Winning ads (ran long or reached many people; one library for every brand, refreshed about weekly), strongest first: brand, channel, format, hook, why it won, mechanism, patterns. Filter by words, channel (META_AD, TIKTOK, INSTAGRAM) or format (VIDEO, IMAGE, CAROUSEL). Learn the mechanism; never copy. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, q: { type: 'string', description: 'Words to search, e.g. "meal kit"' }, channel: { type: 'string' }, format: { type: 'string' },
+      limit: { type: 'integer', description: '1-25, default 10' } } },
+    run: ({ brand, ...q }) => call(brand, 'GET', `/lens/ads?${new URLSearchParams(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')))}`) },
+  // the radar widened (3 Dec 2026): Vetto suggests from its own data, the person says yes, a scan runs only after a yes
+  { name: 'lens_suggest', description: 'Watch terms and TikTok accounts the radar could add, built only from Vetto\'s own data: hashtags on the rising trend videos, the brand scan (its own posts\' hashtags, its sitemap), the kit\'s territories and audience segments, the tension labels; accounts are the creators whose videos beat their follower count. Each names its sources (kind, detail, count, evidence urls or ids) and how the rising videos check it. You may phrase and rank them; never propose a term without a source. Nothing is added: ask the person, then lens_watch. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: ({ brand }) => call(brand, 'GET', '/lens/suggest') },
+  { name: 'lens_watch', description: 'Add or remove the radar\'s watch terms and followed TikTok accounts (in the brand kit), only after the person said yes to each. Answers with what is watched now. Owner or editor.',
+    inputSchema: { type: 'object', properties: { ...brandProp, add_terms: { type: 'array', items: { type: 'string' }, description: '2-60 characters each; at most 10 terms in all' },
+      remove_terms: { type: 'array', items: { type: 'string' } }, add_accounts: { type: 'array', items: { type: 'string' }, description: 'TikTok @handles; at most 10 in all' },
+      remove_accounts: { type: 'array', items: { type: 'string' } } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/lens/watch', b) },
+  { name: 'lens_scan_now', description: 'Scan TikTok now for the watched terms and accounts, or a test search of the terms/accounts given (not added). Without confirm it only answers the plan: what it would search and its cost estimate. Show that to the person; only after their yes call again with confirm: true (the owner; paid, under the brand\'s spend cap).',
+    inputSchema: { type: 'object', properties: { ...brandProp, terms: { type: 'array', items: { type: 'string' }, description: 'A test search of these instead of the watched terms' },
+      accounts: { type: 'array', items: { type: 'string' }, description: 'With terms: these @handles instead of the followed ones' }, confirm: { type: 'boolean' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/lens/scan', b) },
+
+  // ---------------------------------------------------------------- a new brand, without the pages
+  { name: 'vetto_brand_questions', description: 'The ten onboarding questions of a new brand: each key, the question, its options (pick their value), how many to pick, and what may be written. Ask the person these, in their words, before vetto_create_brand.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/questions') },
+  { name: 'vetto_create_brand', description: 'Make a new brand in Vetto with its onboarding answers; the person behind your key owns it. Only an owner of the key\'s brand (or a Vetto admin) may; someone outside the team makes at most 3 this way, each with a $10 monthly cap. The new brand\'s key is kept by this server (never shown), so the brand works at once under its slug. Then vetto_scan_start and vetto_test_file for the new brand.',
+    inputSchema: { type: 'object', required: ['name'], properties: { ...brandProp, name: { type: 'string', description: 'What the brand is called' },
+      answers: { type: 'object', description: 'From vetto_brand_questions: { key: { pick: [option values], text } }; leave out what was not answered' },
+      website: { type: 'string', description: 'The brand\'s website, e.g. brand.com' }, accounts: { type: 'string', description: 'Its social accounts, links or @names' } } },
+    run: async ({ brand, ...b }) => {
+      const { key, ...r } = await call(brand, 'POST', '/brands', b);
+      let kept = `the key is kept in ${KEYS_FILE}, for this Vetto (${BASE}); use brand "${r.brand.slug}"`;
+      try { keep(r.brand.slug, key); } catch (e) { KEYS[r.brand.slug] = key; kept = `the key works in this session only: it could not be written to ${KEYS_FILE} (${e.code || e.message}). Make a new one on Signal → Experiments in the brand to keep it.`; }
+      return { ...r, slug: r.brand.slug, key: kept };
+    } },
+];
+
+// The tool sets (3 Dec 2026, system/LENS-MCP.md): "lens" is what the install line sets up, Lens and what it needs; the
+// rest of Vetto joins later behind the same install. Unset or "all": every tool.
+const LENS_SET = new Set(['vetto_signup', 'vetto_verify', 'vetto_brands', 'vetto_brand_questions', 'vetto_create_brand', 'vetto_scan_start', 'vetto_scan',
+  'lens_suggest', 'lens_watch', 'lens_scan_now']);
+const SET = String(process.env.VETTO_TOOLS || 'all').trim().toLowerCase();
+const SHOWN = SET === 'lens' ? TOOLS.filter(t => t.name.startsWith('lens_') || LENS_SET.has(t.name)) : TOOLS;
+const NO_KEY = 'No brand has a key yet: the quickest way is `node ~/.vetto/vetto-mcp.mjs signup` in a terminal (Enter, the code, Enter). In the chat: ask for the person\'s email, then vetto_signup and vetto_verify. ';
+const LENS_INSTRUCTIONS = 'Vetto Lens: what a brand\'s audience already sees on TikTok (rising videos, the team\'s saves, their patterns, the audience\'s tensions, competitor accounts, winning ads). Start with lens_overview. When the person asks what they can do, or has just signed up, show lens_overview\'s try list as it is (each question with its reason): those are the questions Vetto has data for. Every lens_* answer carries its evidence (urls, save ids, n, dates): cite it, and say when Lens has nothing rather than guess. A new brand: vetto_scan_start reads its website and accounts. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. Before a paid call, give the estimate and wait for a yes.';
+
+// ---------------------------------------------------------------- JSON-RPC over stdio, one message per line
+const send = m => process.stdout.write(`${JSON.stringify(m)}\n`);
+const reply = (id, result) => send({ jsonrpc: '2.0', id, result });
+const fail = (id, code, message) => send({ jsonrpc: '2.0', id, error: { code, message } });
+
+async function handle(m) {
+  if (m.id === undefined) return;   // a notification (initialized, cancelled): nothing to answer
+  if (m.method === 'initialize') {
+    return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
+      serverInfo: { name: 'vetto', version: VERSION },
+      instructions: (slugs().length ? '' : NO_KEY) + (SET === 'lens' ? LENS_INSTRUCTIONS : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true.') });
+  }
+  if (m.method === 'ping') return reply(m.id, {});
+  if (m.method === 'tools/list') return reply(m.id, { tools: SHOWN.map(({ run, ...t }) => t) });
+  if (m.method === 'tools/call') {
+    const tool = SHOWN.find(t => t.name === m.params?.name);
+    if (!tool) return fail(m.id, -32602, `No tool ${m.params?.name}.`);
+    try {
+      const out = await tool.run(m.params?.arguments || {});
+      let text = JSON.stringify(out);
+      if (text.length > MAX_TEXT) {
+        const shape = out && typeof out === 'object' ? Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${size(v)} characters`])) : null;
+        text = JSON.stringify({ too_long: `This answer is ${text.length} characters, more than the chat can take. Ask for less: one brand, one scan by id, a stage by part.`, shape });
+      }
+      return reply(m.id, { content: [{ type: 'text', text }] });
+    } catch (e) {
+      return reply(m.id, { content: [{ type: 'text', text: e.message }], isError: true });
+    }
+  }
+  return fail(m.id, -32601, `No method ${m.method}.`);
+}
+
+// ---------------------------------------------------------------- the sign-up in the terminal (3 Dec 2026)
+// Tap, tap, done: every step takes Enter for its answer (shown dim after the `›`). Reads the person's own terminal (the
+// install line passes /dev/tty); piped lines work too (the test), and then the brand is picked by its number.
+const COL = 6;   // labels are padded to one column
+async function signupCli(given) {
+  const tty = process.stdin.isTTY && process.stdout.isTTY;
+  const paint = code => t => tty ? `\x1b[${code}m${t}\x1b[0m` : t;
+  const dim = paint(2), green = paint(32), red = paint(31), cyan = paint(36);
+  const out = t => process.stdout.write(`${t}\n`);
+  const ok = t => out(`  ${green('✓')} ${t}`), bad = t => out(`  ${red('✗')} ${t}`);
+  const rl = tty ? null : readline.createInterface({ input: process.stdin, terminal: false });
+  const lines = rl?.[Symbol.asyncIterator]();
+  // A field: label, `›`, then what the person types (cyan). `def` is taken on Enter; `hint` is a dim placeholder only.
+  // In a terminal the line is read key by key, so the placeholder goes away at the first key.
+  const ask = async (label, def = '', hint = '') => {
+    const shown = def || hint;
+    process.stdout.write(`  ${dim(label.padEnd(COL))} ${dim('›')} `);
+    if (!tty) {
+      process.stdout.write(shown ? `${shown} ` : '');
+      const r = await lines.next(); if (r.done) throw new Error('Stopped.');
+      return r.value.trim() || def;
+    }
+    if (shown) process.stdout.write(`${dim(shown)}\x1b[${shown.length}D`);
+    process.stdin.setRawMode(true); process.stdin.resume();
+    let typed = '', cleared = !shown;
+    const clear = () => { if (!cleared) { process.stdout.write('\x1b[K'); cleared = true; } };
+    const stop = onData => { process.stdin.off('data', onData); process.stdin.setRawMode(false); process.stdin.pause(); };
+    return new Promise((res, rej) => {
+      const onData = k => {
+        for (const ch of k.toString()) {
+          if (ch === '\u0003') { process.stdin.setRawMode(false); process.stdout.write('\x1b[0m\n'); process.exit(130); }
+          if (ch === '\r' || ch === '\n') {
+            stop(onData);
+            if (!typed && def) { clear(); process.stdout.write(cyan(def)); }
+            process.stdout.write('\n');
+            return res(typed.trim() || def);
+          }
+          if (ch === '\u0004' && !typed) { stop(onData); process.stdout.write('\n'); return rej(new Error('Stopped.')); }
+          if (ch === '\x7f' || ch === '\b') { if (typed) { typed = typed.slice(0, -1); process.stdout.write('\b \b'); } }
+          else if (ch >= ' ') { clear(); typed += ch; process.stdout.write(cyan(ch)); }
+        }
+      };
+      process.stdin.on('data', onData);
+    });
+  };
+
+  out('');
+  if (!slugs().length) {
+    let email = /users\.noreply\.github\.com$/i.test(given) ? '' : given, sent;
+    for (;;) {
+      email = await ask('Email', email);
+      try { sent = await request('POST', '/signup/code', { email }, null); break; } catch (e) { bad(e.message); email = ''; }
+    }
+    ok(`Code sent to ${sent.sent_to}`);
+    let r, brand;
+    for (let tries = 0; !r; tries++) {
+      const code = (await ask('Code')).replace(/\s+/g, '');
+      if (brand === undefined) brand = await newBrand(ask);
+      try { r = await request('POST', '/signup/verify', { email, code, brand }, null); } catch (e) { bad(e.message); if (tries >= 2) return 1; }
+    }
+    for (const b of r.brands) keep(b.slug, b.key);
+    ok(`Signed in as ${r.you.name}`);
+  }
+  const list = await Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(d => ({ slug: s, name: d.brand?.name || d.name || s })).catch(() => ({ slug: s, name: s }))));
+  const at = Math.max(0, list.findIndex(b => b.slug === fileDefault()));
+  const chosen = list.length === 1 ? list[0] : await pick('Brand', list, at, tty ? null : ask);
+  if (list.length > 1) ok(`${'Brand'.padEnd(COL)} ${dim('›')} ${cyan(chosen.name)}`);
+  if (rl && !rl.closed) rl.close();
+  writeKeys(fileKeys(), chosen.slug);
+  let tryList = [];
+  try { tryList = (await call(chosen.slug, 'GET', '/lens')).try || []; } catch (e) { out(dim(`  (Lens did not answer: ${e.message})`)); }
+  out('');
+  out('  Ask Claude');
+  for (const t of tryList) { out(` ${cyan('›')} ${t.ask}`); out(`     ${dim(t.because)}`); }
+  out('');
+  return 0;
+}
+
+// A new brand at sign-up: its name, then (only with a name) its website and accounts. Enter skips.
+async function newBrand(ask) {
+  const name = await ask('New brand', '', '(Enter to skip)');
+  if (!name) return null;
+  const website = await ask('Website', '');
+  const accounts = await ask('TikTok / Instagram', '');
+  return { name, website: website || undefined, accounts: accounts || undefined };
+}
+
+// One of the list: arrow keys and Enter in a terminal (it then collapses; the caller prints the one line), its number
+// from piped lines.
+async function pick(label, list, at, ask) {
+  if (ask) {
+    const n = await ask(`${label}:`, String(at + 1), list.map((b, i) => `${i + 1}) ${b.name}`).join('  '));
+    return list[Number(n) - 1] || list[at];
+  }
+  const draw = first => {
+    if (!first) process.stdout.write(`\x1b[${list.length}A`);
+    list.forEach((b, i) => process.stdout.write(`\x1b[2K  ${i === at ? `\x1b[36m❯ ${b.name}\x1b[0m` : `  \x1b[2m${b.name}\x1b[0m`}\n`));
+  };
+  process.stdout.write(`\n  Start with which ${label.toLowerCase()}? \x1b[2mYou can switch any time in Claude.\x1b[0m\n`);
+  draw(true);
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  return new Promise(res => process.stdin.on('data', function onKey(k) {
+    const key = k.toString();
+    if (key === '\u0003') { process.stdin.setRawMode(false); process.exit(130); }
+    if (key === '\x1b[A' || key === 'k') at = (at + list.length - 1) % list.length;
+    else if (key === '\x1b[B' || key === 'j') at = (at + 1) % list.length;
+    else if (/^[1-9]$/.test(key) && Number(key) <= list.length) at = Number(key) - 1;
+    else if (key === '\r' || key === '\n') {
+      process.stdin.off('data', onKey); process.stdin.setRawMode(false); process.stdin.pause();
+      process.stdout.write(`\x1b[${list.length + 1}A\x1b[J`);   // erase the list and the question
+      return res(list[at]);
+    }
+    draw(false);
+  }));
+}
+
+if (process.argv[2] === 'signup') signupCli(process.argv[3] || '').then(c => process.exit(c), e => { process.stdout.write(`\n  ${process.stdout.isTTY ? '\x1b[31m✗\x1b[0m' : '✗'} ${e.message}\n`); process.exit(1); });
+else readline.createInterface({ input: process.stdin }).on('line', line => {
+  if (!line.trim()) return;
+  let m;
+  try { m = JSON.parse(line); } catch { return fail(null, -32700, 'Not JSON.'); }
+  handle(m).catch(e => fail(m.id ?? null, -32603, e.message));
+});

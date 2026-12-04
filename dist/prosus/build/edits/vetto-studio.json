@@ -1,0 +1,147 @@
+[
+  {
+    "file": "scripts/studio.py",
+    "find": "One folder per job in creative/studio/<date>-<slug>/ of the team's Vetto folder (VETTO_HOME, else the main checkout;\nnotes and job.json in git, media stays local):",
+    "replace": "One folder per job in studio/<date>-<slug>/ of your work folder (VETTO_HOME, default ~/Vetto):"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "  studio.py assets [--all]                                    what is already built: characters, props, approved refs, past picks, past no's",
+    "replace": "  studio.py assets [--all]                                    what is already in your work folder: characters, props, past picks, past no's"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "record the team's verdict (also goes to creative/studio/taste.jsonl)",
+    "replace": "record the person's verdict (also goes to studio/taste.jsonl)"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "Paid commands print the estimate and stop. They call the provider ONLY with --go, after a yes in chat. With --go they\nfirst ask Vetto whether the brand's monthly cap allows it, and after the call write the cost into Vetto (one cost record,\nsystem/COST-RECORD.md; tools/vetto-cost). The brand: --brand SLUG (kept in job.json), or VETTO_BRAND. VETTO_URL and\nVETTO_KEYS come from the environment or engine/.env. VETTO_COST=off runs without the check; the cost then waits for\n`vetto_cost.py flush`.",
+    "replace": "Paid commands print the estimate and stop. They call the provider ONLY with --go, after a yes in chat, and ONLY on YOUR\nown keys: CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN (image, video) or REPLICATE_API_TOKEN (swap), from the\nenvironment or ~/.vetto/config.env (VETTO_ENV_FILE to point elsewhere). Every call is logged in studio/spend.jsonl.\nWith a brand in Vetto (--brand SLUG, kept in job.json, or VETTO_BRAND) --go first asks Vetto whether the brand's\nmonthly cap allows it and writes the cost into Vetto after the call (scripts/vetto_cost.py; VETTO_URL and VETTO_KEYS\nfrom the environment or ~/.vetto/config.env). Without a brand, nothing goes to Vetto."
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "Paths in --ref/--first/--last can be relative to the repo root (system/characters/frank-mey/face.jpg) or to the job.",
+    "replace": "Paths in --ref/--first/--last can be relative to your work folder (characters/<id>/face.jpg) or to the job."
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "# The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on\n# Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.\n_MAC = \"/Users/dumitrubabara/Downloads/ViralManager\"\nROOT = os.path.abspath(os.path.expanduser(os.environ.get(\"VETTO_HOME\") or (_MAC if os.path.isdir(_MAC) else os.getcwd())))",
+    "replace": "# Your work folder (characters, studio jobs, taste log): VETTO_HOME, default ~/Vetto. Never this skill's own folder.\nROOT = os.path.abspath(os.path.expanduser(os.environ.get(\"VETTO_HOME\") or \"~/Vetto\"))"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    \"\"\"Keys from the environment first, then from VETTO_ENV_FILE, ~/.vetto/config.env or $VETTO_HOME/engine/.env. Never printed.\"\"\"\n    vals = {}\n    path = os.path.expanduser(os.environ.get(\"VETTO_ENV_FILE\") or \"~/.vetto/config.env\")\n    if not os.path.exists(path):\n        path = f\"{ROOT}/engine/.env\"\n",
+    "replace": "    \"\"\"YOUR keys: the environment first, then VETTO_ENV_FILE or ~/.vetto/config.env. Never printed, never anyone else's.\"\"\"\n    vals = {}\n    path = os.path.expanduser(os.environ.get(\"VETTO_ENV_FILE\") or \"~/.vetto/config.env\")\n"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "STUDIO = f\"{ROOT}/creative/studio\"",
+    "replace": "STUDIO = f\"{ROOT}/studio\""
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    \"\"\"Vetto's one cost record (system/COST-RECORD.md), from this checkout's tools/vetto-cost.\"\"\"\n    # the repo this skill was read from first (a clean copy of main has it too), then the team's Vetto folder\n    sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), \"../../../../tools/vetto-cost\"),\n                    os.path.join(ROOT, \"tools/vetto-cost\")]\n    try:\n        import vetto_cost as vc\n    except ImportError:\n        die(\"tools/vetto-cost/vetto_cost.py is missing in this checkout: update it before a paid call\")",
+    "replace": "    \"\"\"Vetto's cost record for a brand in Vetto: vetto_cost.py next to this script.\"\"\"\n    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n    try:\n        import vetto_cost as vc\n    except ImportError:\n        die(\"scripts/vetto_cost.py is missing next to studio.py: reinstall the plugin before a paid call for a brand\")"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    if billed:\n        provider =",
+    "replace": "    if billed and (j.get(\"brand\") or os.environ.get(\"VETTO_BRAND\")):\n        provider ="
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "        print(\"Not run. Show this estimate to the team; run again with --go only after a yes in chat.\")\n        sys.exit(0)\n    vc = vetto_cost()\n    brand = brand_of(a, jd)\n",
+    "replace": "        print(\"Not run. Show this estimate to the person; run again with --go only after a yes in chat.\")\n        sys.exit(0)\n    brand = brand_of(a, jd)\n    if not brand:\n        print(\"No brand in Vetto (--brand): the cost is kept in studio/spend.jsonl only, on your own key.\")\n        return\n    vc = vetto_cost()\n"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    print(\"CHARACTERS (system/characters/, approved sheets)\")\n    for cj in sorted(glob.glob(f\"{ROOT}/system/characters/*/character.json\")):",
+    "replace": "    print(\"CHARACTERS (characters/<id>/character.json in your work folder)\")\n    for cj in sorted(glob.glob(f\"{ROOT}/characters/*/character.json\")):"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    ar = f\"{ROOT}/creative/persona/approved-refs.json\"",
+    "replace": "    ar = f\"{ROOT}/characters/approved-refs.json\""
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "        print(\"\\nAPPROVED REFS (Figma, 14 Oct; only these as references): creative/persona/approved-refs.json\")",
+    "replace": "        print(\"\\nAPPROVED REFS (only these as references): characters/approved-refs.json\")"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    print(\"\\nPROPS (creative/props/)\")\n    for d in sorted(glob.glob(f\"{ROOT}/creative/props/*/\")):",
+    "replace": "    print(\"\\nPROPS (props/)\")\n    for d in sorted(glob.glob(f\"{ROOT}/props/*/\")):"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    for d, what in ((\"creative/brand-book\", \"brand book (knowledge, not a rule)\"),\n                    (\"creative/phone-library\", \"phone scenes for screen swaps\"),\n                    (\"method/playbooks\", \"content playbooks P01-P16\")):",
+    "replace": "    for d, what in ((\"brand-book\", \"brand book (knowledge, not a rule)\"),\n                    (\"phone-library\", \"phone scenes for screen swaps\")):"
+  },
+  {
+    "file": "scripts/vetto_cost.py",
+    "find": "Settings, from the environment first, then from engine/.env of the main checkout (git-ignored):",
+    "replace": "Settings, from the environment first, then from ~/.vetto/config.env (VETTO_ENV_FILE to point elsewhere):"
+  },
+  {
+    "file": "scripts/vetto_cost.py",
+    "find": "MAIN_ENV = \"/Users/dumitrubabara/Downloads/ViralManager/engine/.env\"",
+    "replace": "MAIN_ENV = os.path.expanduser(os.environ.get(\"VETTO_ENV_FILE\") or \"~/.vetto/config.env\")"
+  },
+  {
+    "file": "scripts/vetto_cost.py",
+    "find": "(environment or engine/.env of the main checkout)",
+    "replace": "(environment or ~/.vetto/config.env)"
+  },
+  {
+    "file": "scripts/build_static_generic.py",
+    "find": "(team memory: figma-designagent-bridge-quirks)",
+    "replace": "(DesignAgent bridge)"
+  },
+  {
+    "file": "references/page.md",
+    "find": "Part of the `vetto-studio` entry (until 3 Dec 2026 the `website-from-brief` skill; original in `.agents/skills-archive/2026-12-03/website-from-brief/`).",
+    "replace": "Part of the `vetto-studio` entry."
+  },
+  {
+    "file": "references/page.md",
+    "find": " Read one of\nthem before writing (`vetto_skill` name vetto-studio, file examples/sixteen.html).",
+    "replace": " Read one of\nthem before writing (`examples/sixteen.html` next to the entry's SKILL.md)."
+  },
+  {
+    "file": "references/photo.md",
+    "find": "3. **Pull what is already built (free).** `studio.py assets` (add `--all` for each character's must_keep/never).\n   - A character in the picture: Frank Mey (realistic) or Fred May (PS2 style), refs from\n     `system/characters/<id>/` (face.jpg first, then waist/full). Only Figma-approved refs\n     (`creative/persona/approved-refs.json`). Copy their `must_keep` and `never` into the prompt.\n   - Props: `creative/props/` (pink jacket, yellow helmet, sunglasses, plaid bag).",
+    "replace": "3. **Pull what is already built (free).** `studio.py assets` (add `--all` for each character's must_keep/never).\n   - A brand's own AI character in the picture: refs from `characters/<id>/` in your work folder (face.jpg first,\n     then waist/full), only the refs the brand approved (`characters/approved-refs.json`). Copy their `must_keep`\n     and `never` into the prompt. A character.json holds name, look, refs, must_keep, never.\n   - Props: `props/<name>/` in your work folder."
+  },
+  {
+    "file": "references/photo.md",
+    "find": "- Name the refs by order: \"Image 1 is Frank: face, pink buzzcut and clothes exactly from it.",
+    "replace": "- Name the refs by order: \"Image 1 is the character: face, hair and clothes exactly from it."
+  },
+  {
+    "file": "references/photo.md",
+    "find": "| Our app on a phone in a scene | green-screen keying in the video engine (no skill of its own yet: ask the team) | keying free |\n",
+    "replace": "| Our app on a phone in a scene | green-screen keying in your own editor | keying free |\n"
+  },
+  {
+    "file": "references/photo.md",
+    "find": "| A full edit (several clips, captions, sound) | route B (`references/video-from-reference.md`), or the hypit skill | see it |",
+    "replace": "| A full edit (several clips, captions, sound) | route B (`references/video-from-reference.md`) | see it |"
+  },
+  {
+    "file": "references/photo.md",
+    "find": " with `--go` the script asks Vetto\n  whether the brand's cap allows the call and writes the cost into Vetto after it (`system/COST-RECORD.md`). If Vetto\n  says no, or cannot be reached, stop and tell the team; `VETTO_COST=off` only after their yes for that.",
+    "replace": " with `--go` the script asks Vetto\n  whether the brand's cap allows the call and writes the cost into Vetto after it. If Vetto says no, or cannot be\n  reached, stop and say so; `VETTO_COST=off` only after their yes for that. Without a brand, the cost is logged in\n  `studio/spend.jsonl` only."
+  },
+  {
+    "file": "references/photo.md",
+    "find": "past a filter (decided twice, 11 and 15 Oct 2026).",
+    "replace": "past a filter."
+  },
+  {
+    "file": "references/photo.md",
+    "find": "Name the brand (`--brand SLUG`, once per job): with `--go`",
+    "replace": "With a brand in Vetto, name it (`--brand SLUG`, once per job): with `--go`"
+  }
+]

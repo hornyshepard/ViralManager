@@ -1,0 +1,208 @@
+[
+  {
+    "_doc": "Applied in this order to every text file of every skill and to the MCP, after the per-file edits. find is a JavaScript regular expression (flags default g); only = path prefixes it is limited to.",
+    "find": "^\\b$",
+    "replace": ""
+  },
+  {
+    "find": " ?\\(until 3 Dec 2026 the `[a-z-]+` skill; original in `\\.agents/skills-archive/[^`]+`\\)",
+    "replace": ""
+  },
+  {
+    "find": "`creative/(ideas|story-placements|trend-jacks)/",
+    "replace": "`$1/",
+    "only": [
+      "ad-ladder/"
+    ]
+  },
+  {
+    "find": "\\.agents/skills/([a-z-]+)/",
+    "replace": "<plugin>/skills/$1/"
+  },
+  {
+    "find": "\\.agents/skills/([a-z-]+)\\b",
+    "replace": "<plugin>/skills/$1"
+  },
+  {
+    "find": "then `AGENTS\\.md`, the team rules and memory, ",
+    "replace": "then "
+  },
+  {
+    "find": "its voice book from `reverse-copy-identity`, its visual book from\\s+`reverse-visual-identity`",
+    "replace": "its voice and visual books from\n`reverse-brand-identity`"
+  },
+  {
+    "find": "`reverse-copy-identity` book, `reverse-visual-identity` book",
+    "replace": "its voice and visual books from `reverse-brand-identity`"
+  },
+  {
+    "find": "`reverse-copy-identity` book",
+    "replace": "`reverse-brand-identity` voice book"
+  },
+  {
+    "find": "a merch brand like Hongry Royalty",
+    "replace": "a merch brand"
+  },
+  {
+    "find": "the Hongry Royalty tee",
+    "replace": "the brand's tee"
+  },
+  {
+    "find": "Hongry Royalty",
+    "replace": "[brand]"
+  },
+  {
+    "find": "hongry-royalty",
+    "replace": "merch-brand"
+  },
+  {
+    "find": "merch_hongry_royalty",
+    "replace": "merch_brand"
+  },
+  {
+    "find": "the 'Hongry' tee",
+    "replace": "the brand's tee"
+  },
+  {
+    "find": "\\bHongry (tees?|posts)",
+    "replace": "brand $1"
+  },
+  {
+    "find": "Nine of Cups",
+    "replace": "the tarot app"
+  },
+  {
+    "find": "the Toqan team",
+    "replace": "a group of colleagues"
+  },
+  {
+    "find": "the Toqan feedback",
+    "replace": "the first colleague feedback"
+  },
+  {
+    "find": "Toqan team",
+    "replace": "A group of colleagues"
+  },
+  {
+    "find": "@mytoqi",
+    "replace": "@<a same-name account>"
+  },
+  {
+    "find": "Toqi Brazil",
+    "replace": "Brazil pilot"
+  },
+  {
+    "find": "test run on Toqi",
+    "replace": "test run on a pilot app"
+  },
+  {
+    "find": "\\bToqi\\b",
+    "replace": "the pilot app"
+  },
+  {
+    "find": "Mr\\. Lebkov",
+    "replace": "the brand's mascot"
+  },
+  {
+    "find": "Lebkov pilot",
+    "replace": "First pilot",
+    "flags": "g"
+  },
+  {
+    "find": "\\(Lebkov first\\)",
+    "replace": "(the first pilot)"
+  },
+  {
+    "find": "Lebkov test",
+    "replace": "pilot test"
+  },
+  {
+    "find": "for Lebkov: ",
+    "replace": ""
+  },
+  {
+    "find": "\\bLebkov\\b",
+    "replace": "the pilot brand"
+  },
+  {
+    "find": "Dumitru or Alina",
+    "replace": "the team"
+  },
+  {
+    "find": "Dumitru and Alina",
+    "replace": "the team"
+  },
+  {
+    "find": "\\(Dumitru, ",
+    "replace": "(team decision, "
+  },
+  {
+    "find": "Dumitru's notes",
+    "replace": "the team's notes"
+  },
+  {
+    "find": "plain Romanian",
+    "replace": "plain words, in their language"
+  },
+  {
+    "find": "team memory",
+    "replace": "team's own notes"
+  },
+  {
+    "find": " This is the report to Floris\\.",
+    "replace": "",
+    "only": [
+      "mcp/"
+    ]
+  },
+  {
+    "find": "Spyglass \\(`getMedia`\\) spends credits, treg \\(`engine/lib/trends\\.js`\\) is paid: both only after the cost and a yes\\.",
+    "replace": "Spyglass (`getMedia`) spends credits: only after the cost and a yes."
+  },
+  {
+    "find": "Spyglass, treg, scans",
+    "replace": "Spyglass, scans"
+  },
+  {
+    "find": " Earlier runs, kept where they are: `research/audience-avatars/`, `research/rem/`\\.",
+    "replace": ""
+  },
+  {
+    "find": "\\n- `TESTS\\.md`: the runs this skill was tried on and what changed after each\\.",
+    "replace": "",
+    "only": [
+      "research-culture-audience/SKILL.md"
+    ]
+  },
+  {
+    "find": "\\(files in `research/humour-lab/2026-12-02-v0/`\\)",
+    "replace": "(the team's own files, not shipped)"
+  },
+  {
+    "find": "`?research/humour-lab/2026-12-02-v0/?(pages/)?`?",
+    "replace": "the team's pilot files"
+  },
+  {
+    "find": ", `engine/lib/ailabel\\.js`",
+    "replace": ""
+  },
+  {
+    "find": "engine/lib/stages\\.js",
+    "replace": "Vetto's stages.js"
+  },
+  {
+    "find": "\\(engine/study\\.py\\)",
+    "replace": "(Vetto's engine)"
+  },
+  {
+    "find": "\\bon the Mac\\b",
+    "replace": "on your machine"
+  },
+  {
+    "find": "e\\.g\\. cloudflare, replicate, treg",
+    "replace": "e.g. cloudflare, replicate, scrapecreators",
+    "only": [
+      "mcp/"
+    ]
+  }
+]
