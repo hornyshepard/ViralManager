@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, one, all, run, json } from './db.js';
 import { currentBrand } from './brand-context.js';
 import { record as ledgerRecord } from './ledger.js';
+import { step as runStep, failRef } from './runs.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS generations (
   id INTEGER PRIMARY KEY, task TEXT NOT NULL, arm TEXT, sprint_id INTEGER, ref_id INTEGER, test_id INTEGER,
@@ -58,6 +59,9 @@ export function record({ task, model, usage = {}, ms = null, attempts = 1, stop_
   cost(model, usage), ms, attempts, images, JSON.stringify(c.kb_offered || []), c.playbook_version || null,
   JSON.stringify(c.playbook_notes || []), prompt, response).lastInsertRowid);
   c.ids?.push(id);
+  runStep({ kind: 'claude', name: task || c.task || 'other', subject: c.ref_id != null ? `ref:${c.ref_id}` : null,
+    read: c.kb_offered?.length ? `${c.kb_offered.length} knowledge-base notes` : null, saved: model, usd: cost(model, usage), ms,
+    ok: stop_reason !== 'refusal', ref: `generations:${id}` });
   // The learning ledger gets the cost, never the prompt or the answer. A machine call with no brand has no ledger.
   if (currentBrand()) {
     ledgerRecord({ vetto: true }, { kind: 'cost', action: 'generation', subject: { type: 'generation', id }, dedupeKey: `generations:${id}`,
@@ -68,7 +72,7 @@ export function record({ task, model, usage = {}, ms = null, attempts = 1, stop_
 }
 
 // The answer was paid for but not usable (cut off, refused, not JSON).
-export const fail = (id, error) => run('UPDATE generations /* every brand */ SET error = ? WHERE id = ?', String(error).slice(0, 300), id);
+export const fail = (id, error) => { run('UPDATE generations /* every brand */ SET error = ? WHERE id = ?', String(error).slice(0, 300), id); failRef(`generations:${id}`, error); };
 
 // After the answer is cleaned: the notes Claude cited (only ids it was offered survive cleaning) and how many items it gave.
 export function finish({ kb_cited = [], items = null } = {}) {

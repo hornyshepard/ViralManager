@@ -12,6 +12,7 @@ import { brandFile } from './brand-files.js';
 import { db, one, run } from './db.js';
 import { B } from './brand-context.js';
 import * as spend from './spend.js';
+import { step as runStep } from './runs.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS image_calls (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), production_id INTEGER,
@@ -97,8 +98,13 @@ export async function paint({ prompt, seed = null, frame, productionId = null, p
   let last;
   for (let n = 1; n <= TRIES; n++) {
     const t0 = Date.now();
-    const row = (usd, ok, error = null) => run(`INSERT INTO image_calls (brand_id, production_id, purpose, model, seed, usd, ok, error, ms)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, brand, productionId, purpose, MODEL, seed, usd, ok, error, Date.now() - t0);
+    const row = (usd, ok, error = null) => {
+      const r = run(`INSERT INTO image_calls (brand_id, production_id, purpose, model, seed, usd, ok, error, ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, brand, productionId, purpose, MODEL, seed, usd, ok, error, Date.now() - t0);
+      runStep({ kind: 'picture', name: purpose || 'picture', subject: productionId ? `production:${productionId}` : null, saved: MODEL,
+        usd, ms: Date.now() - t0, ok: !!ok, error, ref: `image_calls:${r.lastInsertRowid}` });
+      return r;
+    };
     try {
       const out = await paintOnce({ model: MODEL, prompt, seed, width, height, frame });
       const ext = EXT[out.mediaType];

@@ -53,7 +53,7 @@ test('a name never alone: the face and the look go with it', () => {
 test('/characters: a tab of Brand brain, two cards, the face in its small size', async () => {
   const t = (await get('/characters')).text;
   const core = t.match(/<nav class="veil-rows" aria-label="Core tabs">([\s\S]*?)<\/nav>/)[1];
-  assert.deepEqual([...core.matchAll(/<span class="veil-n">([^<]+)<\/span>/g)].map(m => m[1]), ['Overview', 'Brain', 'Characters', 'What we found', 'Test file']);
+  assert.deepEqual([...core.matchAll(/<span class="veil-n">([^<]+)<\/span>/g)].map(m => m[1]), ['Overview', 'Brain', 'Characters', 'What we found', 'Test file', 'What Vetto did']);
   assert.match(core, /<a class="veil-row cur" href="\/characters"[^>]*aria-current="page">/);
   assert.match(t, /data-frame-space="core"/, 'Core is the space');
   assert.match(t, /<ul class="chars">/);

@@ -11,6 +11,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test --import ./test/setup.js test/",
+    "parity": "node scripts/parity.js",
     "test:one": "node --test --import ./test/setup.js",
     "test:snapshots": "UPDATE_SNAPSHOTS=1 node --test --import ./test/setup.js test/prompts-snapshot.test.js",
     "design:baseline": "UPDATE_DESIGN_BASELINE=1 node --test --import ./test/setup.js test/design-system.test.js",

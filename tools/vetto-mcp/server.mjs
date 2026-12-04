@@ -20,8 +20,9 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
-export const VERSION = '0.7.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.7.1';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -58,6 +59,9 @@ async function call(brand, method, path, body) {
 // One call to the brand API; key null is a call before any key (sign-up).
 async function request(method, path, body, key) {
   const headers = { accept: 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) };
+  // the trace (engine/lib/runs.js): this call came through the MCP, under an id the chat can quote to find its steps
+  const requestId = crypto.randomBytes(9).toString('base64url');
+  Object.assign(headers, { 'x-vetto-client': `vetto-mcp/${VERSION}`, 'x-vetto-request': requestId });
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (process.env.CF_ACCESS_CLIENT_ID) Object.assign(headers, { 'cf-access-client-id': process.env.CF_ACCESS_CLIENT_ID, 'cf-access-client-secret': process.env.CF_ACCESS_CLIENT_SECRET || '' });
   const res = await fetch(`${BASE}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
@@ -66,6 +70,7 @@ async function request(method, path, body, key) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error(`Vetto answered ${res.status} with no JSON (${text.slice(0, 120).replace(/\s+/g, ' ')}).`); }
   if (!res.ok || data.ok === false) throw new Error(data.error || `Vetto answered ${res.status}.`);
+  if (method !== 'GET' && data && typeof data === 'object' && !Array.isArray(data)) data.request_id = requestId;
   return data;
 }
 

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 import { currentBrand, B } from './brand-context.js';
+import { step as runStep } from './runs.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS learning_events (
@@ -134,7 +135,16 @@ export function record({ userId = null, vetto = false } = {}, ev = {}) {
       ON CONFLICT (brand_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`)
       .run(brand.id, kind, action, String(sType), String(sId), vetto ? 'vetto' : 'person', vetto ? null : (Number.isInteger(userId) ? userId : null),
         parentId, pj, vj, source, dedupeKey == null ? null : String(dedupeKey), atIso);
-    return r.changes ? Number(r.lastInsertRowid) : null;
+    if (!r.changes) return null;
+    const rowId = Number(r.lastInsertRowid);
+    // the trace of the request (lib/runs.js): what was decided, changed or paid, as one step. A generation's cost is
+    // already the Claude step itself (lib/trace.js).
+    if (!(kind === 'cost' && action === 'generation')) {
+      runStep({ kind: ['decide', 'change', 'cost', 'outcome'].includes(kind) ? kind : 'save', name: `${kind}/${action}`,
+        subject: `${sType}:${sId}`, saved: payload.what ?? payload.reason ?? payload.chosen ?? null,
+        usd: kind === 'cost' && Number.isFinite(payload.usd) ? payload.usd : null, ref: `learning_events:${rowId}` });
+    }
+    return rowId;
   } catch (e) {
     warnOnce(`record failed: ${/^(CHECK|NOT NULL|FOREIGN KEY) constraint failed/.test(e?.message) ? e.message.slice(0, 120) : (e?.name || 'Error')}`);
     return null;
