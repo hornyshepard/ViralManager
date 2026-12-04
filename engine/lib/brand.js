@@ -61,6 +61,8 @@ export const BRAND_TABLES = [
   'demo_videos',
   'footage',
   'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)
+  'runs',           // lib/runs.js, the trace: a request with no brand (sign-in, sign-up) leaves no run
+  'run_steps',      // lib/runs.js, one row per step of a run, same brand as its run
   'library_pins',
   'manual_posts',
   'method_manifests',

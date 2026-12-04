@@ -47,6 +47,7 @@ import { people } from './routes/people.js';
 import { linksRouter } from './routes/links.js';
 import { experimentsRouter } from './routes/experiments.js';
 import { testFileRouter } from './routes/test-file.js';
+import { traceRouter } from './routes/trace.js';
 import { apiRouter } from './routes/api.js';
 import { flowsRouter } from './routes/flows.js';
 import { connectionsRouter } from './routes/connections.js';
@@ -60,6 +61,7 @@ import * as skilltests from './lib/skilltests.js';
 import * as judgeRun from './lib/judge-run.js';
 import { notFound, appErrors } from './lib/html.js';
 import { brandMiddleware } from './lib/brand-request.js';
+import { runMiddleware } from './lib/runs.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
@@ -104,11 +106,13 @@ export function createApp() {
   app.use(sessionMiddleware);
   // the brand of the request: /b/<slug>/… checked against the person, old addresses sent there (lib/brand-request.js)
   app.use(brandMiddleware(notFound));
+  // the trace (lib/runs.js): every request that changes something is a run, its steps recorded as they happen
+  app.use(runMiddleware);
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(apiRouter); // the brand API (routes/api.js): JSON only, before the pages
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, traceRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

@@ -57,6 +57,7 @@ export function veilData(d) {
     '/brand': { m: pending.length ? `${pending.length} to decide` : '', f: pending.length > 0, s: 'The voice, the people and the precedents. Working ideas, not rules.',
       v: pending.length ? ['text', pending.slice(0, 3).map(p => String(p.text || '').replace(/\s+/g, ' ').slice(0, 80))] : null },
     '/core/test': { s: 'The test in eight stages, research to content, each with the team\'s yes or veto.' },
+    '/core/trace': { s: 'Every request that changed something, step by step, with its cost and time.' },
     '/characters': { m: chars.length ? String(chars.length) : '', s: chars.length ? `Our AI people: ${chars.map(c => c.name).join(' and ')}.` : 'Our AI people.',
       v: chars.length ? ['people', chars.slice(0, 3).map(c => [`/characters/${c.id}/face?w=96`, c.name, c.look === 'ps2' ? 'PS2 look' : 'Real look'])] : null },
     '/studio': { m: n(units.made) ? `${units.made} ready` : '', s: `${plural(n(units.made), 'piece')} made and not posted yet; ${plural(n(d.productions?.all), 'production')} in all.`,
