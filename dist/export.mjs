@@ -35,6 +35,7 @@ const PACKAGES = {
     extra: { '.claude-plugin/marketplace.json': JSON.stringify({
       name: 'vetto',
       owner: { name: 'Vetto team, Prosus' },
+      metadata: { description: 'The Vetto team\'s creative skills for Prosus colleagues, generated from the Vetto repository.' },
       plugins: [{ name: 'vetto', source: './', description: 'Vetto\'s creative skills for Prosus colleagues.' }],
     }, null, 2) + '\n' },
   },
