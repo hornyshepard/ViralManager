@@ -1,0 +1,101 @@
+---
+name: ad-ladder
+description: 'The one entry to ad and content ideas for any brand: a ladder of six rungs (Ben Hunt, 0 = no problem yet to 5 = buying) over TOFU / MOFU / BOFU, with 26 ideas, 11 formats, 11 compositions, 6 video structures and 6 copy kits. Every idea gets a code (R · I · F · C/V · K), whatever its source: a plan, a trend (trend jacking), a story with the product inside (story placement), a reference or the person''s own idea. Use whenever someone plans or writes ads or organic content: "make a content plan", "what do we post for", "a batch of ads", "which rung is this on", "TOFU MOFU BOFU", "a hook for", "ad brief", "which trend should we jump on", "trend jacking", "put it on this trend", "product placement", "a story with the product", "a mini-series for the brand", "branded story", "campaign plan", or a viral post with "how do we use this". Use it before anything is designed or produced.'
+---
+
+# Ad ladder
+
+Every ad or post has one job: move one person up one rung. This skill decides the rung, then the idea, the format,
+the composition (or the video structure) and the copy, and writes them as a code and a brief. It works for any brand.
+The examples use three invented brands (a merch drop, an affiliate shop, a daily-card app), so they show the method;
+they are never facts for another brand.
+
+This is the one door to ideas. An idea can start from anything; each source below ends in the same thing: a rung, a
+code, a brief the person approves, then production in whatever tools they use.
+
+| Source | When | Read | Code |
+|---|---|---|---|
+| A plan or a brief | "make a content plan", a batch, a campaign | the procedure below | `R1 · I07 · F01 · C01 · K1` |
+| A trend | a trend, a sound, a meme, a creator format, a viral post to use | `references/sources/trend-jacking.md` | `R0 · TJ · <bridge> · F.. · K0` |
+| A story with the product inside | product placement, a branded skit or series | `references/sources/story-placement.md` | `R2 · SP · <engine>` |
+| A reference or the person's own idea | "do something with this", their idea | the procedure below, from step 2; if it is unclear why they chose it, ask "Why this one? It would help me do 1, 2, 3." | like a plan |
+
+Work in one local folder per run: `ideas/<YYYY-MM-DD>-<brand>/` (briefs, cards, read-outs), with the code in every
+brief's file name.
+
+**Who wins.** The person's words in the chat and their standing rules (CLAUDE.md, AGENTS.md or similar), the brand's
+own facts and voice (its voice and visual books, for example from the `reverse-brand-identity` skill), then this
+skill. The framework is knowledge, not a rulebook: content has precedents, the person decides and can veto.
+
+## The ladder in one table
+
+| Rung | Hunt | Schwartz | Funnel | Job of the piece |
+|---|---|---|---|---|
+| R0 | No problem yet | Unaware | TOFU | they recognise themselves in a scene |
+| R1 | There is a problem | Problem aware | TOFU | name the problem, put a cost on it |
+| R2 | Looking for a way out | Solution aware | MOFU | compare the ways out, show our mechanism |
+| R3 | Found a solution | Product aware | MOFU | clear demo and answers, no pushing |
+| R4 | I know, but I doubt | Product aware (doubt) | BOFU | answer the exact objection with proof |
+| R5 | Buying | Most aware | BOFU | a reason to act now: real offer, real deadline |
+
+R4 sits in BOFU by choice (in paid social it is reached mostly by retargeting); Hunt calls rungs 1-4 "warm".
+Offers and discounts only on R5. No hard selling below R4. People climb one rung at a time; one touch can lift them
+several rungs, never in another order.
+
+## The code
+
+`R1 · I07 · F01 · C01 · K1` = rung · idea · format · composition (static) or `V..` (video structure) · copy kit (always
+the rung's kit). Put the code on every batch item, brief and tracked link, so results can be read per rung and per idea.
+
+## Procedure
+
+1. **Facts first.** Read what the brand has: offer, audience, confirmed claims, partners, prices, deadlines, voice.
+   Every `[slot]` in a formula is filled only with a fact the brand confirmed; a slot with no fact stays out of the
+   piece. Write the open facts as a list for the person.
+2. **Diagnose the rung.** Four questions (`python3 scripts/ladder.py show --kind rungs`, `references/framework.md`,
+   "Diagnose the rung"): do they feel the problem, do they know solutions exist, do they know us, what stops them.
+   For a batch or campaign, cover the ladder: one live concept per rung, more where the ladder breaks (views on R0 but
+   no clicks on R2 means the gap is R1-R2, not the offer).
+3. **Pick the idea.** `python3 scripts/ladder.py show --rung N --kind ideas`. Then, if the `antialgorithm` skill is
+   installed, load it: write "the default here is X" and move away from it with something only this brand has.
+4. **Format and composition.** `python3 scripts/ladder.py suggest --rung N [--video]` gives working combinations;
+   change them when the brand's channel or material says otherwise. Video formats take a `V`, statics a `C`.
+5. **Write the copy** from kit `K<N>`, in the brand's voice (its voice book wins over the kit's wording): the on-screen
+   hook, the first line, the headline, the button.
+6. **Brief.** `python3 scripts/ladder.py brief "<code>" --brand "<Name>" --lang ro|en` and save it in
+   `ideas/<YYYY-MM-DD>-<brand>/` with the real copy filled in. It warns when an id does not fit the rung.
+7. **Check.** `python3 scripts/ladder.py check --onscreen "..." --line "..." --headline "..." --rung N`: 8 words on
+   the image, ~125 characters in the first line, 27 in the headline, AI tells, "up to", offers below R4, unfilled
+   slots, claims about a personal attribute. Fix every FIX line.
+8. **Hand off.** The brief goes to whoever makes it (a designer, an editor, an AI tool). Each piece gets its own
+   tracked link (UTM or a short link) with the code in its name.
+9. **The person decides.** Show the plan (code, rung, hook, format, open facts), wait for a yes or a veto, and write
+   it down locally with the reason. Nothing paid without the cost shown and a yes.
+
+## A batch plan looks like this
+
+| Code | Rung | Hook (on screen) | Format | Why this rung | Open facts |
+|---|---|---|---|---|---|
+| R0 · I03 · F04 · V02 · K0 | TOFU | Every group has a fry thief. | POV skit 12 s | broad reach, shirt seen not sold | none |
+| R5 · I23 · F03 · C04 · K5 | BOFU | Limited drop. Get on the list. | Story | retargeting viewers of R0-R3 | closing date |
+
+## Files
+
+- `data/ladder.json`: the single source (Romanian and English): rungs, ideas, formats, compositions, video
+  structures, kits, worked examples on the three invented brands, rules, and the sequence of who sees what.
+- `references/framework.md`: the whole framework in English, generated. Do not edit by hand.
+- `scripts/ladder.py`: `show`, `suggest`, `brief`, `check`, `md`.
+- `references/sources/trend-jacking.md` + `references/trend-jacking/` (mechanics, templates, post analysis) +
+  `scripts/trend-jacking/` (`tj.py`, `process.py`).
+- `references/sources/story-placement.md` + `references/story-placement/` (engines, interaction, templates, the
+  cold viewer test) + `scripts/story-placement/` (`sp.py`, `cold_pack.sh`).
+
+To change the framework: edit `data/ladder.json`, then run `python3 scripts/ladder.py md`.
+
+## Sources
+
+Ben Hunt's ladder of awareness as described by RBAND (rband.pro, "Ben Hunt's ladder"); Eugene Schwartz's awareness
+states and market sophistication (Breakthrough Advertising); the PAS, BAB and FAB copy structures; public ad libraries
+(angles across awareness states, hook types, how long an ad runs as a sign it works); the public reel "16 creatives
+for each funnel stage" by @rodion.nadeev (28 Nov 2026), whose list several ideas follow ("Funnel reel #N" in the data).
+No ads or posts by other brands are included.

@@ -1,0 +1,35 @@
+{
+  "_about": "Leak check for dist/open-source (check.mjs). banned: case-insensitive, matched as a whole word (a term ending in a symbol, like vetto-, matches as a prefix). allow: terms a file or folder may contain, on purpose. Add every new team, brand, client or internal name here before it can leak.",
+  "exclude": ["overrides", "check.config.json", "check.mjs", "build.mjs"],
+  "banned": [
+    "Dumitru", "dumitrubabara", "Babara", "Alina", "Floris", "Toyesh", "Gowtham", "Marino", "Nikolas", "Pascal", "Maggie", "Melanie",
+    "Prosus", "Toqan", "Toqi", "Lebkov", "Flume", "JetSkiBay",
+    "FeedMe", "feedmeplzthanks", "FMPT", "Hongry", "Nine of Cups", "nineofcups",
+    "Frank Mey", "Frank May", "Fred May", "Fred Mey",
+    "Vetto", "vetto_", "vetto-", "ViralManager", "hornyshepard", "vetto.world",
+    "Spyglass", "Scrape Creators", "treg", "Hypit", "Meme Engine", "CARI", "BLOB", "design-tools",
+    "Wants and Needs", "wantsandneeds", "W&N", "McKeaveney", "Robert", "rodion", "Revyline", "Pletor", "subtextai", "Huel", "Gruns", "RYZE", "Trainerize", "Lovable", "Airrosti", "Barefaced",
+    "yt-dlp", "youtube-dl", "gallery-dl",
+    "creative/", "research/cari", "engine/", "skills-archive", "team memory", "the team's memory"
+  ],
+  "allow": {
+    "README.md": ["Vetto", "vetto-"],
+    "CONTRIBUTING.md": ["Vetto", "vetto-", "skills-archive"],
+    "LICENSE": ["Vetto", "rodion"],
+    ".claude-plugin": ["Vetto", "vetto-"],
+    "skills/ad-ladder/SKILL.md": ["rodion"]
+  },
+  "absolutePaths": ["/Users/[^/\\s]+", "/Volumes/[^/\\s]+", "/home/[a-z][^/\\s]*/", "[A-Z]:\\\\Users\\\\"],
+  "sourceImageDirs": [".agents/skills", ".agents/skills-archive"],
+  "keyPatterns": [
+    { "name": "OpenAI / Anthropic style", "re": "\\bsk-(ant-)?[A-Za-z0-9_-]{20,}" },
+    { "name": "Replicate", "re": "\\br8_[A-Za-z0-9]{20,}" },
+    { "name": "GitHub", "re": "\\b(ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}" },
+    { "name": "Slack", "re": "\\bxox[abposr]-[A-Za-z0-9-]{10,}" },
+    { "name": "AWS", "re": "\\bAKIA[0-9A-Z]{16}\\b" },
+    { "name": "Google", "re": "\\bAIza[0-9A-Za-z_-]{30,}" },
+    { "name": "private key", "re": "-----BEGIN [A-Z ]*PRIVATE KEY-----" },
+    { "name": "bearer token", "re": "Bearer\\s+[A-Za-z0-9._~+/=-]{24,}" },
+    { "name": "secret assignment", "re": "(api[_-]?key|secret|token|password)\\s*[:=]\\s*['\"][A-Za-z0-9._~+/=-]{16,}['\"]", "flags": "i" }
+  ]
+}

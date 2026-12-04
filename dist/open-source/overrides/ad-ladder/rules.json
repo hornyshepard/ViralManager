@@ -1,0 +1,222 @@
+{
+  "_about": "ad-ladder: the method only. Out: the reference pictures of other brands' ads and posts, the analysed posts of the trend-jacking study and the decoded story-placement reference, the team page, the paid scraping scripts, the team's own tests (replaced by invented brands) and internal notes.",
+  "drop": [
+    "assets/**",
+    "scripts/build_page.py",
+    "references/craft-notes.md",
+    "references/trend-jacking/precedents-*.json",
+    "scripts/trend-jacking/study.mjs",
+    "scripts/trend-jacking/sc.mjs",
+    "references/story-placement/example-revyline.md",
+    "references/story-placement/precedents.md"
+  ],
+  "ladder": {
+    "dropKeys": [
+      "pics",
+      "ref_credit"
+    ],
+    "set": {
+      "categories": {
+        "shop": {
+          "ro": "Exemplul 1 · Fry Court (magazin, fake door)",
+          "en": "Example 1 · Fry Court (shop, fake door)"
+        },
+        "affiliate": {
+          "ro": "Exemplul 2 · Linkuri afiliate (partener de ales)",
+          "en": "Example 2 · Affiliate links (partner to pick)"
+        },
+        "app": {
+          "ro": "Exemplul 3 · Morrow (aplicație, Start Plus)",
+          "en": "Example 3 · Morrow (app, Start Plus)"
+        }
+      },
+      "tests": {
+        "shop": {
+          "ro": "Fry Court (brand inventat): merch (tricouri, șepci, sacoșe) într-un drop limitat. Fake door: Cumpără → listă cu email și mărime. Metrica: înscrieri pe listă per dolar.",
+          "en": "Fry Court (invented brand): merch (shirts, caps, totes) in a limited drop. Fake door: Buy → list with email and size. Metric: list sign-ups per dollar."
+        },
+        "affiliate": {
+          "ro": "Linkuri afiliate (exemplu inventat): partenerul nu e ales încă. Produsul și codul rămân goluri. Metrica: clickuri și vânzări per dolar.",
+          "en": "Affiliate links (invented example): partner not picked yet. Product and code stay as slots. Metric: clicks and sales per dollar."
+        },
+        "app": {
+          "ro": "Morrow (aplicație inventată): o carte din 9 pe zi, o întrebare și un lucru de făcut azi, carte nouă după 4:00, fără cont, rămâne pe telefon. Fake door: Start Plus. Metrica: apăsări pe Start Plus per dolar.",
+          "en": "Morrow (invented app): one card of 9 a day, a question and one thing to do today, a new card after 4:00, no account, stays on the phone. Fake door: Start Plus. Metric: Start Plus taps per dollar."
+        }
+      }
+    }
+  },
+  "after": [
+    [
+      "python3",
+      "scripts/ladder.py",
+      "md"
+    ]
+  ],
+  "replace": [
+    [
+      "Hongry Royalty",
+      "Fry Court"
+    ],
+    [
+      "Nine of Cups",
+      "Morrow"
+    ],
+    [
+      "Rodion #",
+      "Funnel reel #"
+    ],
+    [
+      ", Meme Engine",
+      ""
+    ],
+    [
+      "Meta Field Manual",
+      "Meta ads field notes"
+    ]
+  ],
+  "edits": {
+    "scripts/ladder.py": [
+      [
+        "## Worked examples (the three current tests)",
+        "## Worked examples (three invented brands)"
+      ]
+    ],
+    "scripts/trend-jacking/tj.py": [
+      [
+        "                                        search the analysed posts (default: the Dec 2026 W&N + Robert study)",
+        "                                        search your own file of analysed posts (one JSON object per post)"
+      ],
+      [
+        "DEFAULT_PRECEDENTS = os.path.join(HERE, '..', '..', 'references', 'trend-jacking', 'precedents-wn-robert-2026-12.json')",
+        "DEFAULT_PRECEDENTS = None  # bring your own: tj.py precedents --file F"
+      ],
+      [
+        " (but the bridge is not inside the mechanic: on W&N that was 0.8x vs 2.3x; find a better slot first)",
+        " (but the bridge is not inside the mechanic: in the study that was 0.8x vs 2.3x; find a better slot first)"
+      ],
+      [
+        "    rows = json.load(open(f))",
+        "    if not f:\n        sys.exit('give your own precedents file: tj.py precedents --file F (a JSON list, one object per analysed post)')\n    rows = json.load(open(f))"
+      ]
+    ],
+    "scripts/trend-jacking/process.py": [
+      [
+        "mlx_whisper (default: the Vetto Video Engine venv; override with WHISPER=/path/to/mlx_whisper).",
+        "mlx_whisper on the PATH (pip install mlx-whisper; or set WHISPER=/path/to/mlx_whisper).\nOnly for video files you made or have the rights to study."
+      ],
+      [
+        "WHISPER = os.environ.get('WHISPER') or os.path.expanduser('~/Projects/vetto-video-engine/.venv/bin/mlx_whisper')",
+        "WHISPER = os.environ.get('WHISPER') or 'mlx_whisper'"
+      ]
+    ],
+    "scripts/story-placement/cold_pack.sh": [
+      [
+        "(WHISPER_MODEL, default: the engine's ggml-small).",
+        "(set WHISPER_MODEL to a ggml model file, e.g. ggml-small.bin)."
+      ],
+      [
+        "MODEL=\"${WHISPER_MODEL:-/Users/dumitrubabara/Downloads/ViralManager/engine/data/models/ggml-small.bin}\"",
+        "MODEL=\"${WHISPER_MODEL:-ggml-small.bin}\""
+      ]
+    ],
+    "scripts/story-placement/sp.py": [
+      [
+        "# cold audience (the default since 2 Dec 2026, after the Toqan feedback): the product by 30 %",
+        "# cold audience (the default, after the first stranger test): the product by 30 %"
+      ]
+    ],
+    "references/trend-jacking/templates.md": [
+      [
+        "Copy into the job folder (`creative/trend-jacks/<date>-<brand>/`) and fill.",
+        "Copy into the job folder (`ideas/<date>-<brand>/`) and fill."
+      ],
+      [
+        "| 7 | Brand fit and the team's vetoes |",
+        "| 7 | Brand fit and the vetoes |"
+      ]
+    ],
+    "references/story-placement/templates.md": [
+      [
+        "Copy into the job folder (`creative/story-placements/<date>-<brand>/`) and fill.",
+        "Copy into the job folder (`ideas/<date>-<brand>/`) and fill."
+      ],
+      [
+        "[who, from audience-avatars or the brand's comments]",
+        "[who, from audience research or the brand's comments]"
+      ],
+      [
+        "Lesson (one line, goes to precedents.md):",
+        "Lesson (one line, goes to your local precedents file):"
+      ]
+    ],
+    "references/story-placement/engines.md": [
+      [
+        "- Precedent: Revyline (fur coat → won over mother → pink G-Class → summer in winter = watermelon toothpaste).",
+        "- Precedent: a soap-opera toothpaste ad (fur coat → won over the mother → a pink car → summer in winter = a fruit-flavoured toothpaste)."
+      ],
+      [
+        " (Revyline uses it as its first beat.)",
+        " (The soap-opera reference uses it as its first beat.)"
+      ],
+      [
+        "run a gift ladder (Revyline).",
+        "run a gift ladder."
+      ],
+      [
+        "shared attribute + function (Revyline: watermelon taste + sensitive teeth).",
+        "shared attribute + function (a fruit flavour the story needs + a toothpaste for sensitive teeth)."
+      ]
+    ],
+    "references/story-placement/interaction.md": [
+      [
+        "repeats it. Revyline: \"comment WATERMELON\" = the flavour of the toothpaste.",
+        "repeats it. \"Comment SEA\" for a sea-salt shampoo = the product's own word."
+      ]
+    ],
+    "references/story-placement/cold-viewer-test.md": [
+      [
+        "Why it exists: on 2 Dec 2026 the Nine of Cups drawer episode was shown to the Toqan team. \"What is this? I'm so\nconfused.\" \"It's just very fragmented.\" They did not see it was a post for an app until it was explained.",
+        "Why it exists: an early episode for an app was shown to people outside the project. \"What is this? I'm so\nconfused.\" \"It's just very fragmented.\" They did not see it was a post for an app until it was explained."
+      ],
+      [
+        "## What the first tests found (2 Dec 2026), so briefs avoid it",
+        "## What the first tests found, so briefs avoid it"
+      ],
+      [
+        "| Nine of Cups \"Nobody Touches the Drawer\" (37 s) |",
+        "| App episode A, a mystery (37 s) |"
+      ],
+      [
+        "| Nine of Cups \"47 messages\" (18.5 s) |",
+        "| App episode B, one person in two halves of a day (18.5 s) |"
+      ]
+    ],
+    "references/trend-jacking/post-analysis-brief.md": [
+      [
+        "# Per-post analysis brief (trend jacking study, 1 Dec 2026)\n\nGoal: learn the mechanics of trend jacking from two Instagram accounts, so a universal trend-jacking skill can be\nwritten for any brand and any content. Wants and Needs (@wantsandneedsbrand_, clothing brand, 888K) and its\nco-owner Robert McKeaveney (@robertmckeaveney, 757K, founder account that teaches content strategy and trend jacking\nopenly). Be surgical:",
+        "# Per-post analysis brief (trend jacking)\n\nGoal: learn how one post jacks a trend, so the move can be reused for any brand and any content. Give this brief to\nan agent with post folders made from files you have (your own posts, or ones you have the rights to study; the agent\ndownloads nothing). Be surgical:"
+      ],
+      [
+        "- `comments.json`: comments fetched (3 pages = ~30 for most posts, ~80 for each account's top 5). Many are recent-first, so they are a sample, not the top comments.",
+        "- `comments.json` (optional): comments copied by hand, as a list of texts; never commenters' names or handles. A sample, not all comments."
+      ],
+      [
+        "direct address \"hi I'm Robert\", etc.)",
+        "direct address \"hi I'm [name]\", etc.)"
+      ],
+      [
+        "challenge answers, hate/skeptic, Robert\n   fans)",
+        "challenge answers, hate/skeptic, fans of\n   the creator)"
+      ],
+      [
+        "(Robert: median 488K views,\n   like/view 4.39 %, comment/view 0.026 %; W&N reels: median 256K views, like/view 2.02 %, comment/view 0.017 %)",
+        "(the account's median views,\n   like/view % and comment/view % over its last 30 posts)"
+      ],
+      [
+        "(b) a merch brand like Hongry Royalty,",
+        "(b) a merch brand,"
+      ]
+    ]
+  }
+}

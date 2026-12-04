@@ -1,0 +1,2312 @@
+{
+ "version": 1,
+ "updated": "2026-12-01",
+ "categories": {
+  "shop": {
+   "ro": "Exemplul 1 · Fry Court (magazin, fake door)",
+   "en": "Example 1 · Fry Court (shop, fake door)"
+  },
+  "affiliate": {
+   "ro": "Exemplul 2 · Linkuri afiliate (partener de ales)",
+   "en": "Example 2 · Affiliate links (partner to pick)"
+  },
+  "app": {
+   "ro": "Exemplul 3 · Morrow (aplicație, Start Plus)",
+   "en": "Example 3 · Morrow (app, Start Plus)"
+  }
+ },
+ "rungs": [
+  {
+   "k": 0,
+   "fun": "TOFU",
+   "schwartz": "Unaware",
+   "name": {
+    "ro": "Nu există problemă",
+    "en": "No problem yet"
+   },
+   "temp": {
+    "ro": "rece",
+    "en": "cold"
+   },
+   "thinks": {
+    "ro": "„E normal așa. Toată lumea face la fel.”",
+    "en": "“This is just how it is. Everyone does it.”"
+   },
+   "job": {
+    "ro": "Îl face să se recunoască într-o scenă. Problema apare doar ca glumă sau ca observație.",
+    "en": "Make them recognise themselves in a scene. The problem shows up only as a joke or an observation."
+   },
+   "move": {
+    "ro": "„Ha, chiar așa e la mine.”",
+    "en": "“Ha, that's exactly me.”"
+   },
+   "product": {
+    "ro": "Aproape deloc",
+    "en": "Barely, or not at all"
+   },
+   "cta": {
+    "ro": "Niciunul, follow sau tag",
+    "en": "None, follow or tag"
+   },
+   "kpi": {
+    "ro": "Hook rate (3 s), timp vizionat, share, save",
+    "en": "Hook rate (3 s), watch time, shares, saves"
+   },
+   "never": {
+    "ro": "Ofertă, preț, funcții",
+    "en": "Offer, price, features"
+   }
+  },
+  {
+   "k": 1,
+   "fun": "TOFU",
+   "schwartz": "Problem aware",
+   "name": {
+    "ro": "Există o problemă",
+    "en": "There is a problem"
+   },
+   "temp": {
+    "ro": "rece-cald",
+    "en": "cool"
+   },
+   "thinks": {
+    "ro": "„Da, mă enervează de fiecare dată.”",
+    "en": "“Yes, it annoys me every single time.”"
+   },
+   "job": {
+    "ro": "Numește problema exact și îi pune un cost: minute, bani, nervi. Arată că există o ieșire.",
+    "en": "Name the problem exactly and put a cost on it: minutes, money, nerves. Show that a way out exists."
+   },
+   "move": {
+    "ro": "„Trebuie să existe ceva mai simplu.”",
+    "en": "“There has to be an easier way.”"
+   },
+   "product": {
+    "ro": "Ca indiciu, la final",
+    "en": "As a hint, at the end"
+   },
+   "cta": {
+    "ro": "Află mai mult, follow",
+    "en": "Learn more, follow"
+   },
+   "kpi": {
+    "ro": "Hold rate, comentarii „și eu”, vizite pe profil",
+    "en": "Hold rate, “same here” comments, profile visits"
+   },
+   "never": {
+    "ro": "Reduceri, demo lung",
+    "en": "Discounts, long demos"
+   }
+  },
+  {
+   "k": 2,
+   "fun": "MOFU",
+   "schwartz": "Solution aware",
+   "name": {
+    "ro": "Caut o ieșire",
+    "en": "Looking for a way out"
+   },
+   "temp": {
+    "ro": "cald",
+    "en": "warm"
+   },
+   "thinks": {
+    "ro": "„Încerc un tabel? O aplicație? Las-o cum e?”",
+    "en": "“A spreadsheet? An app? Just live with it?”"
+   },
+   "job": {
+    "ro": "Compară căile și arată mecanismul nostru ca drumul cel mai scurt. Brandul se ține minte, fără detalii.",
+    "en": "Compare the ways out and show our mechanism as the shortest one. The brand is remembered, without detail."
+   },
+   "move": {
+    "ro": "„Asta face exact ce caut.”",
+    "en": "“This does exactly what I need.”"
+   },
+   "product": {
+    "ro": "Mecanismul, nu ecranele",
+    "en": "The mechanism, not the screens"
+   },
+   "cta": {
+    "ro": "Vezi cum merge",
+    "en": "See how it works"
+   },
+   "kpi": {
+    "ro": "CTR pe link, salvări, vizite pe profil",
+    "en": "Link CTR, saves, profile visits"
+   },
+   "never": {
+    "ro": "Vânzare frontală",
+    "en": "Hard selling"
+   }
+  },
+  {
+   "k": 3,
+   "fun": "MOFU",
+   "schwartz": "Product aware",
+   "name": {
+    "ro": "Am găsit o soluție",
+    "en": "Found a solution"
+   },
+   "temp": {
+    "ro": "cald",
+    "en": "warm"
+   },
+   "thinks": {
+    "ro": "„Am văzut brandul ăsta. Cum merge concret?”",
+    "en": "“I've seen this brand. How does it actually work?”"
+   },
+   "job": {
+    "ro": "Informație clară: demo, pași, răspunsuri la întrebări reale. Nu forțează vânzarea.",
+    "en": "Clear information: a demo, the steps, answers to real questions. No pushing the sale."
+   },
+   "move": {
+    "ro": "„Înțeleg ce primesc.”",
+    "en": "“I understand what I get.”"
+   },
+   "product": {
+    "ro": "În prim-plan",
+    "en": "Front and centre"
+   },
+   "cta": {
+    "ro": "Vezi demo, înscrie-te, vezi meniul",
+    "en": "Watch the demo, sign up, see the menu"
+   },
+   "kpi": {
+    "ro": "Vizionări demo, înscrieri, clickuri spre pagină sau store",
+    "en": "Demo views, sign-ups, clicks to the page or store"
+   },
+   "never": {
+    "ro": "Presiune, termene false",
+    "en": "Pressure, fake deadlines"
+   }
+  },
+  {
+   "k": 4,
+   "fun": "BOFU",
+   "schwartz": "Product aware (doubt)",
+   "name": {
+    "ro": "Știu, dar am dubii",
+    "en": "I know, but I doubt"
+   },
+   "temp": {
+    "ro": "cald-fierbinte",
+    "en": "hot-ish"
+   },
+   "thinks": {
+    "ro": "„Arată bine, dar merge și pentru mine? Merită banii?”",
+    "en": "“Looks good, but will it work for me? Is it worth it?”"
+   },
+   "job": {
+    "ro": "Răspunde la obiecția exactă, cu dovadă: oameni reali, cifre reale, garanție reală.",
+    "en": "Answer the exact objection with proof: real people, real numbers, a real guarantee."
+   },
+   "move": {
+    "ro": "„Ok, riscul e mic.”",
+    "en": "“Fine, the risk is small.”"
+   },
+   "product": {
+    "ro": "Cu dovada lângă el",
+    "en": "With the proof next to it"
+   },
+   "cta": {
+    "ro": "Încearcă, descarcă, rezervă",
+    "en": "Try it, download, book"
+   },
+   "kpi": {
+    "ro": "Rata de conversie din click, cost pe acțiune",
+    "en": "Click-to-conversion rate, cost per action"
+   },
+   "never": {
+    "ro": "Reducerea ca prim argument",
+    "en": "A discount as the first argument"
+   }
+  },
+  {
+   "k": 5,
+   "fun": "BOFU",
+   "schwartz": "Most aware",
+   "name": {
+    "ro": "Cumpăr",
+    "en": "Buying"
+   },
+   "temp": {
+    "ro": "fierbinte",
+    "en": "hot"
+   },
+   "thinks": {
+    "ro": "„Îl iau. Merită acum?”",
+    "en": "“I'll get it. Why now?”"
+   },
+   "job": {
+    "ro": "Un motiv de acum: oferta reală, termenul real, reamintirea. Scurt și clar.",
+    "en": "A reason to act now: the real offer, the real deadline, the reminder. Short and clear."
+   },
+   "move": {
+    "ro": "Face acțiunea (cumpără, descarcă, rezervă)",
+    "en": "Takes the action (buys, downloads, books)"
+   },
+   "product": {
+    "ro": "Oferta e mesajul",
+    "en": "The offer is the message"
+   },
+   "cta": {
+    "ro": "Cumpără, descarcă, rezervă acum",
+    "en": "Buy, download, book now"
+   },
+   "kpi": {
+    "ro": "Cost pe acțiune, rata de finalizare, ROAS",
+    "en": "Cost per action, completion rate, ROAS"
+   },
+   "never": {
+    "ro": "Explicații lungi",
+    "en": "Long explanations"
+   }
+  }
+ ],
+ "ideas": [
+  {
+   "id": "I01",
+   "r": 0,
+   "cat": "app",
+   "fit": "F04, F09 · C03, V02",
+   "src": "Schwartz: identification",
+   "name": {
+    "ro": "Scena recunoscută (POV)",
+    "en": "The recognised scene (POV)"
+   },
+   "formula": {
+    "ro": "POV: [rol] când [moment banal] și [detaliul pe care toți îl știu].",
+    "en": "POV: [role] when [ordinary moment] and [the detail everyone knows]."
+   },
+   "example": {
+    "ro": "POV: e 1 noaptea și încă te întrebi dacă ai ales bine azi.",
+    "en": "POV: it's 1 a.m. and you're still asking yourself if today's choice was right."
+   }
+  },
+  {
+   "id": "I02",
+   "r": 0,
+   "cat": "shop",
+   "fit": "F09 · C06, C05",
+   "src": "Funnel reel #2",
+   "name": {
+    "ro": "Meme cu gluma știută",
+    "en": "Meme on a known joke"
+   },
+   "formula": {
+    "ro": "„[setup pe care îl știe toată lumea]” / Eu: [A] + [B] = [emoji].",
+    "en": "“[a setup everyone knows]” / Me: [A] + [B] = [emoji]."
+   },
+   "example": {
+    "ro": "„Ce mâncăm?” Eu: foame + 0 decizii = 👑🍟",
+    "en": "“What are we eating?” Me: hunger + 0 decisions = 👑🍟"
+   }
+  },
+  {
+   "id": "I03",
+   "r": 0,
+   "cat": "shop",
+   "fit": "F04, F09 · V02, C05",
+   "src": "identity",
+   "name": {
+    "ro": "Personajul din grup",
+    "en": "The character in every group"
+   },
+   "formula": {
+    "ro": "Fiecare [grup] are unul care [comportament recunoscut].",
+    "en": "Every [group] has one person who [recognisable habit]."
+   },
+   "example": {
+    "ro": "Fiecare grup are un hoț de cartofi.",
+    "en": "Every group has a fry thief."
+   }
+  },
+  {
+   "id": "I04",
+   "r": 0,
+   "cat": "app",
+   "fit": "F09, F01 · C05",
+   "src": "library: category reframe",
+   "name": {
+    "ro": "Adevărul mic al categoriei",
+    "en": "The small truth of the category"
+   },
+   "formula": {
+    "ro": "Cea mai grea parte la [categorie]: [adevărul mic pe care nu-l spune nimeni].",
+    "en": "The hardest part of [category]: [the small truth nobody says]."
+   },
+   "example": {
+    "ro": "Cea mai grea parte a zilei: prima decizie.",
+    "en": "The hardest part of the day: the first decision."
+   }
+  },
+  {
+   "id": "I05",
+   "r": 0,
+   "cat": "affiliate",
+   "confirm": true,
+   "fit": "F04, F01 · V02, C05",
+   "src": "Funnel reel #4 (news)",
+   "name": {
+    "ro": "Momentul cultural",
+    "en": "The cultural moment"
+   },
+   "formula": {
+    "ro": "[Eveniment real din săptămâna asta]. [Ce schimbă pentru om, într-o frază].",
+    "en": "[A real event this week]. [What it changes for the viewer, in one line]."
+   },
+   "example": {
+    "ro": "[Prima săptămână din ianuarie]. Toată lumea își cumpără echipament de sală.",
+    "en": "[The first week of January]. Everyone is buying gym gear."
+   }
+  },
+  {
+   "id": "I06",
+   "r": 1,
+   "cat": "affiliate",
+   "fit": "F01, F04 · C03, V01",
+   "src": "PAS",
+   "name": {
+    "ro": "Problema cu preț pus",
+    "en": "The problem with a price on it"
+   },
+   "formula": {
+    "ro": "[N] [unități] ca să [acțiune banală].",
+    "en": "[N] [units] just to [ordinary task]."
+   },
+   "example": {
+    "ro": "4 ore de recenzii pentru niște colanți.",
+    "en": "4 hours of reviews for leggings."
+   },
+   "confirm": true
+  },
+  {
+   "id": "I07",
+   "r": 1,
+   "cat": "app",
+   "fit": "F01, F10 · C01, V05",
+   "src": "Funnel reel #1, BAB",
+   "name": {
+    "ro": "Înainte / După",
+    "en": "Before / After"
+   },
+   "formula": {
+    "ro": "Înainte: [lumea de azi]. După: [lumea fără problemă].",
+    "en": "Before: [today's world]. After: [the world without the problem]."
+   },
+   "example": {
+    "ro": "Înainte: ziua începe cu 20 de minute de scroll. După: o carte, o întrebare, un lucru de făcut azi.",
+    "en": "Before: the day starts with 20 minutes of scrolling. After: one card, one question, one thing to do today."
+   }
+  },
+  {
+   "id": "I08",
+   "r": 1,
+   "cat": "app",
+   "fit": "F05, F02 · V06, C08",
+   "src": "Segwise, Meta ads field notes",
+   "name": {
+    "ro": "Cauza adevărată",
+    "en": "The real cause"
+   },
+   "formula": {
+    "ro": "Motivul real pentru care [frustrare] se întâmplă de fiecare dată: [cauza].",
+    "en": "The real reason [frustration] keeps happening: [cause]."
+   },
+   "example": {
+    "ro": "Motivul real pentru care ziua trece pe pilot automat: n-ai ales nimic pentru ea.",
+    "en": "The real reason the day runs on autopilot: you never chose anything for it."
+   }
+  },
+  {
+   "id": "I09",
+   "r": 1,
+   "cat": "shop",
+   "fit": "F06 · V03, C11",
+   "src": "Funnel reel #7",
+   "name": {
+    "ro": "Răspuns la un comentariu",
+    "en": "Reply to a comment"
+   },
+   "formula": {
+    "ro": "[Comentariul real pe ecran] + [răspunsul într-o frază].",
+    "en": "[The real comment on screen] + [the answer in one line]."
+   },
+   "example": {
+    "ro": "Comentariu: „de unde e tricoul?” → „Din drop. E limitat, intră pe listă.”",
+    "en": "Comment: “where's the shirt from?” → “The drop. It's limited, get on the list.”"
+   }
+  },
+  {
+   "id": "I10",
+   "r": 2,
+   "cat": "affiliate",
+   "fit": "F10, F01 · V05, C01",
+   "src": "library: comparison",
+   "name": {
+    "ro": "Vechiul mod vs noul mod",
+    "en": "Old way vs new way"
+   },
+   "formula": {
+    "ro": "[Cum faci acum] vs [cum ai putea].",
+    "en": "[How you do it now] vs [how you could]."
+   },
+   "example": {
+    "ro": "4 ore de căutat singur vs 3 perechi pe care le-am purtat noi.",
+    "en": "4 hours of searching alone vs 3 pairs we actually wore."
+   },
+   "confirm": true
+  },
+  {
+   "id": "I11",
+   "r": 2,
+   "cat": "app",
+   "fit": "F02, F07 · C08, V01",
+   "src": "Schwartz: mechanism",
+   "name": {
+    "ro": "Mecanismul în 3 pași",
+    "en": "The mechanism in 3 steps"
+   },
+   "formula": {
+    "ro": "[Rezultat] în 3 pași: [1], [2], [3].",
+    "en": "[Result] in 3 steps: [1], [2], [3]."
+   },
+   "example": {
+    "ro": "Claritate în 3 pași: alegi o carte din 9, citești întrebarea pentru azi, revii mâine după 4:00.",
+    "en": "Clarity in 3 steps: pick 1 card of 9, read today's question, come back after 4:00 tomorrow."
+   }
+  },
+  {
+   "id": "I12",
+   "r": 2,
+   "cat": "app",
+   "fit": "F09, F05 · C05, V06",
+   "src": "library: myth-busting",
+   "name": {
+    "ro": "Mitul demontat",
+    "en": "The myth, busted"
+   },
+   "formula": {
+    "ro": "„[Ce crede toată lumea].” [De ce nu ține, cu o dovadă].",
+    "en": "“[What everyone believes].” [Why it doesn't hold, with proof]."
+   },
+   "example": {
+    "ro": "„Tarotul ghicește viitorul.” Cartea de aici îți pune doar o întrebare despre azi.",
+    "en": "“Tarot predicts the future.” The card here only asks you one question about today."
+   }
+  },
+  {
+   "id": "I13",
+   "r": 2,
+   "cat": "shop",
+   "confirm": true,
+   "fit": "F05, F07 · V06, C09",
+   "src": "Funnel reel #5",
+   "name": {
+    "ro": "Culisele",
+    "en": "Behind the scenes"
+   },
+   "formula": {
+    "ro": "Facem [lucrul] așa pentru că [motivul real]. Uite unde suntem: [stadiul].",
+    "en": "We make [thing] this way because [real reason]. Here's where we are: [stage]."
+   },
+   "example": {
+    "ro": "Coroana am desenat-o de [N] ori. Asta e varianta care a intrat pe tricou.",
+    "en": "We drew the crown [N] times. This is the one that made it onto the shirt."
+   }
+  },
+  {
+   "id": "I14",
+   "r": 3,
+   "cat": "app",
+   "fit": "F07, F02 · V01, C09",
+   "src": "Funnel reel #11",
+   "name": {
+    "ro": "Demo pe ecran",
+    "en": "On-screen demo"
+   },
+   "formula": {
+    "ro": "Uite ce se întâmplă când [acțiunea]:",
+    "en": "Here's what happens when [action]:"
+   },
+   "example": {
+    "ro": "Uite ce se întâmplă când întorci o carte:",
+    "en": "Here's what happens when you turn a card:"
+   }
+  },
+  {
+   "id": "I15",
+   "r": 3,
+   "cat": "shop",
+   "confirm": true,
+   "fit": "F05 · V06, C02",
+   "src": "Funnel reel #3",
+   "name": {
+    "ro": "Omul din spate",
+    "en": "The person behind it"
+   },
+   "formula": {
+    "ro": "Sunt [nume real], am făcut [produs] după [momentul personal].",
+    "en": "I'm [real name], I built [product] after [personal moment]."
+   },
+   "example": {
+    "ro": "Sunt [nume real], am făcut Fry Court pentru [motivul real].",
+    "en": "I'm [real name], I made Fry Court for [the real reason]."
+   }
+  },
+  {
+   "id": "I16",
+   "r": 3,
+   "cat": "affiliate",
+   "confirm": true,
+   "fit": "F05, F11 · V06",
+   "src": "library: creator & UGC",
+   "name": {
+    "ro": "Creator / UGC",
+    "en": "Creator / UGC"
+   },
+   "formula": {
+    "ro": "Am încercat [produs] [cât timp] cu [situația mea]. [Ce s-a întâmplat, concret].",
+    "en": "I tried [product] for [time] with [my situation]. [What happened, concretely]."
+   },
+   "example": {
+    "ro": "Am purtat [produsul] 30 de zile la sală. [ce s-a întâmplat, concret].",
+    "en": "I wore [the product] to the gym for 30 days. [what happened, concretely]."
+   }
+  },
+  {
+   "id": "I17",
+   "r": 3,
+   "cat": "app",
+   "fit": "F02, F06 · C11, V03",
+   "src": "Funnel reel #9",
+   "name": {
+    "ro": "Ați întrebat",
+    "en": "You asked"
+   },
+   "formula": {
+    "ro": "Ați întrebat: „[întrebarea reală]”. [Răspunsul confirmat].",
+    "en": "You asked: “[the real question]”. [The confirmed answer]."
+   },
+   "example": {
+    "ro": "Ați întrebat: „trebuie să-mi fac cont?” Nu. Nu există cont.",
+    "en": "You asked: “do I need an account?” No. There is no account."
+   }
+  },
+  {
+   "id": "I18",
+   "r": 4,
+   "cat": "affiliate",
+   "confirm": true,
+   "fit": "F01, F03 · C07",
+   "src": "Funnel reel #10",
+   "name": {
+    "ro": "Recenzii reale",
+    "en": "Real reviews"
+   },
+   "formula": {
+    "ro": "[Produsul în centru] + [3–6 citate scurte, reale] + [sursa].",
+    "en": "[Product in the centre] + [3–6 short real quotes] + [source]."
+   },
+   "example": {
+    "ro": "[Produsul] în centru + 6 recenzii reale de pe site-ul magazinului, cu sursa.",
+    "en": "[The product] in the centre + 6 real reviews from the shop's site, with the source."
+   }
+  },
+  {
+   "id": "I19",
+   "r": 4,
+   "cat": "app",
+   "fit": "F05, F01 · V06, C05",
+   "src": "Meta ads field notes: anxiety",
+   "name": {
+    "ro": "Obiecția întoarsă",
+    "en": "The objection, turned"
+   },
+   "formula": {
+    "ro": "„[Obiecția exactă, în cuvintele lor].” [Răspunsul într-o frază] + [dovada].",
+    "en": "“[The exact objection, in their words].” [The answer in one line] + [proof]."
+   },
+   "example": {
+    "ro": "„Nu cred în tarot.” Nici nu trebuie. Cartea e doar un motiv să te oprești un minut.",
+    "en": "“I don't believe in tarot.” You don't have to. The card is just a reason to stop for a minute."
+   }
+  },
+  {
+   "id": "I20",
+   "r": 4,
+   "cat": "shop",
+   "confirm": true,
+   "fit": "F01, F03 · C02, C10",
+   "src": "Funnel reel #8 (awards)",
+   "name": {
+    "ro": "Cifra reală",
+    "en": "The real number"
+   },
+   "formula": {
+    "ro": "[Număr real] [oameni] au [acțiunea] [perioada].",
+    "en": "[Real number] [people] [did the action] [period]."
+   },
+   "example": {
+    "ro": "[N] oameni sunt deja pe lista drop-ului.",
+    "en": "[N] people are already on the drop list."
+   }
+  },
+  {
+   "id": "I21",
+   "r": 4,
+   "cat": "affiliate",
+   "confirm": true,
+   "fit": "F01, F03 · C02",
+   "src": "library: risk reversal",
+   "name": {
+    "ro": "Riscul luat de noi",
+    "en": "We take the risk"
+   },
+   "formula": {
+    "ro": "Prima [acțiune] fără [riscul]: [garanția reală].",
+    "en": "Your first [action] without [the risk]: [the real guarantee]."
+   },
+   "example": {
+    "ro": "Nu ți se potrivesc? [politica reală de retur a magazinului].",
+    "en": "Don't fit? [the shop's real return policy]."
+   }
+  },
+  {
+   "id": "I22",
+   "r": 5,
+   "cat": "affiliate",
+   "confirm": true,
+   "fit": "F01, F03 · C10, C02",
+   "src": "Funnel reel #14",
+   "name": {
+    "ro": "Oferta mare",
+    "en": "The big offer"
+   },
+   "formula": {
+    "ro": "[Valoarea exactă] la [acțiunea exactă].",
+    "en": "[Exact value] for [exact action]."
+   },
+   "example": {
+    "ro": "−[X]% cu [codul partenerului].",
+    "en": "−[X]% with [the partner's code]."
+   }
+  },
+  {
+   "id": "I23",
+   "r": 5,
+   "cat": "shop",
+   "fit": "F01, F03 · C04",
+   "src": "Funnel reel #16",
+   "name": {
+    "ro": "Cadoul ca obiect",
+    "en": "The gift as an object"
+   },
+   "formula": {
+    "ro": "[Obiect real: bilet, card, plic] + „[cadoul] [condiția confirmată]”.",
+    "en": "[A real object: ticket, card, envelope] + “[the gift] [confirmed condition]”."
+   },
+   "example": {
+    "ro": "Biletul negru cu coroana, fotografiat: „Ești pe listă, royal.”",
+    "en": "The black ticket with the crown, photographed: “You're on the list, royal.”"
+   }
+  },
+  {
+   "id": "I24",
+   "r": 5,
+   "cat": "affiliate",
+   "confirm": true,
+   "fit": "F01 · C04, C01",
+   "src": "Funnel reel #15",
+   "name": {
+    "ro": "Bonul (comparația de preț)",
+    "en": "The receipt (price comparison)"
+   },
+   "formula": {
+    "ro": "Același [lucru]. Altă notă. + două bonuri cu [cifre reale].",
+    "en": "Same [thing]. Different receipt. + two receipts with [real numbers]."
+   },
+   "example": {
+    "ro": "Același [produs]. Altă notă. (cu [codul] vs fără)",
+    "en": "Same [product]. Different receipt. (with [the code] vs without)"
+   }
+  },
+  {
+   "id": "I25",
+   "r": 5,
+   "cat": "app",
+   "fit": "F03, F01 · C05",
+   "src": "Funnel reel #12",
+   "name": {
+    "ro": "Termenul real",
+    "en": "The real deadline"
+   },
+   "formula": {
+    "ro": "[Ziua], [ora]. [Întrebarea momentului].",
+    "en": "[Day], [time]. [The question of the moment]."
+   },
+   "example": {
+    "ro": "Mâine, 4:00. O carte nouă.",
+    "en": "Tomorrow, 4:00. A new card."
+   }
+  },
+  {
+   "id": "I26",
+   "r": 5,
+   "cat": "shop",
+   "fit": "F03 · C09",
+   "src": "Funnel reel #13 (retargeting only)",
+   "name": {
+    "ro": "Reamintirea",
+    "en": "The reminder"
+   },
+   "formula": {
+    "ro": "[Lucrul lăsat neterminat] te așteaptă.",
+    "en": "[The thing left unfinished] is waiting."
+   },
+   "example": {
+    "ro": "Locul tău pe listă te așteaptă.",
+    "en": "Your spot on the list is waiting."
+   }
+  }
+ ],
+ "formats": [
+  {
+   "id": "F01",
+   "rungs": [
+    1,
+    4,
+    5
+   ],
+   "video": false,
+   "name": {
+    "ro": "Static 4:5",
+    "en": "Static 4:5"
+   },
+   "desc": {
+    "ro": "Un cadru. Se citește într-o secundă.",
+    "en": "One frame, read in one second."
+   },
+   "len": {
+    "ro": "1 cadru · maxim 8 cuvinte pe imagine",
+    "en": "1 frame · 8 words max on the image"
+   }
+  },
+  {
+   "id": "F02",
+   "rungs": [
+    2,
+    3
+   ],
+   "video": false,
+   "name": {
+    "ro": "Carusel",
+    "en": "Carousel"
+   },
+   "desc": {
+    "ro": "Primul cadru = hook, ultimul = acțiunea. Fiecare cadru o singură idee.",
+    "en": "First card = hook, last card = action. One idea per card."
+   },
+   "len": {
+    "ro": "3–7 cadre",
+    "en": "3–7 cards"
+   }
+  },
+  {
+   "id": "F03",
+   "rungs": [
+    4,
+    5
+   ],
+   "video": false,
+   "name": {
+    "ro": "Story 9:16",
+    "en": "Story 9:16"
+   },
+   "desc": {
+    "ro": "Pentru retargeting. Un cadru sau trei, cu linkul jos.",
+    "en": "For retargeting. One to three frames, link at the bottom."
+   },
+   "len": {
+    "ro": "1–3 cadre, 5 s fiecare",
+    "en": "1–3 frames, 5 s each"
+   }
+  },
+  {
+   "id": "F04",
+   "rungs": [
+    0,
+    1
+   ],
+   "video": true,
+   "name": {
+    "ro": "POV / skit",
+    "en": "POV / skit"
+   },
+   "desc": {
+    "ro": "O persoană, o scenă, text „POV:” sus. Arată ca o postare, nu ca o reclamă.",
+    "en": "One person, one scene, “POV:” on top. Looks like a post, not an ad."
+   },
+   "len": {
+    "ro": "7–20 s",
+    "en": "7–20 s"
+   }
+  },
+  {
+   "id": "F05",
+   "rungs": [
+    1,
+    3,
+    4
+   ],
+   "video": true,
+   "name": {
+    "ro": "Vorbit la cameră (UGC, fondator)",
+    "en": "Talking to camera (UGC, founder)"
+   },
+   "desc": {
+    "ro": "Un om vorbește direct. Credibil când omul e real.",
+    "en": "One person speaks directly. Credible when the person is real."
+   },
+   "len": {
+    "ro": "15–45 s",
+    "en": "15–45 s"
+   }
+  },
+  {
+   "id": "F06",
+   "rungs": [
+    1,
+    3
+   ],
+   "video": true,
+   "name": {
+    "ro": "Green screen",
+    "en": "Green screen"
+   },
+   "desc": {
+    "ro": "Omul în fața unui comentariu, chat sau articol pe care îl comentează.",
+    "en": "The person in front of a comment, chat or article they react to."
+   },
+   "len": {
+    "ro": "10–30 s",
+    "en": "10–30 s"
+   }
+  },
+  {
+   "id": "F07",
+   "rungs": [
+    2,
+    3
+   ],
+   "video": true,
+   "name": {
+    "ro": "Înregistrare de ecran / produs în mână",
+    "en": "Screen recording / product in hand"
+   },
+   "desc": {
+    "ro": "Degetul pe aplicație sau mâna pe produs, pas cu pas.",
+    "en": "Finger on the app or hand on the product, step by step."
+   },
+   "len": {
+    "ro": "10–25 s",
+    "en": "10–25 s"
+   }
+  },
+  {
+   "id": "F08",
+   "rungs": [
+    2,
+    3
+   ],
+   "video": true,
+   "name": {
+    "ro": "Reel-listă (save-bait)",
+    "en": "List reel (save-bait)"
+   },
+   "desc": {
+    "ro": "Hook 3 s, slide-uri de 2 s pe același șablon, cuvânt în comentarii la final.",
+    "en": "3 s hook, 2 s slides on one template, comment keyword at the end."
+   },
+   "len": {
+    "ro": "15–25 s",
+    "en": "15–25 s"
+   }
+  },
+  {
+   "id": "F09",
+   "rungs": [
+    0,
+    1,
+    2
+   ],
+   "video": false,
+   "name": {
+    "ro": "Meme static / doar text",
+    "en": "Meme static / text only"
+   },
+   "desc": {
+    "ro": "Fond simplu, gluma e tot conținutul. Logo mic sau deloc.",
+    "en": "Plain ground, the joke is the whole content. Small logo or none."
+   },
+   "len": {
+    "ro": "1 cadru",
+    "en": "1 frame"
+   }
+  },
+  {
+   "id": "F10",
+   "rungs": [
+    1,
+    2
+   ],
+   "video": true,
+   "name": {
+    "ro": "Split / tranziție înainte-după",
+    "en": "Split / before-after transition"
+   },
+   "desc": {
+    "ro": "Două stări, o tăietură pe un gest.",
+    "en": "Two states, one cut on a gesture."
+   },
+   "len": {
+    "ro": "6–15 s",
+    "en": "6–15 s"
+   }
+  },
+  {
+   "id": "F11",
+   "rungs": [
+    3,
+    4
+   ],
+   "video": true,
+   "name": {
+    "ro": "Postare de creator boostată",
+    "en": "Boosted creator post"
+   },
+   "desc": {
+    "ro": "Postarea unui creator, plătită ca reclamă din contul lui.",
+    "en": "A creator's post, run as an ad from their account."
+   },
+   "len": {
+    "ro": "cât are postarea",
+    "en": "the post's own length"
+   }
+  }
+ ],
+ "comps": [
+  {
+   "id": "C01",
+   "rungs": [
+    1,
+    2,
+    5
+   ],
+   "name": {
+    "ro": "Împărțit în două (A | B)",
+    "en": "Split in two (A | B)"
+   },
+   "eye": {
+    "ro": "Stânga, apoi dreapta. O singură diferență între ele.",
+    "en": "Left, then right. Only one difference between them."
+   },
+   "use": {
+    "ro": "Înainte / după, vechi vs nou, bon vs bon",
+    "en": "Before / after, old vs new, receipt vs receipt"
+   }
+  },
+  {
+   "id": "C02",
+   "rungs": [
+    3,
+    4,
+    5
+   ],
+   "name": {
+    "ro": "Erou + titlu",
+    "en": "Hero + headline"
+   },
+   "eye": {
+    "ro": "Obiectul sau fața (60% din cadru), apoi titlul de maxim 6 cuvinte.",
+    "en": "The object or face (60% of the frame), then a headline of 6 words max."
+   },
+   "use": {
+    "ro": "Ofertă, fondator, cifră reală",
+    "en": "Offer, founder, real number"
+   }
+  },
+  {
+   "id": "C03",
+   "rungs": [
+    0,
+    1
+   ],
+   "name": {
+    "ro": "Obiect nativ (captură)",
+    "en": "Native object (screenshot)"
+   },
+   "eye": {
+    "ro": "Arată ca un screenshot: chat, mail, notițe, notificare. Textul e conținutul obiectului.",
+    "en": "Looks like a screenshot: chat, email, notes, a notification. The text is the object's own content."
+   },
+   "use": {
+    "ro": "Scene de pe treptele 0–1",
+    "en": "Scenes on rungs 0–1"
+   }
+  },
+  {
+   "id": "C04",
+   "rungs": [
+    0,
+    5
+   ],
+   "name": {
+    "ro": "Document real",
+    "en": "Real document"
+   },
+   "eye": {
+    "ro": "Un obiect fizic duce mesajul: bon, bilet, ziar, card. Fotografiat, nu desenat.",
+    "en": "A physical object carries the message: receipt, ticket, newspaper, card. Photographed, not drawn."
+   },
+   "use": {
+    "ro": "Comparație de preț, cadou, știre",
+    "en": "Price comparison, gift, news"
+   }
+  },
+  {
+   "id": "C05",
+   "rungs": [
+    0,
+    1,
+    2,
+    4,
+    5
+   ],
+   "name": {
+    "ro": "Doar text",
+    "en": "Text only"
+   },
+   "eye": {
+    "ro": "O frază mare pe fond plin. Atât.",
+    "en": "One big line on a plain ground. Nothing else."
+   },
+   "use": {
+    "ro": "Meme, adevărul mic, termenul, obiecția",
+    "en": "Meme, small truth, deadline, objection"
+   }
+  },
+  {
+   "id": "C06",
+   "rungs": [
+    0,
+    1
+   ],
+   "name": {
+    "ro": "Ecuația",
+    "en": "The equation"
+   },
+   "eye": {
+    "ro": "A + B = C, citit ca o propoziție de la stânga la dreapta.",
+    "en": "A + B = C, read left to right like a sentence."
+   },
+   "use": {
+    "ro": "Meme cu gluma știută",
+    "en": "Meme on a known joke"
+   }
+  },
+  {
+   "id": "C07",
+   "rungs": [
+    4
+   ],
+   "name": {
+    "ro": "Grila de dovezi",
+    "en": "Proof grid"
+   },
+   "eye": {
+    "ro": "Produsul în centru, citatele în jur, sursa jos.",
+    "en": "Product in the centre, quotes around, source below."
+   },
+   "use": {
+    "ro": "Recenzii reale",
+    "en": "Real reviews"
+   }
+  },
+  {
+   "id": "C08",
+   "rungs": [
+    1,
+    2,
+    3
+   ],
+   "name": {
+    "ro": "Listă / bife",
+    "en": "List / checklist"
+   },
+   "eye": {
+    "ro": "Titlul, apoi 3–5 rânduri cu același început.",
+    "en": "Headline, then 3–5 rows that start the same way."
+   },
+   "use": {
+    "ro": "Mecanism, motive, FAQ",
+    "en": "Mechanism, reasons, FAQ"
+   }
+  },
+  {
+   "id": "C09",
+   "rungs": [
+    2,
+    3,
+    5
+   ],
+   "name": {
+    "ro": "Produsul în mână",
+    "en": "Product in hand"
+   },
+   "eye": {
+    "ro": "Ecranul sau produsul, macro, într-un loc real (masă, birou, baie).",
+    "en": "The screen or product, macro, in a real place (table, desk, bathroom)."
+   },
+   "use": {
+    "ro": "Demo, reamintire, culise",
+    "en": "Demo, reminder, behind the scenes"
+   }
+  },
+  {
+   "id": "C10",
+   "rungs": [
+    4,
+    5
+   ],
+   "name": {
+    "ro": "Banner cu cifră",
+    "en": "Number banner"
+   },
+   "eye": {
+    "ro": "Cifra uriașă (40% din cadru), o față care reacționează, condiția mică.",
+    "en": "A huge number (40% of the frame), a reacting face, the condition small."
+   },
+   "use": {
+    "ro": "Oferta mare, cifra reală",
+    "en": "Big offer, real number"
+   }
+  },
+  {
+   "id": "C11",
+   "rungs": [
+    1,
+    3
+   ],
+   "name": {
+    "ro": "Bule în jurul titlului",
+    "en": "Bubbles around a headline"
+   },
+   "eye": {
+    "ro": "Titlul în centru, întrebări sau comentarii aruncate în jur.",
+    "en": "Headline in the centre, questions or comments scattered around."
+   },
+   "use": {
+    "ro": "Ați întrebat, răspuns la comentarii",
+    "en": "You asked, replies to comments"
+   }
+  }
+ ],
+ "videos": [
+  {
+   "id": "V01",
+   "rungs": [
+    2,
+    3,
+    4
+   ],
+   "len": "15–30 s",
+   "name": {
+    "ro": "Hook → Problemă → Demo → Dovadă → CTA",
+    "en": "Hook → Problem → Demo → Proof → CTA"
+   },
+   "segments": [
+    {
+     "t": "0–3 s",
+     "s": 3,
+     "label": {
+      "ro": "Hook",
+      "en": "Hook"
+     },
+     "do": {
+      "ro": "Imagine + text pe ecran, problema într-o frază.",
+      "en": "Image + on-screen text, the problem in one line."
+     }
+    },
+    {
+     "t": "3–8 s",
+     "s": 5,
+     "label": {
+      "ro": "Problema",
+      "en": "Problem"
+     },
+     "do": {
+      "ro": "Problema arătată, nu povestită.",
+      "en": "Show the problem, don't narrate it."
+     }
+    },
+    {
+     "t": "8–18 s",
+     "s": 10,
+     "label": {
+      "ro": "Demo",
+      "en": "Demo"
+     },
+     "do": {
+      "ro": "Produsul face treaba, pe ecran.",
+      "en": "The product does the job, on screen."
+     }
+    },
+    {
+     "t": "18–24 s",
+     "s": 6,
+     "label": {
+      "ro": "Dovada",
+      "en": "Proof"
+     },
+     "do": {
+      "ro": "O dovadă reală: citat, cifră, reacție.",
+      "en": "One real proof: quote, number, reaction."
+     }
+    },
+    {
+     "t": "24–30 s",
+     "s": 6,
+     "label": {
+      "ro": "CTA",
+      "en": "CTA"
+     },
+     "do": {
+      "ro": "O singură acțiune.",
+      "en": "One action."
+     }
+    }
+   ]
+  },
+  {
+   "id": "V02",
+   "rungs": [
+    0,
+    1
+   ],
+   "len": "7–15 s",
+   "name": {
+    "ro": "POV skit",
+    "en": "POV skit"
+   },
+   "segments": [
+    {
+     "t": "0–2 s",
+     "s": 2,
+     "label": {
+      "ro": "„POV:” + scena",
+      "en": "“POV:” + scene"
+     },
+     "do": {
+      "ro": "Textul „POV: …” sus, scena pornește direct.",
+      "en": "“POV: …” on top, the scene starts at once."
+     }
+    },
+    {
+     "t": "2–10 s",
+     "s": 8,
+     "label": {
+      "ro": "Escaladare",
+      "en": "Escalation"
+     },
+     "do": {
+      "ro": "Trei bătăi care cresc.",
+      "en": "Three beats that build."
+     }
+    },
+    {
+     "t": "10–15 s",
+     "s": 5,
+     "label": {
+      "ro": "Poanta",
+      "en": "Punchline"
+     },
+     "do": {
+      "ro": "Poanta. Produsul o secundă la final sau deloc.",
+      "en": "The punchline. Product for one second at the end, or not at all."
+     }
+    }
+   ]
+  },
+  {
+   "id": "V03",
+   "rungs": [
+    1,
+    3
+   ],
+   "len": "10–25 s",
+   "name": {
+    "ro": "Răspuns la comentariu (green screen)",
+    "en": "Comment reply (green screen)"
+   },
+   "segments": [
+    {
+     "t": "0–2 s",
+     "s": 2,
+     "label": {
+      "ro": "Comentariul",
+      "en": "The comment"
+     },
+     "do": {
+      "ro": "Comentariul real, mare, pe ecran.",
+      "en": "The real comment, large, on screen."
+     }
+    },
+    {
+     "t": "2–15 s",
+     "s": 13,
+     "label": {
+      "ro": "Răspunsul",
+      "en": "The answer"
+     },
+     "do": {
+      "ro": "Răspunsul la cameră, în cuvintele lor.",
+      "en": "The answer to camera, in their words."
+     }
+    },
+    {
+     "t": "15–25 s",
+     "s": 10,
+     "label": {
+      "ro": "Arată / CTA",
+      "en": "Show / CTA"
+     },
+     "do": {
+      "ro": "Arată produsul sau invită la pasul următor.",
+      "en": "Show the product or invite the next step."
+     }
+    }
+   ]
+  },
+  {
+   "id": "V04",
+   "rungs": [
+    2,
+    3
+   ],
+   "len": "15–25 s",
+   "name": {
+    "ro": "Reel-listă",
+    "en": "List reel"
+   },
+   "segments": [
+    {
+     "t": "0–3 s",
+     "s": 3,
+     "label": {
+      "ro": "Hook",
+      "en": "Hook"
+     },
+     "do": {
+      "ro": "3 s de b-roll real + promisiunea listei în text.",
+      "en": "3 s of real b-roll + the list's promise as text."
+     }
+    },
+    {
+     "t": "3–19 s",
+     "s": 16,
+     "label": {
+      "ro": "Slide-uri × 2 s",
+      "en": "Slides × 2 s"
+     },
+     "do": {
+      "ro": "Același șablon, doar conținutul se schimbă; prea repede ca să citești, deci save.",
+      "en": "One template, only the content changes; too fast to read, so people save."
+     }
+    },
+    {
+     "t": "19–23 s",
+     "s": 4,
+     "label": {
+      "ro": "Cuvânt în comentarii",
+      "en": "Comment keyword"
+     },
+     "do": {
+      "ro": "„Scrie [CUVÂNT]” → link urmărit în DM.",
+      "en": "“Comment [WORD]” → tracked link in DM."
+     }
+    }
+   ]
+  },
+  {
+   "id": "V05",
+   "rungs": [
+    1,
+    2
+   ],
+   "len": "6–12 s",
+   "name": {
+    "ro": "Înainte / după cu tranziție",
+    "en": "Before / after transition"
+   },
+   "segments": [
+    {
+     "t": "0–4 s",
+     "s": 4,
+     "label": {
+      "ro": "Înainte",
+      "en": "Before"
+     },
+     "do": {
+      "ro": "Haosul, arătat.",
+      "en": "The mess, shown."
+     }
+    },
+    {
+     "t": "4–5 s",
+     "s": 1,
+     "label": {
+      "ro": "Tăietura",
+      "en": "The cut"
+     },
+     "do": {
+      "ro": "Tăietura pe un gest (atingi, trimiți, deschizi).",
+      "en": "Cut on a gesture (tap, send, open)."
+     }
+    },
+    {
+     "t": "5–10 s",
+     "s": 5,
+     "label": {
+      "ro": "După",
+      "en": "After"
+     },
+     "do": {
+      "ro": "Liniștea după.",
+      "en": "The calm after."
+     }
+    },
+    {
+     "t": "10–12 s",
+     "s": 2,
+     "label": {
+      "ro": "CTA",
+      "en": "CTA"
+     },
+     "do": {
+      "ro": "Logo sau CTA scurt, doar dacă brandul vrea.",
+      "en": "Logo or short CTA, only if the brand wants it."
+     }
+    }
+   ]
+  },
+  {
+   "id": "V06",
+   "rungs": [
+    1,
+    3,
+    5
+   ],
+   "len": "20–45 s",
+   "name": {
+    "ro": "Hook → Poveste → Ofertă",
+    "en": "Hook → Story → Offer"
+   },
+   "segments": [
+    {
+     "t": "0–3 s",
+     "s": 3,
+     "label": {
+      "ro": "Fraza de oprire",
+      "en": "Stopping line"
+     },
+     "do": {
+      "ro": "O frază care oprește degetul.",
+      "en": "One line that stops the thumb."
+     }
+    },
+    {
+     "t": "3–30 s",
+     "s": 27,
+     "label": {
+      "ro": "Povestea",
+      "en": "Story"
+     },
+     "do": {
+      "ro": "Povestea scurtă: problema, schimbarea, rezultatul.",
+      "en": "A short story: the problem, the switch, the result."
+     }
+    },
+    {
+     "t": "30–45 s",
+     "s": 15,
+     "label": {
+      "ro": "Pasul următor",
+      "en": "Next step"
+     },
+     "do": {
+      "ro": "Pasul potrivit treptei (follow jos, ofertă sus).",
+      "en": "The step that fits the rung (follow low, offer high)."
+     }
+    }
+   ]
+  }
+ ],
+ "kits": [
+  {
+   "r": 0,
+   "structure": {
+    "ro": "Identificare → escaladare → poantă",
+    "en": "Identification → escalation → punchline"
+   },
+   "hooks": [
+    {
+     "cat": "app",
+     "f": {
+      "ro": "POV: [rol] când [moment banal].",
+      "en": "POV: [role] when [ordinary moment]."
+     },
+     "ex": {
+      "ro": "POV: ziua a trecut fără tine.",
+      "en": "POV: the day happened without you."
+     }
+    },
+    {
+     "cat": "shop",
+     "f": {
+      "ro": "Fiecare [grup] are unul care [comportament].",
+      "en": "Every [group] has one person who [habit]."
+     },
+     "ex": {
+      "ro": "Fiecare grup are un hoț de cartofi.",
+      "en": "Every group has a fry thief."
+     }
+    },
+    {
+     "cat": "affiliate",
+     "f": {
+      "ro": "Nimeni nu vorbește despre [detaliul mic].",
+      "en": "Nobody talks about [the small detail]."
+     },
+     "ex": {
+      "ro": "Nimeni nu vorbește despre cele 23 de taburi.",
+      "en": "Nobody talks about the 23 open tabs."
+     }
+    }
+   ],
+   "line": {
+    "f": {
+     "ro": "[Scena într-o frază]. [Întrebare care cere tag].",
+     "en": "[The scene in one line]. [A question that asks for a tag]."
+    },
+    "ex": {
+     "ro": "Cine e ăsta în grupul tău? Tag-uiește-l.",
+     "en": "Who's this in your group? Tag them."
+    },
+    "cat": "shop"
+   },
+   "headline": {
+    "f": {
+     "ro": "(nu e nevoie)",
+     "en": "(not needed)"
+    },
+    "ex": {
+     "ro": "",
+     "en": ""
+    }
+   },
+   "cta": {
+    "ro": "Follow sau fără buton",
+    "en": "Follow or no button"
+   },
+   "confirm": false
+  },
+  {
+   "r": 1,
+   "structure": {
+    "ro": "PAS: Problemă → cost → ieșire",
+    "en": "PAS: Problem → cost → way out"
+   },
+   "hooks": [
+    {
+     "cat": "affiliate",
+     "f": {
+      "ro": "[N] [unități] ca să [acțiune banală].",
+      "en": "[N] [units] just to [ordinary task]."
+     },
+     "ex": {
+      "ro": "4 ore de recenzii pentru niște colanți.",
+      "en": "4 hours of reviews for leggings."
+     }
+    },
+    {
+     "cat": "app",
+     "f": {
+      "ro": "Motivul real pentru care [frustrare].",
+      "en": "The real reason [frustration]."
+     },
+     "ex": {
+      "ro": "De ce ziua merge pe pilot automat.",
+      "en": "Why the day runs on autopilot."
+     }
+    },
+    {
+     "cat": "shop",
+     "f": {
+      "ro": "Dacă tu ești cel care [rol enervant], asta e pentru tine.",
+      "en": "If you're the one who [annoying role], this is for you."
+     },
+     "ex": {
+      "ro": "Pentru cel care „doar gustă”.",
+      "en": "For the one who “just takes a bite”."
+     }
+    }
+   ],
+   "line": {
+    "f": {
+     "ro": "[Problema]. [Detaliul care doare]. [Indiciul de ieșire].",
+     "en": "[The problem]. [The detail that hurts]. [A hint of the way out]."
+    },
+    "ex": {
+     "ro": "Te trezești, deschizi telefonul și ziua deja a pornit fără tine. Se poate începe și altfel.",
+     "en": "You wake up, open your phone and the day has already started without you. It can start differently."
+    },
+    "cat": "app"
+   },
+   "headline": {
+    "f": {
+     "ro": "[Rezultat] fără [durere]",
+     "en": "[Result] without [pain]"
+    },
+    "ex": {
+     "ro": "O zi aleasă de tine",
+     "en": "A day you chose"
+    }
+   },
+   "cta": {
+    "ro": "Află mai mult",
+    "en": "Learn more"
+   },
+   "confirm": false
+  },
+  {
+   "r": 2,
+   "structure": {
+    "ro": "BAB: Înainte → după → puntea",
+    "en": "BAB: Before → after → bridge"
+   },
+   "hooks": [
+    {
+     "cat": "affiliate",
+     "f": {
+      "ro": "[Vechiul mod] vs [noul mod].",
+      "en": "[Old way] vs [new way]."
+     },
+     "ex": {
+      "ro": "4 ore de căutat vs 3 perechi testate.",
+      "en": "4 hours searching vs 3 tested pairs."
+     }
+    },
+    {
+     "cat": "app",
+     "f": {
+      "ro": "[Rezultat] în [N] pași.",
+      "en": "[Result] in [N] steps."
+     },
+     "ex": {
+      "ro": "Claritate în 3 pași.",
+      "en": "Clarity in 3 steps."
+     }
+    },
+    {
+     "cat": "shop",
+     "f": {
+      "ro": "Am încercat [N] feluri să [rezolv]. Unul a mers.",
+      "en": "I tried [N] ways to [solve it]. One worked."
+     },
+     "ex": {
+      "ro": "Coroana, desenată de [N] ori. Una a rămas.",
+      "en": "The crown, drawn [N] times. One stayed."
+     }
+    }
+   ],
+   "line": {
+    "f": {
+     "ro": "Înainte: [lumea de azi]. După: [lumea nouă]. Puntea: [mecanismul].",
+     "en": "Before: [today]. After: [the new world]. Bridge: [the mechanism]."
+    },
+    "ex": {
+     "ro": "Înainte: ziua pornește din notificări. După: pornește dintr-o întrebare. Puntea: o carte din 9, citită într-un minut.",
+     "en": "Before: the day starts from notifications. After: it starts from a question. Bridge: one card of 9, read in a minute."
+    },
+    "cat": "app"
+   },
+   "headline": {
+    "f": {
+     "ro": "[Mecanismul] în [N] cuvinte",
+     "en": "[The mechanism] in [N] words"
+    },
+    "ex": {
+     "ro": "O carte. O întrebare.",
+     "en": "One card. One question."
+    }
+   },
+   "cta": {
+    "ro": "Vezi cum merge",
+    "en": "See how it works"
+   },
+   "confirm": true
+  },
+  {
+   "r": 3,
+   "confirm": false,
+   "structure": {
+    "ro": "FAB: Funcția → ce înseamnă pentru tine → cum arată",
+    "en": "FAB: Feature → what it means for you → what it looks like"
+   },
+   "hooks": [
+    {
+     "cat": "app",
+     "f": {
+      "ro": "Uite ce se întâmplă când [acțiunea].",
+      "en": "Here's what happens when [action]."
+     },
+     "ex": {
+      "ro": "Uite ce se întâmplă când întorci o carte.",
+      "en": "Here's what happens when you turn a card."
+     }
+    },
+    {
+     "cat": "app",
+     "f": {
+      "ro": "Ați întrebat: „[întrebarea reală]”.",
+      "en": "You asked: “[the real question]”."
+     },
+     "ex": {
+      "ro": "Ați întrebat: „trebuie cont?”",
+      "en": "You asked: “do I need an account?”"
+     }
+    },
+    {
+     "cat": "shop",
+     "f": {
+      "ro": "[Produsul] în [N] secunde.",
+      "en": "[Product] in [N] seconds."
+     },
+     "ex": {
+      "ro": "Drop-ul, în 15 secunde.",
+      "en": "The drop, in 15 seconds."
+     }
+    }
+   ],
+   "line": {
+    "f": {
+     "ro": "[Funcția]. [Ce schimbă pentru tine]. [Unde vezi asta].",
+     "en": "[The feature]. [What it changes for you]. [Where you see it]."
+    },
+    "ex": {
+     "ro": "Alegi o carte din nouă. Primești o întrebare și un lucru de făcut azi. Totul rămâne pe telefonul tău.",
+     "en": "Pick one card of nine. Get a question and one thing to do today. It all stays on your phone."
+    },
+    "cat": "app"
+   },
+   "headline": {
+    "f": {
+     "ro": "[Produsul], pe scurt",
+     "en": "[Product], in short"
+    },
+    "ex": {
+     "ro": "Ziua ta, într-o carte",
+     "en": "Your day, in one card"
+    }
+   },
+   "cta": {
+    "ro": "Încearcă pe web / Vezi demo",
+    "en": "Try it on the web / Watch the demo"
+   }
+  },
+  {
+   "r": 4,
+   "confirm": true,
+   "structure": {
+    "ro": "Obiecție → răspuns → dovadă → pas mic",
+    "en": "Objection → answer → proof → small step"
+   },
+   "hooks": [
+    {
+     "cat": "app",
+     "f": {
+      "ro": "„[Obiecția, în cuvintele lor].”",
+      "en": "“[The objection, in their words].”"
+     },
+     "ex": {
+      "ro": "„Nu cred în tarot.”",
+      "en": "“I don't believe in tarot.”"
+     }
+    },
+    {
+     "cat": "shop",
+     "f": {
+      "ro": "[N] [oameni] au [făcut] deja.",
+      "en": "[N] [people] already [did it]."
+     },
+     "ex": {
+      "ro": "[N] oameni sunt deja pe listă.",
+      "en": "[N] people are already on the list."
+     }
+    },
+    {
+     "cat": "affiliate",
+     "f": {
+      "ro": "Ce zic cei care au încercat:",
+      "en": "What people who tried it say:"
+     },
+     "ex": {
+      "ro": "Ce zic cei care le-au purtat:",
+      "en": "What people who wore them say:"
+     }
+    }
+   ],
+   "line": {
+    "f": {
+     "ro": "„[Obiecția].” [Răspunsul]. [Dovada]. [Pasul mic].",
+     "en": "“[The objection].” [The answer]. [The proof]. [A small step]."
+    },
+    "ex": {
+     "ro": "„Nu cred în tarot.” Nici nu trebuie. Cartea e doar un motiv să te oprești un minut. Încearc-o o dată, fără cont.",
+     "en": "“I don't believe in tarot.” You don't have to. The card is just a reason to stop for a minute. Try it once, no account."
+    },
+    "cat": "app"
+   },
+   "headline": {
+    "f": {
+     "ro": "Încearcă [pasul mic]",
+     "en": "Try [the small step]"
+    },
+    "ex": {
+     "ro": "Încearcă o carte",
+     "en": "Try one card"
+    }
+   },
+   "cta": {
+    "ro": "Încearcă / Cumpără prin link",
+    "en": "Try it / Shop via link"
+   }
+  },
+  {
+   "r": 5,
+   "confirm": true,
+   "structure": {
+    "ro": "Oferta → cum o primești → acum",
+    "en": "Offer → how you get it → now"
+   },
+   "hooks": [
+    {
+     "cat": "app",
+     "f": {
+      "ro": "[Valoarea] la [acțiunea].",
+      "en": "[Value] for [action]."
+     },
+     "ex": {
+      "ro": "Mâine, 4:00. O carte nouă.",
+      "en": "Tomorrow, 4:00. A new card."
+     }
+    },
+    {
+     "cat": "shop",
+     "f": {
+      "ro": "Același [lucru]. Altă notă.",
+      "en": "Same [thing]. Different receipt."
+     },
+     "ex": {
+      "ro": "Drop limitat. Lista se închide [data reală].",
+      "en": "Limited drop. The list closes [real date]."
+     }
+    },
+    {
+     "cat": "affiliate",
+     "f": {
+      "ro": "[Ziua], [ora]. [Întrebarea].",
+      "en": "[Day], [time]. [Question]."
+     },
+     "ex": {
+      "ro": "−[X]% cu [codul].",
+      "en": "−[X]% with [the code]."
+     }
+    }
+   ],
+   "line": {
+    "f": {
+     "ro": "[Oferta exactă]. [Cum o primești]. [De ce acum].",
+     "en": "[The exact offer]. [How you get it]. [Why now]."
+    },
+    "ex": {
+     "ro": "Tricourile Fry Court vin într-un singur drop. Intră pe listă cu emailul și alegi mărimea.",
+     "en": "Fry Court shirts come in one drop. Get on the list with your email and pick your size."
+    },
+    "cat": "shop"
+   },
+   "headline": {
+    "f": {
+     "ro": "[Valoarea] la [acțiune]",
+     "en": "[Value] for [action]"
+    },
+    "ex": {
+     "ro": "Intră pe listă",
+     "en": "Get on the list"
+    }
+   },
+   "cta": {
+    "ro": "Intră pe listă / Cumpără",
+    "en": "Get on the list / Shop"
+   }
+  }
+ ],
+ "examples": [
+  {
+   "r": 0,
+   "code": "R0 · I03 · F04 · V02 · K0",
+   "cat": "shop",
+   "title": {
+    "ro": "Hoțul de cartofi",
+    "en": "The fry thief"
+   },
+   "onscreen": {
+    "ro": "Fiecare grup are un hoț de cartofi.",
+    "en": "Every group has a fry thief."
+   },
+   "sub": {
+    "ro": "skit 12 s · o persoană · tricoul la vedere",
+    "en": "12 s skit · one person · shirt in view"
+   },
+   "screen": {
+    "ro": "0–2 s: textul sus, masă cu prieteni (doar mâinile lor intră în cadru). 2–10 s: el ia un cartof de la stânga, o felie de la dreapta, o gură din burgerul altcuiva, fără să se uite. 10–12 s: se șterge pe tricoul cu coroana. Tricoul se vede, nu se vinde.",
+    "en": "0–2 s: the line on top, a table of friends (only their hands enter the frame). 2–10 s: he takes a fry from the left, a slice from the right, a bite of someone's burger, without looking. 10–12 s: he wipes his hands on the crown shirt. The shirt is seen, not sold."
+   },
+   "text": {
+    "ro": "Cine e ăsta în grupul tău? Tag-uiește-l.",
+    "en": "Who's this in your group? Tag them."
+   },
+   "headline": {
+    "ro": "fără",
+    "en": "none"
+   },
+   "cta": {
+    "ro": "Fără buton (organic), follow",
+    "en": "No button (organic), follow"
+   },
+   "kpi": {
+    "ro": "Hook rate, share, tag-uri. Câștigătorul primește boost de 5 USD/zi.",
+    "en": "Hook rate, shares, tags. The winner gets a 5 USD/day boost."
+   }
+  },
+  {
+   "r": 1,
+   "code": "R1 · I06 · F01 · C03 · K1",
+   "cat": "affiliate",
+   "confirm": true,
+   "title": {
+    "ro": "23 de taburi",
+    "en": "23 tabs"
+   },
+   "onscreen": {
+    "ro": "4 ore de recenzii pentru niște colanți.",
+    "en": "4 hours of reviews for leggings."
+   },
+   "sub": {
+    "ro": "static 4:5 · captură de browser",
+    "en": "static 4:5 · browser screenshot"
+   },
+   "screen": {
+    "ro": "Captura unui browser cu 23 de taburi deschise, toate „colanți negri sală”. Textul mare deasupra. Produsul partenerului nu apare încă.",
+    "en": "A browser screenshot with 23 open tabs, all “black gym leggings”. The big line on top. The partner's product does not appear yet."
+   },
+   "text": {
+    "ro": "Ai citit 40 de recenzii și tot nu știi care nu devin transparente la genuflexiuni. Am făcut noi testul.",
+    "en": "You've read 40 reviews and still don't know which ones go see-through on squats. We did the test."
+   },
+   "headline": {
+    "ro": "Alege fără 23 de taburi",
+    "en": "Pick without 23 tabs"
+   },
+   "cta": {
+    "ro": "Află mai mult",
+    "en": "Learn more"
+   },
+   "kpi": {
+    "ro": "CTR, vizite pe profil, cost pe 1.000 de afișări.",
+    "en": "CTR, profile visits, CPM."
+   }
+  },
+  {
+   "r": 2,
+   "code": "R2 · I11 · F02 · C08 · K2",
+   "cat": "app",
+   "title": {
+    "ro": "Claritate în 3 pași",
+    "en": "Clarity in 3 steps"
+   },
+   "onscreen": {
+    "ro": "Claritate în 3 pași.",
+    "en": "Clarity in 3 steps."
+   },
+   "sub": {
+    "ro": "carusel 5 cadre · scris de mână",
+    "en": "5-card carousel · handwritten"
+   },
+   "screen": {
+    "ro": "Cadrul 1: „Claritate în 3 pași”, scris pe un carnet. Cadrele 2–4: 1. alegi o carte din 9; 2. citești întrebarea și lucrul de făcut azi; 3. revii mâine după 4:00. Fiecare cu o poză reală a ecranului. Cadrul 5: „Încearcă o carte”.",
+    "en": "Card 1: “Clarity in 3 steps”, written in a notebook. Cards 2–4: 1. pick one card of 9; 2. read the question and today's one thing; 3. come back after 4:00 tomorrow. Each with a real screenshot. Card 5: “Try one card”."
+   },
+   "text": {
+    "ro": "Înainte: ziua pornește din notificări. După: pornește dintr-o întrebare. Puntea: o carte din 9, citită într-un minut.",
+    "en": "Before: the day starts from notifications. After: it starts from a question. Bridge: one card of 9, read in a minute."
+   },
+   "headline": {
+    "ro": "O carte. O întrebare.",
+    "en": "One card. One question."
+   },
+   "cta": {
+    "ro": "Vezi cum merge",
+    "en": "See how it works"
+   },
+   "kpi": {
+    "ro": "Swipe până la cadrul 5, salvări, CTR.",
+    "en": "Swipes to card 5, saves, CTR."
+   }
+  },
+  {
+   "r": 3,
+   "code": "R3 · I14 · F07 · V01 · K3",
+   "cat": "app",
+   "title": {
+    "ro": "Întoarce o carte",
+    "en": "Turn a card"
+   },
+   "onscreen": {
+    "ro": "Uite ce se întâmplă când întorci o carte.",
+    "en": "Here's what happens when you turn a card."
+   },
+   "sub": {
+    "ro": "video 20 s · înregistrare de ecran + mână",
+    "en": "20 s video · screen recording + hand"
+   },
+   "screen": {
+    "ro": "0–3 s: telefonul în mână, nouă cărți cu fața în jos. 3–8 s: degetul ezită între două. 8–16 s: cartea se întoarce, pictura, apoi întrebarea și lucrul de făcut azi, citite pe ecran. 16–20 s: „fără cont, rămâne pe telefonul tău” + Încearcă pe web.",
+    "en": "0–3 s: phone in hand, nine face-down cards. 3–8 s: the finger hesitates between two. 8–16 s: the card turns, the painting, then the question and today's one thing, read on screen. 16–20 s: “no account, stays on your phone” + Try it on the web."
+   },
+   "text": {
+    "ro": "Alegi o carte din nouă. Primești o întrebare și un lucru de făcut azi. Totul rămâne pe telefonul tău.",
+    "en": "Pick one card of nine. Get a question and one thing to do today. It all stays on your phone."
+   },
+   "headline": {
+    "ro": "Ziua ta, într-o carte",
+    "en": "Your day, in one card"
+   },
+   "cta": {
+    "ro": "Încearcă pe web",
+    "en": "Try it on the web"
+   },
+   "kpi": {
+    "ro": "Vizionări până la final, clickuri spre site, apăsări pe Start Plus.",
+    "en": "Completed views, clicks to the site, taps on Start Plus."
+   }
+  },
+  {
+   "r": 4,
+   "code": "R4 · I18 · F01 · C07 · K4",
+   "cat": "affiliate",
+   "confirm": true,
+   "title": {
+    "ro": "Ce zic cei care le-au purtat",
+    "en": "What wearers say"
+   },
+   "onscreen": {
+    "ro": "Ce zic cei care le-au purtat:",
+    "en": "What people who wore them say:"
+   },
+   "sub": {
+    "ro": "static 4:5 · 4–6 recenzii reale",
+    "en": "static 4:5 · 4–6 real reviews"
+   },
+   "screen": {
+    "ro": "Produsul partenerului în centru, fotografiat la sală. În jur 4–6 recenzii scurte cu stele, luate de pe site-ul magazinului, cu sursa jos. Mic, în colț: „link afiliat”.",
+    "en": "The partner's product in the centre, shot at the gym. Around it 4–6 short starred reviews from the shop's site, with the source below. Small, in a corner: “affiliate link”."
+   },
+   "text": {
+    "ro": "„Devin transparenți?” [răspunsul real]. Uite ce zic cei care i-au purtat la genuflexiuni. Link afiliat.",
+    "en": "“Do they go see-through?” [the real answer]. Here's what people who squatted in them say. Affiliate link."
+   },
+   "headline": {
+    "ro": "Testați la genuflexiuni",
+    "en": "Squat-tested"
+   },
+   "cta": {
+    "ro": "Cumpără prin link",
+    "en": "Shop via link"
+   },
+   "kpi": {
+    "ro": "Clickuri pe linkul afiliat per dolar, vânzări raportate de partener.",
+    "en": "Affiliate clicks per dollar, sales reported by the partner."
+   }
+  },
+  {
+   "r": 5,
+   "code": "R5 · I23 · F03 · C04 · K5",
+   "cat": "shop",
+   "confirm": true,
+   "title": {
+    "ro": "Biletul",
+    "en": "The ticket"
+   },
+   "onscreen": {
+    "ro": "Drop limitat. Intră pe listă.",
+    "en": "Limited drop. Get on the list."
+   },
+   "sub": {
+    "ro": "story 9:16 · obiect fotografiat",
+    "en": "story 9:16 · photographed object"
+   },
+   "screen": {
+    "ro": "Un bilet negru cu coroana, ținut între două degete deasupra unei cutii de pizza. Pe bilet: „Ești pe listă, royal.” Jos: Intră pe listă. Data închiderii doar dacă e reală.",
+    "en": "A black ticket with the crown, held between two fingers above a pizza box. On the ticket: “You're on the list, royal.” Below: Get on the list. The closing date only if it is real."
+   },
+   "text": {
+    "ro": "Tricourile Fry Court vin într-un singur drop. Intră pe listă cu emailul și alegi mărimea.",
+    "en": "Fry Court shirts come in one drop. Get on the list with your email and pick your size."
+   },
+   "headline": {
+    "ro": "Intră pe listă",
+    "en": "Get on the list"
+   },
+   "cta": {
+    "ro": "Intră pe listă",
+    "en": "Get on the list"
+   },
+   "kpi": {
+    "ro": "Înscrieri pe listă per dolar (intenția de cumpărare = vânzare în fake door).",
+    "en": "List sign-ups per dollar (purchase intent counts as a sale in the fake door)."
+   }
+  }
+ ],
+ "rules": {
+  "ro": [
+   "O reclamă, o treaptă, o idee, o acțiune.",
+   "Pe imagine maxim 8 cuvinte. Hook-ul e în primul rând din text (se vede până la ~125 de caractere), nu după „vezi mai mult”. Headline maxim 27 de caractere.",
+   "Doar fapte pe care brandul le-a confirmat: oferte, cifre, citate, garanții, termene, parteneri. Golul [în paranteze] rămâne gol până avem faptul.",
+   "Oferta exact cum e, niciodată „până la” și fără condiții pe care nu le știm.",
+   "Fără ticuri de AI: fără „nu e X, e Y”, fără liniuțe de pauză, fără „revoluționar”, „fără efort”, „game changer”.",
+   "Fără afirmații despre o trăsătură personală a omului („anxietatea ta”, „ești supraponderal”): regula Meta. Linkul afiliat și reclama se spun pe față.",
+   "Vorbim ca omul de pe treaptă: cuvintele lui din comentarii, recenzii și mesaje, în vocea brandului.",
+   "O persoană pe video, fără tăieturi între oameni diferiți. Logo, mascotă sau fața brandului doar cum spune brand book-ul sau echipa."
+  ],
+  "en": [
+   "One ad, one rung, one idea, one action.",
+   "8 words max on the image. The hook lives in the first line of text (visible up to ~125 characters), never after “See more”. Headline 27 characters max.",
+   "Only facts the brand confirmed: offers, numbers, quotes, guarantees, deadlines, partners. A [slot] stays empty until we have the fact.",
+   "The offer exactly as it is: never “up to”, and no conditions we don't know.",
+   "No AI tells: no “it's not X, it's Y”, no em dashes, no “revolutionary”, “effortless”, “game changer”.",
+   "No claims about a personal attribute of the viewer (“your anxiety”, “you're overweight”): Meta's rule. Affiliate links and paid posts are disclosed.",
+   "Speak like the person on the rung: their words from comments, reviews and messages, in the brand's voice.",
+   "One person per video, no cuts between different people. Logo, mascot or the brand's face only as the brand book or the team says."
+  ]
+ },
+ "diagnose": {
+  "ro": [
+   [
+    "Simte omul problema?",
+    "Nu → R0. Da, dar trăiește cu ea → R1."
+   ],
+   [
+    "Știe că există soluții?",
+    "Nu → R1. Da, le compară → R2."
+   ],
+   [
+    "Ne știe pe noi?",
+    "Nu → R2. Da, vrea detalii → R3."
+   ],
+   [
+    "Ce-l oprește?",
+    "O obiecție anume → R4. Doar momentul → R5."
+   ]
+  ],
+  "en": [
+   [
+    "Do they feel the problem?",
+    "No → R0. Yes, but they live with it → R1."
+   ],
+   [
+    "Do they know solutions exist?",
+    "No → R1. Yes, they compare them → R2."
+   ],
+   [
+    "Do they know us?",
+    "No → R2. Yes, they want details → R3."
+   ],
+   [
+    "What stops them?",
+    "A specific objection → R4. Only the timing → R5."
+   ]
+  ]
+ },
+ "sequence": {
+  "ro": [
+   [
+    "Toată lumea",
+    "Vede R0 și R1",
+    "Public larg. Conturile organice postează în loturi; ce prinde (hook rate, share) primește boost mic. Fără ofertă."
+   ],
+   [
+    "A văzut 50% din video sau a interacționat",
+    "Vede R2 și R3",
+    "Public cald din vizionări și interacțiuni. Comparații, mecanism, demo, „Ați întrebat”."
+   ],
+   [
+    "A dat click sau a intrat pe profil",
+    "Vede R4",
+    "Retargeting din linkurile urmărite. Obiecții, recenzii reale, cifre reale."
+   ],
+   [
+    "A început și n-a terminat",
+    "Vede R5",
+    "Oferta, termenul real, reamintirea. Scurt. Doar aici apar reducerile."
+   ]
+  ],
+  "en": [
+   [
+    "Everyone",
+    "Sees R0 and R1",
+    "Broad audience. Organic accounts post in batches; what catches on (hook rate, shares) gets a small boost. No offer."
+   ],
+   [
+    "Watched 50% or engaged",
+    "Sees R2 and R3",
+    "Warm audience from views and engagement. Comparisons, mechanism, demo, “You asked”."
+   ],
+   [
+    "Clicked or visited the profile",
+    "Sees R4",
+    "Retargeting from tracked links. Objections, real reviews, real numbers."
+   ],
+   [
+    "Started but did not finish",
+    "Sees R5",
+    "The offer, the real deadline, the reminder. Short. Discounts appear only here."
+   ]
+  ]
+ },
+ "tests": {
+  "shop": {
+   "ro": "Fry Court (brand inventat): merch (tricouri, șepci, sacoșe) într-un drop limitat. Fake door: Cumpără → listă cu email și mărime. Metrica: înscrieri pe listă per dolar.",
+   "en": "Fry Court (invented brand): merch (shirts, caps, totes) in a limited drop. Fake door: Buy → list with email and size. Metric: list sign-ups per dollar."
+  },
+  "affiliate": {
+   "ro": "Linkuri afiliate (exemplu inventat): partenerul nu e ales încă. Produsul și codul rămân goluri. Metrica: clickuri și vânzări per dolar.",
+   "en": "Affiliate links (invented example): partner not picked yet. Product and code stay as slots. Metric: clicks and sales per dollar."
+  },
+  "app": {
+   "ro": "Morrow (aplicație inventată): o carte din 9 pe zi, o întrebare și un lucru de făcut azi, carte nouă după 4:00, fără cont, rămâne pe telefon. Fake door: Start Plus. Metrica: apăsări pe Start Plus per dolar.",
+   "en": "Morrow (invented app): one card of 9 a day, a question and one thing to do today, a new card after 4:00, no account, stays on the phone. Fake door: Start Plus. Metric: Start Plus taps per dollar."
+  }
+ }
+}

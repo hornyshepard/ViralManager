@@ -1,0 +1,9 @@
+{
+  "_about": "antialgorithm: upstream is mankidev/antialgorithm (MIT). Keep LICENSE and the credit; drop the team's VETTO.md and the line that points to it.",
+  "drop": ["VETTO.md"],
+  "edits": {
+    "SKILL.md": [
+      ["> **Vetto:** read `VETTO.md` in this folder first. Its rules (and the team's) win over this file.\n", "> Based on [antialgorithm](https://github.com/mankidev/antialgorithm) by mankidev (MIT, see `LICENSE` in this folder).\n"]
+    ]
+  }
+}

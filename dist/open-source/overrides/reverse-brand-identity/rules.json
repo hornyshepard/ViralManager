@@ -1,0 +1,120 @@
+{
+  "_about": "reverse-brand-identity: for a brand you work for; social pieces come in as files (no scraping); the pilot brand, the team's paths and rules go; scripts no longer depend on the team's repo layout.",
+  "drop": [
+    "scripts/collect_social.py"
+  ],
+  "edits": {
+    "reference/rules-schema.md": [
+      [
+        "Both parts of `reverse-brand-identity` (look and words, once the skills `reverse-visual-identity` and\n`reverse-copy-identity`) write their findings in the same shape, so one\nbook page can show both and a later check can read both.",
+        "Both parts of `reverse-brand-identity` (look and words) write their findings in the same shape, so one book page can\nshow both and a later check can read both."
+      ]
+    ],
+    "agents/words/_common.md": [
+      [
+        "a character (for Lebkov: Mr. Lebkov)",
+        "a character or mascot that speaks"
+      ]
+    ],
+    "agents/words/writer.md": [
+      [
+        "Lebkov pilot, 1 Dec 2026: with the book only",
+        "In the first pilot of this method, with the book only"
+      ]
+    ],
+    "agents/words/stance.md": [
+      [
+        "Mr. Lebkov (or any character) as a speaker",
+        "A character or mascot as a speaker"
+      ],
+      [
+        "a group (\"Amsterdam\")",
+        "a group (\"the city\")"
+      ]
+    ],
+    "agents/look/detective.md": [
+      [
+        "(WebSearch and WebFetch, or the web-fetch agent; Spyglass MCP for the brand's accounts)",
+        "(WebSearch and WebFetch, or the web-fetch agent)"
+      ]
+    ],
+    "scripts/manifest.py": [
+      [
+        "# yt-dlp sidecar: same name + .info.json",
+        "# downloader sidecar: same name + .info.json (optional)"
+      ]
+    ],
+    "scripts/collect_site.mjs": [
+      [
+        "const ROOT = path.resolve(HERE, '../../../..');               // Vetto main checkout\nconst require = createRequire(path.join(ROOT, 'external/design-tools/package.json'));",
+        "// playwright-core is resolved from the folder you run in (npm i playwright-core), or from NODE_DEPS_DIR.\nconst require = createRequire(path.join(process.env.NODE_DEPS_DIR || process.cwd(), 'package.json'));"
+      ]
+    ],
+    "scripts/font_match.mjs": [
+      [
+        "// and compare the ink shapes. Candidates: the site's own font files (corpus/site/fonts), the free fonts in\n// engine/public/fonts, and any folder given with --fonts.",
+        "// and compare the ink shapes. Candidates: the site's own font files (corpus/site/fonts) and any folder given with\n// --fonts."
+      ],
+      [
+        "const ROOT = path.resolve(HERE, '../../../..');\nconst require = createRequire(path.join(ROOT, 'external/design-tools/package.json'));",
+        "// playwright-core is resolved from the folder you run in (npm i playwright-core), or from NODE_DEPS_DIR.\nconst require = createRequire(path.join(process.env.NODE_DEPS_DIR || process.cwd(), 'package.json'));"
+      ],
+      [
+        "const dirs = [path.join(B, 'corpus/site/fonts'), path.join(ROOT, 'engine/public/fonts'), opt('--fonts', null)]",
+        "const dirs = [path.join(B, 'corpus/site/fonts'), opt('--fonts', null)]"
+      ],
+      [
+        "from: path.relative(ROOT, d)",
+        "from: path.relative(B, d)"
+      ]
+    ],
+    "scripts/measure_layout.py": [
+      [
+        "(--ocr runs external/design-tools/scripts/ocr.swift on pieces not read yet)",
+        "(--ocr runs scripts/ocr.swift, macOS only, on pieces not read yet)"
+      ],
+      [
+        "ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))\nOCR = os.path.join(ROOT, 'external/design-tools/scripts/ocr.swift')",
+        "OCR = os.path.join(HERE, 'ocr.swift')"
+      ]
+    ],
+    "scripts/proof_compare.py": [
+      [
+        "ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))\nOCR = os.path.join(ROOT, 'external/design-tools/scripts/ocr.swift')",
+        "OCR = os.path.join(HERE, 'ocr.swift')"
+      ]
+    ],
+    "scripts/book.py": [
+      [
+        "'Reverse-engineered from public material by Vetto.",
+        "'Reverse-engineered from the brand\\'s public material and files."
+      ],
+      [
+        "What Vetto understood about this brand, rule by rule, with the pieces that prove each one.",
+        "What we understood about this brand, rule by rule, with the pieces that prove each one."
+      ]
+    ]
+  },
+  "replace": [
+    [
+      "#E50051",
+      "#F2552C"
+    ],
+    [
+      "Pink #F2552C",
+      "Orange #F2552C"
+    ],
+    [
+      "the pink #F2552C",
+      "the orange #F2552C"
+    ],
+    [
+      "Lunchbox Bold at 0.9 leading",
+      "Grotesk Heavy at 0.9 leading"
+    ],
+    [
+      "pink is kept for 'order'",
+      "orange is kept for 'order'"
+    ]
+  ]
+}
