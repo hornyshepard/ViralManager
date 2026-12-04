@@ -107,7 +107,7 @@ function seedLens(brandId) {
   return { saves, foreign, other };
 }
 
-test('one version: the server, its package.json and the README say 0.7.0', async () => {
+test('one version: the server, its package.json and the README say 0.8.0', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
   const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
   const s = mcp({ VETTO_KEYS: `feedme=${key}` });
@@ -126,7 +126,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 38);
+    assert.equal(names.length, 39);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -199,6 +199,14 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(cost.cost.id);
     const sp = await t('vetto_spend', {});
     assert.ok(sp.costs.some(c => c.what === 'One picture'));
+
+    // the step log: this conversation's own calls, as one piece of work, each with its tool and the skill it followed
+    const mine = await t('vetto_steps', { this_conversation: true, skill: 'vetto-tests' });
+    assert.equal(mine.work.length, 1, 'one conversation, one piece of work');
+    const piece = mine.work[0];
+    assert.equal(piece.source, 'mcp');
+    assert.ok(piece.steps.some(x => x.tool === 'vetto_cost' && x.says.startsWith('Recorded a cost') && x.cost_usd === 0.04));
+    assert.ok(piece.steps.every(x => x.tool), 'every step names its tool');
 
     // a new brand from the chat: the questions, then the brand; its key is kept and never shown
     const qs = await t('vetto_brand_questions', {});

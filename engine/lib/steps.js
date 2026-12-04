@@ -136,7 +136,7 @@ export function middleware(req, res, next) {
   res.set('X-Vetto-Request', step.request);
   let error = null;
   const json0 = res.json.bind(res);
-  res.json = body => { if (body && typeof body === 'object' && body.ok === false) error = body.error; return json0(body); };
+  res.json = body => { if (body && typeof body === 'object' && (body.ok === false || res.statusCode >= 400) && body.error) error = body.error; return json0(body); };
   const send0 = res.send.bind(res);
   res.send = body => { if (res.statusCode >= 400 && typeof body === 'string' && !error) error = body; return send0(body); };
   let done = false;
@@ -180,4 +180,84 @@ export function forRow(brandId, table, id) {
     WHERE s.brand_id = ? AND json_extract(w.value, '$.table') = ? AND json_extract(w.value, '$.id') = ? ORDER BY s.id DESC LIMIT 1`,
   brandId, String(table), Number(id));
   return r ? rowOut(r) : null;
+}
+
+// ------------------------------------------------------------------------- the face for a person
+// One plain sentence per step, from a fixed table (never written by a model: exact and free). The key is the method and
+// the route pattern; a step that is not in the table says which part of the app it touched.
+const SAY = {
+  'GET /api/v1/brand': 'Read who you are in this brand and its money',
+  'GET /api/v1/links': 'Read the tracked links and their taps',
+  'POST /api/v1/links': 'Made a tracked link',
+  'GET /api/v1/experiments': 'Read the experiments and their numbers',
+  'POST /api/v1/experiments': 'Started an experiment',
+  'POST /api/v1/experiments/:id': 'Changed an experiment',
+  'POST /api/v1/experiments/:id/arms': 'Added an arm to an experiment',
+  'POST /api/v1/arms/:id/stop': 'Stopped an arm',
+  'POST /api/v1/days': 'Saved a day of numbers',
+  'GET /api/v1/stages': 'Read the test file',
+  'GET /api/v1/stages/:stage/method': 'Read Vetto\'s method for a stage',
+  'GET /api/v1/stages/:stage': 'Read a stage',
+  'POST /api/v1/stages/:stage': 'Saved a new version of a stage',
+  'POST /api/v1/stages/:stage/decide': 'Recorded a yes or a veto on a stage',
+  'POST /api/v1/stages/:stage/recommend': 'Asked Vetto to write a stage',
+  'GET /api/v1/insights': 'Read what Vetto sees in its data',
+  'GET /api/v1/spend': 'Read this month\'s spend against the cap',
+  'POST /api/v1/spend/check': 'Checked whether the cap allows a paid call',
+  'POST /api/v1/costs': 'Recorded a cost paid outside Vetto',
+  'POST /api/v1/scan': 'Started a brand scan',
+  'GET /api/v1/scan': 'Read the latest brand scan',
+  'GET /api/v1/scan/:id': 'Read a brand scan',
+  'POST /api/v1/scan/:id/mark': 'Marked something the scan found',
+  'POST /api/v1/scan/:id/update': 'Updated a brand scan',
+  'GET /api/v1/lens': 'Read what Lens has',
+  'GET /api/v1/lens/trends': 'Read the rising videos',
+  'GET /api/v1/lens/saves': 'Read the saves',
+  'GET /api/v1/lens/saves/:id': 'Read one save',
+  'GET /api/v1/lens/patterns': 'Read the patterns in the saves',
+  'GET /api/v1/lens/tensions': 'Read the audience\'s tensions',
+  'GET /api/v1/lens/accounts': 'Read the accounts the saves come from',
+  'GET /api/v1/lens/accounts/:key': 'Read one account',
+  'GET /api/v1/lens/ads': 'Read the winning ads',
+  'GET /api/v1/lens/suggest': 'Read what Lens suggests watching',
+  'POST /api/v1/lens/watch': 'Changed what Lens watches',
+  'POST /api/v1/lens/scan': 'Asked Lens for a scan',
+  'GET /api/v1/questions': 'Read the onboarding questions',
+  'POST /api/v1/brands': 'Made a new brand',
+  'GET /api/v1/steps': 'Read what Vetto did',
+};
+const ENDED = { refused: 'refused', stopped: 'stopped', failed: 'failed', cut: 'cut off', running: 'still running' };
+const words = p => p.replace(/^\/(api\/v1\/)?/, '').replace(/\/:\w+/g, '').split('/').filter(Boolean).join(' › ').replace(/[-_]/g, ' ');
+export function say(s) {
+  const base = SAY[`${s.method} ${s.action}`] || `${s.method === 'GET' ? 'Read' : s.method === 'DELETE' ? 'Removed something in' : 'Changed'} ${words(s.action) || 'the app'}`;
+  const saved = (s.writes || []).filter(w => w.id).length;
+  const bits = [base];
+  if (s.status === 'done' && saved && s.method !== 'GET') bits.push(`${saved} ${saved === 1 ? 'thing' : 'things'} saved`);
+  if (s.cost_usd) bits.push(`$${s.cost_usd < 0.01 ? s.cost_usd.toFixed(4) : s.cost_usd.toFixed(2)}`);
+  if (s.status !== 'done') bits.push(`${ENDED[s.status] || s.status}${s.stop ? `: ${s.stop}` : ''}`);
+  return bits.join(' · ');
+}
+
+// The steps grouped as work: the calls of one Claude conversation together, an app action on its own. Newest first.
+export function work(brandId, { limit = 30, conversation = null, source = null } = {}) {
+  const n = Math.max(1, Math.min(200, Number(limit) || 30));
+  const rows = db.prepare(`SELECT * FROM steps WHERE brand_id = ? ${conversation ? 'AND conversation = ?' : ''} ${source ? 'AND source = ?' : ''}
+    ORDER BY id DESC LIMIT ?`).all(...[brandId, conversation, source].filter(x => x !== null), n * 20).map(rowOut);
+  const groups = [], byKey = new Map();
+  for (const s of rows) {
+    const key = s.conversation ? `c:${s.conversation}` : `r:${s.request}`;
+    let g = byKey.get(key);
+    if (!g) {
+      if (groups.length >= n) continue;
+      g = { key, conversation: s.conversation, source: s.source, skills: [], user_id: s.user_id, from: s.at, to: s.at, cost_usd: 0, ended: 'done', steps: [] };
+      byKey.set(key, g); groups.push(g);
+    }
+    g.steps.unshift({ ...s, says: say(s) });
+    g.from = s.at;
+    if (s.skill && !g.skills.includes(s.skill)) g.skills.push(s.skill);
+    g.cost_usd += s.cost_usd || 0;
+    if (s.status !== 'done' && g.ended === 'done') g.ended = s.status;
+  }
+  for (const g of groups) g.cost_usd = Math.round(g.cost_usd * 10000) / 10000;
+  return groups;
 }

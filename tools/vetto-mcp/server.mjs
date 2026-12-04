@@ -17,11 +17,13 @@
 //               a public path of the Access application
 // Keys never go into a tool's answer or an error.
 import readline from 'node:readline';
+import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.7.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.8.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -55,9 +57,20 @@ async function call(brand, method, path, body) {
   return { slug, ...await request(method, path, body, key) };
 }
 
+// The step log (Vetto's own record of each call): every call says it comes from this MCP, from which conversation (one per server
+// process, so one per Claude session), from which tool and, when Claude says so, while following which skill. Vetto
+// groups a conversation's calls as one piece of work on Core → What Vetto did.
+const CONVERSATION = crypto.randomUUID();
+const callCtx = new AsyncLocalStorage();
+const stepHeaders = () => {
+  const c = callCtx.getStore() || {};
+  return { 'x-vetto-client': 'mcp', 'x-vetto-conversation': CONVERSATION, ...(c.tool ? { 'x-vetto-tool': c.tool } : {}),
+    ...(c.skill ? { 'x-vetto-skill': String(c.skill).replace(/[^\w.:-]/g, '').slice(0, 60) } : {}) };
+};
+
 // One call to the brand API; key null is a call before any key (sign-up).
 async function request(method, path, body, key) {
-  const headers = { accept: 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) };
+  const headers = { accept: 'application/json', ...stepHeaders(), ...(key ? { authorization: `Bearer ${key}` } : {}) };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (process.env.CF_ACCESS_CLIENT_ID) Object.assign(headers, { 'cf-access-client-id': process.env.CF_ACCESS_CLIENT_ID, 'cf-access-client-secret': process.env.CF_ACCESS_CLIENT_SECRET || '' });
   const res = await fetch(`${BASE}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
@@ -89,6 +102,7 @@ function stageView(d, { part, which }) {
     latest: outline(d.latest), approved: same ? 'the same as latest' : outline(d.approved), missing: d.missing, history: d.history };
 }
 
+const SKILL_PROP = { skill: { type: 'string', description: 'The skill you are following, if any (e.g. vetto-tests): it goes in the step log' } };
 const brandProp = { brand: { type: 'string', description: 'The brand slug, as in VETTO_KEYS. Optional when only one brand has a key, or for the brand picked at sign-up.' } };
 const num = d => ({ type: ['number', 'null'], description: d });
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
@@ -183,6 +197,11 @@ const TOOLS = [
     run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
 
   // ---------------------------------------------------------------- the brand scan
+  { name: 'vetto_steps', description: 'What was done in a brand, newest first, from the app and from Claude: each piece of work (one Claude conversation\'s calls together, or one action in the app) with its steps in plain words, what each read and saved, what it cost and how it ended. Read only, free. Pass this_conversation: true for this chat\'s own steps.',
+    inputSchema: { type: 'object', properties: { ...brandProp, limit: { type: 'integer', description: 'How many pieces of work (default 10)' },
+      source: { type: 'string', enum: ['app', 'mcp', 'api'] }, this_conversation: { type: 'boolean' } } },
+    run: ({ brand, limit = 10, source, this_conversation }) => call(brand, 'GET', `/steps?${new URLSearchParams({ limit: String(limit),
+      ...(source ? { source } : {}), ...(this_conversation ? { conversation: CONVERSATION } : {}) })}`) },
   { name: 'vetto_scan_start', description: 'Start Vetto\'s brand scan (website, pixels, SEO, app stores, ad libraries, socials, founders) in the background. link defaults to the onboarding website; name is what the brand goes by. paid: true reads ads and social numbers (about $0.10, the owner only): ask the person first.',
     inputSchema: { type: 'object', properties: { ...brandProp, link: { type: 'string' }, name: { type: 'string' }, handles: { type: 'object', description: 'e.g. { "tiktok": "name", "instagram": "name" }' }, paid: { type: 'boolean' } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/scan', b) },
@@ -266,15 +285,18 @@ async function handle(m) {
   if (m.method === 'initialize') {
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: (slugs().length ? '' : NO_KEY) + (SET === 'lens' ? LENS_INSTRUCTIONS : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true.') });
+      instructions: (slugs().length ? '' : NO_KEY) + (SET === 'lens' ? LENS_INSTRUCTIONS : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true.') });
   }
   if (m.method === 'ping') return reply(m.id, {});
-  if (m.method === 'tools/list') return reply(m.id, { tools: SHOWN.map(({ run, ...t }) => t) });
+  // Every tool takes skill: the skill Claude is following, so the step log says which method did the work.
+  if (m.method === 'tools/list') return reply(m.id, { tools: SHOWN.map(({ run, ...t }) => ({ ...t,
+    inputSchema: { ...t.inputSchema, properties: { ...(t.inputSchema?.properties || {}), ...SKILL_PROP } } })) });
   if (m.method === 'tools/call') {
     const tool = SHOWN.find(t => t.name === m.params?.name);
     if (!tool) return fail(m.id, -32602, `No tool ${m.params?.name}.`);
     try {
-      const out = await tool.run(m.params?.arguments || {});
+      const { skill, ...args } = m.params?.arguments || {};
+      const out = await callCtx.run({ tool: tool.name, skill }, () => tool.run(args));
       let text = JSON.stringify(out);
       if (text.length > MAX_TEXT) {
         const shape = out && typeof out === 'object' ? Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${size(v)} characters`])) : null;
