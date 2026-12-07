@@ -68,6 +68,7 @@ import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
+import * as almanac from '../lib/almanac.js';
 import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
 import * as lens from '../lib/lens-api.js';
@@ -261,6 +262,14 @@ apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
   const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
   ok(res, { ...r, vetto_says: says('stages') });
 }));
+// The brand's almanac (lib/almanac.js): every chapter with its cards, or the cards that answer q, or one card by id.
+apiRouter.get('/api/v1/almanac', (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 200), id = String(req.query.id || ''), chapter = String(req.query.chapter || '') || null;
+  if (id) { const c = almanac.read(id); return c ? ok(res, { card: c }) : res.status(404).json({ ok: false, error: `No card ${id}. Read the chapters (no id) for the ids.` }); }
+  if (q) return ok(res, { q, cards: almanac.search(q, { chapter, limit: 10 }) });
+  const chapters = almanac.chapters().filter(c => !chapter || c.key === chapter);
+  ok(res, { chapters, cards: chapters.reduce((t, c) => t + c.cards.length, 0), rule: 'Read here first; ask the person only what the almanac does not hold. Cite a card by its id.' });
+});
 apiRouter.get('/api/v1/insights', (req, res) => {
   const items = insights.list({ about: req.query.about ? String(req.query.about) : null });
   ok(res, { headline: insights.headline(items), insights: items });

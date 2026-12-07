@@ -266,7 +266,7 @@ export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/produ
 export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
-export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters'], ['/core/scan', 'What we found'], ['/core/test', 'Test file'], ['/core/steps', 'What Vetto did']];
+export const BRAND_TABS = [['/brand', 'Brain'], ['/core/almanac', 'Almanac'], ['/characters', 'Characters'], ['/core/scan', 'What we found'], ['/core/test', 'Test file'], ['/core/steps', 'What Vetto did']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
 export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];

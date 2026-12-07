@@ -57,6 +57,9 @@ money. If it is not saved in Vetto, it did not happen.
    `handed_off`: say what changed (kit colours and fonts, the segment the prompts aim at, batches on the Board), and ask
    for any `fonts_needed` files.
 
+Before asking the person anything about the brand, read `vetto_almanac` (and the `almanac` cards in `vetto_method`):
+what it already holds is not asked again; cite a card by its id when you use it.
+
 A long stage comes from `vetto_stage` as an outline; read one part with `part`.
 
 ## 2. The stages

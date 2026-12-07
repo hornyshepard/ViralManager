@@ -20,6 +20,7 @@ const SAY = {
   'POST /api/v1/stages/:stage/decide': 'Recorded a yes or a veto on a stage',
   'POST /api/v1/stages/:stage/recommend': 'Asked Vetto to write a stage',
   'GET /api/v1/insights': 'Read what Vetto sees in its data',
+  'GET /api/v1/almanac': 'Read the brand\'s almanac',
   'GET /api/v1/spend': 'Read this month\'s spend against the cap',
   'POST /api/v1/spend/check': 'Checked whether the cap allows a paid call',
   'POST /api/v1/costs': 'Recorded a cost paid outside Vetto',
