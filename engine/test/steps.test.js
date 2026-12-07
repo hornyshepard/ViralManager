@@ -122,3 +122,14 @@ test('GET /api/v1/steps gives the same work to Claude', async () => {
   assert.equal(r.work[0].conversation, 'conv-1');
   assert.equal(r.work[0].steps[0].tool, 'vetto_cost');
 });
+
+test('an app action reads in plain words, the same as its API twin, never as a raw path', async () => {
+  const { say } = await import('../lib/steps.js');
+  const s = (method, action) => say({ method, action, status: 'done', writes: [] });
+  assert.equal(s('POST', '/core/test/:stage/decide'), s('POST', '/api/v1/stages/:stage/decide'));
+  assert.equal(s('POST', '/experiments/days'), s('POST', '/api/v1/days'));
+  assert.equal(s('POST', '/productions/:id/delete'), 'Removed a production');
+  assert.equal(s('POST', '/flows/api/:id/start'), 'Started a flow');
+  assert.equal(s('POST', '/batches/api/:id/unit/add'), 'Added to a batch');
+  assert.doesNotMatch(s('POST', '/campaigns/:id/name'), /›|:id|\//);
+});
