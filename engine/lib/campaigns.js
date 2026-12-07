@@ -73,7 +73,7 @@ export const STEPS = [
   { key: 'objective', label: 'Objective', kb: ['business_problem'], usd: 0.06, lead: 'The business problem, one KPI, the budget and the dates.' },
   { key: 'insight', label: 'Insight', kb: ['insight'], usd: 0.06, lead: 'The human truth behind the winner.' },
   { key: 'strategy', label: 'Strategy', kb: ['positioning'], usd: 0.06, lead: 'Who it is for, one single benefit, the effect we want.' },
-  { key: 'brief', label: 'Brief', kb: ['creative_brief'], usd: 0.08, gate: 1, lead: 'One page. Gate 1: Dumitru or Alina approves it.' },
+  { key: 'brief', label: 'Brief', kb: ['creative_brief'], usd: 0.08, gate: 1, lead: 'One page. Gate 1: the owner or an approver approves it.' },
   { key: 'idea', label: 'Campaign idea', kb: ['big_idea', 'idea_evaluation'], usd: 0.3, gate: 2, lead: 'Many ideas, a critic, then 3 routes that extend the winner. Gate 2: the team picks one.' },
   { key: 'channels', label: 'Channels', kb: ['channel_plan', ...SLOTS.map(s => s.kb)], usd: 0.12, lead: 'Each slot: its role, message, format, KPI, cost and owner, and a Make it.' },
   { key: 'measurement', label: 'Measurement and calendar', kb: ['measurement'], usd: 0.08, lead: 'A KPI per slot, the tracked links, the timeline, the budget split and the debrief.' },

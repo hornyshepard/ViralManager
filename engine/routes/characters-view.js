@@ -20,6 +20,7 @@ import { bin } from '../lib/videopack.js';
 import * as characters from '../lib/characters.js';
 import * as swap from '../lib/character-swap.js';
 import * as production from '../lib/production.js';
+import { canApprove } from '../lib/brand-request.js';
 
 // The page's own styles, versioned by the file's time so an edit is never hidden by the browser's cache.
 const CSS_FILE = path.join(ROOT, 'public', 'characters.css');
@@ -204,7 +205,7 @@ export function sheetPage(req, c, pieces) {
     <div class="text"><h1 id="h-name">${c.name}</h1><p class="look">${lookLong(c.look)}</p>
       <p class="state">${stateChip(c)}<span>${approved === c.refs.length ? `All ${c.refs.length} pictures approved` : `${approved} of ${c.refs.length} pictures approved`}${sent.size ? ` · ${sent.size} in every frame` : ''}</span></p></div>
     <div class="acts">${usable ? html`<a class="button primary" href="/characters/put?character=${c.id}">${icon('character')}Make something with him</a>${toCheck ? html`<a class="button quiet" href="#refs">${toCheck} not approved</a>` : ''}`
-      : html`<a class="button" href="#refs">See his pictures</a><span class="sec">No picture is approved yet, so nothing is made with him. Dumitru approves them on his sheet.</span>`}</div>
+      : html`<a class="button" href="#refs">See his pictures</a><span class="sec">No picture is approved yet, so nothing is made with him. The owner or an approver approves them on his sheet.</span>`}</div>
   </section>
   ${c.problems.length ? html`<section class="card warn-card"><h2>Check the sheet</h2><ul class="small">${c.problems.map(p => html`<li>${p}</li>`)}</ul>
     <p class="small muted">A picture with a problem is not sent to a model.</p></section>` : ''}
@@ -346,7 +347,7 @@ export function putPage(req, { source, info: srcInfo, from = '' }) {
     <div class="put-head"><a class="crumb back" href="${pre ? `/characters/${pre.id}` : '/characters'}">${icon('back', 's16')}${pre ? pre.name : 'Characters'}</a>
       <h1>Put a character in</h1><p>A video or a photo, one of our characters, one line. Vetto shows what it will do and the price before it spends.</p></div>
     ${flash(req)}
-    ${!ready.length ? html`<div class="empty"><p><b>No character with an approved picture yet.</b></p><p class="small">Once Dumitru approves a picture, he can go into a video. <a href="/characters">Characters</a></p></div>`
+    ${!ready.length ? html`<div class="empty"><p><b>No character with an approved picture yet.</b></p><p class="small">Once the owner or an approver approves a picture, he can go into a video. <a href="/characters">Characters</a></p></div>`
     : html`<form method="post" action="/characters/put" enctype="multipart/form-data" class="put-form">${thread}</form>`}
     ${earlier.length ? html`<section class="earlier"><h2>Made from this before</h2><ul>${earlier.map(s => html`<li><a href="/characters/swaps/${s.id}">${face(s.character_id, { size: 24 })}${characters.get(s.character_id)?.name || s.character_id}, ${localTime(s.created_at)}</a> ${swapChip(s)}</li>`)}</ul></section>` : ''}
   </div>`;
@@ -411,7 +412,7 @@ export function swapPage(req, s) {
   const route = swap.ROUTES[s.route];
   const est = s.route ? swap.estimateOf(s) : null;
   const ready = swap.readiness(s.route ? s : null);
-  const admin = req.user?.role === 'admin';
+  const admin = canApprove(req);
   const own = req.session?.via === 'own';
   const spent = production.monthSpent();
   const anchor = json(s.anchor, null);
@@ -428,7 +429,7 @@ export function swapPage(req, s) {
   const srcQ = again ? `source=${s.source_kind}:${s.source_ref}` : '';
   // The yes before money: Dumitru with his own password, the box ticked, the price on the button (routes/characters.js
   // and lib/character-swap.js check all of it again).
-  const yes = ({ action, label, cost, setUp = ready, primary = true, id = '', extra = '', after = '' }) => (!admin ? html`<p class="sec">Dumitru approves the spend and makes it.</p>`
+  const yes = ({ action, label, cost, setUp = ready, primary = true, id = '', extra = '', after = '' }) => (!admin ? html`<p class="sec">The owner or an approver approves the spend and makes it.</p>`
     : !own ? html`<p class="sec">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
     : !setUp.ok ? html`<p class="warn-text small">${setUp.reason}</p>`
     : html`<form method="post" action="${action}" class="go" ${id ? raw(`id="${id}"`) : ''}>${extra}

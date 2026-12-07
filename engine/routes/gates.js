@@ -4,13 +4,14 @@ import { one, all, run, tx, token, json, snapshotBrand } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { html, raw, page, pageHead, flash, statusLabel, logoUrl, localTime, tabs, gateTabs, copyField } from '../lib/html.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser, requireApprover } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
 import * as skilltests from '../lib/skilltests.js';
 import { itemCard } from './skilltests.js';
 import * as swaptest from '../lib/swaptest.js';
 import * as conceptProduction from '../lib/concept-production.js';
 import * as ledger from '../lib/ledger.js';
+import { canApprove } from '../lib/brand-request.js';
 
 export const gates = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -30,16 +31,16 @@ gates.get('/gates', requireUser, (req, res) => {
   const flaggedSwap = swapped.filter(j => j.verdict !== 'ours');
   const passedSwap = swapped.filter(j => j.verdict === 'ours');
   const rules = all('SELECT id, section FROM brand_rules WHERE brand_id = ? ORDER BY position', B());
-  const admin = req.user.role === 'admin';
+  const admin = canApprove(req);
   const undoable = admin ? lastUndoable(req.user.id) : null;
   const c = queue[0];
   const { name } = brandCtx().core;
   res.send(page(req, 'Gates', html`
     ${flash(req)}
     ${pageHead({ title: 'Gate 1', lead: admin ? `Is this ${name}? Give each idea a score from 1 to 5, then swipe right for yes or left for no. A no needs a reason: the reasons are what Vetto learns from.`
-      : `Gate 1 is where Dumitru decides if each idea sounds like ${name}. Your vote is at Gate 2.` })}
+      : `Gate 1 is where the owner or an approver decides if each idea sounds like ${name}. Your vote is at Gate 2.` })}
     ${tabs(gateTabs(), req.path)}
-    ${judged.length ? html`<p class="small">Claude–Dumitru agreement: <b>${Math.round(agree / judged.length * 100)}%</b> over the last ${judged.length} concepts
+    ${judged.length ? html`<p class="small">Claude–approver agreement: <b>${Math.round(agree / judged.length * 100)}%</b> over the last ${judged.length} concepts
       ${judged.length >= 50 && agree / judged.length >= 0.8 ? '(above the 80% bar: Claude may pre-filter)' : '(the bar for pre-filtering: 80% over 50 concepts)'}</p>` : ''}
     ${swapped.length ? html`<p class="small">Swap test against your votes, over the last ${swapped.length} concepts it checked: of the ${flaggedSwap.length} it said another brand could post,
       you rejected <b>${flaggedSwap.filter(j => !j.vote).length}</b>; of the ${passedSwap.length} it called only ${name}, you rejected ${passedSwap.filter(j => !j.vote).length}.</p>` : ''}
@@ -71,12 +72,12 @@ gates.get('/gates', requireUser, (req, res) => {
           <button class="no" name="vote" value="0">✕ Not ${name}</button>
           <button class="yes primary" name="vote" value="1">✓ This is us</button>
         </div>
-      </form>` : html`<p class="muted">Gate 1 belongs to Dumitru. You can see the queue.</p>`}
+      </form>` : html`<p class="muted">Gate 1 belongs to the owner and the approvers. You can see the queue.</p>`}
     </section>`}
     ${queue.length > 1 ? html`<details class="card up-next"><summary>Up next <span class="muted">· ${queue.length - 1}</span></summary><ol>${queue.slice(1, 12).map(x => html`<li>${x.hook}</li>`)}</ol></details>` : ''}`));
 });
 
-gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
+gates.post('/gates/1/:id', requireUser, requireApprover, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!c || c.status !== 'proposed') return back(res, '/gates', 'The concept is no longer in the queue', true);
@@ -111,7 +112,7 @@ function lastUndoable(userId) {
               WHERE g.brand_id = ? AND g.gate = 1 AND g.user_id = ? AND c.status IN ('brand_ok', 'brand_no') ORDER BY g.id DESC LIMIT 1`, B(), userId);
 }
 
-gates.post('/gates/1/undo', requireUser, requireAdmin, (req, res) => {
+gates.post('/gates/1/undo', requireUser, requireApprover, (req, res) => {
   const u = lastUndoable(req.user.id);
   if (!u) return back(res, '/gates', 'Nothing to undo', true);
   tx(() => {

@@ -13,7 +13,7 @@ import { money } from '../lib/market.js';
 import { fileStem } from '../lib/statics.js';
 import * as htmlKit from '../lib/html.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face, wantsJson } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireApprover, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as ledger from '../lib/ledger.js';
@@ -41,6 +41,7 @@ import { LOOKS, GROUPS, BACKGROUNDS, pickerLooks, pieceLook, isLook, look as loo
 import { beforePayingView, recipeCard, qaGridCard, retriesLine } from './method.js';
 import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
+import { canApprove } from '../lib/brand-request.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -137,7 +138,7 @@ export const brandingSelect = (value = null) => html`<label class="inline" title
 // The "with <mascot>" box, only for a brand that has a mascot (identity.mascot in its kit): none means none.
 export const mascotBox = (ctx, checked) => {
   const m = shotlist.mascotOf(ctx);
-  return m ? html`<label class="check" title="Only when Dumitru or Alina said yes to ${m.name} in this piece"><input type="checkbox" name="mascot" value="1" ${checked ? raw('checked') : ''}> with ${m.name} (only with Dumitru's or Alina's yes)</label>` : '';
+  return m ? html`<label class="check" title="Only when the owner or an approver said yes to ${m.name} in this piece"><input type="checkbox" name="mascot" value="1" ${checked ? raw('checked') : ''}> with ${m.name} (only with the owner's or an approver's yes)</label>` : '';
 };
 // "Add the brand end clip": ticked by default only for a branded piece (public/app.js ticks it when Branded is picked).
 const endClipBox = (last = null) => {
@@ -306,7 +307,7 @@ function picturesCard(p, { admin, own, hints, before = [] }) {
     ${hints.length ? html`<p class="small"><a href="#layout">The layout check below</a> has ${hints.length} hint${hints.length > 1 ? 's' : ''} on where the words land on these pictures.</p>` : ''}
     ${all.length ? html`<p class="small muted">Technical hints: fix them, or make the clips anyway. You decide.</p>` : ''}
     ${retriesLine(p)}
-    ${!admin ? html`<p class="muted">Dumitru approves the spend and makes the clips.</p>`
+    ${!admin ? html`<p class="muted">The owner or an approver approves the spend and makes the clips.</p>`
     : !own ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
     : html`<div class="row">
       <form method="post" action="/productions/${p.id}/clips" class="stack">
@@ -440,7 +441,7 @@ function variantTile(v) {
     <p class="small">${swaptest.LEAD}: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked'}${v.swap_rewrite ? html`<br>${swaptest.rewriteNote(v.swap_rewrite)}` : ''}</p>
     ${production.canMoreFeedMe(v) && (v.swap_test || v.swap_rewrite) ? swaptest.moreButton(`/productions/${v.id}/more-feedme`, v.swap_rewrite, v.swap_test) : ''}
     ${v.kind === 'generate'
-    ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once Dumitru approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
+    ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once the owner or an approver approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
     : html`<p class="small">Checks: ${checked ? html`<span class="pill ${CHECK[checked.status]}">${checked.status}</span>` : '–'} · Song: ${songLine(v)}</p>`}
     ${making(v) && v.stage ? html`<p class="small muted">${v.stage}</p>` : ''}
     ${failed ? html`<p class="small bad-text">${v.error || v.script_error}</p>` : ''}
@@ -472,7 +473,7 @@ function iterateCard(p) {
         <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
       </div>
       <div class="form-actions"><button class="primary">Write the variants</button></div>
-      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
+      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and the owner or an approver approves the spend before anything is generated.</p>
     </form>`}
     ${kids.length ? html`<div class="cards">${kids.map(variantTile)}</div>` : ''}
   </section>`;
@@ -489,7 +490,7 @@ function variantCard(p, parent, busy) {
     ${p.swap_test || p.swap_rewrite ? html`<p class="small">${swaptest.LEAD}: ${p.swap_test ? swaptest.badge(json(p.swap_test, null)) : 'not checked'}${p.swap_rewrite ? html`<br>${swaptest.rewriteNote(p.swap_rewrite)}` : ''}</p>
       ${production.canMoreFeedMe(p) ? swaptest.moreButton(`/productions/${p.id}/more-feedme`, p.swap_rewrite, p.swap_test) : ''}` : ''}
     ${words?.checks?.length ? html`<ul class="small warn-text">${words.checks.map(c => html`<li>${c}</li>`)}</ul>` : ''}
-    <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for Dumitru\'s approval before anything is paid.'
+    <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for the approval of the owner or an approver before anything is paid.'
     : 'New words over its parent\'s footage, rendered on this laptop at no charge.'}</p>
     ${again ? html`<form method="post" action="/productions/${p.id}/again"><button>${label}</button></form>` : ''}
   </section>`;
@@ -547,7 +548,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   const p = production.get(req.params.id);
   if (!p) return res.status(404).send('Not found');
   const hints = await production.layoutCheck(p).catch(() => []);
-  const admin = req.user.role === 'admin';
+  const admin = canApprove(req);
   const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
   const ad = json(p.brief, null);
   const sc = json(p.script, null);
@@ -607,7 +608,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, <b>${usd(next.usd.clips)}</b>, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
         ${retriesLine(p, { quiet: true })}
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
-        : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
+        : !admin ? html`<p class="muted">The owner or an approver approves the spend and starts it.</p>`
         : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
         : blocking.length ? html`<p class="muted">Fix the shot list first.</p>`
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
@@ -657,7 +658,7 @@ productions.post('/radar/:id/adaptations/:n/original', requireUser, (req, res) =
   } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
 });
 
-productions.post('/productions/:id/generate', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
+productions.post('/productions/:id/generate', requireUser, requireApprover, requireOwnLogin, (req, res) => {
   const id = Number(req.params.id);
   if (req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
   try {
@@ -684,8 +685,8 @@ const stepRoute = (start, done, { taste: kind = null } = {}) => (req, res) => {
     back(res, askWhy(`/productions/${id}`, why), done);
   } catch (e) { no(e.message); }
 };
-productions.post('/productions/:id/clips', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.approveClips, 'Making the clips. The page updates by itself.'));
-productions.post('/productions/:id/pictures/redo', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.redoPictures, 'Making new pictures. The page updates by itself.', { taste: 'pictures' }));
+productions.post('/productions/:id/clips', requireUser, requireApprover, requireOwnLogin, stepRoute(production.approveClips, 'Making the clips. The page updates by itself.'));
+productions.post('/productions/:id/pictures/redo', requireUser, requireApprover, requireOwnLogin, stepRoute(production.redoPictures, 'Making new pictures. The page updates by itself.', { taste: 'pictures' }));
 productions.get('/productions/:id/pictures/:n', requireUser, (req, res) => {
   const file = production.pictureOf(production.get(req.params.id), req.params.n);
   if (!file || !fs.existsSync(file)) return res.status(404).end();
@@ -763,7 +764,7 @@ productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
     spawn(production.runVariants(id, ids, { note: req.body.note }));
     const n = ids.length === 1 ? 'one variant' : `${ids.length} variants`;
     back(res, `/productions/${id}#iterate`, production.AXES()[axis].free ? `Claude is writing ${n}. They render here at no charge; the page updates by itself.`
-      : `Claude is writing ${n} in new styles. Each becomes a shot list with its estimate, for Dumitru to approve.`);
+      : `Claude is writing ${n} in new styles. Each becomes a shot list with its estimate, for the owner or an approver to approve.`);
   } catch (e) { back(res, `/productions/${id}#iterate`, e.message, true); }
 });
 
@@ -817,7 +818,7 @@ productions.post('/productions/:id/look', requireUser, (req, res) => {
 });
 
 // Deleting a variant Vetto wrote is a no to it (lib/taste.js), named before it goes; a piece of the team's own is not.
-productions.post('/productions/:id/delete', requireUser, requireAdmin, (req, res) => {
+productions.post('/productions/:id/delete', requireUser, requireApprover, (req, res) => {
   const p = production.get(req.params.id);
   try {
     production.remove(Number(req.params.id));

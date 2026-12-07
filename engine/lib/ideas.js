@@ -258,7 +258,7 @@ export function nextFor(d, { admin = true } = {}) {
   const approve = d.pieces.find(x => x.state.label.startsWith('To approve'));
   if (approve) {
     return admin ? { label: `Approve #${approve.id}`, why: `${firstLine(approve.title)}. ${approve.state.label.split(' · ')[1]} once you approve; nothing is spent before.`, href: `/productions/${approve.id}`, button: 'Review' }
-      : { label: `#${approve.id} waits for Dumitru`, why: 'It costs money, so he approves it. Nothing to do here.', href: `/productions/${approve.id}`, button: 'Open it', quiet: true };
+      : { label: `#${approve.id} waits for an approver`, why: 'It costs money, so the owner or an approver approves it. Nothing to do here.', href: `/productions/${approve.id}`, button: 'Open it', quiet: true };
   }
   const toMake = d.plans.find(p => p.open && !p.material);
   if (toMake) {

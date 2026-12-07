@@ -237,7 +237,7 @@ function security() {
   const shared = sharedPasswordOn();
   const items = users.map(u => item(u.own ? 'ok' : shared ? 'warn' : 'bad', `Login: ${u.name}`,
     u.own ? `own password since ${u.password_set_at}` : shared ? 'no own password yet (the shared one still works)' : 'no own password, and the shared one is off: cannot log in',
-    u.own ? '' : 'Dumitru sets it on the Users page, or: npm run password -- <name>'));
+    u.own ? '' : 'A Vetto admin sets it on the Users page, or: npm run password -- <name>'));
   items.push(item(!shared ? 'ok' : without.length ? 'info' : 'warn', 'Shared password',
     shared ? 'on' : !config.sharedPassword ? 'off (ENGINE_SHARED_PASSWORD=off)' : 'off (APP_PASSWORD is not set)',
     shared && !without.length ? 'Everyone has their own password: set ENGINE_SHARED_PASSWORD=off and restart.' : ''));

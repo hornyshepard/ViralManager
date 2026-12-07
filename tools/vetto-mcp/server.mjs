@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.9.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.10.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -178,7 +178,8 @@ const TOOLS = [
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}`, b) },
   { name: 'vetto_decide', description: 'Record the person\'s word on a stage: approved, or vetoed with the reason in their own words. Only when the person said it in the chat; never decide for them.',
     inputSchema: { type: 'object', required: ['stage', 'verdict'], properties: { ...brandProp, stage: STAGE, verdict: { type: 'string', enum: ['approved', 'vetoed'] },
-      reason: { type: 'string', description: 'Required for a veto: why, in the person\'s words' }, version: { type: 'integer', description: 'Optional: a version other than the latest' } } },
+      reason: { type: 'string', description: 'Required for a veto: why, in the person\'s words' }, version: { type: 'integer', description: 'Optional: a version other than the latest' },
+      words: { type: 'string', description: 'What the person said in the chat, quoted exactly (e.g. "Da, aprob v3"): Vetto keeps it with the decision, as said in the chat' } } },
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/decide`, b) },
 
   { name: 'vetto_insights', description: 'What Vetto sees in its own data, worst first, free: A/B calls (a loser to stop), arms spending with nothing back, missing evening numbers, ROAS week on week, the next stage and its gap, money planned before the sale is checked, a veto to answer, batches over budget or idle, the scan\'s verdict, the cap, what the team keeps saying no to. Each with its numbers, what to do and the tool. Call it at the start of every conversation about a brand and say them to the person as Vetto\'s, before anything else.',

@@ -3,7 +3,7 @@
 // the caps here; they are this brand's own. The level is always said in words, never by colour alone.
 import { Router } from 'express';
 import { html, page, pageHead, flash } from '../lib/html.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser, requireOwner } from '../lib/auth.js';
 import { all } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as spend from '../lib/spend.js';
@@ -28,7 +28,7 @@ const byTask = () => {
 
 function render(req, res, { bad = null, values = null, code = 200 } = {}) {
   const s = spend.status(), { month: m, limits: l } = s;
-  const admin = req.user?.role === 'admin';
+  const admin = req.membership?.role === 'owner';
   const v = values || { cap: shown(l.cap), warn: Math.round(l.warnShare * 1000) / 10, trend: shown(l.subcaps.trend) };
   const tasks = byTask();
   res.status(code).send(page(req, 'Spend', html`
@@ -63,13 +63,13 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
         <label>Trend data cap per month, USD <input type="number" name="trend_cap" value="${v.trend}" step="0.01" min="0" placeholder="Empty: no sub-cap"></label>
         <p class="small muted span2">An empty brand cap means the default, ${usd(spend.DEFAULT_CAP)}; it cannot be 0. A trend cap of 0 stops all trend searches.</p>
         <div class="form-actions span2"><button class="primary">Save caps</button></div>
-      </form></section>` : html`<p class="small muted">An admin sets the caps.</p>`}
+      </form></section>` : html`<p class="small muted">The brand's owner sets the caps.</p>`}
   `));
 }
 
 spendRouter.get('/stage/spend', requireUser, (req, res) => render(req, res));
 
-spendRouter.post('/stage/spend', requireUser, requireAdmin, (req, res) => {
+spendRouter.post('/stage/spend', requireUser, requireOwner, (req, res) => {
   const b = req.body || {};
   try {
     spend.setLimits(B(), { cap: usdOrNone(b.cap), warnShare: percent(b.warn_percent), subcaps: { trend: usdOrNone(b.trend_cap) } });

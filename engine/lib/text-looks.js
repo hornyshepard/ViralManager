@@ -200,7 +200,7 @@ export const LOOKS = {
     why: 'The "Grwm trying new makeup" example: a light book serif; Source Serif 4 Light (Source Serif is also Instagram\'s Literature).' }),
   'pink-outline': tt('8', 'pink-outline', 'Pink, white outline ✨', { preset: true, face: 'grwm', size: 0.066, lineHeight: 1.15, fill: '#F7D7E9',
     stroke: { color: '#FFFFFF', width: 3 },
-    why: 'The "GRWM ✨Makeup Tutorial✨" example: TikTok\'s light pink (#F7D7E9) in Sansita Black Italic, with a white outline, as TikTok\'s outline mode draws it (Dumitru\'s pick, 7 Oct 2026).' }),
+    why: 'The "GRWM ✨Makeup Tutorial✨" example: TikTok\'s light pink (#F7D7E9) in Sansita Black Italic, with a white outline, as TikTok\'s outline mode draws it (the team\'s pick, 7 Oct 2026).' }),
   // Instagram's 14 styles, from the "Instagram fonts matched in Canva" list, each compared with Instagram's own sample.
   'ig-modern': ig('o', 'ig-modern', 'Instagram Modern', { face: 'modern', size: 0.072,
     why: 'Modern is a condensed grotesque (Canva: Decalotype, not free); Instrument Sans Condensed Medium has its narrow forms.' }),

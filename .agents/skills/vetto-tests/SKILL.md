@@ -45,7 +45,7 @@ Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto 
    is still `missing`, the stages above that are `not_approved_above` (a warning, never a block), and `vetto_says`:
    pass that on as Vetto's block.
 6. **Show** the person the summary and what is missing, and ask: e bine așa? They answer yes, or no with why.
-7. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words. Never decide
+7. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words; pass `words`, what they said, quoted exactly. Never decide
    for them, never from a guess. A veto → a new version that answers the reason, saved again.
 
 ## 2. The stages, and what to use

@@ -40,6 +40,7 @@ import { titleOf } from '../lib/ideas.js';
 import * as focus from '../lib/radar-focus.js';
 import { ANALYSIS_USD } from '../lib/library-adapt.js';
 import { LENS_CSS } from './r16-lens.js';
+import { canApprove } from '../lib/brand-request.js';
 
 export const radar = Router();
 // The team's own raw clips come in here too, without a save (routes/footage.js).
@@ -288,7 +289,7 @@ radar.get('/radar/tensions', requireUser, (req, res) => {
   // While a new grouping runs (or if it failed), the last finished one stays on screen.
   const shown = last?.status === 'done' ? last : one(`SELECT * FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
   const list = shown ? all('SELECT * FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', shown.id, B()) : [];
-  const admin = req.user.role === 'admin';
+  const admin = canApprove(req);
   res.send(page(req, 'Tensions', html`
     ${flash(req)}
     ${pageHead({ title: 'Tensions', lead: "Claude groups the saves into lived problems that keep coming back. The sprint's Core Message starts from one of them.",
@@ -746,7 +747,7 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) return res.redirect('/radar');
-  if (req.user.role !== 'admin' && i.saved_by !== req.user.id) return res.status(403).send('Only Dumitru or the person who saved it can delete it.');
+  if (!canApprove(req) && i.saved_by !== req.user.id) return res.status(403).send('Only the brand\'s owner, an approver or the person who saved it can delete it.');
   const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? AND brand_id = ? ORDER BY id', id, B());
   const dir = packDir(id);
   tx(() => {

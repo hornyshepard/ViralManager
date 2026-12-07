@@ -19,6 +19,7 @@ import { PLAN_USD } from '../lib/parts.js';
 import { spawn } from '../lib/jobs.js';
 import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
+import { canApprove } from '../lib/brand-request.js';
 
 export const ideasRouter = Router();
 
@@ -75,7 +76,7 @@ function ideasPage(req, res) {
   const list = ideas.shown(rows, filter);
   const older = filter === 'active' ? rows.filter(r => r.older) : [];
   const showOld = req.query.older === '1';
-  const admin = req.user.role === 'admin';
+  const admin = canApprove(req);
   const undo = String(req.query.undo || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
   const concepts = filter === 'active' ? conceptProduction.conceptUnits() : [];
   const e = EMPTY[filter === 'active' && remix.autoOn() ? 'activeAuto' : filter];
@@ -111,7 +112,7 @@ ideasRouter.get('/units', (req, res) => res.redirect(301, `/ideas${req.url.slice
 // The older saves in one click, with Undo on the next page (lib/radar-archive.js: nothing is deleted).
 // Archiving them is one no for the batch (lib/taste.js), named by the first ones; Undo takes it back.
 ideasRouter.post('/ideas/archive-older', requireUser, (req, res) => {
-  if (req.user.role !== 'admin') return res.redirect('/ideas?err=Only Dumitru archives saves from here.');
+  if (!canApprove(req)) return res.redirect('/ideas?err=Only the brand\'s owner or an approver archives saves from here.');
   const rows = ideas.list().filter(r => r.older);
   const done = shelf.archive(rows.map(r => r.id), req.user.id);
   const names = rows.filter(r => done.includes(r.id)).map(r => r.title).filter(Boolean);
@@ -315,7 +316,7 @@ ideasRouter.get('/ideas/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const d = ideas.idea(req.params.id);
   if (!d) return next();
-  const admin = req.user.role === 'admin';
+  const admin = canApprove(req);
   const step = ideas.nextFor(d, { admin });
   const now = d.path.find(s => s.state === 'now');
   const tab = TABS.some(([k]) => k === req.query.tab) ? req.query.tab : TAB_OF[now?.key || 'results'];
