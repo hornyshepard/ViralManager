@@ -86,7 +86,9 @@
         // PLACEHOLDERS, empty until the TikTok portal gives a signature for https://media-staging.vetto.world/pub/:
         // then set the path (/pub/tiktok<code>.txt) and its body here. While the path is empty no signature file is served.
         "TIKTOK_PREFIX_SIG_PATH": "",
-        "TIKTOK_PREFIX_SIG": ""
+        "TIKTOK_PREFIX_SIG": "",
+        // Inbox: a send lands in the TikTok drafts of the chosen account(s). "direct" waits for video.publish (VET-7).
+        "POSTING_MODE": "inbox"
       },
       // The binding the engine's email goes through (src/mail-relay.js). It may only send as login@mail.vetto.world,
       // the domain onboarded with `wrangler email sending enable mail.vetto.world`.
