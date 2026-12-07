@@ -5,7 +5,7 @@
 export const PAGES = {
   hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/login', '/join/:token', '/account', '/help', '/admin/users', '/admin/people', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy', '/legal/privacy.html',
     '/legal/terms', '/legal/terms.html', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
-    '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
+    '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/auth/instagram/start', '/auth/instagram/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour',
     '/onboarding/brand.json', '/onboarding/new-brand', '/onboarding/scan', '/onboarding/scan/:id.json', '/light', '/flows', '/flows/:id', '/flows/api/:id'], // Vetto light (routes/flows.js)
   core: ['/core', '/core/scan', '/core/test', '/core/steps', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
@@ -66,7 +66,7 @@ export const TYPES = {
 };
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
-  '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
+  '/auth/tiktok/start', '/auth/tiktok/callback', '/auth/instagram/start', '/auth/instagram/callback', '/connect/instagram/disconnect', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
   '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/onboarding/tour.json', '/onboarding/tour', '/onboarding/brand.json', '/onboarding/new-brand', '/onboarding/scan', '/onboarding/scan/:id.json',
   '/publications/:id', '/flows/api/:id'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).

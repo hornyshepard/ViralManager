@@ -52,6 +52,11 @@ export const config = {
     appId: env.TIKTOK_BIZ_APP_ID || '',
     appSecret: env.TIKTOK_BIZ_APP_SECRET || '',
   },
+  // Instagram API with Instagram Login (lib/instagram.js): the Meta app's Instagram app id and secret.
+  instagram: {
+    appId: env.INSTAGRAM_APP_ID || '',
+    appSecret: env.INSTAGRAM_APP_SECRET || '',
+  },
   claude: {
     apiKey: env.ANTHROPIC_API_KEY || '',
     model: env.CLAUDE_MODEL || 'claude-sonnet-5',
@@ -74,4 +79,5 @@ export const modes = {
 };
 
 export const redirectUri = () => `${config.baseUrl}/auth/tiktok/callback`;
+export const instagramRedirectUri = () => `${config.baseUrl}/auth/instagram/callback`;
 export const bizRedirectUri = kind => `${config.baseUrl}/connections/${kind.replace('_', '-')}/callback`;

@@ -45,7 +45,7 @@ const BY_SPACE = {
     'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'brand_targets', 'experiments', 'experiment_arms', 'experiment_days'],
   stage: ['campaigns', 'campaign_steps', 'ad_suggestions', 'ad_launches', 'drops', 'reservations', 'store_reads', 'store_audits', 'store_choices',
     'boost_tests', 'boost_test_reads'],
-  atlas: ['social_accounts', 'tiktok_accounts', 'social_account_picks', 'brand_connections'],
+  atlas: ['social_accounts', 'tiktok_accounts', 'instagram_accounts', 'social_account_picks', 'brand_connections'],
 };
 export const TABLE_SPACE = Object.fromEntries(Object.entries(BY_SPACE).flatMap(([s, ts]) => ts.map(t => [t, s])));
 

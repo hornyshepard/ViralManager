@@ -43,7 +43,14 @@
   "env": {
     "staging": {
       "name": "vetto-engine-staging",
-      "routes": [{ "pattern": "staging.vetto.world", "custom_domain": true }],
+      // media-staging.vetto.world is the public media host (src/media-host.js): Instagram and TikTok pull video and slides
+      // from it, outside Access (no Access application may cover it).
+      "routes": [
+        { "pattern": "staging.vetto.world", "custom_domain": true },
+        { "pattern": "media-staging.vetto.world", "custom_domain": true }
+      ],
+      // The bucket the Worker serves media from; the engine writes it under PUB_PREFIX. The same bucket as R2_BUCKET below.
+      "r2_buckets": [{ "binding": "PUB_FILES", "bucket_name": "vetto-staging" }],
       "containers": [
         {
           "class_name": "VettoEngine",
@@ -65,7 +72,16 @@
         "ENGINE_CAP_200_MOVE": "on",
         "EMAIL_FROM": "Vetto <login@mail.vetto.world>",
         // Email goes out through Cloudflare Email Sending (src/mail-relay.js), not Resend: no EMAIL_API_KEY needed.
-        "EMAIL_VIA": "cloudflare"
+        "EMAIL_VIA": "cloudflare",
+        // The host the Worker answers itself; the engine reads PUBLIC_MEDIA_BASE to build the media URLs it gives Instagram and TikTok.
+        "PUBLIC_MEDIA_HOST": "media-staging.vetto.world",
+        "PUBLIC_MEDIA_BASE": "https://media-staging.vetto.world",
+        // Where the brand folders sit in the bucket: media and per-send manifests are at <prefix><brand_id>/uploads/.
+        "PUB_PREFIX": "brands/",
+        // PLACEHOLDERS, empty until the TikTok portal gives a signature for https://media-staging.vetto.world/pub/:
+        // then set the path (/pub/tiktok<code>.txt) and its body here. While the path is empty no signature file is served.
+        "TIKTOK_PREFIX_SIG_PATH": "",
+        "TIKTOK_PREFIX_SIG": ""
       },
       // The binding the engine's email goes through (src/mail-relay.js). It may only send as login@mail.vetto.world,
       // the domain onboarded with `wrangler email sending enable mail.vetto.world`.

@@ -92,16 +92,16 @@ cd cloudflare
 npx wrangler deploy --env dev          # from the dev branch only
 ```
 
-### Public media host (`media.vetto.world`, dev only)
+### Public media host (`media.vetto.world` on dev, `media-staging.vetto.world` on staging)
 
 TikTok's inbox photo post pulls each slide from a public URL whose prefix is verified in the TikTok portal (`PULL_FROM_URL`). The dev Worker answers that host itself, before the container (`cloudflare/src/media-host.js`):
 
-- `/pub/<public_id>/<token>/<n>.jpg`: one slide of one send. The engine writes a manifest per send (`uploads/pub/<public_id>.json`: the token's sha256, the expiry, the file names). The Worker reads it and the slide from R2 (`PUB_FILES`, bucket `vetto-dev`), checks the token hash, the expiry (2 hours) and the file name, and answers `image/jpeg` with `no-store`. Any failure is `404 Not found`. The token is never stored, only its hash.
+- `/pub/<brand_id>/<public_id>/<token>/<n>.jpg` or `.mp4`: one slide or one video of one send (Instagram and TikTok pull video by URL). The engine writes a manifest per send (`uploads/pub/<public_id>.json`: the token's sha256, the expiry, the file names). The Worker reads it and the slide from R2 (`PUB_FILES`, bucket `vetto-dev`), checks the token hash, the expiry (2 hours) and the file name, and answers `image/jpeg` or `video/mp4` with `no-store`. A `.mp4` also answers `Range` requests (`206` with `Content-Range`, `416` past the end, `Accept-Ranges: bytes`, `HEAD` gives the size), because the platforms read video in parts. The file named in the manifest must match the extension of the URL. Any failure is `404 Not found`. The token is never stored, only its hash.
 - The TikTok signature file at `TIKTOK_PREFIX_SIG_PATH`, for the URL prefix check.
 - `/legal/*`: forwarded to the engine (the privacy and terms pages the TikTok portal names).
 - Anything else on the host: 404. The app itself is never reachable there.
 
-Vars, in `env.dev` only (`cloudflare/wrangler.jsonc`): `PUBLIC_MEDIA_HOST`, `PUBLIC_MEDIA_BASE` (the engine reads it too), `PUB_PREFIX`, `TIKTOK_PREFIX_SIG_PATH`, `TIKTOK_PREFIX_SIG`, `POSTING_MODE` (`off` until the first test send; `inbox` turns sending on) and `TIKTOK_SCOPES`. Staging and production have none of them.
+Vars, in `env.dev` and `env.staging` (`cloudflare/wrangler.jsonc`; the staging host is `media-staging.vetto.world`, bucket `vetto-staging`): `PUBLIC_MEDIA_HOST`, `PUBLIC_MEDIA_BASE` (the engine reads it too), `PUB_PREFIX`, `TIKTOK_PREFIX_SIG_PATH`, `TIKTOK_PREFIX_SIG`, `POSTING_MODE` (`off` until the first test send; `inbox` turns sending on) and `TIKTOK_SCOPES`. Production has none of them (and no `PUB_FILES` bucket binding). On staging `TIKTOK_PREFIX_SIG_PATH` and `TIKTOK_PREFIX_SIG` are empty placeholders until the TikTok portal gives a signature for `https://media-staging.vetto.world/pub/`; `POSTING_MODE` and `TIKTOK_SCOPES` are not set there.
 
 Manual steps (not done by code):
 1. Remove the custom domain `media.vetto.world` from the Reel Mill Worker `reelmill-preview` (Workers, Settings, Domains & Routes).
@@ -111,6 +111,12 @@ Manual steps (not done by code):
 5. In the TikTok portal (sandbox app): add the dev redirect URI `https://vetto-engine-dev.jetskibay.workers.dev/auth/tiktok/callback` and the sandbox target users.
 6. Paste `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET` (`wrangler secret put … --env dev`), after `ENGINE_SECRET_KEY`: with posting on, the engine refuses to store TikTok tokens or send without it.
 7. Connect TikTok on dev, then set `POSTING_MODE` to `inbox` (a one-line PR to `dev`) and send one carousel to the test account's inbox.
+
+Staging media host, manual steps (not done by code):
+1. Deploy staging (merge into `main`). The custom domain route attaches `media-staging.vetto.world` and makes its DNS record.
+2. Check that **no Access application covers `media-staging.vetto.world`**: the applications `vetto-engine-staging` and `vetto-engine-staging public` name `staging.vetto.world` and the workers.dev host only, so check that no wildcard or a "whole zone" rule reaches the new host. Instagram and TikTok cannot sign in.
+3. Smoke test: `/` gives 404, `/pub/1/pub_0000000000000000/<64 zeros>/0.mp4` gives 404, `/legal/privacy.html` gives 200.
+4. For TikTok: in the portal (URL properties) verify `https://media-staging.vetto.world/pub/`, put the signature file path and body in `TIKTOK_PREFIX_SIG_PATH` and `TIKTOK_PREFIX_SIG` of `env.staging`, and deploy.
 
 ## Secrets
 
@@ -139,6 +145,7 @@ A running container keeps the values it started with. After a `wrangler secret p
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | never | yes | Staging must never post to TikTok. |
 | `TIKTOK_BIZ_APP_ID`, `TIKTOK_BIZ_APP_SECRET` | later | yes | The TikTok for Business developer app (one app for ads and organic). Brand owners connect their accounts on `/tiktok` with it. Without both, the connect buttons run in demo mode. Staging can use its own app, or none (demo). |
 | `TIKTOK_REQUEST_STATS` | never | `1`, once TikTok approves `user.info.stats` | Optional flag, not a secret. Asks for the followers scope at TikTok sign-in. Leave it unset until the approval: an unapproved scope can make every sign-in fail. Each account signs in again after it is set. Ignored when `TIKTOK_SCOPES` is set. |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | yes, once the Meta app is made (system/INSTAGRAM.md) | later | The Instagram app of the Meta app (Instagram API with Instagram Login). Without both, the Instagram card on the Connect page says which is missing and nothing is connected. Staging needs `ENGINE_SECRET_KEY` set too: with it unset the tokens would be stored in clear. |
 | `ENGINE_TIKTOK_ADS_TOKEN` | never | when the team says so | The TikTok Ads developer app's access token: the Launch buttons on the Ad plan page create, turn on and pause paid campaigns (system/TIKTOK-ADS.md section 10). Staging must never spend. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes | yes | The R2 key for this environment's bucket only (R2 → Manage API tokens → Create User API Token, Object Read & Write). The container does not start without them. |
 
@@ -168,12 +175,14 @@ Access asks for a one-time email code before anyone reaches the app. These paths
 | `/legal/*` | TikTok's app review, the drop pages | none, public text |
 | `media.vetto.world /pub/*` (dev only) | TikTok pulling the slides of an inbox send | a per-send token, checked against its hash, that expires after 2 hours |
 | `media.vetto.world /legal/*` (dev only) | TikTok's app review | none, public text |
+| `media-staging.vetto.world /pub/*` (staging) | Instagram and TikTok pulling the video and slides of a send | the same per-send token and 2 hour expiry. The whole host must stay outside Access |
+| `media-staging.vetto.world /legal/*` (staging) | the TikTok portal's check | none, public text |
 | `/tiktokPUYffIZpmVRCFhi4HdKjqRoN5cS99Nyf.txt` | TikTok's domain check (`engine/verify/`) | none |
 | `/welcome` | visitors of the landing page | none |
 | `/static/*` | every public page above (styles, scripts, fonts, logo) | none, no user data |
 | `/health` | the deploy workflow's check | counts only |
 
-The TikTok login callback (`https://vetto.world/auth/tiktok/callback` in TikTok's developer portal) needs no bypass: it returns to a team member's browser, which already passed Access.
+The TikTok login callback (`https://vetto.world/auth/tiktok/callback` in TikTok's developer portal) needs no bypass: it returns to a team member's browser, which already passed Access. The same holds for the Instagram callback (`/auth/instagram/callback`, system/INSTAGRAM.md): no new public path. Meta never calls the app; it only sends the person's browser back.
 
 Both environments are set up (28 Oct 2026), all in the account's Zero Trust, Access. Each application covers the vetto.world host and the workers.dev one:
 - applications `vetto-engine-staging` and `vetto-engine`: the whole host, login with One-time PIN only, 24 hour session, policy `vetto-team`;
