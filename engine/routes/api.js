@@ -22,6 +22,8 @@
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
+// Design MCP (lib/design-questions.js, 7 Dec 2026): the tap-only questions an agent asks about a web page, free.
+//   GET  /api/v1/design/questions         the questions: each with its why and options to tap, a text always optional
 // Lens, read-only (lib/lens-api.js, 2 Dec 2026): what the brand's audience already sees, in short answers with their evidence.
 //   GET  /api/v1/lens                     what Lens has and the save in focus
 //   GET  /api/v1/lens/trends              the radar's TikTok videos, best score first (?limit)
@@ -60,6 +62,7 @@ import * as stages from '../lib/stages.js';
 import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
 import * as lens from '../lib/lens-api.js';
+import { designQuestions } from '../lib/design-questions.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
@@ -294,6 +297,9 @@ apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
     then: 'After the marks, POST /api/v1/scan/:id/update has Vetto write what it found again without what was vetoed.' });
 }));
 apiRouter.post('/api/v1/scan/:id/update', wrap((req, res) => ok(res, { scan: scanOut(scans.rewrite(req.params.id, B())) })));
+
+// ---------------------------------------------------------------- Design MCP (lib/design-questions.js)
+apiRouter.get('/api/v1/design/questions', wrap((req, res) => ok(res, { questions: designQuestions() })));
 
 // ---------------------------------------------------------------- Lens, read-only (lib/lens-api.js)
 apiRouter.get('/api/v1/lens', wrap((req, res) => ok(res, lens.overview())));
