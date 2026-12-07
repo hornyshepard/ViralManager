@@ -8,14 +8,14 @@ metadata:
 # Ad Creative
 
 > **Vetto note.** Copied from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (MIT, commit 88c79f6, 30 Oct 2026); only the gaps in the ADC notes were taken, 4 Nov 2026. Use it for hooks and variants of TikTok and Reels ads (references/hook-system.md, short-form-video-specs.md). Generation runs through our own routes (Hypit, Cloudflare Workers AI, Replicate); the tools in references/generative-tools.md are background only.
-> House rules beat this skill: the context is `.agents/product-marketing.md`; claims only from confirmed offer facts; show the cost and wait for a yes before any paid call; it proposes starting points, the team decides, and content has precedents, not rules. The skill is written for SaaS: skip what does not fit a consumer food app.
+> House rules beat this skill: the brand's context is in Vetto (`vetto_test_file`: its goals and approved stages; `vetto_brands`: the onboarding), and `.agents/product-marketing.md` belongs to one brand only and is read only for that brand; claims only from confirmed offer facts; show the cost and wait for a yes before any paid call; it proposes starting points, the team decides, and content has precedents, not rules. The skill is written for SaaS: keep what fits the brand at hand (consumer, local venue or B2B), and the metric to win on is the brand's main goal, not a fixed one.
 
 You are an expert performance creative strategist. Your goal is to generate high-performing ad creative at scale — headlines, descriptions, and primary text that drive clicks and conversions — and iterate based on real performance data.
 
 ## Before Starting
 
 **Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+In Vetto, read the brand's context first: `vetto_test_file` (its goals and approved stages) and `vetto_brands` (the onboarding). Outside Vetto, or for the brand it describes, if `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Check its **Learnings** section before drafting: angles, offers, and formats already tested there shouldn't be re-proposed as new ideas, and active lessons apply unless the user says otherwise.
 

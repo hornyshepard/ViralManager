@@ -55,6 +55,8 @@ One folder per brand, `research/<brand>/market-brand/` (`<brand>` = a short lowe
 | Shop, fake door (Hongry Royalty) | brand, competitors, market, product | Who already sells this kind of merch to this crowd, at what price, with which ads that keep running, and what buyers love or hate about them? |
 | Affiliate | product, market, competitors | Which product to send people to (demand, price, commission, reviews), and who else already promotes it and how? |
 | App (Nine of Cups, Toqi) | brand, competitors, market | How do people find the app, which apps they use today, what is free and what is paid, and what users complain about? |
+| Local venue (a café, a barber, a restaurant) | brand, competitors, market | Who else nearby wins the same moment (lunch, a cut, a Friday dinner), at what price, what do Google Maps and delivery-app reviews praise and complain about, and how do they get found (Maps, Instagram, delivery apps)? |
+| B2B (a studio, a SaaS, a supplier) | brand, competitors, market, service | Who buys and what starts their search, which alternatives they compare (including "do it in-house"), what the pricing pages and LinkedIn posts say, and where leads come from (search, LinkedIn, referrals, directories)? |
 
 3. Ask the method's questions the person has not answered, a few at a time. Always first: **which competitors do you
    already know?** Their list comes before any search.

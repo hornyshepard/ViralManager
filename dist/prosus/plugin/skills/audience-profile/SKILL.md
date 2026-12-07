@@ -5,12 +5,16 @@ description: Turn a Vetto test's approved research (both directions - market and
 
 # Audience profile
 
-> **Vetto note.** Written 26 Nov 2026 for the three tests, all judged on ROAS. Built from
+> **Vetto note.** Written 26 Nov 2026 for the three tests; made brand-generic 7 Dec 2026 (phase 3): the outcome is
+> the brand's own main goal (`vetto_scoreboard`, `vetto_test_file`), whatever it counts. Built from
 > [phuryn/pm-skills](https://github.com/phuryn/pm-skills) (MIT, © 2026 Pawel Huryn): market-segments,
 > beachhead-segment (Moore's four tests), value-proposition (the 6-part template by Paweł Huryn and Aatir Abdul Rauf),
 > positioning-ideas, brainstorm-experiments-new (Savoia's XYZ hypothesis), strategy-red-team and
-> prioritize-assumptions, all rewritten for small consumer brands and one ROAS number. Their B2B parts (ICP, deal
-> size, 60% market share, 90-day sales plans) were left out.
+> prioritize-assumptions, rewritten for small brands of any kind: consumer brands, local venues (a café, a barber,
+> a restaurant) and B2B (a studio, a SaaS, a supplier). For B2B a segment is a buyer in a company in a situation (role,
+> company size, the trigger that starts a search), and the outcome is usually a lead or a booked call; for a local
+> venue it is a visit, an order or a review. The heavy B2B sales parts (deal size, 60% market share, 90-day sales
+> plans) stay out.
 > House rules beat this skill: the team decides and can always veto; the owner's own words in the onboarding ("Why
 > you") outrank any proposal; Vetto never invents a brand identity; messages borrow a competitor's mechanism, never
 > its words; talk to the person in their language, save in English.
@@ -120,8 +124,9 @@ Every idea is an angle the content stage can make and the experiment can count:
   its words;
 - `hook`: our own first line, as a draft;
 - `hypothesis`: the XYZ form on the test's own outcome: "At least X% of Y will Z", where Y is the chosen segment
-  reached by the ad and Z is the test's outcome (a Buy with an email for the shop, a click to the partner for
-  affiliate, a Start Plus tap for the app). Pick X from what the research supports and say it is a guess to test;
+  reached by the ad and Z is the outcome of the brand's main goal (read it with `vetto_test_file`: a Buy with an
+  email for a shop, a click to the partner for affiliate, a sign-up for an app, a booked call for B2B, an order or a
+  visit for a local venue). Pick X from what the research supports and say it is a guess to test;
 - `arm`: which A/B arm it could be (A, B), so the content stage can link it to `vetto_add_arm`.
 
 Two angles that differ in one thing make a clean A/B (the `ab-testing` skill sizes it: 1,000 impressions per arm,
