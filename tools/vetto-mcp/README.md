@@ -69,7 +69,7 @@ Claude: vetto_decide { stage: "research", verdict: "approved" }
 ...
 You:    Run two ads, price vs taste, $5 a day each.
 Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put in the ads
-        every evening: vetto_save_day per arm; vetto_scoreboard → ROAS and the A/B call
+        every evening: vetto_save_day per arm; vetto_scoreboard → the main goal against its target, then ROAS and the A/B call
 ```
 
 ## The tools
@@ -95,7 +95,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
-| `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; ROAS of every experiment of every brand |
+| `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
 
 ## Money and limits
