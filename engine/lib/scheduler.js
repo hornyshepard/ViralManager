@@ -1,4 +1,4 @@
-// Recurring work while the app is running: TikTok metrics every 6 hours, tensions on Monday mornings,
+// Recurring work while the app is running: scheduled TikTok posts sent when due (every minute), TikTok metrics every 6 hours, tensions on Monday mornings,
 // a daily database backup, old login codes and sessions cleared, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
 // The brand's work (metrics, tensions) runs for each live brand in turn, inside it, with its own record of when it last
 // ran (brand_settings); the machine's own work (knowledge base, sign-in clean-up, backup) runs once, with no brand.
@@ -155,8 +155,19 @@ async function brandWork(now, deps = {}) {
   }
 }
 
+// The due posts (lib/publish.js sendDue): scheduled TikTok posts whose time has come are sent, and rows stuck or very late are
+// given up. Every tick runs it, and start() also runs it every minute, so a post goes out within a minute of its time (and
+// of the container waking for it, cloudflare/src/due.js). The claim in sendDue makes a second run skip what the first took.
+export async function sendDuePosts(now = new Date(), deps = {}) {
+  const publish = deps.publish || await import('./publish.js');
+  const r = await publish.sendDue({ now: () => now.getTime(), ...deps.send });
+  if (r.sent || r.stuck || r.late) log('due posts: sent', r.sent, 'of', r.due, r.stuck ? `, ${r.stuck} stuck` : '', r.late ? `, ${r.late} late` : '');
+  return r;
+}
+
 async function machineWork(now, deps = {}) {
   const ms = now.getTime();
+  try { await sendDuePosts(now, deps); } catch (e) { log('due posts failed:', e.message); }
   // the TikTok dashboard (organic and paid), every 6 hours: one timer for the machine, each brand pulled in turn
   if (ms - Number(get('last_dashboard_pull') || 0) >= 6 * HOUR) {
     set('last_dashboard_pull', String(ms));
@@ -198,4 +209,8 @@ export function start() {
   const safeTick = () => tick().catch(e => log('tick failed:', e.message));
   setTimeout(safeTick, 20 * 1000).unref();
   setInterval(safeTick, 15 * 60 * 1000).unref();
+  // The due posts have their own, shorter clock: a post is not left waiting for the 15-minute tick.
+  const safeDue = () => sendDuePosts().catch(e => log('due posts failed:', e.message));
+  setTimeout(safeDue, 5 * 1000).unref();
+  setInterval(safeDue, 60 * 1000).unref();
 }

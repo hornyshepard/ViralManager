@@ -38,10 +38,12 @@ const insertPub = (productionId, accountId, status = 'sending') => run(
    VALUES (1, ?, ?, ?, 'inbox', ?, 't', 'd', 0, 'x', 1)`, crypto.randomUUID(), productionId, accountId, status);
 const code = fn => { try { fn(); } catch (e) { if (!e.status) throw e; return e.status; } return null; };
 
-test('posting is off unless POSTING_MODE is exactly inbox', () => {
-  for (const v of [undefined, 'off', 'direct', 'INBOX']) { mode(v); assert.equal(pub.postingMode(), 'off', String(v)); }
+test('posting is off unless POSTING_MODE is exactly inbox or direct', () => {
+  for (const v of [undefined, 'off', 'INBOX', 'Direct', 'on']) { mode(v); assert.equal(pub.postingMode(), 'off', String(v)); }
   mode('inbox');
   assert.equal(pub.postingMode(), 'inbox');
+  mode('direct');
+  assert.equal(pub.postingMode(), 'direct');
   mode(undefined);
 });
 

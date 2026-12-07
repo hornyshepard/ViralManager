@@ -26,7 +26,13 @@ export function status() {
   // character_swaps is made by lib/character-swap.js, which the routes load; a bare import of this file may not have it.
   let swaps = 0;
   try { swaps = one(`SELECT count(*) AS n FROM character_swaps /* every brand */ WHERE status IN ('running', 'preparing')`).n; } catch { /* no table yet */ }
+  // A TikTok post going out, or due within 10 minutes (lib/publish.js): the container must not sleep under it.
+  let posts = 0;
+  try {
+    posts = one(`SELECT count(*) AS n FROM publications /* every brand */ WHERE status = 'sending' OR (status = 'scheduled' AND scheduled_for <= ?)`,
+      new Date(Date.now() + 10 * 60000).toISOString().replace('T', ' ').slice(0, 19)).n;
+  } catch { /* no table yet */ }
   const jobs = inFlight();
   const processes = children();
-  return { ok: true, busy: Boolean(jobs || productions || swaps || processes), jobs, productions, swaps, processes };
+  return { ok: true, busy: Boolean(jobs || productions || swaps || processes || posts), jobs, productions, swaps, processes, posts };
 }

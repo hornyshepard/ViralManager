@@ -54,6 +54,8 @@ link "$HYPIT/.hypit/results" hypit/results
 link "$HYPIT/assets" hypit/assets
 # A single file: the link points into the mount whether the file exists there yet or not.
 mkdir -p "$FILES/data" && ln -sf "$FILES/data/winning-ads.json" "$DATA/winning-ads.json"
+# When the next scheduled post is due: the Worker reads it from the bucket to decide whether to wake the engine (src/due.js).
+ln -sf "$FILES/data/next-due.json" "$DATA/next-due.json"
 
 # 2. The database. Litestream's copy lives in the bucket folder named in files/db-replica (db/engine.db until the
 # first import). A first start (empty bucket) begins with a new database, which the engine seeds.

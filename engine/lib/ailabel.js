@@ -7,14 +7,10 @@
 // uploaded with "Made with AI".
 // Two ways out: a finished production from its own page (routes/posting.js), and a sprint variant from its posting kit
 // (routes/sprints.js). Either goes to the TikTok account a person picks (lib/tiktok-accounts.js).
-import path from 'node:path';
-import { brandFileForRead } from './brand-files.js';
 import { one, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
-import * as ledger from './ledger.js';
 import { localTime } from './html.js';
 import * as production from './production.js';
-import * as tiktok from './tiktok.js';
 import * as accounts from './tiktok-accounts.js';
 import { aiOf } from './ads.js';
 import { recordOverride } from './overrides.js';
@@ -74,12 +70,10 @@ export async function sendProduction(id, { tick = false, userId = null, accountI
   const ai = isAi(p);
   const account = accounts.chosen(accountId, userId);
   try {
-    const pid = await tiktok.uploadDraft(brandFileForRead('uploads', path.basename(file.file)), file.mime, p.title, account);
-    accounts.recordSend('productions', p.id, { publishId: pid, accountId: account.id, userId });
-    if (ai) record('productions', p.id, userId, tick);
-    ledger.record({ userId }, { kind: 'decide', action: 'send', subject: { type: 'production', id: p.id }, dedupeKey: `productions:${p.id}:send:${pid}`,
-      payload: { channel: 'tiktok_inbox', publish_id: pid, account_id: account.id ?? null } });
-    return { pid, account, warning: warning(ai, tick) };
+    // Through the queue (lib/publish.js): the draft is a row of the account, sent at once, so it shows in "Coming up". The row
+    // records the AI tick and the ledger event. Imported here, not above: publish.js imports this file.
+    const row = await (await import('./publish.js')).sendVideoDraft(p.id, { userId, accountId: account.id, tick });
+    return { pid: row.publish_id, account, warning: warning(ai, tick) };
   } catch (e) {
     run('UPDATE productions SET publish_error = ? WHERE id = ? AND brand_id = ?', e.message, p.id, B());
     throw e;

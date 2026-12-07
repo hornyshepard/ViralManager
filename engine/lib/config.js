@@ -9,10 +9,14 @@ const envFile = process.env.ENGINE_ENV_FILE || path.join(ROOT, '.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 // The Login Kit scopes asked at sign-in. user.info.stats (followers) is asked only with TIKTOK_REQUEST_STATS=1, once the app
-// is approved for it: an unapproved scope can make every sign-in fail. TIKTOK_SCOPES, when set, is used as it is.
+// is approved for it: an unapproved scope can make every sign-in fail. TIKTOK_SCOPES, when set, is used as it is, except
+// video.publish: it is asked only when POSTING_MODE=direct (a direct post is the only thing that needs it).
 export function tiktokScopes(e) {
   const base = (e.TIKTOK_SCOPES || 'user.info.basic,video.list,video.upload').replace(/\s/g, '');
-  return e.TIKTOK_REQUEST_STATS === '1' && !e.TIKTOK_SCOPES && !base.includes('user.info.stats') ? base.replace('user.info.basic', 'user.info.basic,user.info.stats') : base;
+  const withStats = e.TIKTOK_REQUEST_STATS === '1' && !e.TIKTOK_SCOPES && !base.includes('user.info.stats') ? base.replace('user.info.basic', 'user.info.basic,user.info.stats') : base;
+  const list = withStats.split(',').filter(s => s && s !== 'video.publish');
+  if (e.POSTING_MODE === 'direct') list.push('video.publish');
+  return list.join(',');
 }
 
 export const DATA_DIR = path.resolve(process.env.ENGINE_DATA_DIR || path.join(ROOT, 'data'));
