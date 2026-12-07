@@ -33,7 +33,7 @@ function start(DATA, { signal } = {}) {
   let KEY = keyOf();
   const fresh = () => (DATA.kind === 'account'
     ? { name: DATA.name || '', photo: DATA.photo || '' }
-    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {}, needs: {}, scan: null, foundOff: {} });
+    : { name: DATA.name || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null, answers: DATA.answers || {}, fixes: DATA.fixes || {}, needs: {}, scan: null, foundOff: {}, plan: {}, way: '' });
   let D = (() => { if (DATA.inPlace && !DATA.id) return fresh(); try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') || fresh(); } catch (e) { return fresh(); } })();
   const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* a private window: this page only */ } };
   const forget = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing kept */ } };
@@ -78,7 +78,14 @@ function start(DATA, { signal } = {}) {
   const QSTEP = (q) => `q-${q.key}`;
   const qOf = (step) => QS.find((q) => QSTEP(q) === step);
   const ans = (key) => ((D.answers || {})[key]) || { pick: [], text: '' };
-  const textShown = (q, a) => !!q.text && (!q.text.when || (a.pick || []).includes(q.text.when));
+  // when: one option or a list of them (lib/onboarding.js)
+  const whenOn = (when, pick) => !when || [].concat(when).some((w) => (pick || []).includes(w));
+  const textShown = (q, a) => !!q.text && whenOn(q.text.when, a.pick);
+  // the questions branch (phase 3, PR E): one with show is asked only when an earlier answer picked one of show.any
+  const shownQ = (q) => !q.show || [].concat(q.show).some((c) => (ans(c.q).pick || []).some((k) => c.any.includes(k)));
+  const askedQs = () => QS.filter(shownQ);
+  const nextQ = (q) => { const i = QS.indexOf(q); return QS.slice(i + 1).find(shownQ) || null; };
+  const prevQ = (q) => { const i = QS.indexOf(q); return QS.slice(0, i).reverse().find(shownQ) || null; };
   const answered = (q) => { const a = ans(q.key); return (a.pick || []).length > 0 || !!(textShown(q, a) && (a.text || '').trim()); };
 
   const STEPS = {
@@ -127,7 +134,7 @@ function start(DATA, { signal } = {}) {
     // What we understood (piece 1c): the answers said back as six plain lines (the server writes them, lib/onboarding.js
     // understood); a line that is off gets "Not right", and the person writes it their way, or goes back to the answer.
     understood() {
-      const last = QS.length ? QSTEP(QS[QS.length - 1]) : 'logo';
+      const shown = askedQs(), last = shown.length ? QSTEP(shown[shown.length - 1]) : 'logo';
       return `${back('Back', `data-go="${last}"`)}${rail('understood')}<h1>What we understood</h1>
         <p class="onb-line">From your answers. If a line is off, tap <b>Not right</b> and write it your way.</p>
         <ul class="onb-sum onb-und" id="onb-und" aria-live="polite"><li class="empty"><span>Reading your answers…</span></li></ul>
@@ -138,10 +145,11 @@ function start(DATA, { signal } = {}) {
     // What we found (25 Nov 2026): what the brand's website and accounts already show, while the scan runs and after
     found() {
       return `${back('Back', 'data-go="understood"')}${rail('found')}<h1>What we found</h1>
-        <p class="onb-line">On your website${(ans('have').pick || []).includes('social') ? ' and accounts' : ''}, public data only. If a line is off, tap <b>Not right</b>.</p>
+        <p class="onb-line">${haveNow().link ? `On your website${haveNow().accounts ? ' and accounts' : ''}` : 'On your accounts'}, public data only. If a line is off, tap <b>Not right</b>.</p>
         <p class="onb-line" id="onb-found-verdict" hidden></p>
         <ul class="onb-sum onb-und" id="onb-found" aria-live="polite"><li class="empty"><span>Looking…</span></li></ul>
         <p class="onb-hint" id="onb-found-more" aria-live="polite"></p>
+        <p class="onb-tip" id="onb-tip" hidden></p>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
         <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>
         <p class="onb-foot">Vetto keeps every source behind these lines. Nothing here changes your answers.</p>`;
@@ -152,15 +160,34 @@ function start(DATA, { signal } = {}) {
         <p class="onb-line">You don’t need all three. Tap one to change it.</p>
         <div class="onb-needs" id="onb-needs" role="list" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
-        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : 'Start from this')}</div></form>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>
         <p class="onb-foot">You can turn any of them on or off later.</p>`;
+    },
+    // What Vetto proposes (phase 3, PR E): the number to move, where it starts, the target, the last day and the two
+    // caps, each with its reason (lib/intake.js); the person keeps or changes each. They become the brand's first goal.
+    plan() {
+      return `${back('Back', 'data-go="needs"')}${rail('plan')}<h1>Your goal, and the money</h1>
+        <p class="onb-line">What Vetto proposes, and why. Change any number.</p>
+        <form class="onb-form" id="onb-f" novalidate><div id="onb-plan" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
+          <small class="onb-hint" id="onb-err" aria-live="polite"></small>
+          <div class="onb-acts">${primary('Continue', 'disabled')}</div></form>
+        <p class="onb-foot">The goal and both caps can change later: the goal on Signal, the caps on Stage → Spend.</p>`;
+    },
+    // 1 to 3 ways of working for that goal, each with why; one is picked
+    ways() {
+      return `${back('Back', 'data-go="plan"')}${rail('ways')}<h1>How we work on it</h1>
+        <p class="onb-line">Vetto proposes these for your goal. Pick one.</p>
+        <div class="onb-needs" id="onb-ways" role="radiogroup" aria-label="How we work on it" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
+        <small class="onb-hint" id="onb-err" aria-live="polite"></small>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : DATA.again ? 'Save' : 'Start from this', 'disabled')}</div></form>
+        <p class="onb-foot">You can change the way of working later.</p>`;
     },
   };
   // One question: why it is asked, its options (one, a few, or any; a lone option like "Not sure yet" stands alone), its
   // words (optional), then Continue, or Skip for now while nothing is given.
   function question(step) {
     const i = QS.findIndex((q) => QSTEP(q) === step), q = QS[i], a = ans(q.key), pick = a.pick || [];
-    const prev = i ? QSTEP(QS[i - 1]) : 'logo', one = q.max === 1, lb = uid('q');
+    const pq = prevQ(q), prev = pq ? QSTEP(pq) : 'logo', one = q.max === 1, lb = uid('q'), shown = askedQs();
     const opts = q.options.length ? `<div class="onb-opts" role="${one ? 'radiogroup' : 'group'}" aria-labelledby="${lb}">${q.options.map(([v, l]) => {
       const on = pick.includes(v), soft = (q.exclusive || []).includes(v) ? ' is-soft' : '';
       return one ? `<button type="button" class="onb-opt${soft}" role="radio" data-v="${esc(v)}" aria-checked="${on}" tabindex="${on || (!pick.length && v === q.options[0][0]) ? 0 : -1}">${esc(l)}</button>`
@@ -169,8 +196,8 @@ function start(DATA, { signal } = {}) {
     const words = t ? `<div data-q-text ${textShown(q, a) ? '' : 'hidden'}>${field(t.label, (t.long ? textarea({ name: 'text', value: a.text || '', placeholder: t.placeholder, rows: 3, max: t.max })
       : input({ name: 'text', value: a.text || '', placeholder: t.placeholder, max: t.max, spell: !t.link })) + adds, t.hint || '', { aside: q.options.length ? 'Optional' : '' })}</div>` : '';
     // a second field, shown with its own option (question 7: the accounts, with "Social accounts")
-    const m = q.more, more = m ? `<div data-q-more ${pick.includes(m.when) ? '' : 'hidden'}>${field(m.label, input({ name: 'more', value: a[m.key] || '', placeholder: m.placeholder, max: m.max, spell: false }), m.hint || '', { aside: 'Optional' })}</div>` : '';
-    return `${back('Back', `data-go="${prev}"`)}${rail(step)}<p class="onb-eyebrow">Question ${i + 1} of ${QS.length}</p>
+    const m = q.more, more = m ? `<div data-q-more ${whenOn(m.when, pick) ? '' : 'hidden'}>${field(m.label, input({ name: 'more', value: a[m.key] || '', placeholder: m.placeholder, max: m.max, spell: false }), m.hint || '', { aside: 'Optional' })}</div>` : '';
+    return `${back('Back', `data-go="${prev}"`)}${rail(step)}<p class="onb-eyebrow">${q.road ? 'First' : 'Then'} · question ${shown.indexOf(q) + 1} of ${shown.length}</p>
       <h1 id="${lb}">${esc(q.q)}</h1><p class="onb-line">Why we ask: ${esc(q.why)}</p>
       <form class="onb-form" id="onb-f" novalidate>${q.max > 1 ? `<span class="onb-label">Up to ${q.max}</span>` : ''}${opts}${words}${more}
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
@@ -179,8 +206,9 @@ function start(DATA, { signal } = {}) {
 
   // ---------- the brand scan (25 Nov 2026): the website and accounts of question 7, looked at in the background ----------
   const haveNow = () => { const h = ans('have'), p = h.pick || [];
-    return { link: p.includes('website') ? (h.text || '').trim() : '', accounts: p.includes('social') ? (h.accounts || '').trim() : '' }; };
-  const scanWanted = () => !!haveNow().link;
+    return { link: p.includes('website') || p.includes('app') ? (h.text || '').trim() : '', accounts: p.includes('social') ? (h.accounts || '').trim() : '' }; };
+  // a website, an app link, or only an Instagram or a TikTok is enough to look (phase 3, PR E)
+  const scanWanted = () => { const h = haveNow(); return !!(h.link || h.accounts); };
   // in place, the brand being set up is named (it is not the page's brand); it is made at the name, before question 7
   const preQ = () => (DATA.preview ? '?preview=1' : DATA.inPlace && DATA.id ? `?brand=${encodeURIComponent(DATA.id)}` : '');
   // Starts a scan when the website or the accounts changed since the last one (paid: the owner's tap). Resolves to D.scan.
@@ -270,7 +298,11 @@ function start(DATA, { signal } = {}) {
       const STATE = { start: 'Looking…', done: 'Done', error: 'Could not read' };
       let data = null, editing = null, off = [], timer = null, t0 = Date.now(), retried = false;
       const offOf = (k) => { const o = (D.foundOff || {})[k]; return o && typeof o === 'object' && !Array.isArray(o) ? { why: o.why || [], text: o.text || '' } : { why: [], text: '' }; };
+      // while it looks: a tip at a time, as a game shows while it loads (phase 3, PR E)
+      const tipEl = $('#onb-tip', card);
+      const tip = () => { if (!tipEl || !tipEl.isConnected) return; const n = Math.floor((Date.now() - t0) / 6000) % TIPS.length; tipEl.hidden = false; tipEl.textContent = `Tip: ${TIPS[n]}`; };
       const running = () => {
+        tip();
         const st = data.scan.stages || {};
         list.innerHTML = data.stages.map(([k, l]) => { const x = st[k];
           return `<li><b>${esc(l)}</b><span><small>${esc(x ? STATE[x.state] || x.state : 'Waiting')}</small></span></li>`; }).join('');
@@ -279,10 +311,11 @@ function start(DATA, { signal } = {}) {
       };
       const paint = () => {
         const f = data.found, sc = data.scan;
+        if (tipEl) tipEl.hidden = true;
         // how the brand seems to get customers, in a sentence or two (piece 3), when Vetto could write it
         verdict.textContent = f.verdict || ''; verdict.hidden = !f.verdict;
         if (sc.status !== 'done') {
-          list.innerHTML = `<li class="empty"><span>We could not read ${esc(sc.input || 'the website')}. Some sites keep robots out. Vetto starts from your answers.</span></li>`;
+          list.innerHTML = `<li class="empty"><span>We could not read ${esc(sc.input || 'your accounts')}. Some sites keep robots out. Vetto starts from your answers.</span></li>`;
           more.textContent = ''; return;
         }
         list.innerHTML = !f.lines.length ? '<li class="empty"><span>Your website does not show much from outside. Vetto starts from your answers.</span></li>'
@@ -355,20 +388,76 @@ function start(DATA, { signal } = {}) {
         .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.needs || []; states = j.states || []; paint(); }))
         .catch((e) => { box.innerHTML = ''; err.textContent = e.message; err.className = 'onb-hint is-error'; });
       $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return;
-        const picked = Object.fromEntries(rows.map((n) => [n.key, stateOf(n)]));
-        send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {}, needs: picked,
-          found: D.scan && /^\d+$/.test(String(D.scan.id)) ? { scan: D.scan.id, off: D.foundOff || {} } : null }, btn); };
+        D.needsPicked = Object.fromEntries(rows.map((n) => [n.key, stateOf(n)])); keep(); go('plan'); };
+    },
+    plan() {
+      const box = $('#onb-plan', card), btn = $('.onb-primary', card), err = $('#onb-err', card);
+      const say = (m) => { err.textContent = m; err.className = `onb-hint${m ? ' is-error' : ''}`; };
+      proposal().then((p) => {
+        const P = { ...planOf(p), ...(D.plan || {}) }, w = p.why;
+        const num = (name, label, why, o = {}) => field(label, `<input class="onb-input" type="${o.type || 'number'}" name="${name}" value="${esc(P[name] ?? '')}" ${o.type === 'date' ? `min="${esc(p.goal.from)}"` : 'min="0" step="any" inputmode="decimal"'} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''} aria-labelledby="{{lb}}">`, why);
+        box.innerHTML = `<div class="onb-field"><span class="onb-label">The number</span><p class="onb-plan-n"><b>${esc(p.goal.label)}</b></p><small class="onb-hint">${esc(w.metric)}</small></div>
+          ${num('baseline', `Where it is today, in ${p.goal.unit || p.goal.label}`, w.baseline, { placeholder: 'Not known yet' })}
+          ${num('target', 'The target', w.target)}
+          ${num('until', 'By', w.until, { type: 'date' })}
+          ${num('monthly_usd', 'Monthly cap for making the content, USD', w.monthly)}
+          ${num('ads_usd', 'Ads cap, USD a month', w.ads)}`;
+        const check = () => { const t = Number(P.target), m = Number(P.monthly_usd);
+          const bad = !(t > 0) ? 'The target is a number above 0.' : !P.until ? 'Pick the last day.' : !(m > 0) ? 'The monthly cap is above 0.' : !(Number(P.ads_usd) >= 0) ? 'The ads cap is 0 or more.' : '';
+          btn.disabled = !!bad; say(bad); };
+        $$('input', box).forEach((i) => (i.oninput = () => { P[i.name] = i.value; D.plan = { ...(D.plan || {}), [i.name]: i.value }; keep(); check(); }));
+        check();
+      }).catch((e) => { box.innerHTML = ''; say(e.message); });
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (!btn.disabled) go('ways'); };
+    },
+    ways() {
+      const box = $('#onb-ways', card), btn = $('.onb-primary', card), err = $('#onb-err', card);
+      let ways = [];
+      const paint = () => {
+        if (!ways.some((x) => x.key === D.way)) D.way = '';
+        box.innerHTML = ways.map((x, k) => `<button type="button" class="onb-need${D.way === x.key ? ' is-start' : ''}" role="radio" aria-checked="${D.way === x.key}" data-way="${esc(x.key)}">
+          <span class="onb-need-h"><b>${esc(x.label)}</b>${k === 0 ? '<i class="onb-state is-later">Best fit</i>' : ''}</span><small>${esc(x.why)}</small><span class="onb-need-what">${esc(x.line)}</span></button>`).join('');
+        btn.disabled = !D.way;
+        $$('[data-way]', box).forEach((b) => (b.onclick = () => { D.way = b.dataset.way; keep(); paint(); $(`[data-way="${D.way}"]`, box).focus(); }));
+      };
+      proposal().then((p) => { ways = p.ways || []; paint(); }).catch((e) => { box.innerHTML = ''; err.textContent = e.message; err.className = 'onb-hint is-error'; });
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return;
+        proposal().then((p) => { const P = { ...planOf(p), ...(D.plan || {}) }, n = (v) => (v === '' || v == null ? null : Number(v));
+          send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {}, needs: D.needsPicked || {},
+            found: D.scan && /^\d+$/.test(String(D.scan.id)) ? { scan: D.scan.id, off: D.foundOff || {} } : null,
+            goal: { ...p.goal, baseline: n(P.baseline), target: n(P.target), until: P.until },
+            caps: { monthly_usd: n(P.monthly_usd), ads_usd: n(P.ads_usd) }, way: D.way, ...(DATA.again ? { again: true } : {}) }, btn); }); };
     },
   };
+  // What Vetto proposes from the answers (POST /onboarding/proposal, free, nothing saved), once per set of answers
+  let PROP = null;
+  function proposal() {
+    const k = JSON.stringify(D.answers || {});
+    if (PROP && PROP.k === k) return PROP.p;
+    const p = fetch('/onboarding/proposal', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
+      .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); return j; }));
+    PROP = { k, p }; p.catch(() => { PROP = null; });
+    return p;
+  }
+  const planOf = (p) => ({ baseline: p.goal.baseline ?? '', target: p.goal.target, until: p.goal.until, monthly_usd: p.caps.monthly_usd, ads_usd: p.caps.ads_usd });
+  // the tips shown while the scan looks (a game's loading screen)
+  const TIPS = ['Every yes and every no you give is kept: Vetto learns your taste from them.',
+    'Nothing paid starts by itself until the owner gives a daily sum on Stage → Spend.',
+    'A save from TikTok or Instagram, sent with the iOS Shortcut, lands in Lens in seconds.',
+    'Vetto counts what happens through tracked links: taps, sign-ups, orders.',
+    'Two versions side by side beat one guess: experiments live on Signal.',
+    'The goal can change any time. Vetto keeps the old one, ended, not deleted.'];
   function wireQuestion(step) {
-    const i = QS.findIndex((q) => QSTEP(q) === step), q = QS[i], next = i < QS.length - 1 ? QSTEP(QS[i + 1]) : 'understood';
+    const i = QS.findIndex((q) => QSTEP(q) === step), q = QS[i];
+    // the next question this road asks, read when leaving: an answer here can bring one in or leave it out
+    const nextStep = () => { const n = nextQ(q); return n ? QSTEP(n) : 'understood'; };
     const f = $('#onb-f', card), btn = $('.onb-primary', f), err = $('#onb-err', card), box = $('[data-q-text]', f), t = box && $('[name=text]', box);
     const ex = q.exclusive || [];
     const save = (p) => { D.answers = { ...(D.answers || {}), [q.key]: { ...ans(q.key), ...p } }; keep(); btn.textContent = answered(q) ? 'Continue' : 'Skip for now'; };
     const say = (m) => { err.textContent = m; err.className = `onb-hint${m ? ' is-error' : ''}`; };
     const mbox = $('[data-q-more]', f), mt = mbox && $('[name=more]', mbox);
     const paint = (pick) => { $$('.onb-opt', f).forEach((b) => { const on = pick.includes(b.dataset.v); b.setAttribute(q.max === 1 ? 'aria-checked' : 'aria-pressed', String(on)); if (q.max === 1) b.tabIndex = on ? 0 : -1; });
-      if (box) box.hidden = !textShown(q, { pick }); if (mbox) mbox.hidden = !pick.includes(q.more.when); };
+      if (box) box.hidden = !textShown(q, { pick }); if (mbox) mbox.hidden = !whenOn(q.more.when, pick); };
     const toggle = (v) => {
       let pick = [...(ans(q.key).pick || [])];
       if (q.max === 1) pick = [v];
@@ -377,8 +466,8 @@ function start(DATA, { signal } = {}) {
       else { pick = pick.filter((x) => !ex.includes(x)); if (q.max && pick.length >= q.max) { say(`Up to ${q.max}. Unpick one first.`); return; } pick.push(v); }
       say(''); save({ pick }); paint(pick);
       // a field that has just appeared ("Something else", "Website") is where the words go next
-      if (t && q.text.when === v && pick.includes(v)) setTimeout(() => t.focus({ preventScroll: true }), 30);
-      else if (mt && q.more.when === v && pick.includes(v)) setTimeout(() => mt.focus({ preventScroll: true }), 30);
+      if (t && q.text.when && [].concat(q.text.when).includes(v) && pick.includes(v)) setTimeout(() => t.focus({ preventScroll: true }), 30);
+      else if (mt && [].concat(q.more.when).includes(v) && pick.includes(v)) setTimeout(() => mt.focus({ preventScroll: true }), 30);
     };
     $$('.onb-opt', f).forEach((b) => (b.onclick = () => toggle(b.dataset.v)));
     const group = $('[role=radiogroup]', f);
@@ -391,7 +480,7 @@ function start(DATA, { signal } = {}) {
     // "+ age", "+ job", "+ city": a new line that starts with the word, the cursor after it
     $$('[data-add]', f).forEach((b) => (b.onclick = () => { const v = t.value.replace(/\s+$/, '');
       t.value = `${v}${v ? '\n' : ''}${b.dataset.add}: `; save({ text: t.value }); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }));
-    f.onsubmit = (e) => { e.preventDefault(); if (q.more) startScan(); go(next); };
+    f.onsubmit = (e) => { e.preventDefault(); if (q.more) startScan(); go(nextStep()); };
     const first = q.options.length ? $('.onb-opt[aria-checked="true"], .onb-opt[aria-pressed="true"], .onb-opt', f) : t;
     if (first) setTimeout(() => first.focus({ preventScroll: true }), 60);
   }
@@ -424,8 +513,8 @@ function start(DATA, { signal } = {}) {
   }
 
   // ---------- routing: ?step=…, with the browser's Back ----------
-  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood', 'found', 'needs'];
-  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', brand: 'Your brand', logo: 'The logo', understood: 'What we understood', found: 'What we found', needs: 'Where we start',
+  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood', 'found', 'needs', 'plan', 'ways'];
+  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', brand: 'Your brand', logo: 'The logo', understood: 'What we understood', found: 'What we found', needs: 'Where we start', plan: 'Your goal', ways: 'How we work',
     ...Object.fromEntries(QS.map((q) => [QSTEP(q), q.short])) };
   // ---------- the dots beside "vetto" (17 Nov 2026, his ask): done and now full, the rest faint. Going to the next step a
   // drop runs from one dot to the next and fills it; going back, it runs back ----------
@@ -457,7 +546,7 @@ function start(DATA, { signal } = {}) {
 
   function draw(step) {
     stepDots(ORDER.indexOf(step));
-    card.classList.toggle('wide', ['understood', 'found', 'needs'].includes(step));
+    card.classList.toggle('wide', ['understood', 'found', 'needs', 'plan', 'ways'].includes(step));
     const q = qOf(step);
     card.innerHTML = q ? question(step) : STEPS[step]();
     if (!STILL) { card.classList.remove('onb-in'); void card.offsetWidth; card.classList.add('onb-in'); }
@@ -474,6 +563,9 @@ function start(DATA, { signal } = {}) {
   function go(step, replace = false) {
     // no website, nothing was looked at: "What we found" is stepped over, both ways
     if (step === 'found' && !scanWanted()) step = at > ORDER.indexOf('found') ? 'understood' : 'needs';
+    // a question this road does not ask (opened by a link or the browser's Back) is stepped over the same way
+    const q = qOf(step);
+    if (q && !shownQ(q)) { const fw = at < ORDER.indexOf(step), n = fw ? nextQ(q) : prevQ(q); step = n ? QSTEP(n) : fw ? 'understood' : 'logo'; }
     const u = new URL(location.href); if (!DATA.inPlace) u.searchParams.set('step', step);
     history[replace ? 'replaceState' : 'pushState']({ step }, '', u); draw(step);
   }

@@ -129,7 +129,7 @@ function startForm(req, s) {
   return html`<form class="card scan-form" method="post" action="/core/scan">
     <h2>${s ? 'Scan again' : 'Scan the brand'}</h2>
     <p class="muted small">Vetto reads what is public: the website, its pixels, search, apps, the accounts${paidOk ? ', and with the paid part, the ad libraries and the accounts\' numbers' : ''}. A scan takes a minute.</p>
-    <label class="field"><span>Website</span><input name="link" value="${site.replace(/^https?:\/\//, '')}" placeholder="brand.com" required autocomplete="off" spellcheck="false"></label>
+    <label class="field"><span>Website <em class="muted">or only the accounts below</em></span><input name="link" value="${site.replace(/^https?:\/\//, '')}" placeholder="brand.com" autocomplete="off" spellcheck="false"></label>
     <label class="field"><span>Searched as <em class="muted">the name the brand goes by</em></span><input name="name" value="${s ? s.name : req.brand?.name || ''}" placeholder="${s?.summary?.brand || 'The name on the website'}" maxlength="60" autocomplete="off" spellcheck="false">
       <small class="muted">The ad libraries, founders and Reddit are searched by this name. Empty: the name on the website.</small></label>
     <label class="field"><span>Accounts <em class="muted">optional, links or @names</em></span><textarea name="accounts" rows="2" placeholder="tiktok.com/@yourbrand, instagram.com/yourbrand">${s ? accountLinks(s.handles) : have.accounts || ''}</textarea></label>
@@ -246,7 +246,7 @@ function pastCard(s) {
   if (!past.length) return '';
   return html`<details class="card scan-card"><summary>Past scans <span class="muted">${num(past.length)}</span></summary>
     <ul class="scan-rows">${past.map(p => html`<li class="scan-row"><span class="scan-row-h"><a href="/core/scan?id=${p.id}">${localTime(p.created_at)}</a></span>
-      <span class="scan-row-text">${host(p.input) || p.input}${p.paid ? ' · with the paid part' : ''}</span><span class="scan-row-ev">${scans.STATUS_LABELS[p.status] || p.status}</span></li>`)}</ul></details>`;
+      <span class="scan-row-text">${host(p.input) || p.input || 'Accounts only'}${p.paid ? ' · with the paid part' : ''}</span><span class="scan-row-ev">${scans.STATUS_LABELS[p.status] || p.status}</span></li>`)}</ul></details>`;
 }
 
 brandScanRouter.get('/core/scan', requireUser, async (req, res) => {

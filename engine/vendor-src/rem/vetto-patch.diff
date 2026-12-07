@@ -1,5 +1,5 @@
 diff --git a/src/index.ts b/src/index.ts
-index f51c89a..e76069b 100644
+index f51c89a..1bbda12 100644
 --- a/src/index.ts
 +++ b/src/index.ts
 @@ -32,9 +32,14 @@ const RUN_LABELS: Record<Area, string[]> = {
@@ -27,9 +27,17 @@ index f51c89a..e76069b 100644
    /** Posts, videos, ads and threads to review (not sent to the LLM). */
    content: ContentItem[];
    /** Brand logo (best first, UI falls through on load errors) and ranked founders. */
-@@ -63,9 +69,11 @@ export const VERSION = "0.1.0";
+@@ -61,11 +67,18 @@ export interface EvidenceBundle {
+ export const VERSION = "0.1.0";
+ 
  export async function reverseEngineer(input: string, opts: RunOptions = {}): Promise<EvidenceBundle> {
-   const target = parseTarget(input);
+-  const target = parseTarget(input);
++  // Vetto: a brand known only by its accounts (an Instagram or TikTok, no website, no app link). The areas that need
++  // no website run (ad libraries, social, founders, community); the rest are skipped.
++  const accountsOnly = !String(input ?? "").trim() && Object.values(opts.handles ?? {}).some(Boolean);
++  const target: Target = accountsOnly
++    ? { input: "", kind: "accounts", brand: opts.brandName?.trim() || String(Object.values(opts.handles ?? {}).find(Boolean)) }
++    : parseTarget(input);
    const store = new EvidenceStore();
 -  const sc = scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
 +  const sc = opts.maxCredits === 0 ? null : scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
@@ -41,7 +49,33 @@ index f51c89a..e76069b 100644
    const want = (a: Area) => !opts.only?.length || opts.only.includes(a);
    const stage = opts.onStage ?? (() => {});
    const timed = async (name: "website" | Area, labels: string[], fn: () => Promise<void>) => {
-@@ -118,7 +126,7 @@ export async function reverseEngineer(input: string, opts: RunOptions = {}): Pro
+@@ -77,14 +90,14 @@ export async function reverseEngineer(input: string, opts: RunOptions = {}): Pro
+   };
+ 
+   // App-store links: resolve the developer website first, then scan it like any site.
+-  if (target.kind !== "website") {
++  if (target.kind === "app_store" || target.kind === "play_store") {
+     log("→ app store");
+     await timed("apps", ["appstore"], () => runSource(ctx, "appstore", collectAppStore));
+   }
+   if (target.url) {
+     log(`→ website ${target.url}`);
+     await timed("website", ["website"], () => runSource(ctx, "website", collectWebsite));
+-  } else skip(ctx, "website", "no website found for this app");
++  } else skip(ctx, "website", target.kind === "accounts" ? "no website given, only accounts" : "no website found for this app");
+ 
+   const jobs: [Area, string, () => Promise<void>][] = [
+     ["seo", "seo", () => runSource(ctx, "seo", collectSeo)],
+@@ -99,7 +112,7 @@ export async function reverseEngineer(input: string, opts: RunOptions = {}): Pro
+     ["community", "community", () => runSource(ctx, "community", collectCommunity)],
+   ];
+   await Promise.all(
+-    jobs.filter(([a]) => want(a) && target.url).map(([area, label, fn]) => {
++    jobs.filter(([a]) => want(a) && (target.url || (target.kind === "accounts" && ["paid", "social", "founders", "community"].includes(a)))).map(([area, label, fn]) => {
+       log(`→ ${label}`);
+       return timed(area, RUN_LABELS[area], fn);
+     }),
+@@ -118,7 +131,7 @@ export async function reverseEngineer(input: string, opts: RunOptions = {}): Pro
      evidence: store.items,
      unknowns: store.unknowns,
      sources: store.runs,
@@ -197,3 +231,16 @@ index d48beca..6b848ce 100644
    ctx.found.appStoreIds = [...new Set([...ctx.found.appStoreIds, ...apps.apple])];
    ctx.found.playIds = [...new Set([...ctx.found.playIds, ...apps.play])];
  
+diff --git a/src/target.ts b/src/target.ts
+index 64c9c59..e053222 100644
+--- a/src/target.ts
++++ b/src/target.ts
+@@ -2,7 +2,7 @@ import { assertPublicUrl } from "./http.js";
+ 
+ export interface Target {
+   input: string;
+-  kind: "website" | "app_store" | "play_store";
++  kind: "website" | "app_store" | "play_store" | "accounts";
+   /** Homepage URL (may be filled in later for app-store inputs). */
+   url?: string;
+   domain?: string;

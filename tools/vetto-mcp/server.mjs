@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.11.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.12.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -258,12 +258,16 @@ const TOOLS = [
     run: ({ brand, ...b }) => call(brand, 'POST', '/lens/scan', b) },
 
   // ---------------------------------------------------------------- a new brand, without the pages
-  { name: 'vetto_brand_questions', description: 'The ten onboarding questions of a new brand: each key, the question, its options (pick their value), how many to pick, and what may be written. Ask the person these, in their words, before vetto_create_brand.',
-    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/questions') },
+  { name: 'vetto_brand_questions', description: 'The onboarding questions of a new brand, which branch: ask the ones marked first (what they sell and to whom, where they are today, what they want, market and language), then only those whose asked_only_when an answer meets. Each has its key, options (pick their value), how many to pick, and what may be written. Call again with answers: Vetto proposes the goal (the number, where it starts, the target, the last day), the monthly and ads caps and 1-3 ways of working, each with why. Show those to the person; what they confirm or change goes to vetto_create_brand.',
+    inputSchema: { type: 'object', properties: { ...brandProp, answers: { type: 'object', description: 'Optional: the answers so far, { key: { pick: [option values], text } }, for Vetto\'s proposal' } } },
+    run: a => (a.answers ? call(a.brand, 'POST', '/questions/proposal', { answers: a.answers }) : call(a.brand, 'GET', '/questions')) },
   { name: 'vetto_create_brand', description: 'Make a new brand in Vetto with its onboarding answers; the person behind your key owns it. Only an owner of the key\'s brand (or a Vetto admin) may; someone outside the team makes at most 3 this way, each with a $10 monthly cap. The new brand\'s key is kept by this server (never shown), so the brand works at once under its slug. Then vetto_scan_start and vetto_test_file for the new brand.',
     inputSchema: { type: 'object', required: ['name'], properties: { ...brandProp, name: { type: 'string', description: 'What the brand is called' },
       answers: { type: 'object', description: 'From vetto_brand_questions: { key: { pick: [option values], text } }; leave out what was not answered' },
-      website: { type: 'string', description: 'The brand\'s website, e.g. brand.com' }, accounts: { type: 'string', description: 'Its social accounts, links or @names' } } },
+      website: { type: 'string', description: 'The brand\'s website, e.g. brand.com' }, accounts: { type: 'string', description: 'Its social accounts, links or @names' },
+      goal: { type: 'object', description: 'The goal the person confirmed or changed, from the proposal: { name, metric, target, baseline (a number, or null for unknown), until (YYYY-MM-DD) }' },
+      caps: { type: 'object', description: 'The caps the person confirmed or changed: { monthly_usd, ads_usd } (ads 0 = no ads)' },
+      way: { type: 'string', description: 'The key of the way of working the person picked, from the proposal\'s ways' } } },
     run: async ({ brand, ...b }) => {
       const { key, ...r } = await call(brand, 'POST', '/brands', b);
       let kept = `the key is kept in ${KEYS_FILE}, for this Vetto (${BASE}); use brand "${r.brand.slug}"`;

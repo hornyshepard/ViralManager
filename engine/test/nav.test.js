@@ -168,7 +168,8 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Dumitru/);
   // the clear map (16 Nov 2026) has no place for Atlas in the bar: the map of the brand moved to the account menu
   // "Whisper" since 25 Nov 2026: four words (Account, Brand, Team, Settings), each opening its pages; Log out under them
-  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/team', '/admin/people', '/admin/users', '/help', '/design', '/admin/doctor', '/?tour=1']);
+  // the brand's owner answers its questions again (phase 3, PR E); an editor does not
+  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/atlas', '/onboarding/brand?again=1', '/connect', '/paid', '/team', '/admin/people', '/admin/users', '/help', '/design', '/admin/doctor', '/?tour=1']);
   assert.deepEqual([...a.matchAll(/class="me-head"[^>]*><b>(\w+)<\/b>/g)].map(m => m[1]), ['Account', 'Brand', 'Team', 'Settings']);
   assert.match(a, /<form method="post" action="\/logout"><button class="me-out">Log out<\/button><\/form>/);
   assert.match(a, /<a class="me-row" href="\/atlas" data-pic="atlas" data-say="Atlas: the six spaces and how they join" style="--k:0"><span class="me-n">Map of the brand<\/span>/, 'each page carries its picture and its line');

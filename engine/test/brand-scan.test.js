@@ -247,7 +247,13 @@ test('the owner setting a brand up scans it, sees what was found, and keeps the 
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Owner new', 'member', 'tok-scan-new', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, fresh, 'owner', 'm-scan-new');
   const me = await login(uid);
-  assert.deepEqual(await (await postOnb(me, '/onboarding/scan', { answers: { have: { pick: ['social'], accounts: 'tiktok.com/@x' } } })).json(), { skip: 'no website' });
+  // nothing to read: no website, no app, no account
+  assert.deepEqual(await (await postOnb(me, '/onboarding/scan', { answers: { have: { pick: ['logo'] } } })).json(), { skip: 'no website or accounts' });
+  // an account alone is enough since phase 3, PR E: the scan starts from it, with no website
+  const only = (await (await postOnb(me, '/onboarding/scan', { answers: { have: { pick: ['social'], accounts: 'tiktok.com/@scanme' } } })).json()).scan;
+  assert.deepEqual(only.handles, { tiktok: 'scanme' });
+  await scans.settled(only.id);
+  assert.equal(calls.at(-1).input, '', 'REM is given no website');
   calls.length = 0;
   const r = await postOnb(me, '/onboarding/scan', { answers: HAVE, paid: true });
   assert.equal(r.status, 200);

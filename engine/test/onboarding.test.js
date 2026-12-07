@@ -100,7 +100,7 @@ test('the account onboarding checks what it saves, then the Hub offers the tour 
   assert.deepEqual(onb.tourState(id, 1), { offered: true, finished: true, known: true });
 });
 
-test('the owner of a new brand: account, then brand, with the ten questions; only what each question allows is kept', async () => {
+test('the owner of a new brand: account, then brand, with the questions; only what each question allows is kept', async () => {
   const id = person('Olga', fresh, 'owner'), olga = await login(id);
   assert.equal(onb.due({ id }), 'account');
   const r1 = await post('/onboarding/account', olga, { name: 'Olga', work: ['core', 'studio'] });
@@ -113,8 +113,11 @@ test('the owner of a new brand: account, then brand, with the ten questions; onl
   assert.equal(data.kind, 'brand');
   assert.equal(data.name, 'Sample brand', 'the name the brand was made with, to keep or change');
   // the ten questions go to the page, each with why it is asked; "Not sure" kinds of answers stand alone
-  assert.equal(data.questions.length, 10);
-  assert.deepEqual(data.questions.map(q => q.key), ['sell', 'payer', 'for', 'why', 'stage', 'goals', 'have', 'channels', 'make', 'time']);
+  // they branch since phase 3, PR E: the first ones split the roads, then deal, visit and ads only on their road
+  assert.equal(data.questions.length, 15);
+  assert.deepEqual(data.questions.map(q => q.key), ['sell', 'payer', 'have', 'goals', 'market', 'lang', 'deal', 'visit', 'ads', 'for', 'why', 'stage', 'channels', 'make', 'time']);
+  assert.deepEqual(data.questions.filter(q => q.road).map(q => q.key), ['sell', 'payer', 'have', 'goals', 'market', 'lang']);
+  assert.deepEqual(data.questions.filter(q => q.show).map(q => q.key), ['deal', 'visit', 'ads']);
   assert.ok(data.questions.every(q => q.q && q.why && q.short && (q.options.length || q.text)), 'a question, why it is asked, options or words');
   assert.deepEqual(data.questions.find(q => q.key === 'channels').options.map(([k]) => k), ['tiktok', 'instagram', 'linkedin', 'elsewhere', 'unsure'], 'not only TikTok');
   // his rule: a person can always pick or write; only the time a week is a scale with no words of its own

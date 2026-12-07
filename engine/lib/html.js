@@ -9,7 +9,7 @@ import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
 import { pageSpace, pageRoute, pageType, TYPES, TAB_OF, CUSTOMIZABLE } from './space-pages.js';
 import { status as vettoStatus } from './status.js';
-import { brandChoices, NOT_BRAND_SOURCE } from './brand-request.js';
+import { brandChoices, memberOf, NOT_BRAND_SOURCE } from './brand-request.js';
 import { faceOf } from './brandbook.js';
 import { brandCtx } from './brand-kit-store.js';
 
@@ -431,6 +431,8 @@ const ME_GROUPS = (user, brand, admin, staff) => {
         ? [`/b/${b.slug}/`, b.name, 'brand', 'Not set up yet: its onboarding opens over this page', false, { unfinished: b.id }]
         : [`/b/${b.slug}/`, b.name, 'brand', b.id === brand?.id ? 'The brand you are in' : 'Open its Hub', b.id === brand?.id])) : []),
       ['/onboarding/new-brand', '+ Add a brand', 'brand', 'A brand of your own: its onboarding opens over this page', false, { add: true }],
+      // the owner of this brand answers its questions again, today's answers filled in (phase 3, PR E)
+      ...(brand && memberOf(user, brand.id)?.role === 'owner' ? [['/onboarding/brand?again=1', 'Answer the questions again', 'brand', 'Your answers are filled in: change what is new, and the goal']] : []),
       ['/connect', 'TikTok', 'tiktok', 'The accounts Vetto posts to'], ['/paid', 'Paid ads', 'paid', 'What the ads spend and bring']]],
     ['team', 'Team', [...(brand ? [['/team', 'This brand', 'people', 'Who is in it and who approves money']] : []),
       ...(staff ? [['/admin/people', 'People', 'people', 'Who works on the brand; invite someone']] : []),

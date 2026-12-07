@@ -6480,7 +6480,8 @@ var RUN_LABELS = {
 };
 var VERSION = "0.1.0";
 async function reverseEngineer(input, opts = {}) {
-  const target = parseTarget(input);
+  const accountsOnly = !String(input ?? "").trim() && Object.values(opts.handles ?? {}).some(Boolean);
+  const target = accountsOnly ? { input: "", kind: "accounts", brand: opts.brandName?.trim() || String(Object.values(opts.handles ?? {}).find(Boolean)) } : parseTarget(input);
   const store = new EvidenceStore();
   const sc = opts.maxCredits === 0 ? null : scrapeCreatorsFromEnv(opts.maxCredits ?? Number(process.env.REM_MAX_CREDITS ?? 50));
   const log = opts.log ?? (() => {
@@ -6498,14 +6499,14 @@ async function reverseEngineer(input, opts = {}) {
     const failed = store.runs.slice(before).filter((r) => r.status === "error" && labels.includes(r.source));
     stage(name, failed.length ? "error" : "done", failed.map((f) => f.reason).join("; ") || void 0);
   };
-  if (target.kind !== "website") {
+  if (target.kind === "app_store" || target.kind === "play_store") {
     log("\u2192 app store");
     await timed("apps", ["appstore"], () => runSource(ctx, "appstore", collectAppStore));
   }
   if (target.url) {
     log(`\u2192 website ${target.url}`);
     await timed("website", ["website"], () => runSource(ctx, "website", collectWebsite));
-  } else skip(ctx, "website", "no website found for this app");
+  } else skip(ctx, "website", target.kind === "accounts" ? "no website given, only accounts" : "no website found for this app");
   const jobs = [
     ["seo", "seo", () => runSource(ctx, "seo", collectSeo)],
     ["history", "wayback", () => runSource(ctx, "wayback", collectWayback)],
@@ -6519,7 +6520,7 @@ async function reverseEngineer(input, opts = {}) {
     ["community", "community", () => runSource(ctx, "community", collectCommunity)]
   ];
   await Promise.all(
-    jobs.filter(([a]) => want(a) && target.url).map(([area, label, fn]) => {
+    jobs.filter(([a]) => want(a) && (target.url || target.kind === "accounts" && ["paid", "social", "founders", "community"].includes(a))).map(([area, label, fn]) => {
       log(`\u2192 ${label}`);
       return timed(area, RUN_LABELS[area], fn);
     })

@@ -1,0 +1,216 @@
+// The intake that adapts (phase 3, PR E, plan of 7 Dec 2026, research/calls/prosus-nv-15/plan-faza-3.md): what the
+// onboarding's answers turn into, for the page (lib/onboarding.js, public/onboarding.js) and the API (POST /api/v1/brands,
+// the MCP's vetto_create_brand) alike.
+//   market     the country, city, currency, locale and language, read from the answers (no table to keep: Intl names
+//              the countries and their languages; the currencies are a short list below)
+//   category   what the brand is, in a few words, from "What do you sell?"
+//   proposal   what Vetto proposes, each with its reason: the number to move, where it starts (unknown is said), the
+//              target and the last day, the monthly cap and the ads cap. The person confirms or changes them; they
+//              become the brand's first goal (lib/goals.js, source "intake") and its two caps (lib/spend.js).
+//   ways       1 to 3 ways of working for that goal, each with why; the person picks one.
+// Everything here is written from the answers by these rules: no Claude call, nothing paid, the same answers give the
+// same proposal. The kit is filled only where it is empty: a brand's own kit is never overwritten.
+import { one, run } from './db.js';
+import { getBrandContext, saveKitGroup } from './brand-kit-store.js';
+import { todayIn } from './market.js';
+import * as goals from './goals.js';
+import * as spend from './spend.js';
+
+const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+const picked = (a, k) => (a?.[k]?.pick || []);
+const words = (a, k) => String(a?.[k]?.text || '').trim();
+
+// ---------------------------------------------------------------- the market
+// Every region code Intl knows by name, once: "Portugal" → PT.
+const REGIONS = (() => {
+  const dn = new Intl.DisplayNames(['en'], { type: 'region' }), out = new Map();
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (const x of A) for (const y of A) {
+    const code = x + y, name = dn.of(code);
+    if (name && name !== code && !/unknown/i.test(name)) out.set(name.toLowerCase(), code);
+  }
+  for (const [k, v] of Object.entries({ uk: 'GB', 'great britain': 'GB', england: 'GB', usa: 'US', us: 'US', america: 'US', holland: 'NL', 'the netherlands': 'NL' })) out.set(k, v);
+  return out;
+})();
+const regionName = code => new Intl.DisplayNames(['en'], { type: 'region' }).of(code);
+// "the Netherlands", "the United States", "Portugal"
+const withArticle = name => (/^(United|Netherlands|Philippines|Czech Republic|Dominican Republic|Bahamas|Gambia|Maldives)/.test(name) ? `the ${name}` : name);
+const EUR = 'AT BE BG HR CY EE FI FR DE GR IE IT LV LT LU MT NL PT SK SI ES'.split(' ');
+const CURRENCY = { GB: 'GBP', US: 'USD', RO: 'RON', MD: 'MDL', PL: 'PLN', CZ: 'CZK', HU: 'HUF', SE: 'SEK', DK: 'DKK', NO: 'NOK', IS: 'ISK', CH: 'CHF',
+  CA: 'CAD', AU: 'AUD', NZ: 'NZD', IN: 'INR', BR: 'BRL', MX: 'MXN', JP: 'JPY', AE: 'AED', TR: 'TRY', ZA: 'ZAR', UA: 'UAH', SG: 'SGD', IL: 'ILS',
+  RS: 'RSD', AR: 'ARS', CL: 'CLP', CO: 'COP', KR: 'KRW', CN: 'CNY', HK: 'HKD', SA: 'SAR', EG: 'EGP', NG: 'NGN', KE: 'KES', ID: 'IDR', TH: 'THB',
+  PH: 'PHP', MY: 'MYR', VN: 'VND', ...Object.fromEntries(EUR.map(c => [c, 'EUR'])) };
+// The country's main language: Intl's likely subtags (und-PT → pt).
+const mainLanguage = cc => { try { return new Intl.Locale(`und-${cc}`).maximize().language; } catch { return 'en'; } };
+// A language named in words ("Portuguese", "Dutch") → its code; a code as it is.
+const LANGS = (() => {
+  const dn = new Intl.DisplayNames(['en'], { type: 'language' }), out = new Map();
+  for (const c of 'ar bg ca cs da de el en es et fi fr ga he hi hr hu id is it ja ko lt lv ms mt nb nl no pl pt ro ru sk sl sq sr sv th tr uk vi zh'.split(' ')) out.set(dn.of(c).toLowerCase(), c);
+  return out;
+})();
+function languageCode(s) {
+  const w = String(s || '').trim().toLowerCase();
+  if (!w) return '';
+  if (/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(w)) { try { return new Intl.Locale(w).language; } catch { /* not a tag */ } }
+  return LANGS.get(w) || '';
+}
+// The country named in a text ("Lisbon, Portugal", "Portugal"): the longest name found wins. '' when none is.
+function countryIn(text) {
+  const t = ` ${String(text || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ')} `;
+  let best = '';
+  for (const [name, code] of REGIONS) if (name.length > best.length && t.includes(` ${name} `)) best = name;
+  return best ? REGIONS.get(best) : '';
+}
+
+// { country, country_name, place, currency, locale, language, missing: [...] }: what the market question says, and what
+// it leaves unknown (said, never guessed).
+export function marketOf(a = {}) {
+  const pick = picked(a, 'market')[0], text = words(a, 'market');
+  const country = pick && pick !== 'other' ? pick : countryIn(text);
+  const out = { country: '', country_name: '', place: '', currency: '', locale: '', language: '', missing: [] };
+  if (country) {
+    out.country = country;
+    out.country_name = withArticle(regionName(country));
+    out.currency = CURRENCY[country] || '';
+    out.locale = `${mainLanguage(country)}-${country}`;
+    // the city is the text without the country's name
+    out.place = text.replace(new RegExp(regionName(country).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').replace(/^[\s,;-]+|[\s,;-]+$/g, '').slice(0, 60);
+  }
+  const lang = picked(a, 'lang')[0];
+  out.language = lang === 'en' ? 'en' : lang === 'other' ? languageCode(words(a, 'lang')) : country ? mainLanguage(country) : '';
+  if (!out.country) out.missing.push('country');
+  if (!out.currency) out.missing.push('currency');
+  if (!out.language) out.missing.push('language');
+  return out;
+}
+
+// What the brand is, in a few words: their sentence's first part, or the kind of thing it is.
+const KIND = { product: 'product brand', service: 'service', software: 'app', other: 'brand' };
+export function categoryOf(a = {}) {
+  const t = words(a, 'sell').split(/[.;:!?\n]|, | - | – /)[0].trim();
+  if (t) return t.length > 60 ? `${t.slice(0, 57).replace(/\s+\S*$/, '')}…` : t;
+  return KIND[picked(a, 'sell')[0]] || '';
+}
+
+// ---------------------------------------------------------------- what Vetto proposes
+const DAYS_90 = 90 * 864e5;
+const addDays = (day, ms) => new Date(Date.parse(`${day}T12:00:00Z`) + ms).toISOString().slice(0, 10);
+// the number to move, from what they want and where they are; each with a first target when the start is unknown
+function metricOf(a) {
+  const g = picked(a, 'goals'), have = picked(a, 'have'), sell = picked(a, 'sell')[0], payer = picked(a, 'payer')[0], deal = picked(a, 'deal')[0];
+  const business = payer === 'business' || payer === 'both';
+  if (g.includes('downloads') || (have.includes('app') && (g.includes('customers') || g.includes('launch'))))
+    return { metric: 'downloads', target: 1000, why: 'You want people to get your app: downloads are the number that shows it.' };
+  if (g.includes('leads') || (business && g.includes('customers') && deal !== 'online'))
+    return { metric: 'custom', label: 'leads a month', unit: 'leads a month', target: 20, why: 'Businesses start with you by talking first: new leads a month show it.' };
+  if (g.includes('customers') && sell === 'software')
+    return { metric: 'signups', target: 300, why: 'You want more customers for software: sign-ups are where they start.' };
+  if (g.includes('customers'))
+    return { metric: 'custom', label: 'orders a week', unit: 'orders a week', target: 30,
+      why: have.includes('shop') ? 'You want more customers at your place: orders a week show it, counted by you.' : 'You want more customers: orders a week show it, counted by you.' };
+  if (g.includes('launch'))
+    return { metric: 'signups', target: 300, why: 'You want to launch something: people who sign up before it opens show the interest.' };
+  return { metric: 'followers', target: 500, why: g.includes('aware') ? 'You want more people to know you: new followers show it.'
+    : 'Nothing to count yet: new followers are a first number that moves with posting.' };
+}
+// The monthly cap from the time a week (the pieces it makes), the ads cap from the answer about ads.
+const MONTHLY = { '15m': 50, hour: 100, hours: 200 };
+function capsOf(a) {
+  const t = picked(a, 'time')[0], ads = picked(a, 'ads')[0];
+  const monthly = MONTHLY[t] || 100;
+  const typed = Number(String(words(a, 'ads')).replace(/[^\d.]/g, ''));
+  const adsUsd = ads === 'small' ? 150 : ads === 'running' ? (Number.isFinite(typed) && typed > 0 ? Math.round(typed) : 300) : 0;
+  return {
+    monthly_usd: monthly,
+    ads_usd: adsUsd,
+    why: {
+      monthly: t ? `For ${t === '15m' ? 'about 15 minutes' : t === 'hour' ? 'about an hour' : 'a few hours'} a week: the pieces you have time for. You can change it on Stage → Spend.`
+        : 'A first sum for making the pieces. You can change it on Stage → Spend.',
+      ads: ads === 'small' ? 'A small test: about 5 USD a day.' : ads === 'running' ? (typed > 0 ? 'What you said you spend now.' : 'Change it to what you spend now.')
+        : 'No ads for now: nothing is spent on ads until you raise it.',
+    },
+  };
+}
+
+// The ways of working for a goal (the plan's examples): 1 to 3, the best fit first, each with why.
+export const WAYS = {
+  format_test: { label: '2 weeks testing formats, organic', line: 'A few formats posted side by side for two weeks, no ads; the one that works goes on.' },
+  local: { label: '4 weeks local', line: 'Posts for the people near you, and a tracked link or code at the counter to count who came from them.' },
+  campaign_90: { label: '90 days, a campaign with small ads', line: 'The posts that work get a small daily budget, inside the ads cap.' },
+  outreach: { label: 'Outreach to 15 people who matter', line: 'Journalists, partners or buyers, written to one by one, with a link we can count.' },
+};
+function waysOf(a, caps) {
+  const g = picked(a, 'goals'), have = picked(a, 'have'), payer = picked(a, 'payer')[0];
+  const out = [];
+  if (have.includes('shop')) out.push({ key: 'local', why: 'You have a place people come to: what is near counts most.' });
+  if (caps.ads_usd > 0) out.push({ key: 'campaign_90', why: `You said yes to ads: up to ${caps.ads_usd} USD a month makes what works bigger.` });
+  out.push({ key: 'format_test', why: 'Cheapest way to learn what your audience stops for, before any money goes on ads.' });
+  if (g.includes('launch') || payer === 'business' || payer === 'both') out.push({ key: 'outreach', why: g.includes('launch') ? 'A launch travels further when a few people tell it for you.' : 'Businesses buy from people they talked to.' });
+  return out.slice(0, 3).map(w => ({ ...w, ...WAYS[w.key] }));
+}
+
+// { goal, caps, ways, why }: what Vetto proposes from the answers, for the person to confirm or change.
+export function proposal(a = {}, { today } = {}) {
+  const day = today || todayIn('UTC');
+  const m = metricOf(a), caps = capsOf(a);
+  const kind = goals.KINDS[m.metric];
+  const label = m.label || kind.label;
+  const goal = { name: `More ${label.toLowerCase().replace(/ (a week|a month)$/, '')}`, metric: m.metric === 'custom' ? label : m.metric, label, unit: m.unit || kind.unit,
+    baseline: null, baseline_note: 'unknown', target: m.target, from: day, until: addDays(day, DAYS_90) };
+  return {
+    goal,
+    caps: { monthly_usd: caps.monthly_usd, ads_usd: caps.ads_usd },
+    ways: waysOf(a, caps),
+    why: { metric: m.why, baseline: 'Not known yet: type where it is today, or Vetto counts from the first day.',
+      target: 'A first target to learn from, not a promise. Change it.', until: '90 days: long enough to learn, short enough to change course.',
+      monthly: caps.why.monthly, ads: caps.why.ads },
+  };
+}
+
+// ---------------------------------------------------------------- writing it
+// The kit's market, the category and the site, only where empty: a brand made by the intake can produce at once.
+export function fillKit(brandId, a = {}) {
+  const ctx = getBrandContext(brandId), m = marketOf(a), filled = [];
+  const market = { ...ctx.market };
+  delete market.timezone;
+  for (const f of ['country', 'country_name', 'place', 'currency', 'locale', 'language']) if (!market[f] && m[f]) { market[f] = m[f]; filled.push(`market.${f}`); }
+  if (filled.length) saveKitGroup(brandId, 'market', market);
+  const category = categoryOf(a);
+  if (!String(ctx.words?.category || '').trim() && category) { saveKitGroup(brandId, 'words', { ...ctx.words, category }); filled.push('words.category'); }
+  const have = a.have || {}, site = (have.pick || []).includes('website') ? String(have.text || '').replace(/^https?:\/\//i, '').replace(/\/$/, '') : '';
+  if (!String(ctx.identity?.site || '').trim() && site && !/(apps\.apple|play\.google)\.com/i.test(site)) { saveKitGroup(brandId, 'identity', { ...ctx.identity, site }); filled.push('identity.site'); }
+  return { filled, missing: m.missing };
+}
+
+// The goal, the caps and the way the person confirmed (or changed), written. goal: the proposal's goal as sent back;
+// caps: { monthly_usd, ads_usd }; way: a key of the ways proposed. Each is optional: what is not sent is not written.
+// Returns what was written, with what could not be (a goal without a target is said, not invented).
+export function confirm(brandId, a, { goal, caps, way, userId = null } = {}) {
+  const out = { goal: null, caps: null, way: null, skipped: [] };
+  if (goal && typeof goal === 'object') {
+    try {
+      const hasMain = Boolean(goals.main(brandId));
+      out.goal = goals.add({ ...goal, by: goal.until ?? goal.by }, { brandId, source: 'intake', userId, isMain: !hasMain });
+    } catch (e) { out.skipped.push(`goal: ${e.message}`); }
+  }
+  if (caps && typeof caps === 'object') {
+    const n = v => (v === null || v === undefined || v === '' ? undefined : Number(v));
+    const monthly = n(caps.monthly_usd), ads = n(caps.ads_usd);
+    try {
+      spend.setLimits(brandId, { ...(monthly !== undefined ? { cap: monthly } : {}), ...(ads !== undefined ? { adsCap: ads } : {}) });
+      out.caps = { monthly_usd: spend.limits(brandId).cap, ads_usd: spend.adsCap(brandId) };
+    } catch (e) { out.skipped.push(`caps: ${e.message}`); }
+  }
+  if (way) {
+    const p = proposal(a), w = p.ways.find(x => x.key === way);
+    if (!w) out.skipped.push(`way: not one of ${p.ways.map(x => x.key).join(', ')}`);
+    else {
+      const value = JSON.stringify({ key: w.key, label: w.label, why: w.why, by: userId, at: new Date().toISOString() });
+      run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'way', ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value`, brandId, value);
+      out.way = { key: w.key, label: w.label };
+    }
+  }
+  return out;
+}
+// The way of working the brand picked, or null.
+export const wayOf = brandId => parse(one(`SELECT value FROM brand_settings WHERE brand_id = ? AND key = 'way'`, brandId)?.value, null);

@@ -267,5 +267,10 @@
  {"file":"engine/scripts/relevel.js","term":"Dumitru","max":1,"reason":"comment credits Dumitru by name (who asked or approved); text only, no runtime effect","slice":"PR5"},
  {"file":"engine/scripts/relevel.js","term":"feedme","max":3,"reason":"comment uses brand 1 (feedme) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/scripts/tiles-gray.py","term":"Dumitru","max":1,"reason":"hand-run maintenance script prints or defaults to brand 1 names; run by a person, not on the request path","slice":"PR5"},
- {"file":"engine/scripts/up.js","term":"FeedMe","max":1,"reason":"hand-run maintenance script prints or defaults to brand 1 names; run by a person, not on the request path","slice":"PR5"}
+ {"file":"engine/scripts/up.js","term":"FeedMe","max":1,"reason":"hand-run maintenance script prints or defaults to brand 1 names; run by a person, not on the request path","slice":"PR5"},
+ {"file":"engine/lib/intake.js","term":"EUR","max":3,"reason":"country and currency data of the intake (phase 3, PR E): Intl names the countries, this file names their currencies and the article; data, not a brand word","slice":"permanent"},
+ {"file":"engine/lib/intake.js","term":"NL","max":3,"reason":"country and currency data of the intake (phase 3, PR E): Intl names the countries, this file names their currencies and the article; data, not a brand word","slice":"permanent"},
+ {"file":"engine/lib/intake.js","term":"Netherlands","max":2,"reason":"country and currency data of the intake (phase 3, PR E): Intl names the countries, this file names their currencies and the article; data, not a brand word","slice":"permanent"},
+ {"file":"engine/lib/onboarding.js","term":"NL","max":1,"reason":"a country quick pick of the market question (phase 3, PR E); a country is data, not a brand word","slice":"permanent"},
+ {"file":"engine/lib/onboarding.js","term":"Netherlands","max":1,"reason":"a country quick pick of the market question (phase 3, PR E); a country is data, not a brand word","slice":"permanent"}
 ]
