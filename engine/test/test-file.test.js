@@ -112,3 +112,17 @@ test('approve and veto by role: a viewer cannot, a veto needs its reason and goe
   r = await decide('editor', 'nope', { verdict: 'approved' });
   assert.match(decodeURIComponent(r.headers.get('location')), /err=No stage "nope"/);
 });
+
+test('the owner marks a stage not needed on the page; an editor cannot; it reads Not needed (phase 3, PR F)', async () => {
+  let p = await page('owner', '/core/test');
+  assert.match(p.text, /Mark not needed/, 'the owner sees the form, even on an empty stage');
+  assert.doesNotMatch((await page('editor', '/core/test')).text, /Mark not needed/);
+  let r = await decide('editor', 'system', { verdict: 'skipped', reason: 'No funnel to build' });
+  assert.match(decodeURIComponent(r.headers.get('location')), /Only the brand's owner/);
+  r = await decide('owner', 'system', { verdict: 'skipped', reason: 'No funnel to build' });
+  assert.match(decodeURIComponent(r.headers.get('location')), /System is marked not needed/);
+  p = await page('viewer', '/core/test');
+  assert.match(p.text, /id="s-system"[\s\S]*?Not needed[\s\S]*?Not needed: No funnel to build/);
+  assert.match(p.text, /1 not needed/);
+  assert.equal(inBrand(() => stages.latest('system')).status, 'skipped');
+});

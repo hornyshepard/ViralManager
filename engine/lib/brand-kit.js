@@ -94,6 +94,8 @@ export const SCHEMA = {
     primary: sentence('Main audience', 'Product managers who follow AI'),
     segments: list(sentence('An audience segment', 'Founders building on AI APIs')),
     not_for: list(sentence('Who it is not for', 'People who want research papers')),
+    // the segment the brand's test aims at, from its approved Profile stage (lib/stage-handoff.js); the prompts name it
+    focus: sentence('The segment the current test aims at', 'Founders building on AI APIs, who lose a day a week to news'),
   },
   content: {
     territories: list({ type: 'obj', fields: {

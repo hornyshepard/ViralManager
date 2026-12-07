@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.12.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.13.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -178,9 +178,9 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['stage', 'summary', 'body'], properties: { ...brandProp, stage: STAGE, summary: { type: 'string', description: 'Two or three plain lines for the team' },
       body: { type: 'object' }, sources: { type: 'array', items: { type: 'string' } }, notes: { type: 'array', items: { type: 'string' } }, cost_usd: num('What the chat paid to make it') } },
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}`, b) },
-  { name: 'vetto_decide', description: 'Record the person\'s word on a stage: approved, or vetoed with the reason in their own words. Only when the person said it in the chat; never decide for them.',
-    inputSchema: { type: 'object', required: ['stage', 'verdict'], properties: { ...brandProp, stage: STAGE, verdict: { type: 'string', enum: ['approved', 'vetoed'] },
-      reason: { type: 'string', description: 'Required for a veto: why, in the person\'s words' }, version: { type: 'integer', description: 'Optional: a version other than the latest' },
+  { name: 'vetto_decide', description: 'Record the person\'s word on a stage: approved, or vetoed with the reason in their own words; or skipped, when the brand\'s owner says the brand does not need the stage (with why). Only when the person said it in the chat; never decide for them. A yes names the version the person saw: a version Vetto wrote is refused without it. An approved Look, Profile or Content stage hands off (handed_off): the kit gets the colours and fonts (fonts_needed: ask the person to upload those files), the prompts aim at the chosen segment, the batches go on the Board.',
+    inputSchema: { type: 'object', required: ['stage', 'verdict'], properties: { ...brandProp, stage: STAGE, verdict: { type: 'string', enum: ['approved', 'vetoed', 'skipped'] },
+      reason: { type: 'string', description: 'Required for a veto or a skip: why, in the person\'s words' }, version: { type: 'integer', description: 'The version the person saw and decided on; required for a yes to a version Vetto wrote' },
       words: { type: 'string', description: 'What the person said in the chat, quoted exactly (e.g. "Da, aprob v3"): Vetto keeps it with the decision, as said in the chat' } } },
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/decide`, b) },
 
