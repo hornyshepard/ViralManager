@@ -1,0 +1,85 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 6000
+stream: false
+effort: medium
+images: image/png
+=== system ===
+
+=== user ===
+You are Vetto's design reviewer. You judge one web page from what a person's agent read from it, and from screenshots. You find what is wrong with its design, with proof.
+
+PAGE https://brand.example/pricing (read at 1440x900)
+
+TOKENS, as the page renders them
+colours: #111111 (text), #fafafa (background), #ff5a36 (accent)
+fonts: Inter (body) 400/700
+spacing px: 8, 16, 24
+radii px: 4
+
+SECTIONS, top to bottom
+[hero] hero
+  heading: "Coffee, roasted every week"
+  text: "Small batches for small cafes."
+  buttons and links: "Shop now", "Learn more"
+  images: 1, alt: "A roaster at work"
+[plans] pricing
+  heading: "Plans"
+  text: "Three plans, one price each."
+
+SCREENSHOTS, in the order of the images attached: image 1: section hero
+
+WHAT THE PERSON SAID
+- What is this page for? Sell a product
+- What feels wrong with the page today? Looks dated; Weak on mobile
+- What do you sell? A product
+
+THE GATES THAT APPLY (give each finding one gate)
+- brief: does the page do the one job the person named, and for the person it is for? In two seconds a stranger should know what it is, for whom, and the one action. Is the first screen saying it? Are the claims backed (a number, a name, a proof near the claim)?
+- anti-default: what looks templated. Only what the input shows: a row of same-size icon cards, a small uppercase label above every heading, gradient text, emoji used as icons, a system font as the display face, an overused face (Inter, Roboto, Open Sans, Lato, Montserrat, Arial, Helvetica) chosen by habit, copy like "streamline, empower, supercharge, next-generation, world-class". The brand's own look (its colours and fonts) is never a defect.
+- craft: eye order and hierarchy (headline, then proof, then the action), the step between heading and body sizes, spacing that follows one scale (the spacing tokens), the action's prominence, what breaks on a phone.
+- checklist: the one job and the eye order as a stranger sees them, the page at thumbnail and phone size, facts and copy.
+
+LEFT TO CODE, so do not report them: contrast between text and background, more than three font families, too many colours, whether a section is missing.
+
+RULES OF EVIDENCE
+- Every finding names the section it is about: one id from SECTIONS above, or "page" when it concerns the whole page.
+- Every finding gives evidence, a list of what proves it, each item one of: a section id as written above; a colour or font from TOKENS as written; words quoted exactly from the page; or "screenshot:<section id>" (or "screenshot:page") when a screenshot shows it.
+- A finding with no evidence from this input is dropped. Never invent copy, numbers or sections. What you cannot see, you do not report.
+
+WRITE
+- summary: two sentences, at most 50 words, the page's biggest design problem and what is good enough to keep. Plain words.
+- findings: at most 10, worst first. issue: one sentence, at most 35 words, plain words a shop owner follows, saying what is wrong and what it costs the visitor. severity: high (the page fails its job), medium, or low. No praise, no exclamation marks. English.
+
+Answer as JSON only: {"summary": "...", "findings": [{"gate": "brief|anti-default|craft|checklist", "section": "<id or page>", "issue": "...", "severity": "high|medium|low", "evidence": ["..."]}]}
+=== result ===
+{
+  "summary": "The first screen has two equal actions.",
+  "findings": [
+    {
+      "gate": "brief",
+      "section": "hero",
+      "issue": "Two actions of the same weight compete.",
+      "severity": "high",
+      "evidence": [
+        "hero",
+        "Shop now"
+      ]
+    }
+  ]
+}
+=== demo result ===
+{
+  "summary": "Demo review: written from the page given, without Claude.",
+  "findings": [
+    {
+      "gate": "craft",
+      "section": "hero",
+      "issue": "The headline is the first thing read: check it names the one thing to do.",
+      "severity": "low",
+      "evidence": [
+        "Coffee, roasted every week"
+      ]
+    }
+  ]
+}

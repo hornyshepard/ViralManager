@@ -124,6 +124,8 @@ export const BRAND_TABLES = [
   'experiment_days',   // PRIMARY KEY (arm_id, day)
   // lib/brand-scan.js (what a brand's website and accounts show about its marketing, 25 Nov 2026)
   'brand_scans', 'brand_scan_marks',
+  // lib/design-engine.js (the Design MCP's reviews, plans and checks, kept 30 days, 7 Dec 2026)
+  'design_reviews',
   // lib/stages.js (the test file, research to content, and what the chat paid for, 26 Nov 2026)
   'brand_stages', 'outside_costs',
 ];

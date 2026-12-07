@@ -104,6 +104,11 @@ export function createApp() {
   // Before the login: the Cloudflare Worker asks it whether the container may sleep (lib/health.js).
   app.get('/health', (req, res) => res.json(health.status()));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+  // The Design MCP's calls are bigger than the rest of the API: a review carries up to 12 screenshots of 2 MB (base64), a
+  // check one HTML file. Only a call with a key in it gets the room; the key itself is checked in routes/api.js.
+  const bigJson = (limit) => { const parse = express.json({ limit }); return (req, res, next) => (/^Bearer\s+\S/i.test(req.headers.authorization || '') ? parse(req, res, next) : next()); };
+  app.post('/api/v1/design/review', bigJson('40mb'));
+  app.post('/api/v1/design/check', bigJson('2mb'));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
   // the brand of the request: /b/<slug>/… checked against the person, old addresses sent there (lib/brand-request.js)
