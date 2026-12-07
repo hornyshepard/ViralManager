@@ -28,7 +28,7 @@ if [ "${1:-}" = "uninstall" ]; then
       ' "$file"
     done
   fi
-  rm -rf "$HOME/.claude/skills/vetto" "$DIR" "${VETTO_KEYS_FILE:-$HOME/.config/vetto/keys.json}"
+  rm -rf "$HOME/.claude/skills/vetto" "$HOME/.claude/skills/vetto-design" "$DIR" "${VETTO_KEYS_FILE:-$HOME/.config/vetto/keys.json}"
   say "Vetto is removed: the server, its skill, its keys and its place in Claude Code, Claude Desktop and Cursor."
   exit 0
 fi
@@ -45,9 +45,18 @@ add() { DONE="${DONE:+$DONE, }$1"; }
 
 # Claude Code: the server and its skill
 if command -v claude >/dev/null 2>&1; then
-  mkdir -p "$HOME/.claude/skills/vetto"
-  SKILL=SKILL.md; [ "$TOOLS" = "lens" ] && SKILL=lens-SKILL.md
-  curl -fsSL "$URL/api/v1/mcp/$SKILL" -o "$HOME/.claude/skills/vetto/SKILL.md"
+  # TOOLS is a comma list: the Lens skill when lens is in it, the design skill when design is, the full one with neither
+  case ",$TOOLS," in *,lens,*) LENS=1 ;; *) LENS="" ;; esac
+  case ",$TOOLS," in *,design,*) DESIGN=1 ;; *) DESIGN="" ;; esac
+  if [ -n "$LENS" ] || [ -z "$DESIGN" ]; then
+    mkdir -p "$HOME/.claude/skills/vetto"
+    SKILL=SKILL.md; [ -n "$LENS" ] && SKILL=lens-SKILL.md
+    curl -fsSL "$URL/api/v1/mcp/$SKILL" -o "$HOME/.claude/skills/vetto/SKILL.md"
+  fi
+  if [ -n "$DESIGN" ]; then
+    mkdir -p "$HOME/.claude/skills/vetto-design"
+    curl -fsSL "$URL/api/v1/mcp/design-SKILL.md" -o "$HOME/.claude/skills/vetto-design/SKILL.md"
+  fi
   claude mcp remove vetto --scope user >/dev/null 2>&1 || true
   claude mcp add vetto --scope user -e "VETTO_URL=$URL" -e "VETTO_TOOLS=$TOOLS" -- "$NODE" "$SERVER" >/dev/null
   add "Claude Code"
