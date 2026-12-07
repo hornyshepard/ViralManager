@@ -52,6 +52,7 @@ import { apiRouter } from './routes/api.js';
 import { flowsRouter } from './routes/flows.js';
 import { connectionsRouter } from './routes/connections.js';
 import { tiktokRouter } from './routes/tiktok.js';
+import { instagramRouter } from './routes/instagram.js';
 import { todayRouter } from './routes/today.js';
 import { learningRouter } from './routes/learning.js';
 import { judgeRouter } from './routes/judge.js';
@@ -111,7 +112,7 @@ export function createApp() {
   app.use(stepsMiddleware); // the step log: one row per request that changes something or calls the brand API (lib/steps.js)
   app.use(apiRouter); // the brand API (routes/api.js): JSON only, before the pages
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, stepsViewRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, stepsViewRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, instagramRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

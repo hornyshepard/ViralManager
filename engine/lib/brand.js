@@ -17,6 +17,7 @@ export const BRAND_TABLES = [
   'goals',          // lib/goals.js
   // lib/db.js
   'tiktok_accounts',
+  'instagram_accounts', // lib/instagram.js: the connected Instagram accounts (sealed tokens)
   'publications',
   'result_checkpoints',
   'brand_rules',

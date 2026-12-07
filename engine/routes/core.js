@@ -11,6 +11,7 @@ import { requestAccess, requestProblem, admins as platformAdmins, NOTE_MAX } fro
 import { accessEmail } from '../lib/access.js';
 import { send as sendMail, mailConfigured, codeEmail, requestNoticeEmail } from '../lib/mail.js';
 import * as tiktok from '../lib/tiktok.js';
+import { instagramSection } from './instagram.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard, limit } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
@@ -560,7 +561,8 @@ core.get('/connect', requireUser, (req, res) => {
         <li>In the Sandbox, add every account you want to connect as a target user, then press "Connect with TikTok" for each.</li>
       </ol>
       <p class="muted">Demo mode simulates the same calls (video list, draft, status), so you can test the flow before any approval.</p>
-    </section>`));
+    </section>
+    ${instagramSection(req)}`));
 });
 
 core.post('/connect/demo', requireUser, (req, res) => { tiktok.connectDemo(); res.redirect('/connect?ok=Demo account connected'); });
