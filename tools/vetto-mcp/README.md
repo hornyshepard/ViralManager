@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.10.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.11.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -83,7 +83,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
 | `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the notes |
 | `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes, or veto with the reason, and their words quoted (kept as said in the chat) |
-| `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, a few cents, under the cap) |
+| `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, about $0.15, under the cap; `confirm: true` after the person's yes) |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
 | `lens_trends`, `lens_saves`, `lens_patterns` | TikTok videos rising in the niche, best score first; the team's saves as Claude read them (one in full by `id`); what the saves share, grouped by a label (free) |
@@ -103,8 +103,8 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 - Each brand has a monthly cap (USD). A key may also have its own monthly cap: what its person spent in the brand
   this month (costs written from the chat, stages Vetto wrote at their ask, paid scans they started). A paid call past
   either answers with an error (HTTP 402) and spends nothing.
-- Only paid things count: `vetto_recommend` (a few cents), the paid part of a scan (about $0.10, the owner only, after
-  a yes), and what the chat reports with `vetto_cost`. Everything else is free.
+- Only paid things count: `vetto_recommend` (about $0.15, `confirm: true` after a yes, or inside the brand's standing
+  yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), and what the chat reports with `vetto_cost`. Everything else is free.
 - 120 calls a minute per key; 600 a minute from one address before the key is checked.
 
 ## Who may make a brand

@@ -15,6 +15,8 @@ export const BRAND_TABLES = [
   // lib/steps.js: the step log, one row per request
   'steps',
   'goals',          // lib/goals.js
+  'standing_yes',   // lib/standing.js: the owner's standing yes for automatic work, a sum a day
+  'auto_spend',     // lib/standing.js: what each automatic start took from the day
   // lib/db.js
   'tiktok_accounts',
   'instagram_accounts', // lib/instagram.js: the connected Instagram accounts (sealed tokens)

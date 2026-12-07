@@ -41,6 +41,7 @@ import * as focus from '../lib/radar-focus.js';
 import { ANALYSIS_USD } from '../lib/library-adapt.js';
 import { LENS_CSS } from './r16-lens.js';
 import { canApprove } from '../lib/brand-request.js';
+import * as standing from '../lib/standing.js';
 
 export const radar = Router();
 // The team's own raw clips come in here too, without a save (routes/footage.js).
@@ -50,6 +51,7 @@ const RADAR_STATUSES = ['new', 'analyzed', 'used'];
 // Public Instagram reels download like TikToks; this is off only without the video tools or with ENGINE_INSTAGRAM_DOWNLOAD=off.
 const igAuto = () => toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off';
 const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: it is back in the list.' : r.duplicate ? 'Already in the Radar'
+  : r.held ? 'Saved. Not analysed by itself: the brand has no daily sum left for automatic work. Open it and tap Analyze again.'
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.'
   : remix.autoOn() ? 'Saved. 3 remixes are on the way.' : 'Saved to the Radar');
 // On the Radar page, with the cost: the 3 remixes come by themselves once the analysis is done (lib/remix.js auto).
@@ -75,6 +77,14 @@ export function addItem({ url, territory, mechanism, why, signal, source }, user
     territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
     String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId, String(source || 'manual').slice(0, 100));
   const id = Number(r.lastInsertRowid);
+  // sent from the Shortcut, with nobody at the page: its analysis is paid work that starts by itself, so it runs only
+  // inside the brand's standing yes (lib/standing.js, phase 3 PR D); held back, "Analyze again" on its page starts it
+  const held = source === 'api' ? standing.take('save', standing.SAVE_USD, { refId: id }) : null;
+  if (held) {
+    run(`UPDATE radar_items SET analysis_status = 'error', analysis_error = ? WHERE id = ? AND brand_id = ?`,
+      `Not analysed by itself: ${held}. "Analyze again" starts it now (about $${standing.SAVE_USD.toFixed(2)}).`, id, B());
+    return { id, duplicate: false, job: null, held, platform: where.platform };
+  }
   const job = jobs.spawn(jobs.analyzeRadar(id));
   return { id, duplicate: false, job, platform: where.platform };
 }

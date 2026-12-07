@@ -22,6 +22,7 @@ import { teamChoices } from './decisions.js';
 import { writeRemixes, REMIX_AXES, REMIX_ORDER } from './prompts/radar-adapt.js';
 import * as originality from './originality.js';
 import * as ledger from './ledger.js';
+import * as standing from './standing.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS remix_sets (
   id INTEGER PRIMARY KEY, radar_item_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error TEXT,
@@ -40,9 +41,9 @@ export { REMIX_AXES, REMIX_ORDER };
 // One set of three, text only (no frames): an estimate until the generation log has 'remix' answers to average.
 export const REMIX_USD = 0.05;
 export const NOTE_MAX = 400;
-// Automatic sets a day (UTC), at most: 20 × about $0.05 = about $1 a day. ENGINE_AUTO_REMIX_DAY changes it, and
-// ENGINE_AUTO_REMIX=off stops them, both without a code change (a restart reads them). One cap for the whole machine (one
-// Claude key pays for every brand), so autoToday counts every brand's sets.
+// Automatic sets a day (UTC) per brand, at most: 20 × about $0.05 = about $1 a day. ENGINE_AUTO_REMIX_DAY changes it, and
+// ENGINE_AUTO_REMIX=off stops them, both without a code change (a restart reads them). Since phase 3, PR D the count is
+// each brand's own, and a set starts only inside the brand's standing yes (lib/standing.js): 0 USD a day, none.
 export const AUTO_PER_DAY = 20;
 export const autoCap = () => {
   const n = Number(process.env.ENGINE_AUTO_REMIX_DAY);
@@ -50,7 +51,7 @@ export const autoCap = () => {
 };
 // Automatic remixes are on: a real Claude key (no key, no demo remixes on every save), and not switched off.
 export const autoOn = () => modes.claude === 'real' && process.env.ENGINE_AUTO_REMIX !== 'off';
-export const autoToday = () => one(`SELECT COUNT(*) n FROM remix_sets WHERE auto = 1 AND created_at >= datetime('now', 'start of day') /* every brand */`).n;
+export const autoToday = () => one(`SELECT COUNT(*) n FROM remix_sets WHERE auto = 1 AND brand_id = ? AND created_at >= datetime('now', 'start of day')`, B()).n;
 // Other saves offered for the odd mix: at most this many, two per author, the newest first.
 export const REFERENCES = 8;
 
@@ -170,8 +171,13 @@ export async function auto(id) {
   try { ({ accountsToday } = await import('./ideas.js')); } catch { /* no suggested account: the audience falls back to the ICP */ }
   const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(id), B());
   if (Number(i?.auto_remix) !== 1) return { skipped: 'not a new save' };
-  const why = autoBlock(i);
+  let why = autoBlock(i);
   if (!run('UPDATE radar_items SET auto_remix = ? WHERE id = ? AND brand_id = ? AND auto_remix = 1', why === 'cap' ? 2 : 0, i.id, B()).changes) return { skipped: 'taken' };
+  // the brand's standing yes (lib/standing.js): held back like the cap, so a person's click still remixes it
+  if (!why) {
+    const held = standing.take('remix', REMIX_USD, { refId: i.id });
+    if (held) { why = held; run('UPDATE radar_items SET auto_remix = 2 WHERE id = ? AND brand_id = ?', i.id, B()); }
+  }
   if (why) {
     log(`#${i.id}: no automatic remixes (${why === 'cap' ? `today's cap of ${autoCap()} is reached` : why})`);
     return { skipped: why };

@@ -12,6 +12,7 @@
 // it (system/CLOUDFLARE.md, Secrets): only production spends.
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
+import * as spend from './spend.js';
 import { API, accountOf, NO_ADVERTISER, build, requestIdOf } from './tiktok-ads.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS ad_launches (
@@ -84,6 +85,11 @@ export async function create(u, set, opts, userId) {
   if (open) throw new Error('This plan was already sent: see it below.');
 
   const b = plan.budget;
+  // the ads cap (phase 3, PR D): the plan's ceiling and this month's ad spend must fit under it; the cap is in USD
+  if (spend.adsCap() !== null) {
+    if (String(b.currency || '').toUpperCase() !== 'USD') throw new Error(`The ads cap is in USD and this account pays in ${b.currency}: launch it in Ads Manager, or ask the owner to lift the ads cap.`);
+    spend.guardAds(Number(b.ceiling) || 0);
+  }
   const id = Number(run(`INSERT INTO ad_launches (brand_id, radar_item_id, set_id, plan_key, advertiser_id, currency, daily, days, ceiling, plan, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), u.id, set?.id ?? null, plan.key, advertiser, b.currency, b.daily_per_ad_group, b.days, b.ceiling, JSON.stringify(plan), userId).lastInsertRowid);
   const log = [];

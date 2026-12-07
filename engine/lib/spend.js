@@ -87,6 +87,7 @@ function media(key, brandId) {
 // (claude/client.js ask, kb-pick.js pick), media (production.js, pictures.js, character-swap.js) and trend (trends.js).
 // This is the one spend cap for the whole product: new paid work calls guard() too.
 const WARN_KEY = 'spend_warn_share';
+const ADS_CAP_KEY = 'ads_cap_usd';   // phase 3, PR D: the brand's second cap, for ads (none until the owner sets one)
 const SUBCAPS_KEY = 'spend_subcaps';
 export const DEFAULT_CAP = 200;   // USD a month, for a brand with no monthly_cap_usd (product ruling)
 export const DEFAULT_WARN_SHARE = 0.8;
@@ -111,6 +112,37 @@ export function brandMonth(brandId = B(), key = monthKey()) {
   return { total: parts.text + parts.media + parts.trend, parts, unpriced };
 }
 
+// ---------------------------------------------------------------- the ads cap (phase 3, PR D)
+// The ad spend of a brand's month: the ad arms of its experiments (vetto_save_day, typed or pulled) and the days of its
+// ads imported from Ads Manager (lib/paid.js), demo rows left out. It counts in the brand's month, apart from the
+// generation cap above (an ad is paid to TikTok or Meta, not to Vetto's providers), against the ads cap when one is set.
+// Vetto launches nothing past the ads cap (lib/ad-launch.js).
+const has = t => Boolean(one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", t));
+export function adsMonth(brandId = B(), key = monthKey()) {
+  const from = `${key}-01`, to = nextMonth(key);
+  const arms = has('experiment_days') ? one(`SELECT COALESCE(SUM(d.spend), 0) AS usd FROM experiment_days d JOIN experiment_arms a ON a.id = d.arm_id AND a.brand_id = d.brand_id
+    WHERE d.brand_id = ? AND a.kind = 'ad' AND d.day >= ? AND d.day < ?`, brandId, from, to).usd : 0;
+  const imported = has('paid_ad_days') ? one(`SELECT COALESCE(SUM(spend), 0) AS usd FROM paid_ad_days WHERE brand_id = ? AND source != 'demo' AND day >= ? AND day < ?`,
+    brandId, from, to).usd : 0;
+  return { total: arms + imported, parts: { experiments: arms, imported } };
+}
+const nextMonth = key => { const [y, m] = key.split('-').map(Number); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; };
+// The ads cap in USD a month, or null (none).
+export function adsCap(brandId = B()) {
+  const raw = one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', brandId, ADS_CAP_KEY)?.value;
+  const v = Number(raw);
+  return raw !== undefined && raw !== null && raw !== '' && Number.isFinite(v) && v >= 0 ? v : null;
+}
+// Before Vetto launches ads worth up to `usd` (its ceiling): throws SpendCapError('ads') when the month's ad spend and
+// this would pass the ads cap. No cap: nothing stops here.
+export function guardAds(usd, brandId = currentBrand()?.id) {
+  if (brandId === null || brandId === undefined) return;
+  const cap = adsCap(brandId);
+  if (cap === null) return;
+  const spent = adsMonth(brandId).total;
+  if (spent + Number(usd || 0) > cap + 1e-9) throw new SpendCapError('ads', spent, cap);
+}
+
 const setting = (brandId, key) => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', brandId, key)?.value;
 const validShare = x => typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 1;
 const validUsd = x => typeof x === 'number' && Number.isFinite(x) && x >= 0;
@@ -128,7 +160,8 @@ export function limits(brandId = B()) {
 
 // Sets what is given: cap (USD > 0, or null for the default, DEFAULT_CAP), warnShare (0 < x ≤ 1), subcaps ({ trend: USD ≥ 0,
 // or null for none }). Throws RangeError before writing anything when a value does not validate.
-export function setLimits(brandId, { cap, warnShare, subcaps } = {}) {
+export function setLimits(brandId, { cap, warnShare, subcaps, adsCap: ads } = {}) {
+  if (ads !== undefined && ads !== null && !validUsd(ads)) throw new RangeError(`The ads cap must be $0 or more, or empty for none: ${ads}`);
   if (cap === 0) throw new RangeError(`A brand cap of 0 is not allowed. Leave the field empty for the default, $${DEFAULT_CAP}.`);
   if (cap !== undefined && cap !== null && !validUsd(cap)) throw new RangeError(`The brand cap must be above $0, or empty for the default: ${cap}`);
   if (warnShare !== undefined && !validShare(warnShare)) throw new RangeError(`The warn share must be above 0 and at most 1: ${warnShare}`);
@@ -145,6 +178,10 @@ export function setLimits(brandId, { cap, warnShare, subcaps } = {}) {
       ON CONFLICT (brand_id, key) DO UPDATE SET value = excluded.value`, brandId, key, value);
     if (warnShare !== undefined) put(WARN_KEY, String(warnShare));
     if (subcaps !== undefined) put(SUBCAPS_KEY, JSON.stringify({ ...limits(brandId).subcaps, ...subcaps }));
+    if (ads !== undefined) {
+      if (ads === null) run('DELETE FROM brand_settings WHERE brand_id = ? AND key = ?', brandId, ADS_CAP_KEY);
+      else put(ADS_CAP_KEY, String(ads));
+    }
   });
 }
 
@@ -152,20 +189,22 @@ export function setLimits(brandId, { cap, warnShare, subcaps } = {}) {
 const level = (spent, cap, share) => (cap === null || cap === undefined ? 'ok'
   : spent >= cap - 1e-9 ? 'over' : spent >= cap * share - 1e-9 ? 'warn' : 'ok');
 
-// { level, month, limits, sub: { trend: { spent, cap, level } } } for this month.
+// { level, month, limits, sub: { trend: { spent, cap, level } }, ads: { spent, parts, cap, level } } for this month.
 export function status(brandId = B()) {
   const m = brandMonth(brandId);
   const l = limits(brandId);
+  const a = adsMonth(brandId), ac = adsCap(brandId);
   return {
     level: level(m.total, l.cap, l.warnShare), month: m, limits: l,
     sub: { trend: { spent: m.parts.trend, cap: l.subcaps.trend, level: level(m.parts.trend, l.subcaps.trend, l.warnShare) } },
+    ads: { spent: a.total, parts: a.parts, cap: ac, level: level(a.total, ac, l.warnShare) },
   };
 }
 
 // kind: the cap that was reached, 'brand' or 'trend'. spent and cap in USD.
 export class SpendCapError extends Error {
   constructor(kind, spent, cap) {
-    const what = kind === 'trend' ? 'Trend data cap reached' : 'Spend cap reached for this brand';
+    const what = kind === 'trend' ? 'Trend data cap reached' : kind === 'ads' ? 'Ads cap reached for this brand' : 'Spend cap reached for this brand';
     super(`${what}: $${spent.toFixed(2)} of $${cap.toFixed(2)} this month. Raise it in Stage → Spend.`);
     this.name = 'SpendCapError';
     Object.assign(this, { kind, spent, cap });

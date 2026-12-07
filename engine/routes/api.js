@@ -15,7 +15,9 @@
 //   POST /api/v1/stages/:stage            a new version { summary, body, sources, notes, cost_usd }: proposed
 //   POST /api/v1/stages/:stage/decide     { verdict: approved|vetoed, reason, version?, words? }: the team's word; words:
 //                                         the person's own words, quoted, kept with where they were said (chat or api)
-//   POST /api/v1/stages/:stage/recommend  { ask?, material? }: Vetto writes the stage itself (a Claude call, under the cap)
+//   POST /api/v1/stages/:stage/recommend  { ask?, material?, confirm? }: Vetto writes the stage itself (a Claude call, under
+//                                         the cap): confirm: true on the person's yes, or inside the brand's standing yes;
+//                                         otherwise { needs_yes, estimate_usd } and nothing is paid
 //   GET  /api/v1/insights                 what Vetto sees in its own data, worst first (?about=experiments|stages|…); free
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
 //   POST /api/v1/spend/check              { usd }: does the cap allow a paid call?   POST /api/v1/costs  { what, provider, usd, stage? }
@@ -73,6 +75,8 @@ import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import { config } from '../lib/config.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as standing from '../lib/standing.js';
+import * as spend from '../lib/spend.js';
 
 export const apiRouter = Router();
 
@@ -239,6 +243,12 @@ apiRouter.post('/api/v1/stages/:stage', wrap((req, res) => {
 apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
   const b = req.body || {};
   keys.guard(req.member.membership_id, RECOMMEND_USD);
+  // a paid call (phase 3, PR D): on the person's yes in the chat (confirm: true), or inside the brand's standing yes
+  if (b.confirm !== true) {
+    const held = standing.take('recommend', RECOMMEND_USD, { real: stages.canRecommend() });
+    if (held) return ok(res, { needs_yes: true, estimate_usd: RECOMMEND_USD, why: held,
+      says: `Vetto's recommendation is one Claude call, about $${RECOMMEND_USD.toFixed(2)}, counted under the brand's cap. Ask the person; on their yes, call again with confirm: true.` });
+  }
   const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
   ok(res, { ...r, vetto_says: says('stages') });
 }));
@@ -254,7 +264,12 @@ apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => {
 }));
 
 // ---------------------------------------------------------------- money
-apiRouter.get('/api/v1/spend', (req, res) => ok(res, { ...stages.overview().spend_this_month, key_cap: keys.keyCap(req.member.membership_id), costs: stages.costs() }));
+apiRouter.get('/api/v1/spend', (req, res) => {
+  const st = spend.status(), yes = standing.current();
+  ok(res, { ...stages.overview().spend_this_month, key_cap: keys.keyCap(req.member.membership_id), costs: stages.costs(),
+    ads: { spent_usd: st.ads.spent, cap_usd: st.ads.cap, level: st.ads.level },
+    standing_yes: { usd_per_day: yes?.usd_per_day ?? 0, used_today_usd: standing.spentToday(), given_at: yes?.given_at ?? null } });
+});
 apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   const r = stages.canSpend(req.body?.usd);
   const k = keys.keyCap(req.member.membership_id);

@@ -4,6 +4,7 @@
 const SAY = {
   'GET /api/v1/brand': 'Read who you are in this brand and its money',
   'POST /team/:id/approver': 'Changed who approves money in the brand',
+  'POST /stage/spend/standing': 'Set the daily sum for automatic paid work',
   'GET /api/v1/links': 'Read the tracked links and their taps',
   'POST /api/v1/links': 'Made a tracked link',
   'GET /api/v1/experiments': 'Read the experiments and their numbers',

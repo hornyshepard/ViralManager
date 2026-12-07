@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.10.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.11.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -185,9 +185,10 @@ const TOOLS = [
   { name: 'vetto_insights', description: 'What Vetto sees in its own data, worst first, free: A/B calls (a loser to stop), arms spending with nothing back, missing evening numbers, ROAS week on week, the next stage and its gap, money planned before the sale is checked, a veto to answer, batches over budget or idle, the scan\'s verdict, the cap, what the team keeps saying no to. Each with its numbers, what to do and the tool. Call it at the start of every conversation about a brand and say them to the person as Vetto\'s, before anything else.',
     inputSchema: { type: 'object', properties: { ...brandProp, about: { type: 'string', enum: ['experiments', 'stages', 'content', 'scan', 'spend', 'taste'] } } },
     run: ({ brand, about }) => call(brand, 'GET', `/insights${about ? `?about=${about}` : ''}`) },
-  { name: 'vetto_recommend', description: 'Vetto writes a stage itself, with its own brain: from the stage\'s method, the approved stages before it, the onboarding answers, the brand scan, the last veto, what the team said no to, the ADC notes, and the material the chat brings (searches, competitor ads, the person\'s words). It saves a new version as Vetto\'s, with its recommendations (each with why and what it rests on), insights and questions. One Claude call in Vetto (a few cents), counted under the brand\'s cap. Use it for Vetto\'s view; present its words as Vetto\'s, then ask the person.',
+  { name: 'vetto_recommend', description: 'Vetto writes a stage itself, with its own brain: from the stage\'s method, the approved stages before it, the onboarding answers, the brand scan, the last veto, what the team said no to, the ADC notes, and the material the chat brings (searches, competitor ads, the person\'s words). It saves a new version as Vetto\'s, with its recommendations (each with why and what it rests on), insights and questions. One Claude call in Vetto (about $0.15), counted under the brand\'s cap: show the cost and ask first, then call with confirm: true on their yes (inside the brand\'s standing yes it runs without it; otherwise the answer is needs_yes and nothing is paid). Present its words as Vetto\'s, then ask the person.',
     inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE, ask: { type: 'string', description: 'The person\'s question or wish, in their words' },
-      material: { type: 'string', description: 'What the chat found for this stage: findings with sources, competitor ads, notes. Up to ~40,000 characters.' } } },
+      material: { type: 'string', description: 'What the chat found for this stage: findings with sources, competitor ads, notes. Up to ~40,000 characters.' },
+      confirm: { type: 'boolean', description: 'true only after the person said yes to the cost in the chat' } } },
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/recommend`, b) },
 
   // ---------------------------------------------------------------- money

@@ -39,7 +39,8 @@ money. If it is not saved in Vetto, it did not happen.
    down as unknown and go on.
 3. **Do the work.** Every finding has its source (a link, a scan id, an ad url).
 4. **Vetto proposes.** `vetto_recommend <stage>` with `material` (what you found, with sources, as text) and `ask`
-   (the person's wish in their words). It costs a few cents, under the brand's cap: say so once per conversation.
+   (the person's wish in their words). It costs about $0.15, under the brand's cap: say so and ask, then call it with
+   `confirm: true` on their yes (inside the brand's standing yes it runs without; otherwise it answers `needs_yes`).
    Show its recommendations as Vetto's block and ask Vetto's questions. Skip it when the person brings the whole stage.
 5. **Save** a changed version with `vetto_save_stage`: `summary` (two or three plain lines), `body` in the method's
    shape, `sources`, `notes` (the note ids used), `cost_usd` (what it cost in the chat, if anything). Pass on
