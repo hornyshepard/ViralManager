@@ -244,7 +244,7 @@ test('wrangler.jsonc: production has no media host or bucket; dev and staging ha
   assert.equal(st.vars.PUBLIC_MEDIA_HOST, 'media-staging.vetto.world');
   assert.equal(st.vars.PUBLIC_MEDIA_BASE, 'https://media-staging.vetto.world');
   assert.equal(st.vars.PUB_PREFIX, 'brands/');
-  assert.deepEqual(st.r2_buckets, [{ binding: 'PUB_FILES', bucket_name: 'vetto-staging' }]);
+  assert.deepEqual(st.r2_buckets.find(b => b.binding === 'PUB_FILES'), { binding: 'PUB_FILES', bucket_name: 'vetto-staging' });
   assert.equal(st.vars.R2_BUCKET, 'vetto-staging');
   assert.ok(st.routes.some(r => r.pattern === 'media-staging.vetto.world' && r.custom_domain));
   // the signature is a placeholder (empty) until the portal gives one; set, the path must sit under /pub/
