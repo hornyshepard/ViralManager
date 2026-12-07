@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -54,14 +55,14 @@ const api = (p, { method = 'GET', body, auth = key, ip } = {}) => fetch(`${base}
   body: body ? JSON.stringify(body) : undefined });
 
 // One MCP server as a child process, talking JSON-RPC over stdio.
-function mcp(env) {
+function mcp(env, onRequest) {
   const child = spawn(process.execPath, [MCP], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS_FILE: KEYS_FILE, ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
-  const seen = new Map();
+  const seen = new Map(), requests = [];   // requests: what the server asked the client (elicitation)
   let buf = '', wake = null, n = 0;
   child.stdout.on('data', d => {
     buf += d;
     let i;
-    while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) { const m = JSON.parse(line); seen.set(m.id, m); } }
+    while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) { const m = JSON.parse(line); if (m.method) { requests.push(m); child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: m.id, result: onRequest?.(m) })}\n`); } else seen.set(m.id, m); } }
     wake?.();
   });
   const ask = async (method, params) => {
@@ -79,7 +80,7 @@ function mcp(env) {
     if (r.isError) throw Object.assign(new Error(text), { tool: name });
     return JSON.parse(text);
   };
-  return { ask, tool, raw: async (name, args = {}) => (await ask('tools/call', { name, arguments: args })).result, close: () => child.kill() };
+  return { ask, tool, requests, raw: async (name, args = {}) => (await ask('tools/call', { name, arguments: args })).result, close: () => child.kill() };
 }
 
 // Lens data for one brand, as the radar scan, the analysis and a tension run write it, plus another brand's rows that must
@@ -107,7 +108,7 @@ function seedLens(brandId) {
   return { saves, foreign, other };
 }
 
-test('one version: the server, its package.json and the README say 0.9.0', async () => {
+test('one version: the server, its package.json and the README say the same', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
   const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
   const s = mcp({ VETTO_KEYS: `feedme=${key}` });
@@ -126,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 39);
+    assert.equal(names.length, 44);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -291,7 +292,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     } finally { delete process.env.TREG_TOKEN; lens.setScanFetcher(null); }
     assert.ok((await L('lens_trends', { limit: 25 })).videos.some(v => v.url === 'https://www.tiktok.com/@small/video/501'), 'the followed account\'s video is on the radar');
 
-    assert.deepEqual(names.filter(n => !used.has(n)), [], 'every tool was called');
+    assert.deepEqual(names.filter(n => !used.has(n) && !n.startsWith('design_')), [], 'every tool was called (the design tools have their own tests, against a fake engine)');
   } finally { s.close(); }
 });
 
@@ -586,4 +587,171 @@ test('the install line: one script sets up Claude Code, Claude Desktop and Curso
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8')).mcpServers), ['other']);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(desktop, 'claude_desktop_config.json'), 'utf8')).mcpServers, {});
   for (const p of ['.vetto', '.claude/skills/vetto', '.config/vetto/keys.json']) assert.ok(!fs.existsSync(path.join(home, p)), `${p} is gone`);
+});
+
+// ---------------------------------------------------------------- Design tools (system/DESIGN-MCP.md): against a fake engine
+// The engine routes are built apart; this is the contract they keep.
+const QUESTIONS = [
+  { key: 'sell', short: 'Sells', q: 'What does the page sell?', why: 'x', max: 1, options: [{ value: 'product', label: 'A product' }, { value: 'service', label: 'A service' }] },
+  { key: 'goals', short: 'Goal', q: 'What should a visitor do?', why: 'x', max: 2, options: [{ value: 'buy', label: 'Buy' }, { value: 'signup', label: 'Sign up' }, { value: 'call', label: 'Call' }] },
+];
+async function fakeEngine() {
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', d => { body += d; });
+    req.on('end', () => {
+      seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: body ? JSON.parse(body) : undefined });
+      res.setHeader('content-type', 'application/json');
+      if (req.url === '/api/v1/design/questions') return res.end(JSON.stringify({ ok: true, questions: QUESTIONS }));
+      if (req.url === '/api/v1/design/check') return res.end(JSON.stringify({ ok: true, pass: true, issues: [], critic: { verdict: 'ok', notes: '' } }));
+      res.end(JSON.stringify({ ok: true }));
+    });
+  });
+  await new Promise(r => srv.listen(0, r));
+  return { url: `http://127.0.0.1:${srv.address().port}`, seen, close: () => srv.close() };
+}
+const INIT = caps => ({ protocolVersion: '2025-06-18', capabilities: caps, clientInfo: { name: 'test', version: '0' } });
+const toolNames = async s => (await s.ask('tools/list', {})).result.tools.map(t => t.name);
+
+test('design tool sets: design shows design_* and sign-up, lens stays as it was, lens,design shows both', async () => {
+  const keys = `feedme=${key}`;
+  const DESIGN = ['design_check', 'design_plan', 'design_questions', 'design_review', 'design_save_mock'];
+  const SIGNUP = ['vetto_brand_questions', 'vetto_brands', 'vetto_create_brand', 'vetto_signup', 'vetto_verify'];
+  const lensOnly = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'lens' }), designOnly = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'design' });
+  const both = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'lens,design' }), all = mcp({ VETTO_KEYS: keys });
+  try {
+    const l = await toolNames(lensOnly), d = await toolNames(designOnly), b = await toolNames(both), a = await toolNames(all);
+    assert.ok(l.includes('lens_overview') && !l.some(n => n.startsWith('design_')), 'lens: no design tools');
+    assert.deepEqual([...d].sort(), [...DESIGN, ...SIGNUP].sort());
+    assert.deepEqual([...b].sort(), [...new Set([...l, ...d])].sort());
+    assert.ok(DESIGN.every(n => a.includes(n)) && a.includes('lens_overview') && a.includes('vetto_save_day'), 'the default is every tool');
+    const init = await designOnly.ask('initialize', INIT({}));
+    assert.match(init.result.instructions, /design_questions.*design_review.*design_plan.*design_save_mock.*design_check/s);
+    assert.doesNotMatch(init.result.instructions, /lens_overview/);
+    assert.match((await designOnly.ask('tools/call', { name: 'lens_overview', arguments: {} })).error.message, /No tool/);
+  } finally { for (const s of [lensOnly, designOnly, both, all]) s.close(); }
+});
+
+test('design_save_mock writes under ~/vetto/mocks/<host>/, names the file from the url, and refuses a path out', async () => {
+  const home = fs.mkdtempSync(path.join(dir, 'mockhome-'));
+  const s = mcp({ VETTO_KEYS: `feedme=${key}`, VETTO_TOOLS: 'design', HOME: home });
+  try {
+    const a = await s.tool('design_save_mock', { url: 'https://Brand.com/pricing/plans?x=1', html: '<h1>pricing</h1>' });
+    assert.equal(a.path, path.join(home, 'vetto', 'mocks', 'brand.com', 'pricing-plans.html'));
+    assert.equal(fs.readFileSync(a.path, 'utf8'), '<h1>pricing</h1>');
+    assert.equal(a.url, `file://${a.path}`);
+    assert.equal((await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<p>home</p>' })).path, path.join(home, 'vetto', 'mocks', 'brand.com', 'index.html'));
+    assert.equal((await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<p>v2</p>', name: 'second.html' })).path, path.join(home, 'vetto', 'mocks', 'brand.com', 'second.html'));
+    for (const name of ['../x', 'a/b', '..', 'a\\b']) await assert.rejects(s.tool('design_save_mock', { url: 'https://brand.com/', html: 'x', name }), /plain file name/, name);
+    await assert.rejects(s.tool('design_save_mock', { url: 'not a url', html: 'x' }), /url/);
+    assert.ok(!fs.existsSync(path.join(home, 'vetto', 'mocks', 'x.html')) && !fs.existsSync(path.join(home, 'vetto', 'x.html')), 'nothing written outside the site folder');
+  } finally { s.close(); }
+});
+
+test('design_questions: a client with forms is asked with elicitation/create and its answers are mapped; without, the agent is told how to ask', async () => {
+  const eng = await fakeEngine();
+  const env = { VETTO_URL: eng.url, VETTO_KEYS: 'feedme=k1', VETTO_TOOLS: 'design' };
+  let answer = { action: 'accept', content: { sell: 'service', goals: 'signup', stray: 'x' } };
+  const withForm = mcp(env, () => answer);
+  const noForm = mcp(env);
+  try {
+    await withForm.ask('initialize', INIT({ elicitation: {} }));
+    const r = await withForm.tool('design_questions');
+    assert.equal(r.asked_with, 'form');
+    assert.deepEqual(r.answers, { sell: { pick: ['service'] }, goals: { pick: ['signup'] } });
+    assert.equal(withForm.requests.length, 1);
+    const ask = withForm.requests[0];
+    assert.equal(ask.method, 'elicitation/create');
+    assert.ok(ask.params.message);
+    const props = ask.params.requestedSchema.properties;
+    assert.equal(ask.params.requestedSchema.type, 'object');
+    assert.equal(ask.params.requestedSchema.required, undefined, 'every field is optional');
+    assert.deepEqual(props.sell, { type: 'string', title: 'Sells', description: 'What does the page sell?', enum: ['product', 'service'], enumNames: ['A product', 'A service'] });
+    assert.equal(props.goals.type, 'string', 'the 2025-06-18 spec has no arrays: one list for a multi-pick');
+    assert.equal(eng.seen[0].auth, 'Bearer k1');
+
+    // declined: the agent asks instead
+    answer = { action: 'decline' };
+    const declined = await withForm.tool('design_questions');
+    assert.equal(declined.asked_with, 'agent');
+    assert.equal(declined.questions.length, 2);
+    assert.match(declined.instruction, /AskUserQuestion/);
+
+    // a client on the newer spec gets a list for a multi-pick question
+    const newer = mcp(env, () => ({ action: 'accept', content: { goals: ['buy', 'call', 'nope'] } }));
+    try {
+      await newer.ask('initialize', { ...INIT({ elicitation: { form: {} } }), protocolVersion: '2025-11-25' });
+      const n = await newer.tool('design_questions');
+      assert.deepEqual(n.answers, { goals: { pick: ['buy', 'call'] } });
+      assert.equal(newer.requests[0].params.requestedSchema.properties.goals.type, 'array');
+    } finally { newer.close(); }
+
+    // no elicitation capability: no request to the client, the questions come back
+    await noForm.ask('initialize', INIT({}));
+    const plain = await noForm.tool('design_questions');
+    assert.equal(plain.asked_with, 'agent');
+    assert.deepEqual(plain.questions.map(q => q.key), ['sell', 'goals']);
+    assert.match(plain.instruction, /never as free text/);
+    assert.equal(noForm.requests.length, 0);
+  } finally { withForm.close(); noForm.close(); eng.close(); }
+});
+
+test('design_review, design_plan and design_check send the contract bodies; check reads a local file by path', async () => {
+  const eng = await fakeEngine();
+  const home = fs.mkdtempSync(path.join(dir, 'checkhome-'));
+  const s = mcp({ VETTO_URL: eng.url, VETTO_KEYS: 'feedme=k1', VETTO_TOOLS: 'design', HOME: home });
+  try {
+    const page = { url: 'https://brand.com/', sections: [{ id: 'hero' }], answers: { sell: { pick: ['service'] } } };
+    await s.tool('design_review', { page });
+    await s.tool('design_plan', { review_id: 'r1' });
+    const saved = await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<main>mock</main>' });
+    assert.equal((await s.tool('design_check', { review_id: 'r1', path: saved.path })).pass, true);
+    await s.tool('design_check', { review_id: 'r1', html: '<b>inline</b>' });
+    await assert.rejects(s.tool('design_check', { review_id: 'r1' }), /html, or as path/);
+    await assert.rejects(s.tool('design_check', { review_id: 'r1', path: path.join(home, 'none.html') }), /Could not read/);
+    assert.deepEqual(eng.seen.map(c => [c.method, c.url, c.body]), [
+      ['POST', '/api/v1/design/review', { page }],
+      ['POST', '/api/v1/design/plan', { review_id: 'r1' }],
+      ['POST', '/api/v1/design/check', { review_id: 'r1', html: '<main>mock</main>' }],
+      ['POST', '/api/v1/design/check', { review_id: 'r1', html: '<b>inline</b>' }],
+    ]);
+  } finally { s.close(); eng.close(); }
+});
+
+test('the install line with design: the design skill is installed and uninstall removes it', async () => {
+  const script = await (await fetch(`${base}/api/v1/mcp/install.sh`)).text();
+  const home = fs.mkdtempSync(path.join(dir, 'home-'));
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\necho "$@" >> "${home}/claude.log"\n`, { mode: 0o755 });
+  const env = { HOME: home, PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VETTO_URL: base, VETTO_SIGNUP: '0' };
+  const skills = path.join(home, '.claude', 'skills');
+
+  await execFile('sh', ['-c', script], { env: { ...env, VETTO_TOOLS: 'design' }, encoding: 'utf8', timeout: 30000 });
+  assert.match(fs.readFileSync(path.join(skills, 'vetto-design', 'SKILL.md'), 'utf8'), /^---\nname: vetto-design\n/);
+  assert.ok(!fs.existsSync(path.join(skills, 'vetto')), 'no Lens skill for design alone');
+  assert.match(fs.readFileSync(path.join(home, 'claude.log'), 'utf8'), /-e VETTO_TOOLS=design --/);
+
+  await execFile('sh', ['-c', script], { env: { ...env, VETTO_TOOLS: 'lens,design' }, encoding: 'utf8', timeout: 30000 });
+  assert.match(fs.readFileSync(path.join(skills, 'vetto', 'SKILL.md'), 'utf8'), /Vetto Lens in the chat/);
+  assert.ok(fs.existsSync(path.join(skills, 'vetto-design', 'SKILL.md')));
+  assert.match(fs.readFileSync(path.join(home, 'claude.log'), 'utf8'), /-e VETTO_TOOLS=lens,design --/);
+
+  await execFile('sh', ['-c', script, 'sh', 'uninstall'], { env, encoding: 'utf8', timeout: 30000 });
+  for (const p of ['vetto', 'vetto-design']) assert.ok(!fs.existsSync(path.join(skills, p)), `${p} is gone`);
+});
+
+test('the served design skill names only tools that exist, and the flow in order', async () => {
+  const skill = await (await fetch(`${base}/api/v1/mcp/design-SKILL.md`)).text();
+  assert.match(skill, /^---\nname: vetto-design\ndescription: .*improve my site's design.*redesign this page.*mock up a better version/s);
+  const s = mcp({ VETTO_KEYS: `feedme=${key}`, VETTO_TOOLS: 'design' });
+  try {
+    const names = await toolNames(s);
+    const named = [...new Set(skill.match(/\b(?:design|vetto|lens)_[a-z_]+/g))];
+    assert.ok(named.length >= 6);
+    for (const n of named) assert.ok(names.includes(n), `${n} is a tool of the design set`);
+    const order = ['design_questions', 'design_review', 'design_plan', 'design_save_mock', 'design_check'].map(n => skill.indexOf(`\`${n}\``));
+    assert.deepEqual([...order].sort((x, y) => x - y), order, 'the flow is in order');
+  } finally { s.close(); }
 });

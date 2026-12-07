@@ -102,6 +102,7 @@ const approverKey = m => m.role === 'owner' || (m.role === 'editor' && Boolean(m
 const MCP_DIR = path.resolve(import.meta.dirname, '..', '..', 'tools', 'vetto-mcp');
 const MCP_FILES = { 'server.mjs': ['server.mjs', 'text/javascript; charset=utf-8'], 'SKILL.md': ['skill/SKILL.md', 'text/markdown; charset=utf-8'],
   'lens-SKILL.md': ['skill/lens/SKILL.md', 'text/markdown; charset=utf-8'],
+  'design-SKILL.md': ['skill/design/SKILL.md', 'text/markdown; charset=utf-8'],
   'install.sh': ['install.sh', 'text/x-shellscript; charset=utf-8'] };
 apiRouter.get('/api/v1/mcp/:file', (req, res, next) => {
   const f = MCP_FILES[req.params.file];

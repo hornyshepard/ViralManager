@@ -98,6 +98,21 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
 
+## Design
+
+A better design for one page, ending in a full mock. Install it with `VETTO_TOOLS=design` (or `lens,design`) in front
+of the install line's `sh`; it adds the `vetto-design` skill to Claude Code. `VETTO_TOOLS` takes a comma list of
+`lens`, `design`, `all` (the default for the server alone). The agent reads the page and writes the mock; Vetto gives
+the findings, the plan and the checks.
+
+| Tool | What it does |
+|---|---|
+| `design_questions` | the questions about the page and brand, as taps: a form in a client that supports MCP elicitation, else the questions for the agent's own pick-list tool |
+| `design_review` | the page as the agent saw it (tokens, sections, screenshots, answers) in; findings with their evidence out |
+| `design_plan` | the changes, each tied to a finding, and what to keep |
+| `design_check` | the finished mock (`html`, or `path` of the file) against contrast, sections kept and a blind critic |
+| `design_save_mock` | local only: writes the mock to `~/vetto/mocks/<site>/<page>.html` and gives its `file://` link |
+
 ## Money and limits
 
 - Each brand has a monthly cap (USD). A key may also have its own monthly cap: what its person spent in the brand

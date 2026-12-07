@@ -5,7 +5,7 @@
   "description": "Vetto's brand API as MCP tools for Claude, over stdio. No dependencies.",
   "type": "module",
   "bin": { "vetto-mcp": "server.mjs" },
-  "files": ["server.mjs", "skill/SKILL.md", "README.md"],
+  "files": ["server.mjs", "skill/SKILL.md", "skill/lens/SKILL.md", "skill/design/SKILL.md", "README.md"],
   "engines": { "node": ">=18" },
   "license": "UNLICENSED"
 }
