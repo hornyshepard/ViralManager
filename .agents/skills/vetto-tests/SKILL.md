@@ -52,6 +52,9 @@ Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto 
    `handed_off`: say what changed (kit colours and fonts, the segment the prompts aim at, batches on the Board), and ask
    for any `fonts_needed` files.
 
+Before asking the person anything about the brand, read `vetto_almanac` (and the `almanac` cards in `vetto_method`):
+what it already holds is not asked again; cite a card by its id when you use it.
+
 ## 2. The stages, and what to use
 
 | Stage | What it holds | Tools |

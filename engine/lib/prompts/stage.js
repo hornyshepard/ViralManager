@@ -17,6 +17,18 @@ const MATERIAL_MAX = 40000;
 const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const js = (v, n) => clip(JSON.stringify(v ?? null), n);
 
+// The almanac cards for the stage (lib/almanac.js), a few lines each, with their source, within a budget.
+const ALMANAC_MAX = 6000;
+function almanacText(cards = []) {
+  if (!cards?.length) return '- nothing yet';
+  let out = '';
+  for (const c of cards) {
+    const line = `[${c.id}] ${c.title}${c.text ? `: ${c.text}` : ''}${c.items?.length ? `\n  ${c.items.join('\n  ')}` : ''} (${c.source?.label || 'source unknown'})\n`;
+    if (out.length + line.length > ALMANAC_MAX) break;
+    out += line;
+  }
+  return out.trim();
+}
 export function userText({ brand, goal = '', method, onboarding, scan, latest, material = '', ask = '' }) {
   const before = method.builds_on.length ? method.builds_on.map(s => `## ${s.stage} (approved v${s.version})\n${s.summary}\n${js(s.body, 6000)}`).join('\n\n') : 'Nothing approved yet.';
   const veto = latest?.status === 'vetoed' && latest.reason ? `\nThe team VETOED version ${latest.version}: "${latest.reason}". Your version must answer that reason.` : '';
@@ -43,6 +55,9 @@ ${method.asks.map(a => `- ${a}`).join('\n')}
 Rules:
 ${method.rules.map(r => `- ${r}`).join('\n')}
 Shape of body: ${method.shape}
+
+WHAT VETTO ALREADY KNOWS (the brand's almanac: read it first; what it answers is not asked again)
+${almanacText(method.almanac)}
 
 WHAT THE TEAM SAID NO TO BEFORE (do not propose these again)
 ${method.said_no_before.length ? method.said_no_before.map(l => `- ${clip(l, 160)}`).join('\n') : '- nothing yet'}

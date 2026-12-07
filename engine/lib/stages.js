@@ -27,6 +27,7 @@ import * as scans from './brand-scan.js';
 import * as writer from './prompts/stage.js';
 import * as goals from './goals.js';
 import * as handoff from './stage-handoff.js';
+import * as almanac from './almanac.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_stages (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), stage TEXT NOT NULL, version INTEGER NOT NULL,
@@ -372,7 +373,8 @@ function skip(k, { why, where, quoted, request, role }, userId) {
 }
 
 // Vetto's method for a stage: what to ask the person, the rules a version is checked against, the shape to save, the
-// approved stages before it (the chat builds on them), what the team said no to before, and the ADC notes for the step.
+// approved stages before it (the chat builds on them), what the team said no to before, the ADC notes for the step, and
+// the brand's almanac cards for it (lib/almanac.js): what Vetto already knows, read before anything is asked.
 export function method(stage) {
   const k = stageOf(stage);
   const s = STAGES[k];
@@ -388,6 +390,8 @@ export function method(stage) {
     said_no_before: taste.lines({ limit: 8, verdict: 'no' }),
     notes: notes.slice(0, 12).map(n => ({ id: n.id, title: n.title, idea: n.idea || '' })),
     notes_rule: 'Use the notes that fit, and list their ids in notes when you save; a recommendation that rests on a note names it.',
+    almanac: (() => { try { return almanac.forStage(k); } catch { return []; } })(),
+    almanac_rule: 'Read the almanac first: what it answers is not asked again. Ask the person only what it does not hold, and cite a card by its id when you use it.',
   };
 }
 

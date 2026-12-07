@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.13.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.14.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -81,6 +81,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_brands` | the brands with a key: name, money, your role, your key's own cap, the A/B rule, the onboarding |
 | `vetto_brand_questions`, `vetto_create_brand` | a new brand with its onboarding answers, which branch; Vetto proposes the goal, caps and ways of working, you confirm them; you own it (see "Who may make a brand") |
 | `vetto_insights` | what Vetto sees in its own data, worst first, with its numbers, what to do and the tool (free) |
+| `vetto_almanac` | the brand's almanac: short cards in six chapters (strategy, research, what people say, market, competitors, culture), each with its source; `q` finds the cards that answer a question (free) |
 | `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
 | `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the notes |
 | `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes to the version they saw, or veto with the reason, or the owner's "not needed" (skipped), and their words quoted; an approved Look, Profile or Content hands off to the kit, the prompts and the Board |

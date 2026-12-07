@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 44);
+    assert.equal(names.length, 45);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -137,6 +137,11 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(Array.isArray(ins.insights));
     let file = await t('vetto_test_file', {});
     assert.equal(file.next.stage, 'research');
+    // the almanac: six chapters, read first (phase 3, PR G)
+    const alm = await t('vetto_almanac', {});
+    assert.equal(alm.chapters.length, 6);
+    assert.match(alm.rule, /Read here first/);
+    assert.ok(Array.isArray((await t('vetto_almanac', { q: 'goals' })).cards));
 
     // the test file: method, a version, the person's veto, Vetto's own version, the person's yes
     const method = await t('vetto_method', { stage: 'research' });
