@@ -107,7 +107,7 @@ function seedLens(brandId) {
   return { saves, foreign, other };
 }
 
-test('one version: the server, its package.json and the README say 0.8.0', async () => {
+test('one version: the server, its package.json and the README say 0.9.0', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(MCP_DIR, 'package.json'), 'utf8'));
   const readme = fs.readFileSync(path.join(MCP_DIR, 'README.md'), 'utf8');
   const s = mcp({ VETTO_KEYS: `feedme=${key}` });
@@ -189,7 +189,8 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal(all.experiments[0].rounds[0].arms.length, 2);
     assert.equal((await t('vetto_stop_arm', { arm_id: B.id })).stopped, true);
     const board = await t('vetto_scoreboard');
-    assert.equal(board.find(r => r.id === e.id).roas, 2.4);
+    assert.equal(board[0].experiments.find(r => r.id === e.id).roas, 2.4);
+    assert.ok('main_goal' in board[0], 'the scoreboard leads with the brand\'s main goal');
     assert.ok(A.url.endsWith('/go/pz_r1_a'));
 
     // money: check, a cost, the month

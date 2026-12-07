@@ -108,7 +108,7 @@ test('the MCP server: lists its tools and reads the scoreboard through the API',
     const board = await ask(3, 'tools/call', { name: 'vetto_scoreboard', arguments: {} });
     assert.ok(!board.result.isError, board.result.content[0].text);
     const rows = JSON.parse(board.result.content[0].text);
-    assert.equal(rows.find(x => x.experiment === 'Affiliate · Wick and Bloom').roas, 1.6);
+    assert.equal(rows.flatMap(b => b.experiments || []).find(x => x.experiment === 'Affiliate · Wick and Bloom').roas, 1.6);
     const bad = await ask(4, 'tools/call', { name: 'vetto_experiments', arguments: { brand: 'other' } });
     assert.equal(bad.result.isError, true);
     assert.ok(!bad.result.content[0].text.includes(key), 'a key never goes into an answer');

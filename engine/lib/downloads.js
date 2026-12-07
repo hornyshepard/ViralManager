@@ -9,6 +9,7 @@ import { brandCtx, getBrandContext, saveKitGroup } from './brand-kit-store.js';
 import { todayIn } from './market.js';
 import { parseCount } from './platforms.js';
 import { METRICS, isDaily, progressOf } from './goal-metrics.js';
+import * as goals from './goals.js';
 
 // One row per day and per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`CREATE TABLE IF NOT EXISTS daily_downloads (
@@ -58,12 +59,14 @@ export function saveGoal({ metric = 'downloads', name, value, until, from } = {}
     : { label: m.label, room: `${brand} ${m.unit}`, unit: m.unit };
   saveKitGroup(brandId, 'goal', { ...ctx.goal, target: { metric, ...words, value: n, from: f, until: u } });
   if (isDaily(metric) && !ctx.capabilities?.downloads) saveKitGroup(brandId, 'capabilities', { ...ctx.capabilities, downloads: true });
+  goals.fromKit(brandId);   // the main goal follows (lib/goals.js)
   return goalOf(getBrandContext(brandId));
 }
 // No target: the pages say "No goal yet" and offer to set one. The Downloads page and the typed days stay.
 export function clearGoal({ brandId = B() } = {}) {
   const ctx = getBrandContext(brandId);
   saveKitGroup(brandId, 'goal', { ...ctx.goal, target: {} });
+  goals.fromKit(brandId);   // the main goal it mirrored ends (lib/goals.js)
 }
 // A goal of the brand's own (metric "custom"): the total so far, typed for today (the latest day counts).
 export function saveProgress(value, userId = null, { brandId = B(), now = new Date() } = {}) {

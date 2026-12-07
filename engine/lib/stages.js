@@ -22,6 +22,7 @@ import * as knowledge from './knowledge.js';
 import * as ex from './experiments.js';
 import * as scans from './brand-scan.js';
 import * as writer from './prompts/stage.js';
+import * as goals from './goals.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_stages (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), stage TEXT NOT NULL, version INTEGER NOT NULL,
@@ -110,17 +111,21 @@ export const STAGES = {
       'Any secondary goals?',
     ],
     rules: [
-      'One main goal, with what it counts, a target and a date. For the three tests the number is ROAS (revenue per ad dollar).',
+      'One main goal, with what it counts, where it starts today (the baseline, or "unknown" said plainly), a target and a last day.',
+      'The number is whatever result the brand needs: orders, downloads, sign-ups, leads, reviews, stars, followers, revenue. ROAS only when revenue from ads is the point.',
+      'A secondary goal with its own target and day (by) becomes a goal of its own when approved; without them it stays words.',
       'Every recommendation names the goal it serves; one that serves none is dropped.',
       'Recommend only what moves the goals: nothing for completeness.',
     ],
-    shape: '{ primary: { what, metric, target, by }, secondary: [ { what, metric? } ], recommendations: [ { text, serves: "primary" | <secondary what> } ] }',
+    shape: '{ primary: { what, metric, baseline, target, by }, secondary: [ { what, metric?, baseline?, target?, by? } ], recommendations: [ { text, serves: "primary" | <secondary what> } ] }  (baseline: a number or "unknown"; by: YYYY-MM-DD)',
     check(b) {
       const m = [];
       const p = b.primary || {};
       if (!str(p.what)) m.push('primary.what: the main goal');
       if (!str(p.metric)) m.push('primary.metric: what it counts');
       if (p.target === undefined || p.target === null || p.target === '') m.push('primary.target: the number');
+      if (p.baseline === undefined || p.baseline === null || p.baseline === '') m.push('primary.baseline: where the number starts today, or "unknown"');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.by || ''))) m.push('primary.by: the last day, YYYY-MM-DD');
       if (!Array.isArray(b.secondary)) m.push('secondary: a list (it may be empty)');
       const goals = new Set(['primary', ...arr(b.secondary).map(s => String(s?.what || '').trim().toLowerCase()).filter(Boolean)]);
       if (!arr(b.recommendations).length) m.push('recommendations: at least one');
@@ -311,7 +316,10 @@ export function decide(stage, { verdict, reason = '', version = null } = {}, use
   // the taste log keeps the yes or the no with its reason, and writes it to the learning ledger
   taste.record({ kind: 'brand_stage', refId: row.id, verdict: verdict === 'approved' ? 'yes' : 'no', reason: why, userId, what: `${STAGES[k].label} v${row.version}` });
   const missingNow = missing(k, parse(row.body, {}));
-  return { decided: shape(one('SELECT * FROM brand_stages WHERE id = ? AND brand_id = ?', row.id, B())), ...(verdict === 'approved' && missingNow.length ? { approved_with_gaps: missingNow } : {}) };
+  // an approved Goals stage becomes the brand's goals (lib/goals.js): its primary goal is the main one
+  const made = verdict === 'approved' && k === 'goals' ? goals.fromStage(parse(row.body, {}), { version: row.version, userId }) : null;
+  return { decided: shape(one('SELECT * FROM brand_stages WHERE id = ? AND brand_id = ?', row.id, B())), ...(verdict === 'approved' && missingNow.length ? { approved_with_gaps: missingNow } : {}),
+    ...(made ? { goals: made.made, ...(made.skipped.length ? { goals_skipped: made.skipped } : {}) } : {}) };
 }
 
 // Vetto's method for a stage: what to ask the person, the rules a version is checked against, the shape to save, the
@@ -351,7 +359,7 @@ export async function recommend(stage, { ask = '', material = '' } = {}, userId 
   const k = stageOf(stage);
   if (!writer.canWrite()) throw Object.assign(new Error('Vetto has no Claude key here, so it cannot write a proposal.'), { status: 503 });
   const brand = one('SELECT name FROM brands WHERE id = ?', B()) || { name: 'the brand' };
-  const out = await writer.write({ brand, method: method(k), onboarding: onboarding(), scan: scanSaid(), latest: latest(k),
+  const out = await writer.write({ brand, goal: goals.sentence(), method: method(k), onboarding: onboarding(), scan: scanSaid(), latest: latest(k),
     material: typeof material === 'string' ? material : JSON.stringify(material ?? ''), ask: String(ask || '') });
   const vetto = { recommendations: out.recommendations, insights: out.insights, questions: out.questions, model: out.model || null, asked: String(ask || '').slice(0, 500) };
   const saved = save(k, { summary: out.summary, body: out.body, notes: out.notes, cost_usd: out.cost_usd ?? null }, userId, { author: 'vetto', vetto });

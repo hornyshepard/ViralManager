@@ -13,6 +13,7 @@ import { Router } from 'express';
 import { requireUser } from '../lib/auth.js';
 import { html, raw, page, pageHead, tabs, BRAND_TABS, flash, chip, localTime } from '../lib/html.js';
 import { one } from '../lib/db.js';
+import * as goals from '../lib/goals.js';
 import * as stages from '../lib/stages.js';
 import * as ex from '../lib/experiments.js';
 
@@ -151,6 +152,19 @@ function measureRow() {
       <small class="muted">${n ? `${n} ${n === 1 ? 'experiment' : 'experiments'} in this brand · ` : ''}<a href="/experiments">Open Experiments in Signal</a></small></span></div></li>`;
 }
 
+// The brand's goals (lib/goals.js): the main one first, each against where it started and its target. They come from the
+// approved Goals stage, or from the target typed on Signal.
+const nf = n => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-GB', { maximumFractionDigits: 2 }));
+function goalsTable() {
+  const gs = goals.withProgress();
+  if (!gs.length) return html`<p class="small muted">No goal yet. Approving the Goals stage sets the main one, with where it starts and its target.</p>`;
+  return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Goal</th><th>Counts</th><th class="num">Started at</th><th class="num">Now</th><th class="num">Target</th><th>By</th></tr></thead><tbody>
+    ${gs.map(g => html`<tr><td>${g.main ? html`<b>${g.name}</b> <span class="small muted">main</span>` : g.name}</td><td>${g.label}</td>
+      <td class="num">${g.baseline === null ? 'unknown' : nf(g.baseline)}</td><td class="num">${nf(g.progress?.value)}</td><td class="num">${nf(g.target)}</td>
+      <td>${g.until}${g.progress ? html` <span class="small muted">· ${g.progress.days_left} days left</span>` : ''}</td></tr>`)}
+  </tbody></table></div>`;
+}
+
 testFileRouter.get('/core/test', requireUser, (req, res) => {
   const o = stages.overview();
   const open = String(req.query.open || '');
@@ -163,6 +177,7 @@ testFileRouter.get('/core/test', requireUser, (req, res) => {
       <div class="stat"><b>${count('proposed')}</b><span>waiting for a decision</span></div>
       <div class="stat"><b>${o.next ? o.next.label : 'None'}</b><span>${o.next ? 'next to work on' : 'every stage approved'}</span></div>
     </div>
+    ${goalsTable()}
     <ol class="card tf-rows">${o.stages.map(s => stageRow(req, s, open === s.stage))}${measureRow()}</ol>
     <p class="small muted">Stages are written from Claude with the Vetto MCP (<code>vetto_save_stage</code>). ${canDecide(req) ? 'A decision here is the same as one in the chat: a veto goes to the taste log, so the next version starts from it.' : 'You can read the file; an owner or an editor decides.'}</p>`;
   res.send(page(req, 'Test file', body));
@@ -178,7 +193,7 @@ testFileRouter.post('/core/test/:stage/decide', requireUser, (req, res) => {
     const d = r.decided;
     const label = stages.STAGES[k].label;
     if (d.status === 'vetoed') return to('ok', `Vetoed ${label} v${d.version}. The reason is in the taste log.`);
-    to('ok', `Approved ${label} v${d.version}.${r.approved_with_gaps ? ` Still missing: ${r.approved_with_gaps.length}.` : ''}`);
+    to('ok', `Approved ${label} v${d.version}.${r.approved_with_gaps ? ` Still missing: ${r.approved_with_gaps.length}.` : ''}${r.goals?.length ? ` Main goal: ${r.goals[0].name}.` : ''}${r.goals_skipped?.length ? ` Not made a goal: ${r.goals_skipped.join('; ')}.` : ''}`);
   } catch (e) {
     to('err', e.message || 'The decision was not saved.');
   }

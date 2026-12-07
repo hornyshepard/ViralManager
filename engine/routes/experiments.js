@@ -90,6 +90,7 @@ function experimentCard(r, money) {
       <div class="stat"><b>${roasText(r.total.roas)}</b><span>ROAS, revenue ÷ ad spend</span></div>
       <div class="stat"><b>${money(r.total.spend)}</b><span>spent on ads</span></div>
       <div class="stat"><b>${money(r.total.revenue)}</b><span>revenue${e.value_each != null ? `, ${money(e.value_each)} per ${e.outcome.toLowerCase()}` : ''}</span></div>
+      ${r.organic.revenue ? `<div class="stat"><b>${money(r.organic.revenue)}</b><span>from organic posts, not in the ROAS</span></div>` : ''}
       <div class="stat"><b>${roasText(r.thisWeek.roas)}</b><span>this week, ${roasText(r.lastWeek.roas)} last week</span></div>
     </div>
     ${r.rounds.length ? r.rounds.map(round => roundBlock(round, e, money)) : html`<p class="muted">No arm yet. Add A and B below, each with its own link code.</p>`}
