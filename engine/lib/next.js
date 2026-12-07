@@ -114,7 +114,7 @@ function attention({ items, prods, production, batch, remixes, now }) {
   for (const i of remixes.stopped) add('error', `Radar #${i.id}${i.author_name ? ` ${i.author_name}` : ''}: the remixes stopped`, `The remixes stopped. ${i.set.error || 'Try again.'}`, `/ideas/${i.id}?tab=plan#remix`, i.set.finished_at || i.set.created_at);
   if (remixes.capped.length) {
     const n = remixes.capped.length;
-    add('waits', `Remixes: ${plural(n, 'save')} over the daily cap`, `Automatic remixes stop at ${remixes.cap} a day (about ${usd(remixes.cap * remixes.usd)}). Remix ${n === 1 ? 'it' : 'these'} by hand: about ${usd(remixes.usd)} each.`,
+    add('waits', `Remixes: ${plural(n, 'save')} held for today`, `Automatic remixes stop at ${remixes.cap} a day (about ${usd(remixes.cap * remixes.usd)}), or at the owner's daily sum. Remix ${n === 1 ? 'it' : 'these'} by hand: about ${usd(remixes.usd)} each.`,
       `/ideas/${remixes.capped[0].id}?tab=plan#remix`, remixes.capped[0].created_at);
   }
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind

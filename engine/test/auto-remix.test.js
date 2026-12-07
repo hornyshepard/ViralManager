@@ -54,11 +54,14 @@ const adapt = await import('../lib/adapt.js');
 const ideas = await import('../lib/ideas.js');
 const next = await import('../lib/next.js');
 const { createApp } = await import('../server.js');
+const standing = await import('../lib/standing.js');
 
 // ---------------------------------------------------------------- the app
 let server, base;
 const cookies = {};
 before(async () => {
+  // the automatic remixes run inside FeedMe's standing yes (lib/standing.js, phase 3 PR D): a day's worth for these tests
+  standing.give(5, { userId: 1, words: 'test: automatic remixes on' });
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -230,12 +233,12 @@ test('the daily cap: over it, the save is marked; the idea page and Now say so, 
     assert.equal(setsOf(id).length, 0);
     assert.equal(save(id).auto_remix, 2, 'marked: stopped by the cap');
     const n = remix.autoCap();
-    assert.match(await get(`/ideas/${id}`), new RegExp(`<p>The automatic remixes stopped at the daily cap \\(${n}\\)\\. 3 ways to make this trend ours: the brand, an odd mix, the audience\\. About \\$0\\.05\\.</p>`));
+    assert.match(await get(`/ideas/${id}`), new RegExp(`<p>The automatic remixes were held: today&#39;s cap \\(${n}\\) or the owner&#39;s daily sum for automatic work\\. 3 ways to make this trend ours: the brand, an odd mix, the audience\\. About \\$0\\.05\\.</p>`));
     const f = await next.contentFlow();
     const row = f.attention.find(x => x.label.startsWith('Remixes: '));
     assert.equal(row.kind, 'waits');
-    assert.match(row.label, /^Remixes: \d+ saves? over the daily cap$/);
-    assert.match(row.why, new RegExp(`^Automatic remixes stop at ${n} a day \\(about \\$\\d+\\.\\d\\d\\)\\. Remix (it|these) by hand: about \\$0\\.05 each\\.$`));
+    assert.match(row.label, /^Remixes: \d+ saves? held for today$/);
+    assert.match(row.why, new RegExp(`^Automatic remixes stop at ${n} a day \\(about \\$\\d+\\.\\d\\d\\), or at the owner's daily sum\\. Remix (it|these) by hand: about \\$0\\.05 each\\.$`));
     assert.ok(next.needsYou(f, { admin: false }).some(x => x.name === 'Remixes'), 'Alina sees it too: she can remix by hand');
     // A person's click is not capped.
     const r = await post(`/ideas/${id}/remix`, {}, 2);

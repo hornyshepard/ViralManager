@@ -148,7 +148,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     writer.setWriter(async () => ({ summary: 'Brand and two rivals', body: { scope: ['brand'], why_scope: 'shop', findings: { brand: [{ text: 'Sells pizza', source: 'scan' }] } },
       recommendations: [{ text: 'Read Rival A ads first', why: '12 live ads', rests_on: 'material' }], insights: ['No price on the site'], questions: ['Who are your rivals?'] }));
     try {
-      const rec = await t('vetto_recommend', { stage: 'research', ask: 'what do you see?' });
+      const rec = await t('vetto_recommend', { stage: 'research', ask: 'what do you see?', confirm: true });
       assert.equal(rec.saved.author, 'vetto');
       assert.equal(rec.saved.version, 2);
     } finally { writer.setWriter(null); }

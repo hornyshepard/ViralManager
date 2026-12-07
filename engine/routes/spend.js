@@ -1,10 +1,16 @@
 // Stage → Spend: what this brand's month has cost against its cap (lib/spend.js, the only spend cap), the three parts
-// (text, media, trend data), the trend sub-cap, calls priced at the highest known rate, and the cost by task. An admin sets
-// the caps here; they are this brand's own. The level is always said in words, never by colour alone.
+// (text, media, trend data), the trend sub-cap, calls priced at the highest known rate, and the cost by task. Phase 3,
+// PR D: the brand's second cap, for ads, with the month's ad spend; and the standing yes, the daily sum for paid work that
+// starts by itself (lib/standing.js). The owner sets the caps; the owner or an approver gives the standing yes, with their
+// own sign-in. The level is always said in words, never by colour alone.
+//   POST /stage/spend           the caps (owner)
+//   POST /stage/spend/standing  { usd_per_day, words? }: the standing yes (owner or approver, own sign-in)
 import { Router } from 'express';
 import { html, page, pageHead, flash } from '../lib/html.js';
-import { requireUser, requireOwner } from '../lib/auth.js';
-import { all } from '../lib/db.js';
+import { requireUser, requireOwner, requireApprover, requireOwnLogin } from '../lib/auth.js';
+import { canApprove } from '../lib/brand-request.js';
+import * as standing from '../lib/standing.js';
+import { all, one } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as spend from '../lib/spend.js';
 
@@ -29,7 +35,9 @@ const byTask = () => {
 function render(req, res, { bad = null, values = null, code = 200 } = {}) {
   const s = spend.status(), { month: m, limits: l } = s;
   const admin = req.membership?.role === 'owner';
-  const v = values || { cap: shown(l.cap), warn: Math.round(l.warnShare * 1000) / 10, trend: shown(l.subcaps.trend) };
+  const v = values || { cap: shown(l.cap), warn: Math.round(l.warnShare * 1000) / 10, trend: shown(l.subcaps.trend), ads: shown(s.ads.cap) };
+  const yes = standing.current(), auto = standing.todayByKind(), autoUsed = standing.spentToday();
+  const who = id => (id ? one('SELECT name FROM users WHERE id = ?', id)?.name : null) || 'someone';
   const tasks = byTask();
   res.status(code).send(page(req, 'Spend', html`
     ${bad ? html`<div class="flash bad" role="alert">${bad}</div>` : flash(req)}
@@ -45,7 +53,9 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
       <div class="table-wrap"><table class="tbl"><thead><tr><th>Cap</th><th class="num">Spent</th><th class="num">Cap</th><th>Level</th></tr></thead><tbody>
         <tr><th scope="row">Brand, all parts</th><td class="num">${usd(m.total)}</td><td class="num">${usd(l.cap)}</td><td>${LEVEL[s.level][0]}</td></tr>
         <tr><th scope="row">Trend data</th><td class="num">${usd(s.sub.trend.spent)}</td><td class="num">${s.sub.trend.cap === null ? 'none' : usd(s.sub.trend.cap)}</td><td>${s.sub.trend.cap === null ? 'No sub-cap' : LEVEL[s.sub.trend.level][0]}</td></tr>
+        <tr><th scope="row">Ads, the second cap</th><td class="num">${usd(s.ads.spent)}</td><td class="num">${s.ads.cap === null ? 'none' : usd(s.ads.cap)}</td><td>${s.ads.cap === null ? 'No ads cap' : LEVEL[s.ads.level][0]}</td></tr>
       </tbody></table></div>
+      <p class="small muted">Ads are paid to TikTok or Meta, so they have their own cap: ${usd(s.ads.parts.experiments)} from the experiments' ad arms and ${usd(s.ads.parts.imported)} from ads imported from Ads Manager this month. Vetto launches nothing past it.</p>
       <p class="small muted">At the cap, text, media and trend calls stop until the month ends or the cap is raised.</p>
       ${m.unpriced.calls ? html`<p class="small muted">${m.unpriced.calls} ${m.unpriced.calls === 1 ? 'call has' : 'calls have'} no price yet (${usd(m.unpriced.usd)} in all), counted at the highest known rate.</p>`
     : html`<p class="small muted">Every call this month has a price. A call without one is counted at the highest known rate.</p>`}
@@ -56,11 +66,23 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
         ${tasks.map(t => html`<tr><td>${t.task}</td><td class="num">${t.calls}${t.unpriced ? html` <span class="small muted">(${t.unpriced} unpriced)</span>` : ''}</td><td class="num">${usd(t.usd)}</td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">No calls yet this month.</p>`}
     </section>
+    <section class="card" id="standing">
+      <div class="card-head"><h2>Standing yes for automatic work</h2><span class="small muted">${usd(autoUsed)} of ${usd(yes?.usd_per_day || 0)} used today</span></div>
+      <p class="small">Some paid work starts by itself: ${Object.values(standing.KINDS).join(', ')}. It runs only inside this daily sum. At 0, nothing starts by itself: a person starts each one, with its cost.</p>
+      ${yes ? html`<p class="small muted">${usd(yes.usd_per_day)} a day, given by ${who(yes.given_by)} on ${yes.given_at}${yes.words ? html`: “${yes.words}”` : ''}.</p>` : html`<p class="small muted">None yet: 0 USD a day.</p>`}
+      ${auto.length ? html`<ul class="small">${auto.map(a => html`<li>${standing.KINDS[a.kind] || a.kind}: ${a.n} today, ${usd(a.usd)}</li>`)}</ul>` : ''}
+      ${canApprove(req) ? html`<form method="post" action="/stage/spend/standing" class="grid-form">
+        <label>USD a day, at most ${standing.MAX_PER_DAY} <input type="number" name="usd_per_day" value="${yes?.usd_per_day ?? 0}" step="0.01" min="0" max="${standing.MAX_PER_DAY}" required></label>
+        <label>In your words <input name="words" maxlength="300" placeholder="Yes, up to this a day" autocomplete="off"></label>
+        <div class="form-actions span2"><button class="primary">Save the standing yes</button></div>
+      </form>` : html`<p class="small muted">The owner, or an approver the owner named, sets it.</p>`}
+    </section>
     ${admin ? html`<section class="card"><h2>Caps for this brand</h2>
       <form method="post" action="/stage/spend" class="grid-form">
         <label>Brand cap per month, USD <input type="number" name="cap" value="${v.cap}" step="0.01" min="0.01" placeholder="Empty: ${usd(spend.DEFAULT_CAP)}"></label>
         <label>Warn at, % of the cap <input type="number" name="warn_percent" value="${v.warn}" step="1" min="1" max="100" required></label>
         <label>Trend data cap per month, USD <input type="number" name="trend_cap" value="${v.trend}" step="0.01" min="0" placeholder="Empty: no sub-cap"></label>
+        <label>Ads cap per month, USD <input type="number" name="ads_cap" value="${v.ads}" step="0.01" min="0" placeholder="Empty: no ads cap"></label>
         <p class="small muted span2">An empty brand cap means the default, ${usd(spend.DEFAULT_CAP)}; it cannot be 0. A trend cap of 0 stops all trend searches.</p>
         <div class="form-actions span2"><button class="primary">Save caps</button></div>
       </form></section>` : html`<p class="small muted">The brand's owner sets the caps.</p>`}
@@ -72,10 +94,21 @@ spendRouter.get('/stage/spend', requireUser, (req, res) => render(req, res));
 spendRouter.post('/stage/spend', requireUser, requireOwner, (req, res) => {
   const b = req.body || {};
   try {
-    spend.setLimits(B(), { cap: usdOrNone(b.cap), warnShare: percent(b.warn_percent), subcaps: { trend: usdOrNone(b.trend_cap) } });
+    spend.setLimits(B(), { cap: usdOrNone(b.cap), warnShare: percent(b.warn_percent), subcaps: { trend: usdOrNone(b.trend_cap) }, adsCap: usdOrNone(b.ads_cap) });
   } catch (e) {
     if (!(e instanceof RangeError)) throw e;
-    return render(req, res, { bad: e.message, code: 400, values: { cap: String(b.cap ?? ''), warn: String(b.warn_percent ?? ''), trend: String(b.trend_cap ?? '') } });
+    return render(req, res, { bad: e.message, code: 400, values: { cap: String(b.cap ?? ''), warn: String(b.warn_percent ?? ''), trend: String(b.trend_cap ?? ''), ads: String(b.ads_cap ?? '') } });
   }
   res.redirect(`/stage/spend?ok=${encodeURIComponent('Caps saved.')}`);
+});
+
+spendRouter.post('/stage/spend/standing', requireUser, requireApprover, requireOwnLogin, (req, res) => {
+  const b = req.body || {};
+  try {
+    const y = standing.give(String(b.usd_per_day ?? '').trim() === '' ? NaN : Number(b.usd_per_day), { userId: req.user.id, words: b.words, saidIn: 'page' });
+    res.redirect(`/stage/spend?ok=${encodeURIComponent(y.usd_per_day > 0 ? `Standing yes saved: up to ${usd(y.usd_per_day)} a day for automatic work.` : 'Standing yes set to 0: nothing paid starts by itself.')}#standing`);
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+    res.redirect(`/stage/spend?err=${encodeURIComponent(e.message)}#standing`);
+  }
 });

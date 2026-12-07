@@ -9,6 +9,7 @@ import { B, withBrand } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { todayIn } from './market.js';
 import * as spend from './spend.js';
+import * as standing from './standing.js';
 import * as shelf from './radar-archive.js';
 import * as trends from './trends.js';
 import * as remix from './remix.js';
@@ -109,6 +110,12 @@ async function fill(setId, n, now, { ctx, userId, finish }) {
   try {
     spend.guard('media', n * (TEXT_USD + coverDrafts.estimate()));
   } catch (e) { finish('error', e.message); return { setId, options: 0, done: Promise.resolve() }; }
+  // built by the scheduler, with no person: only inside the brand's standing yes (lib/standing.js, phase 3 PR D);
+  // a person's "Build it" is a yes of its own
+  if (!userId) {
+    const held = standing.take('daily_set', n * (TEXT_USD + coverDrafts.estimate()), { refId: setId });
+    if (held) { finish('error', `Not built by itself: ${held}.`); return { setId, options: 0, done: Promise.resolve() }; }
+  }
   const ready = candidates(now).slice(0, n);
   if (!ready.length) { finish('error', '0 saves are ready.'); return { setId, options: 0, done: Promise.resolve() }; }
   // The best ones first; the last is the new angle, when there is at least one other option.

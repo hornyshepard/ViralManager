@@ -79,7 +79,7 @@ test('Vetto writes a stage itself: its version, its recommendations, insights an
       recommendations: [{ text: 'Look at Rival A ads first', why: '12 live ads', rests_on: 'material' }], insights: ['No price on the site'], questions: ['Who are your rivals?'], notes: ['STR-001'] };
   });
   try {
-    let r = await api('/stages/research/recommend', { method: 'POST', body: { ask: 'what do you see?', material: 'Rival A: 12 ads on Meta (https://ads.example/1)' } });
+    let r = await api('/stages/research/recommend', { method: 'POST', body: { ask: 'what do you see?', material: 'Rival A: 12 ads on Meta (https://ads.example/1)', confirm: true } });
     assert.equal(r.saved.author, 'vetto');
     assert.equal(r.saved.vetto.recommendations[0].text, 'Look at Rival A ads first');
     assert.deepEqual(r.vetto.questions, ['Who are your rivals?']);
@@ -87,7 +87,7 @@ test('Vetto writes a stage itself: its version, its recommendations, insights an
     assert.equal(seen.method.label, 'Research');
     assert.equal(seen.material.includes('Rival A'), true);
     await api('/stages/research/decide', { method: 'POST', body: { verdict: 'vetoed', reason: 'Too thin on competitors' } });
-    r = await api('/stages/research/recommend', { method: 'POST', body: {} });
+    r = await api('/stages/research/recommend', { method: 'POST', body: { confirm: true } });
     assert.equal(r.saved.version, 2);
     assert.equal(seen.latest.reason, 'Too thin on competitors');
     const text = writer.userText({ ...seen, brand: { name: 'FeedMe' } });

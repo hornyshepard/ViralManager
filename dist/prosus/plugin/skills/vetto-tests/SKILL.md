@@ -71,8 +71,9 @@ Ask, in `content`, whether the person wants Vetto's recommendations or brings th
 
 ## 3. Money (always)
 
-- `vetto_recommend` is one Claude call inside Vetto (a few cents), counted under the cap by Vetto itself: no
-  `vetto_cost` for it. Say the cost once per conversation.
+- `vetto_recommend` is one Claude call inside Vetto (about $0.15), counted under the cap by Vetto itself: no
+  `vetto_cost` for it. Say the cost and ask; call it with `confirm: true` only on their yes. Inside the brand's standing
+  yes (a daily sum the owner set) it runs without one; otherwise its answer is `needs_yes` and nothing is paid.
 - Before any paid call (a paid scan, a picture, a clip, data): estimate it, `vetto_spend_check`, show the person the
   estimate and what the month would be after it, and wait for a yes.
 - After it ran: `vetto_cost` (what, provider, usd, stage). The chat's costs then count under the brand's cap.

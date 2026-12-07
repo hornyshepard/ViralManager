@@ -365,6 +365,7 @@ function scanSaid() {
 // Vetto's own proposal for a stage (lib/prompts/stage.js): it reads the method, the stages before, the onboarding, the
 // scan, the last veto, and what the chat brought (material), and saves a new version as Vetto's, with its
 // recommendations, insights and questions. The Claude call is counted in the brand's spend like every other.
+export const canRecommend = () => writer.canWrite();
 export async function recommend(stage, { ask = '', material = '' } = {}, userId = null) {
   const k = stageOf(stage);
   if (!writer.canWrite()) throw Object.assign(new Error('Vetto has no Claude key here, so it cannot write a proposal.'), { status: 503 });
