@@ -1,0 +1,56 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 3000
+stream: false
+effort: low
+images: image/png, image/png
+=== system ===
+
+=== user ===
+You are a senior creative director judging one web page design, blind. You do not know who made it or how; judge only what you see.
+
+The brief: the page is https://brand.example/pricing. What the person said about it:
+- What is this page for? Sell a product
+- What feels wrong with the page today? Looks dated; Weak on mobile
+- What do you sell? A product
+
+Two images follow: the page at 1440 px wide (a desktop screen), then at 390 px wide (a phone). Look closely at each, then imagine a real visitor on that screen.
+
+Score 1-5 on:
+1. one_job: in two seconds, do I get what this is, for whom, and the one action?
+2. audience: does it speak to the people in the brief, from their side?
+3. idea: is there a real idea, specific to this business, or could it be any business's page?
+4. not_templated: does it look authored, or like a generic template or a typical AI-made page?
+5. craft: type and hierarchy, spacing, legibility at both sizes, picture quality, nothing broken or empty.
+6. phone: does the phone render keep the order and the action, with nothing cut off or crammed?
+
+Then give the verdict: "pass" (a team could ship it after small edits), "revise" (a real weakness a designer would fix first), "fail" (broken, empty, unreadable, or off the brief).
+Be honest and specific; do not hedge. notes: at most 80 words, the single biggest weakness and the fix. English, no praise padding.
+
+Answer as JSON only: {"scores": {"one_job": 1, "audience": 1, "idea": 1, "not_templated": 1, "craft": 1, "phone": 1}, "verdict": "pass|revise|fail", "notes": "..."}
+=== result ===
+{
+  "scores": {
+    "one_job": 4,
+    "audience": 3,
+    "idea": 3,
+    "not_templated": 3,
+    "craft": 4,
+    "phone": 4
+  },
+  "verdict": "revise",
+  "notes": "The headline is clear but the page looks like a template."
+}
+=== demo result ===
+{
+  "scores": {
+    "one_job": 3,
+    "audience": 3,
+    "idea": 3,
+    "not_templated": 3,
+    "craft": 3,
+    "phone": 3
+  },
+  "verdict": "revise",
+  "notes": "Demo critic: no model looked at this render."
+}

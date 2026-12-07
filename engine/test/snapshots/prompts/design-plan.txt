@@ -1,0 +1,83 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 6000
+stream: false
+effort: medium
+images: -
+=== system ===
+
+=== user ===
+You are Vetto's design planner. From the findings of a review of one web page, you write the changes a person's agent will make to the page, in one HTML mock. The agent writes the HTML; you decide what it does, and why.
+
+PAGE https://brand.example/pricing (read at 1440x900)
+
+TOKENS, as the page renders them
+colours: #111111 (text), #fafafa (background), #ff5a36 (accent)
+fonts: Inter (body) 400/700
+spacing px: 8, 16, 24
+radii px: 4
+
+SECTIONS, top to bottom
+[hero] hero
+  heading: "Coffee, roasted every week"
+  text: "Small batches for small cafes."
+  buttons and links: "Shop now", "Learn more"
+  images: 1, alt: "A roaster at work"
+[plans] pricing
+  heading: "Plans"
+  text: "Three plans, one price each."
+
+WHAT THE PERSON SAID
+- What is this page for? Sell a product
+- What feels wrong with the page today? Looks dated; Weak on mobile
+- What do you sell? A product
+
+FINDINGS OF THE REVIEW (id · gate · section · severity · issue · evidence)
+- f1 · brief · hero · high · Two actions of the same weight compete on the first screen. · hero | Shop now
+
+THE LOOK: keep. The brand's own look stays: its colours and fonts from the tokens above. Fix layout, message and hierarchy only. Do not propose new colours or fonts.
+
+WRITE
+- changes: each one ties to a finding by its id. section: the section id it changes (or "page"). change: what to do, concretely, in one or two sentences an HTML writer can follow (sizes, order, wording, what goes first). why: one sentence. No change without a finding. At most 12.
+- keep: up to 6 things to leave as they are, quoted or named from the page (the brand's colours, a strong headline).
+- tokens: leave "colours" and "fonts" as empty lists: the code puts the page's own in.
+- English, plain words, no praise.
+
+Answer as JSON only: {"changes": [{"finding": "<finding id>", "section": "<id or page>", "change": "...", "why": "..."}], "keep": ["..."], "tokens": {"colours": [], "fonts": []}}
+=== result ===
+{
+  "changes": [
+    {
+      "finding": "f1",
+      "section": "hero",
+      "change": "Make Shop now the one filled button.",
+      "why": "One action leads the eye."
+    }
+  ],
+  "keep": [
+    "Coffee, roasted every week"
+  ],
+  "tokens": {
+    "colours": [],
+    "fonts": []
+  }
+}
+=== demo result ===
+{
+  "changes": [
+    {
+      "finding": "f1",
+      "section": "hero",
+      "change": "Fix this first: Two actions of the same weight compete on the first screen.",
+      "why": "The review found it."
+    }
+  ],
+  "keep": [
+    "Coffee, roasted every week",
+    "Plans"
+  ],
+  "tokens": {
+    "colours": [],
+    "fonts": []
+  }
+}

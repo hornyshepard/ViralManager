@@ -322,6 +322,27 @@ snap('scan-write-team', () => scanPrompt.writeScan({ bundle: SCAN_BUNDLE, lines:
   team: { vetoed: { channels: ['Meta ads'], people: ['Alex Stranger'], posts: 2, examples: ['X by Alex Stranger (@alexstranger): We raised', 'Reddit: a thread with the same two words'] }, kept: ['Search (SEO)'] } }),
   [{ verdict: 'Cal AI shows little paid activity the team recognises.', lines: { seo: 'Seems small: about 130 pages Google can find.' }, unseen: 'TikTok ads could not be checked.' }]);
 
+// The Design MCP's three calls (lib/prompts/design.js, 7 Dec 2026): the review of a page, the plan, the blind critic.
+const designPrompt = await import('../lib/prompts/design.js');
+const { parsePageInput } = await import('../lib/design-input.js');
+const { designQuestions } = await import('../lib/design-questions.js');
+const DESIGN_PAGE = parsePageInput({ url: 'https://brand.example/pricing', viewport: { width: 1440, height: 900 },
+  tokens: { colours: [{ value: '#111111', role: 'text' }, { value: '#fafafa', role: 'background' }, { value: '#ff5a36', role: 'accent' }],
+    fonts: [{ family: 'Inter', role: 'body', weights: [400, 700] }], spacing: [8, 16, 24], radii: [4] },
+  sections: [{ id: 'hero', kind: 'hero', heading: 'Coffee, roasted every week', text: 'Small batches for small cafes.', ctas: [{ label: 'Shop now', href: '/shop' }, { label: 'Learn more' }], images: [{ src: '/img/hero.jpg', alt: 'A roaster at work' }] },
+    { id: 'plans', kind: 'pricing', heading: 'Plans', text: 'Three plans, one price each.' }],
+  screenshots: [{ section: 'hero', image: 'data:image/png;base64,AAAA' }], answers: { page_for: { pick: ['sell'] }, page_wrong: { pick: ['dated', 'mobile'] }, sell: { pick: ['product'] } } }).input;
+const DESIGN_FINDINGS = [{ id: 'f1', gate: 'brief', section: 'hero', issue: 'Two actions of the same weight compete on the first screen.', severity: 'high', evidence: ['hero', 'Shop now'] }];
+snap('design-review', () => designPrompt.askReview({ input: DESIGN_PAGE, questions: designQuestions(), images: [{ media_type: 'image/png', data: 'AAAA' }] }),
+  [{ summary: 'The first screen has two equal actions.', findings: [{ gate: 'brief', section: 'hero', issue: 'Two actions of the same weight compete.', severity: 'high', evidence: ['hero', 'Shop now'] }] }]);
+snap('design-plan', () => designPrompt.askPlan({ input: DESIGN_PAGE, findings: DESIGN_FINDINGS, questions: designQuestions(), look: 'keep', request: '', last: null }),
+  [{ changes: [{ finding: 'f1', section: 'hero', change: 'Make Shop now the one filled button.', why: 'One action leads the eye.' }], keep: ['Coffee, roasted every week'], tokens: { colours: [], fonts: [] } }]);
+snap('design-plan-bold-revision', () => designPrompt.askPlan({ input: DESIGN_PAGE, findings: DESIGN_FINDINGS, questions: designQuestions(), look: 'bold', request: 'Make the headline bigger',
+  last: { changes: [{ finding: 'f1', section: 'hero', change: 'Make Shop now the one filled button.' }] } }),
+  [{ changes: [{ finding: 'request', section: 'hero', change: 'Set the headline at 72 px.', why: 'The person asked.' }], keep: [], tokens: { colours: [{ value: '#ff5a36', role: 'accent', why: 'One strong accent.' }], fonts: [] } }]);
+snap('design-critic', () => designPrompt.askCritic({ input: DESIGN_PAGE, questions: designQuestions(), images: [{ media_type: 'image/png', data: 'AAAA' }, { media_type: 'image/png', data: 'BBBB' }] }),
+  [{ scores: { one_job: 4, audience: 3, idea: 3, not_templated: 3, craft: 4, phone: 4 }, verdict: 'revise', notes: 'The headline is clear but the page looks like a template.' }]);
+
 // The campaign room (lib/prompts/campaign.js): each step of the fixed structure from one room, the idea step's two parts.
 const campaignPrompts = await import('../lib/prompts/campaign.js');
 const ROOM = { brand: BRAND, kit: '- Colours (brand book p. 8-9): cream #FCF1D4, ink #16100C, pink #FF2F89.', learnings: '- post format = POV: share rate 1.20% over 3 posts (12,000 views)',

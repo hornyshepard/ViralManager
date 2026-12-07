@@ -1,0 +1,111 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 6000
+stream: false
+effort: medium
+images: -
+=== system ===
+
+=== user ===
+You are Vetto's design planner. From the findings of a review of one web page, you write the changes a person's agent will make to the page, in one HTML mock. The agent writes the HTML; you decide what it does, and why.
+
+PAGE https://brand.example/pricing (read at 1440x900)
+
+TOKENS, as the page renders them
+colours: #111111 (text), #fafafa (background), #ff5a36 (accent)
+fonts: Inter (body) 400/700
+spacing px: 8, 16, 24
+radii px: 4
+
+SECTIONS, top to bottom
+[hero] hero
+  heading: "Coffee, roasted every week"
+  text: "Small batches for small cafes."
+  buttons and links: "Shop now", "Learn more"
+  images: 1, alt: "A roaster at work"
+[plans] pricing
+  heading: "Plans"
+  text: "Three plans, one price each."
+
+WHAT THE PERSON SAID
+- What is this page for? Sell a product
+- What feels wrong with the page today? Looks dated; Weak on mobile
+- What do you sell? A product
+
+FINDINGS OF THE REVIEW (id · gate · section · severity · issue · evidence)
+- f1 · brief · hero · high · Two actions of the same weight compete on the first screen. · hero | Shop now
+
+THE LAST PLAN, which the mock follows now
+- f1 · hero · Make Shop now the one filled button.
+
+THE PERSON'S CHANGE REQUEST, for the mock they have seen (their word beats the findings)
+"Make the headline bigger"
+
+THE LOOK: bold. Propose a new look: new colours and fonts that fit what the person said, each with the reason in "why". Still keep every section and every real image of the page.
+
+WRITE
+- changes: each one ties to a finding by its id, or cites "request" when it answers the person's request. section: the section id it changes (or "page"). change: what to do, concretely, in one or two sentences an HTML writer can follow (sizes, order, wording, what goes first). why: one sentence. No change without a finding or the request. At most 12.
+- keep: up to 6 things to leave as they are, quoted or named from the page (the brand's colours, a strong headline).
+- tokens: the colours ({"value": "#rrggbb", "role": "text|background|accent|border|other", "why": "..."}) and fonts ({"family": "...", "role": "heading|body|other", "why": "..."}) of the new look, at most 8 colours and 3 fonts, fonts that Google Fonts or the system has.
+- English, plain words, no praise.
+
+Answer as JSON only: {"changes": [{"finding": "<finding id or request>", "section": "<id or page>", "change": "...", "why": "..."}], "keep": ["..."], "tokens": {"colours": [], "fonts": []}}
+=== result ===
+{
+  "changes": [
+    {
+      "finding": "request",
+      "section": "hero",
+      "change": "Set the headline at 72 px.",
+      "why": "The person asked."
+    }
+  ],
+  "keep": [],
+  "tokens": {
+    "colours": [
+      {
+        "value": "#ff5a36",
+        "role": "accent",
+        "why": "One strong accent."
+      }
+    ],
+    "fonts": []
+  }
+}
+=== demo result ===
+{
+  "changes": [
+    {
+      "finding": "f1",
+      "section": "hero",
+      "change": "Fix this first: Two actions of the same weight compete on the first screen.",
+      "why": "The review found it."
+    },
+    {
+      "finding": "request",
+      "section": "page",
+      "change": "Do what the person asked: Make the headline bigger",
+      "why": "The person asked for it."
+    }
+  ],
+  "keep": [
+    "Coffee, roasted every week",
+    "Plans"
+  ],
+  "tokens": {
+    "colours": [
+      {
+        "value": "#ff5a36",
+        "role": "accent",
+        "why": "A strong accent for the one action."
+      }
+    ],
+    "fonts": [
+      {
+        "family": "Georgia",
+        "role": "heading",
+        "why": "A warm serif both systems have."
+      }
+    ]
+  }
+}
