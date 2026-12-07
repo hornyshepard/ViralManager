@@ -21,15 +21,21 @@ build the mock. Talk to the person in their language, short and plain. Never inv
 3. **`design_review`** with `page` (answers in `page.answers`). Show the findings with their evidence, as Vetto's.
 4. **`design_plan`** with the `review_id`. Show the changes and what stays.
 5. **Build the mock**: the whole page as ONE self-contained HTML file (inline CSS, no build step), every section of the
-   page, following the plan and keeping what it says to keep. Save it with `design_save_mock` (`url`, `html`), then
-   open the file for the person.
+   page, following the plan and keeping what it says to keep. Use the site's real images from their original URLs, and
+   only the plan's `tokens` (colours, fonts). Save it with `design_save_mock` (`url`, `html`), then open the file for
+   the person.
 6. **`design_check`** with the `review_id` and `path` (or `html`). Fix every issue it lists (contrast, a section
    missing, a token, the critic's notes), save again, check again.
-7. **Other pages**: list the site's other pages (from its nav or sitemap) and offer them. Mock the ones the person
+7. **After the first mock, offer the bolder look**: if they want it, `design_plan` with `look: "bold"`, rebuild from that
+   plan, save, check.
+8. **Changes**: the person says what to change; `design_plan` with `review_id` and `request` (their words), rewrite the
+   mock from the new plan, save, check. Repeat as often as they like.
+9. **Other pages**: list the site's other pages (from its nav or sitemap) and offer them. Mock the ones the person
    picks, from step 1 for each page.
 
 ## Never
 
-- Add a finding, change or check of your own and call it Vetto's.
+- Add a design opinion, finding, change or check of your own: the engine's findings and plan are the guidance.
+- Use a colour or font the plan's tokens do not have, or swap the site's real images for made-up ones.
 - Mock a page the person did not pick, or drop a section from the mock.
 - Show, ask for or paste a key.

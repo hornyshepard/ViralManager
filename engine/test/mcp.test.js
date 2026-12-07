@@ -705,6 +705,7 @@ test('design_review, design_plan and design_check send the contract bodies; chec
     const page = { url: 'https://brand.com/', sections: [{ id: 'hero' }], answers: { sell: { pick: ['service'] } } };
     await s.tool('design_review', { page });
     await s.tool('design_plan', { review_id: 'r1' });
+    await s.tool('design_plan', { review_id: 'r1', request: 'bigger headline', look: 'bold' });
     const saved = await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<main>mock</main>' });
     assert.equal((await s.tool('design_check', { review_id: 'r1', path: saved.path })).pass, true);
     await s.tool('design_check', { review_id: 'r1', html: '<b>inline</b>' });
@@ -713,6 +714,7 @@ test('design_review, design_plan and design_check send the contract bodies; chec
     assert.deepEqual(eng.seen.map(c => [c.method, c.url, c.body]), [
       ['POST', '/api/v1/design/review', { page }],
       ['POST', '/api/v1/design/plan', { review_id: 'r1' }],
+      ['POST', '/api/v1/design/plan', { review_id: 'r1', request: 'bigger headline', look: 'bold' }],
       ['POST', '/api/v1/design/check', { review_id: 'r1', html: '<main>mock</main>' }],
       ['POST', '/api/v1/design/check', { review_id: 'r1', html: '<b>inline</b>' }],
     ]);
@@ -750,6 +752,7 @@ test('the served design skill names only tools that exist, and the flow in order
     const names = await toolNames(s);
     const named = [...new Set(skill.match(/\b(?:design|vetto|lens)_[a-z_]+/g))];
     assert.ok(named.length >= 6);
+    assert.match(skill, /look: "bold"[\s\S]*request/, 'the skill offers the bold look and revisions by request');
     for (const n of named) assert.ok(names.includes(n), `${n} is a tool of the design set`);
     const order = ['design_questions', 'design_review', 'design_plan', 'design_save_mock', 'design_check'].map(n => skill.indexOf(`\`${n}\``));
     assert.deepEqual([...order].sort((x, y) => x - y), order, 'the flow is in order');
