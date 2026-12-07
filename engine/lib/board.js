@@ -87,6 +87,10 @@ addColumn('board_units', 'removed_at', 'TEXT');
 // batch's place, and what to prepare as a checklist ([{ t, done }]); `prep` keeps the same items as one line.
 addColumn('board_units', 'place', "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'prep_items', 'TEXT');
+// A batch the approved Content stage put on the board (phase 3, PR F): its arm's link code, which ties it to its
+// experiment (lib/experiments.js armByCode), and which stage batch it came from, so approving again adds no copy.
+addColumn('board_batches', 'code', 'TEXT');
+addColumn('board_batches', 'from_stage', 'TEXT');
 // The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty. They are
 // FeedMe's, made before brands (it runs at import, with no brand behind it); a new brand gets its own in PR6.
 if (!one('SELECT 1 FROM board_angles WHERE brand_id = ? LIMIT 1', FEEDME_BRAND_ID)) {
@@ -320,6 +324,34 @@ export function createBatch(accountId, { level, subject, angle, tactics: ts } = 
     list.forEach((t0, i) => {
       const t = t0 ? addTactic(lv, t0, userId) : LEVELS[lv].tactics[i % 3];
       run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), id, i + 1, t, suggested(t), FIRST_FORMAT, userId);
+    });
+    return get(id);
+  });
+}
+
+// A batch from the approved Content stage (lib/stage-handoff.js): its level, subject and angle, one unit per piece with its
+// format and its hook and what it shows as the script, each planned for the batch's first day, and the arm's code. Its
+// units start as Scripted (or Idea, with nothing written): the team takes them from there.
+export const FROM_STAGE = key => one('SELECT id FROM board_batches WHERE from_stage = ? AND brand_id = ? AND deleted_at IS NULL', String(key), B())?.id || null;
+const FORMAT_WORDS = [[/carousel|slides?/i, 'carousel'], [/meme/i, 'meme'], [/poster|static|image|picture/i, 'poster'], [/live/i, 'live'],
+  [/long|youtube/i, 'long_video'], [/video|reel|tiktok|clip|ugc|short/i, 'short_video']];
+const formatOf = v => { const k = String(v || '').trim().toLowerCase().replace(/\s+/g, '_'); return FORMAT_KEYS.has(k) ? k : FORMAT_WORDS.find(([re]) => re.test(String(v || '')))?.[1] || FIRST_FORMAT; };
+export function fromPlan(accountId, { level, subject, angle = '', units: us = [], from = null, code = null, key }, userId = null) {
+  const a = social.get(accountId);
+  if (!a || a.archived_at) throw new Error('Pick an account first.');
+  const lv = LEVELS[level] ? level : 'TOFU';
+  const name = line(subject, MAX.subject);
+  if (!name) throw new Error('A batch needs its subject.');
+  const list = (Array.isArray(us) && us.length ? us : [{}]).slice(0, UNITS_MAX);
+  return tx(() => {
+    const an = line(angle, MAX.angle) ? addAngle(angle, userId) : '';
+    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by, code, from_stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      B(), a.id, LEVELS[lv].letter, lv, name, an, userId, code ? String(code).slice(0, 64) : null, String(key)).lastInsertRowid);
+    list.forEach((u, i) => {
+      const t = LEVELS[lv].tactics[i % 3];
+      const script = text([u?.hook, u?.what].map(x => String(x ?? '').trim()).filter(Boolean).join('\n'), MAX.script);
+      run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, script, status, plan_on, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        B(), id, i + 1, t, suggested(t), formatOf(u?.format), script, script ? 'scripted' : 'idea', isDay(from) ? from : null, userId);
     });
     return get(id);
   });

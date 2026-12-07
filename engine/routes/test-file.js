@@ -27,7 +27,9 @@ const cssVersion = () => { try { return Math.round(fs.statSync(CSS_FILE).mtimeMs
 const css = () => raw(`<link rel="stylesheet" href="/static/test-file.css?v=${cssVersion()}">`);
 
 // The state of a stage, as a dot and a word (DESIGN.md, "The Dot And Word Rule").
-const STATUS = { empty: ['', 'Empty'], proposed: ['warn', 'Proposed'], approved: ['ok', 'Approved'], vetoed: ['bad', 'Vetoed'] };
+const STATUS = { empty: ['', 'Empty'], proposed: ['warn', 'Proposed'], approved: ['ok', 'Approved'], vetoed: ['bad', 'Vetoed'], skipped: ['', 'Not needed'] };
+// Only the brand's owner (or the Vetto team) marks a stage as not needed (lib/stages.js skip).
+const canSkip = req => ['owner', 'staff'].includes(roleOf(req));
 const statusChip = s => { const [tone, word] = STATUS[s] || ['', s]; return html`<span class="tf-status">${chip(tone, word)}</span>`; };
 
 const LINK = /^https?:\/\/[^\s]+$/i;
@@ -35,7 +37,8 @@ const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } ca
 const ext = href => html`<a href="${href}" target="_blank" rel="noopener noreferrer">${host(href)} ↗</a>`;
 const words = k => { const s = String(k).replace(/_/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : s; };
 const nameOf = id => (id ? one('SELECT name FROM users WHERE id = ?', Number(id))?.name || null : null);
-const savedBy = v => (v.author === 'vetto' ? 'Vetto, its own proposal' : `From the chat${nameOf(v.made_by) ? `, ${nameOf(v.made_by)}` : ''}`);
+const savedBy = v => (v.status === 'skipped' ? `Marked not needed${nameOf(v.decided_by) ? ` by ${nameOf(v.decided_by)}` : ''}`
+  : v.author === 'vetto' ? 'Vetto, its own proposal' : `From the chat${nameOf(v.made_by) ? `, ${nameOf(v.made_by)}` : ''}`);
 
 // ---------------------------------------------------------------- a body, readable
 // Lists and objects become sections, a link becomes a link, a finding is its text with its source after it. Nothing
@@ -95,8 +98,18 @@ function vettoSaid(v) {
 
 const SAID = { page: 'on this page', chat: 'in the chat with Claude', api: 'through the API' };
 
+// The owner's "not needed": the stage is skipped, with why; saving a version later brings it back.
+function skipForm(req, k, v) {
+  if (!canSkip(req) || v?.status === 'skipped') return '';
+  const label = stages.STAGES[k].label;
+  return html`<form method="post" action="/core/test/${k}/decide" class="tf-veto"><input type="hidden" name="verdict" value="skipped">
+      <label class="tf-why"><span>Not needed for this brand</span><input name="reason" required maxlength="500" placeholder="Why, in your own words" autocomplete="off"></label>
+      <button type="submit" class="small" aria-label="Mark ${label} as not needed">Mark not needed</button></form>`;
+}
+
 // The yes and the veto, on the version shown (so a version saved meanwhile is never decided by mistake).
 function decideForms(req, k, v) {
+  if (v.status === 'skipped') return html`<p class="small muted">The owner marked this stage as not needed. Saving a new version from the chat brings it back.</p>`;
   if (!canDecide(req)) return html`<p class="small muted">An owner or an editor approves or vetoes a stage.</p>`;
   const label = stages.STAGES[k].label;
   return html`<div class="tf-decide">
@@ -105,6 +118,7 @@ function decideForms(req, k, v) {
     ${v.status !== 'vetoed' ? html`<form method="post" action="/core/test/${k}/decide" class="tf-veto"><input type="hidden" name="version" value="${v.version}"><input type="hidden" name="verdict" value="vetoed">
       <label class="tf-why"><span>Why not</span><input name="reason" required maxlength="500" placeholder="In your own words" autocomplete="off"></label>
       <button type="submit" class="small danger" aria-label="Veto ${label} version ${v.version}">Veto v${v.version}</button></form>` : ''}
+    ${skipForm(req, k, v)}
   </div>`;
 }
 
@@ -131,13 +145,15 @@ function stageRow(req, s, open) {
       ${v ? html`<small class="muted">${localTime(s.updated_at)} · ${savedBy(v)}</small>` : ''}
       ${v && v.status === 'vetoed' && v.reason ? html`<small class="tf-reason">Vetoed: ${v.reason}</small>` : ''}
       ${v && s.missing.length ? html`<small class="tf-missing">Missing: ${s.missing.join(' · ')}</small>` : ''}</span>`;
-  if (!v) return html`<li class="tf-row is-empty" id="s-${k}"><div class="tf-line"><span class="tf-gap"></span>${head}</div></li>`;
+  if (!v && !canSkip(req)) return html`<li class="tf-row is-empty" id="s-${k}"><div class="tf-line"><span class="tf-gap"></span>${head}</div></li>`;
+  if (!v) return html`<li class="tf-row is-empty" id="s-${k}"><details ${open ? raw('open') : ''}><summary class="tf-line">${head}</summary>
+    <div class="tf-open"><div class="tf-decide">${skipForm(req, k, null)}</div></div></details></li>`;
   return html`<li class="tf-row is-${s.status}" id="s-${k}"><details ${open ? raw('open') : ''}><summary class="tf-line">${head}</summary>
     <div class="tf-open">
       ${decideForms(req, k, v)}
       ${s.missing.length ? html`<div class="tf-gaps"><h4>What is missing</h4><ul class="tf-list">${s.missing.map(m => html`<li>${m}</li>`)}</ul></div>` : ''}
-      <h3>Version ${v.version}</h3>
-      ${bodyParts(v.body)}
+      ${v.status === 'skipped' ? '' : html`<h3>Version ${v.version}</h3>
+      ${bodyParts(v.body)}`}
       ${vettoSaid(v)}
       ${v.sources?.length ? html`<details class="tf-part"><summary><b>Sources</b> <span class="muted">${v.sources.length}</span></summary><div class="tf-part-body">${value(v.sources)}</div></details>` : ''}
       ${v.notes?.length ? html`<p class="small muted">Method notes used: ${v.notes.join(', ')}</p>` : ''}
@@ -176,7 +192,7 @@ testFileRouter.get('/core/test', requireUser, (req, res) => {
     ${pageHead({ title: 'Test file', lead: 'The brand\'s way from research to content, in eight stages. Claude writes each stage in the chat; here the team reads the latest version and approves or vetoes it. A veto always says why.' })}
     ${flash(req)}
     <div class="stats">
-      <div class="stat"><b>${count('approved')} of ${o.stages.length}</b><span>stages approved</span></div>
+      <div class="stat"><b>${count('approved')} of ${o.stages.length - count('skipped')}</b><span>stages approved${count('skipped') ? `, ${count('skipped')} not needed` : ''}</span></div>
       <div class="stat"><b>${count('proposed')}</b><span>waiting for a decision</span></div>
       <div class="stat"><b>${o.next ? o.next.label : 'None'}</b><span>${o.next ? 'next to work on' : 'every stage approved'}</span></div>
     </div>
@@ -186,6 +202,19 @@ testFileRouter.get('/core/test', requireUser, (req, res) => {
   res.send(page(req, 'Test file', body));
 });
 
+// What an approval handed off (lib/stage-handoff.js), in one sentence after "Approved".
+function handedOff(h) {
+  if (!h) return '';
+  if (h.error) return ` The hand-off did not finish: ${h.error}`;
+  const out = [];
+  if (h.kit === 'look') out.push(`The brand kit now has its ${[h.colours ? 'colours' : '', h.fonts?.length ? 'fonts' : ''].filter(Boolean).join(' and ')}.`);
+  if (h.fonts_needed?.length) out.push(`Upload the font ${h.fonts_needed.length === 1 ? 'file' : 'files'} for ${h.fonts_needed.map(f => f.family).join(', ')} on the brand book.`);
+  if (h.kit === 'audience') out.push(`Prompts now aim at ${h.focus}.`);
+  if (h.board?.made?.length) out.push(`${h.board.made.length} ${h.board.made.length === 1 ? 'batch is' : 'batches are'} on the Board.`);
+  if (h.board?.skipped?.length) out.push(`Not on the Board: ${h.board.skipped.join('; ')}.`);
+  return out.length ? ` ${out.join(' ')}` : '';
+}
+
 testFileRouter.post('/core/test/:stage/decide', requireUser, (req, res) => {
   const k = String(req.params.stage || '').toLowerCase();
   const to = (kind, msg) => res.redirect(`/core/test?${stages.STAGES[k] ? `open=${k}&` : ''}${kind}=${encodeURIComponent(msg)}${stages.STAGES[k] ? `#s-${k}` : ''}`);
@@ -194,11 +223,12 @@ testFileRouter.post('/core/test/:stage/decide', requireUser, (req, res) => {
   try {
     const said = b.verdict === 'approved' ? `Approve v${b.version || ''}`.trim() : null;
     const r = stages.decide(k, { verdict: b.verdict, reason: b.reason, version: b.version || null, said_in: 'page', words: b.reason || said,
-      request: res.get('X-Vetto-Request') || null }, req.user.id);
+      request: res.get('X-Vetto-Request') || null, role: roleOf(req) }, req.user.id);
     const d = r.decided;
     const label = stages.STAGES[k].label;
+    if (d.status === 'skipped') return to('ok', `${label} is marked not needed.`);
     if (d.status === 'vetoed') return to('ok', `Vetoed ${label} v${d.version}. The reason is in the taste log.`);
-    to('ok', `Approved ${label} v${d.version}.${r.approved_with_gaps ? ` Still missing: ${r.approved_with_gaps.length}.` : ''}${r.goals?.length ? ` Main goal: ${r.goals[0].name}.` : ''}${r.goals_skipped?.length ? ` Not made a goal: ${r.goals_skipped.join('; ')}.` : ''}`);
+    to('ok', `Approved ${label} v${d.version}.${r.approved_with_gaps ? ` Still missing: ${r.approved_with_gaps.length}.` : ''}${r.goals?.length ? ` Main goal: ${r.goals[0].name}.` : ''}${r.goals_skipped?.length ? ` Not made a goal: ${r.goals_skipped.join('; ')}.` : ''}${handedOff(r.handed_off)}`);
   } catch (e) {
     to('err', e.message || 'The decision was not saved.');
   }

@@ -269,7 +269,7 @@ apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => {
   const b = req.body || {};
   const chat = req.get('x-vetto-client') === 'mcp' || Boolean(req.get('x-vetto-conversation'));
   ok(res, stages.decide(req.params.stage, { verdict: b.verdict, reason: b.reason, version: b.version, words: b.words,
-    said_in: chat ? 'chat' : 'api', request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+    said_in: chat ? 'chat' : 'api', request: res.get('X-Vetto-Request') || null, role: req.member.role }, req.member.user_id));
 }));
 
 // ---------------------------------------------------------------- money

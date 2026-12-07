@@ -153,7 +153,9 @@ test('every tool through the MCP server, in the order a test runs', async () => 
       assert.equal(rec.saved.author, 'vetto');
       assert.equal(rec.saved.version, 2);
     } finally { writer.setWriter(null); }
-    d = await t('vetto_decide', { stage: 'research', verdict: 'approved' });
+    // a yes to Vetto's own version names the version the person saw (phase 3, PR F)
+    await assert.rejects(t('vetto_decide', { stage: 'research', verdict: 'approved' }), /written by Vetto/);
+    d = await t('vetto_decide', { stage: 'research', verdict: 'approved', version: 2 });
     const stage = await t('vetto_stage', { stage: 'research' });
     assert.equal(stage.approved.version, 2);
     const part = await t('vetto_stage', { stage: 'research', part: 'findings' });

@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.12.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.13.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -66,7 +66,7 @@ Claude: vetto_insights, vetto_test_file → "Vetto: next is Research, nothing sa
         vetto_method { stage: "research" } → the questions and rules; web search; vetto_recommend
         vetto_save_stage → "Vetto: 2 things missing: …"
 You:    Good, approve it.
-Claude: vetto_decide { stage: "research", verdict: "approved", words: "Da, aprob" }
+Claude: vetto_decide { stage: "research", verdict: "approved", version: 1, words: "Da, aprob" }
 ...
 You:    Run two ads, price vs taste, $5 a day each.
 Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put in the ads
@@ -83,7 +83,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_insights` | what Vetto sees in its own data, worst first, with its numbers, what to do and the tool (free) |
 | `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
 | `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the notes |
-| `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes, or veto with the reason, and their words quoted (kept as said in the chat) |
+| `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes to the version they saw, or veto with the reason, or the owner's "not needed" (skipped), and their words quoted; an approved Look, Profile or Content hands off to the kit, the prompts and the Board |
 | `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, about $0.15, under the cap; `confirm: true` after the person's yes) |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |

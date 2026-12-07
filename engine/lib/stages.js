@@ -3,16 +3,19 @@
 // what each stage still lacks, gives the method to follow (its own questions and rules, the ADC notes for the step, what
 // the team said no to before), records the team's yes or veto with the reason, and counts the money: what the chat
 // paid for (outside_costs, under the brand's cap) and, for each batch, what its ad arm spent (lib/experiments.js).
-//   1 research   brand, market, competitors, product, service, niche: the ones the test needs, each with its sources
+//   1 research   brand, market, competitors, partners, product, service, niche: the ones the test needs, each with its sources
 //   2 profile    product, audience segments, positioning, message, ideas: from what research found
 //   3 goals      one main goal with its number, the secondary ones, recommendations that each name the goal they serve
 //   4 channels   organic and paid, each with its account and whether Vetto sees its numbers
-//   5 sale       where the sale happens (landing, affiliate link, in the app, shop) and the end-to-end check of it
-//   6 look       the visual language: found in what the brand has, or picked by the owner; Vetto never invents one
-//   7 system     the funnel (customer journey), the tools the brand already has (email, SMS) and what to add
+//   5 sale       where the sale happens (landing, affiliate link, in the app, shop, waitlist, lead form) and its end-to-end check
+//   6 look       the visual language and the voice: found in what the brand has, or picked by the owner; Vetto never invents one
+//   7 system     the funnel (customer journey), the tools the brand already has (email; SMS only if it uses it) and what to add
 //   8 content    the batches: funnel stage, channel, dates, organic or paid, budget and days, the arm that counts them
 // The team decides: a version is proposed, then approved or vetoed by a person (a veto always says why). Gates advise:
-// a stage saved before the ones above it are approved is kept, with a warning.
+// a stage saved before the ones above it are approved is kept, with a warning. A stage the brand does not need (a B2B
+// brand with no shop, a café with no system to build) is marked skipped by its owner, with why (phase 3, PR F).
+// An approved stage hands off (lib/stage-handoff.js): Look's colours and fonts reach the pieces, Profile's chosen segment
+// reaches the prompts, Content's batches become batches on the Board.
 import { db, one, all, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as spend from './spend.js';
@@ -23,6 +26,7 @@ import * as ex from './experiments.js';
 import * as scans from './brand-scan.js';
 import * as writer from './prompts/stage.js';
 import * as goals from './goals.js';
+import * as handoff from './stage-handoff.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_stages (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), stage TEXT NOT NULL, version INTEGER NOT NULL,
@@ -48,9 +52,10 @@ spend.countAlso((key, brandId) => {
 });
 
 // ---------------------------------------------------------------- the eight stages, Vetto's method for each
-const SCOPES = ['brand', 'market', 'competitors', 'product', 'service', 'niche'];
+// partners: the brands an affiliate test sells through, or sells next to (phase 3, PR F)
+const SCOPES = ['brand', 'market', 'competitors', 'partners', 'product', 'service', 'niche'];
 const FUNNEL = ['TOFU', 'MOFU', 'BOFU', 'retention'];
-const SALE_KINDS = ['landing', 'affiliate', 'in_app', 'shop', 'other'];
+const SALE_KINDS = ['landing', 'affiliate', 'in_app', 'shop', 'waitlist', 'lead_form', 'other'];
 const LOOK_FROM = ['website', 'github', 'figma', 'file', 'app', 'social'];
 
 const str = v => typeof v === 'string' && v.trim().length > 0;
@@ -61,7 +66,7 @@ export const STAGES = {
   research: {
     n: 1, label: 'Research', kb: ['business_problem', 'insight'],
     asks: [
-      'What is being tested, and what should Vetto look at: the brand, the market, the competitors, the product, the service, the niche? Only what the test needs.',
+      'What is being tested, and what should Vetto look at: the brand, the market, the competitors, the partners (for an affiliate test), the product, the service, the niche? Only what the test needs.',
       'The brand\'s website and social accounts, if Vetto has not scanned them yet (vetto_scan).',
       'The competitors the owner already knows, before searching for more.',
     ],
@@ -72,7 +77,7 @@ export const STAGES = {
       'Write down the messages competitors use in their ads, word for word, with the ad\'s link.',
       'What could not be found is said, not guessed.',
     ],
-    shape: '{ scope: ["brand","market","competitors","product","service","niche"], why_scope, findings: { <scope>: [ { text, source } ] }, competitors: [ { name, url, offer, price, message, ads: [url] } ], ad_messages: [ { brand, text, source } ], unknowns: [] }',
+    shape: '{ scope: ["brand","market","competitors","partners","product","service","niche"], why_scope, findings: { <scope>: [ { text, source } ] }, competitors: [ { name, url, offer, price, message, ads: [url] } ], partners: [ { name, url, terms, commission, source } ], ad_messages: [ { brand, text, source } ], unknowns: [] }',
     check(b) {
       const m = [];
       const scope = arr(b.scope).filter(s => SCOPES.includes(s));
@@ -81,6 +86,7 @@ export const STAGES = {
       for (const s of scope) if (!arr(b.findings?.[s]).length) m.push(`findings.${s}: at least one finding with its source`);
       for (const s of scope) if (arr(b.findings?.[s]).some(f => !str(f?.source))) m.push(`findings.${s}: every finding needs a source`);
       if (scope.includes('competitors') && !arr(b.competitors).some(c => str(c?.name))) m.push('competitors: at least one, with its name and link');
+      if (scope.includes('partners') && !arr(b.partners).some(p => str(p?.name))) m.push('partners: at least one, with its name, link and terms');
       return m;
     },
   },
@@ -88,7 +94,7 @@ export const STAGES = {
     n: 2, label: 'Profile', kb: ['insight', 'positioning'],
     asks: [
       'Does the profile sound like the brand? What is off?',
-      'Which segment matters most for this test?',
+      'Which segment matters most for this test? The one the owner picks goes into every prompt Vetto writes for the brand.',
     ],
     rules: [
       'Built from the research and the onboarding answers: every line points to what it rests on (based_on).',
@@ -96,12 +102,13 @@ export const STAGES = {
       'One positioning sentence: for whom, what it is, the one reason to believe, against what.',
       'Messages and ideas come from the insight, and may borrow the mechanism of competitor ads, never their words.',
     ],
-    shape: '{ product, service?, brand, segments: [ { name, who, pain, trigger, where } ], positioning, message, ideas: [], based_on: [ "research finding or source" ] }',
+    shape: '{ product, service?, brand, segments: [ { name, who, pain, trigger, where } ], chosen_segment: "<the name of the segment the test aims at>", positioning, message, ideas: [], based_on: [ "research finding or source" ] }',
     check(b) {
       const m = [];
       if (!str(b.product) && !str(b.service)) m.push('product or service: what is sold, in one sentence');
       if (!arr(b.segments).length) m.push('segments: at least one');
       if (arr(b.segments).some(s => !str(s?.name) || !str(s?.who) || !str(s?.pain))) m.push('segments: each with name, who and pain');
+      if (arr(b.segments).length > 1 && !arr(b.segments).some(s => str(s?.name) && s.name.trim().toLowerCase() === String(b.chosen_segment || '').trim().toLowerCase())) m.push('chosen_segment: the name of the segment this test aims at');
       if (!str(b.positioning)) m.push('positioning');
       if (!str(b.message)) m.push('message: the main one');
       if (!arr(b.ideas).length) m.push('ideas: at least one');
@@ -165,15 +172,15 @@ export const STAGES = {
   sale: {
     n: 5, label: 'Point of sale', kb: ['measurement'],
     asks: [
-      'Where does the sale happen: a landing page, an affiliate link, in the app, a shop?',
-      'What counts as one sale (a buy with an email, a sale at the partner, a Start Plus tap), and what is one worth?',
+      'Where does the sale happen: a landing page, an affiliate link, in the app, a shop, a waitlist, a lead form?',
+      'What counts as one sale (a buy with an email, a sale at the partner, a Start Plus tap, a name on the waitlist, a lead), and what is one worth?',
     ],
     rules: [
       'Every place is checked end to end before money goes in: ad link → /go/ link → page → the action → the count reaches Vetto.',
       'The check says what was done, when, and what came back; ok is true only when the count arrived.',
       'Every place has its tracked link (vetto_make_link) so the clicks are Vetto\'s own.',
     ],
-    shape: '{ places: [ { kind: "landing"|"affiliate"|"in_app"|"shop"|"other", url, counts, value_each, link_code, checked: { on, steps: [], ok } } ] }',
+    shape: '{ places: [ { kind: "landing"|"affiliate"|"in_app"|"shop"|"waitlist"|"lead_form"|"other", url, counts, value_each, link_code, checked: { on, steps: [], ok } } ] }',
     check(b) {
       const m = [];
       const places = arr(b.places);
@@ -190,13 +197,17 @@ export const STAGES = {
     asks: [
       'Is there a visual language already? Where: the website, a GitHub repo, a Figma file, a file?',
       'If there is none: show options built from the brand\'s own material and let the owner pick.',
+      'How does the brand talk: its tone, words it uses, words it never uses? Read it in its own posts and pages.',
+      'Are the font files at hand? Fonts Vetto does not have are uploaded on the brand book, or the pieces use the native face.',
     ],
     rules: [
       'Vetto never invents a visual identity: it reads what exists, or the owner picks.',
       'Found: say where each colour and font came from.',
       'None and nothing to pick from: write what a designer would need, and stop there.',
+      'The voice is read the same way: from what the brand already writes, quoted, never invented.',
+      'Approved, the colours and fonts go into the brand kit, so the pieces use them; a font Vetto has no file for is asked for.',
     ],
-    shape: '{ source: "found"|"picked"|"none", from: [ { kind: "website"|"github"|"figma"|"file"|"app"|"social", ref } ], colours: [ { hex, role } ], fonts: [ { name, use } ], logo, references: [], dos: [], donts: [], picked: { shown: [], chosen }, designer_needs: [] }',
+    shape: '{ source: "found"|"picked"|"none", from: [ { kind: "website"|"github"|"figma"|"file"|"app"|"social", ref } ], colours: [ { hex, role } ], fonts: [ { name, use: "display"|"reading"|"reading bold" } ], logo, voice: { tone, says: [], never: [], source }, references: [], dos: [], donts: [], picked: { shown: [], chosen }, designer_needs: [] }',
     check(b) {
       const m = [];
       if (!['found', 'picked', 'none'].includes(b.source)) m.push('source: found, picked or none');
@@ -207,18 +218,21 @@ export const STAGES = {
       }
       if (b.source === 'picked' && (!arr(b.picked?.shown).length || !str(b.picked?.chosen))) m.push('picked: what was shown and what the owner chose');
       if (b.source === 'none' && !arr(b.designer_needs).length) m.push('designer_needs: what a designer would need');
+      if (arr(b.colours).some(c => !/^#[0-9a-f]{6}$/i.test(String(c?.hex || '').trim()))) m.push('colours: each with its hex as #RRGGBB');
+      if (!str(b.voice?.tone)) m.push('voice.tone: how the brand talks, read from what it writes');
       return m;
     },
   },
   system: {
     n: 7, label: 'System', kb: ['channel_plan', 'measurement'],
     asks: [
-      'Does the brand send email or SMS today? With what (Klaviyo, Mailchimp, Brevo, none)?',
+      'Does the brand send email today? With what (Klaviyo, Mailchimp, Brevo, none)? SMS only if the brand uses it or wants it.',
       'Where does a person go after the first click, and what brings them back?',
     ],
     rules: [
       'The funnel row by row: stage, what the person does, the channel, the content, the next step, what counts it.',
       'Every tool the brand has is named; "none" is an answer. Where one is missing, propose it (what, why, what it costs).',
+      'SMS is optional: leave tools.sms out when the brand does not use it, and propose it only when it serves a goal.',
       'The work plan says who does what, and how often.',
     ],
     shape: '{ funnel: [ { stage: "TOFU"|"MOFU"|"BOFU"|"retention", person_does, channels: [], content, next_step, counts } ], tools: { email, sms, crm, analytics }, proposals: [ { what, why, cost } ], plan: [ { who, does, how_often } ] }',
@@ -227,9 +241,8 @@ export const STAGES = {
       const f = arr(b.funnel);
       if (!f.length) m.push('funnel: at least one row');
       if (f.some(r => !FUNNEL.includes(r?.stage) || !str(r?.next_step))) m.push(`funnel: each row with stage (${FUNNEL.join(', ')}) and next_step`);
-      for (const t of ['email', 'sms']) if (!str(b.tools?.[t])) m.push(`tools.${t}: the tool, or "none"`);
-      const none = ['email', 'sms'].filter(t => /^none$/i.test(String(b.tools?.[t] || '').trim()));
-      if (none.length && !arr(b.proposals).length) m.push(`proposals: ${none.join(' and ')} is none; propose it or say why not`);
+      if (!str(b.tools?.email)) m.push('tools.email: the tool, or "none"');
+      if (/^none$/i.test(String(b.tools?.email || '').trim()) && !arr(b.proposals).length) m.push('proposals: email is none; propose it or say why not');
       if (!arr(b.plan).length) m.push('plan: who does what, how often');
       return m;
     },
@@ -244,9 +257,10 @@ export const STAGES = {
       'Every batch names its funnel stage, channel, dates, and whether it is organic or paid.',
       'A paid batch has its budget and its days, and an arm (vetto_add_arm) whose code is in the batch, so Vetto counts what it spent.',
       'origin says whether the idea came from Vetto or from the team.',
+      'Approved, each batch becomes a batch on the Board of its account (the channel\'s account, or the one named), linked by its code.',
       'Before any paid generation: the estimate, then a yes (vetto_spend), then vetto_cost after it ran.',
     ],
-    shape: '{ batches: [ { name, funnel, origin: "vetto"|"team", channel, from, to, mode: "organic"|"paid"|"both", budget_usd, promo_days, code, units: [ { what, format, hook } ] } ] }',
+    shape: '{ batches: [ { name, funnel, origin: "vetto"|"team", channel, account: "<@handle on Posting → Accounts>", angle, from, to, mode: "organic"|"paid"|"both", budget_usd, promo_days, code, units: [ { what, format, hook } ] } ] }',
     check(b) {
       const m = [];
       const bs = arr(b.batches);
@@ -286,10 +300,12 @@ const shape = r => r && ({ id: r.id, stage: r.stage, version: r.version, status:
 export const latest = stage => shape(one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC LIMIT 1', B(), stageOf(stage)));
 export const approved = stage => shape(one(`SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? AND status = 'approved' ORDER BY version DESC LIMIT 1`, B(), stageOf(stage)));
 export const history = stage => all('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC', B(), stageOf(stage)).map(shape);
-export const missing = (stage, body) => STAGES[stageOf(stage)].check(body && typeof body === 'object' ? body : {});
+// A skipped stage (its owner said the brand does not need it) lacks nothing.
+export const missing = (stage, body) => (body?.not_needed === true ? [] : STAGES[stageOf(stage)].check(body && typeof body === 'object' ? body : {}));
+const isSkipped = stage => latest(stage)?.status === 'skipped';
 
-// The stages above this one that are not approved yet: a warning, never a block.
-const before = stage => ORDER.slice(0, STAGES[stage].n - 1).filter(s => !approved(s)).map(s => STAGES[s].label);
+// The stages above this one that are not approved (or skipped) yet: a warning, never a block.
+const before = stage => ORDER.slice(0, STAGES[stage].n - 1).filter(s => !approved(s) && !isSkipped(s)).map(s => STAGES[s].label);
 
 // A new version, proposed. body is the stage's own shape (STAGES[stage].shape); notes are the ADC note ids it used;
 // cost_usd, what the chat paid to make it, is counted in the brand's spend (addCost below).
@@ -309,18 +325,25 @@ export function save(stage, { summary = '', body = {}, sources = [], notes = [],
 }
 
 // The team's word on the latest version: approved, or vetoed with the reason (it goes to the taste log, so the next
-// version and the next brand start from it).
+// version and the next brand start from it); or skipped, when the brand's owner says the brand does not need the stage.
+// A yes to a version Vetto wrote names that version: the person must have seen it (phase 3, PR F).
 export const SAID_IN = ['page', 'chat', 'api'];
-export function decide(stage, { verdict, reason = '', version = null, said_in = null, words = null, request = null } = {}, userId = null) {
+export const VERDICTS = ['approved', 'vetoed', 'skipped'];
+export function decide(stage, { verdict, reason = '', version = null, said_in = null, words = null, request = null, role = null } = {}, userId = null) {
   const k = stageOf(stage);
+  if (!VERDICTS.includes(verdict)) throw new Error('verdict: approved, vetoed or skipped.');
+  const why = String(reason || '').trim().slice(0, 500);
+  const where = SAID_IN.includes(said_in) ? said_in : null;
+  const quoted = String(words ?? '').trim().slice(0, 500) || why || null;
+  if (verdict === 'skipped') return skip(k, { why, where, quoted, request, role }, userId);
   const row = version ? one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? AND version = ?', B(), k, Number(version))
     : one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC LIMIT 1', B(), k);
   if (!row) throw Object.assign(new Error(`Nothing saved for ${STAGES[k].label} yet.`), { status: 404 });
-  if (!['approved', 'vetoed'].includes(verdict)) throw new Error('verdict: approved or vetoed.');
-  const why = String(reason || '').trim().slice(0, 500);
+  if (row.status === 'skipped') throw Object.assign(new Error(`${STAGES[k].label} is marked not needed. Save a version to work on it again.`), { status: 409 });
+  if (verdict === 'approved' && !version && row.author === 'vetto') {
+    throw Object.assign(new Error(`${STAGES[k].label} v${row.version} was written by Vetto. A yes names the version the person saw: send version ${row.version} after they have read it.`), { status: 409 });
+  }
   if (verdict === 'vetoed' && !why) throw new Error('A veto says why: give the reason in the person\'s words.');
-  const where = SAID_IN.includes(said_in) ? said_in : null;
-  const quoted = String(words ?? '').trim().slice(0, 500) || why || null;
   run(`UPDATE brand_stages SET status = ?, reason = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP, said_in = ?, words = ?, decided_request = ? WHERE id = ? AND brand_id = ?`,
     verdict, why, userId, where, quoted, request ? String(request).slice(0, 64) : null, row.id, B());
   // the taste log keeps the yes or the no with its reason, and writes it to the learning ledger
@@ -328,8 +351,24 @@ export function decide(stage, { verdict, reason = '', version = null, said_in = 
   const missingNow = missing(k, parse(row.body, {}));
   // an approved Goals stage becomes the brand's goals (lib/goals.js): its primary goal is the main one
   const made = verdict === 'approved' && k === 'goals' ? goals.fromStage(parse(row.body, {}), { version: row.version, userId }) : null;
+  // an approved Look, Profile or Content stage changes what Vetto does next (lib/stage-handoff.js)
+  const handed = verdict === 'approved' ? handoff.apply(k, parse(row.body, {}), { version: row.version, userId }) : null;
   return { decided: shape(one('SELECT * FROM brand_stages WHERE id = ? AND brand_id = ?', row.id, B())), ...(verdict === 'approved' && missingNow.length ? { approved_with_gaps: missingNow } : {}),
-    ...(made ? { goals: made.made, ...(made.skipped.length ? { goals_skipped: made.skipped } : {}) } : {}) };
+    ...(made ? { goals: made.made, ...(made.skipped.length ? { goals_skipped: made.skipped } : {}) } : {}),
+    ...(handed ? { handed_off: handed } : {}) };
+}
+
+// The owner says the brand does not need this stage: a new version, skipped, with why. Saving a version later brings the
+// stage back; the skipped one stays in the history.
+const SKIPPERS = ['owner', 'staff'];
+function skip(k, { why, where, quoted, request, role }, userId) {
+  if (!SKIPPERS.includes(role)) throw Object.assign(new Error('Only the brand\'s owner marks a stage as not needed.'), { status: 403 });
+  if (!why) throw new Error('Say why the brand does not need this stage, in the owner\'s words.');
+  const v = (one('SELECT MAX(version) AS v FROM brand_stages WHERE brand_id = ? AND stage = ?', B(), k)?.v || 0) + 1;
+  const id = Number(run(`INSERT INTO brand_stages (brand_id, stage, version, summary, body, status, reason, made_by, decided_by, decided_at, said_in, words, decided_request)
+    VALUES (?, ?, ?, ?, ?, 'skipped', ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?)`, B(), k, v, `Not needed: ${why}`.slice(0, 2000), JSON.stringify({ not_needed: true, why }),
+    why, userId, userId, where, quoted, request ? String(request).slice(0, 64) : null).lastInsertRowid);
+  return { decided: shape(one('SELECT * FROM brand_stages WHERE id = ? AND brand_id = ?', id, B())) };
 }
 
 // Vetto's method for a stage: what to ask the person, the rules a version is checked against, the shape to save, the
@@ -393,9 +432,10 @@ export function overview() {
     const l = latest(k);
     const a = approved(k);
     return { stage: k, n: STAGES[k].n, label: STAGES[k].label, status: l ? l.status : 'empty', version: l?.version ?? null,
-      approved_version: a?.version ?? null, summary: l?.summary || null, missing: l ? missing(k, l.body) : ['nothing saved yet'], updated_at: l?.decided_at || l?.created_at || null };
+      approved_version: a?.version ?? null, summary: l?.summary || null, missing: l ? missing(k, l.body) : ['nothing saved yet'], updated_at: l?.decided_at || l?.created_at || null,
+      ...(l?.status === 'skipped' ? { skipped_why: l.reason || null } : {}) };
   });
-  const next = stages.find(s => s.status !== 'approved') || null;
+  const next = stages.find(s => s.status !== 'approved' && s.status !== 'skipped') || null;
   const content = approved('content') || latest('content');
   const batches = arr(content?.body?.batches).map(batchMoney);
   const s = spend.status();

@@ -52,6 +52,10 @@ money. If it is not saved in Vetto, it did not happen.
 6. **Show** the summary and what is missing, and ask: is this right?
 7. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words; pass `words`, what they said, quoted exactly. Never decide
    for them. A veto means a new version that answers the reason.
+   A yes names the `version` the person saw (Vetto refuses a yes to its own version without it). A stage the brand does
+   not need (no shop, no SMS, no system to build) is `skipped` by the owner, with why. An approval answers with
+   `handed_off`: say what changed (kit colours and fonts, the segment the prompts aim at, batches on the Board), and ask
+   for any `fonts_needed` files.
 
 A long stage comes from `vetto_stage` as an outline; read one part with `part`.
 
