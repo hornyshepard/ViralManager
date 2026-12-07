@@ -243,6 +243,7 @@ test('wrangler.jsonc: production has no media host or bucket; dev and staging ha
   const st = cfg.env.staging;
   assert.equal(st.vars.PUBLIC_MEDIA_HOST, 'media-staging.vetto.world');
   assert.equal(st.vars.PUBLIC_MEDIA_BASE, 'https://media-staging.vetto.world');
+  assert.equal(st.vars.POSTING_MODE, 'inbox');
   assert.equal(st.vars.PUB_PREFIX, 'brands/');
   assert.deepEqual(st.r2_buckets.find(b => b.binding === 'PUB_FILES'), { binding: 'PUB_FILES', bucket_name: 'vetto-staging' });
   assert.equal(st.vars.R2_BUCKET, 'vetto-staging');
