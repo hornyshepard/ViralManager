@@ -1,5 +1,6 @@
 // Experiments (Signal → Experiments, 25 Nov 2026): the three tests of Floris's plan (shop, affiliate, app) measured on
-// one number, revenue per ad dollar (ROAS), with the A/B rule written before the ads start (pitch-mini-tests/two-weeks.html).
+// revenue per ad dollar (ROAS) on the ad arms, with the A/B rule written before the ads start (pitch-mini-tests/two-weeks.html).
+// The brand's own goal is lib/goals.js; ROAS is the experiment's number, and the brand's only when the goal says so.
 //   experiment  one test of a brand: what counts as revenue (an outcome: a "Buy" with an email, a sale, a "Start Plus" tap)
 //               and what one outcome is worth (value_each, in the brand's money; a typed revenue wins over it)
 //   arm         one variant of a round (A, B…), with its own tracked link (lib/links.js), so Vetto counts its clicks itself;
@@ -200,11 +201,13 @@ export function report(experimentId, { now = today() } = {}) {
     const inRound = list.filter(a => a.round === r);
     return { round: r, arms: inRound, call: call(inRound) };
   });
-  const allDays = list.flatMap(a => a.days);
+  // the paid numbers come from the ad arms only: revenue from organic posts never inflates the ROAS (it is counted apart)
+  const allDays = list.filter(a => a.kind !== 'organic').flatMap(a => a.days);
+  const organicDays = list.filter(a => a.kind === 'organic').flatMap(a => a.days);
   const thisWeek = weekOf(now), lastWeek = weekOf(addDays(-7, new Date(`${now}T12:00:00Z`)));
   const weeks = [...new Set(allDays.map(d => weekOf(d.day)))].sort().reverse().map(w => ({ week: w, t: totals(allDays.filter(d => weekOf(d.day) === w)) }));
   return {
-    experiment: e, arms: list, rounds, total: totals(allDays), weeks,
+    experiment: e, arms: list, rounds, total: totals(allDays), organic: totals(organicDays), weeks,
     thisWeek: weeks.find(w => w.week === thisWeek)?.t || totals([]), lastWeek: weeks.find(w => w.week === lastWeek)?.t || totals([]),
   };
 }

@@ -2,7 +2,7 @@
 // Vetto as MCP tools for Claude (25 Nov 2026; the test file, money and the scan on 26 Nov): the brand API
 // (engine/routes/api.js) over stdio, no dependencies.
 // Claude makes the tracked links, starts the experiments and their arms, writes each evening's numbers and reads the one
-// number (ROAS) for every test, all into Vetto, while the team works in a Claude chat.
+// number for every test (the brand's main goal; ROAS on the ad arms), all into Vetto, while the team works in a Claude chat.
 //
 // Setup (README.md next to this file):
 //   VETTO_URL   https://staging.vetto.world (default) or https://vetto.world
@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const VERSION = '0.8.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.9.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -127,12 +127,14 @@ const TOOLS = [
   { name: 'vetto_brands', description: 'The brands Claude has a key for: name, money, your role, whether tracked links are on, and the A/B rule.',
     inputSchema: { type: 'object', properties: {} },
     run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(({ ok, ...d }) => d).catch(e => ({ slug: s, error: e.message })))) },
-  { name: 'vetto_scoreboard', description: 'The one number for every experiment of every brand: ROAS (revenue ÷ ad spend) in total, this week and last week, spend, revenue, and the A/B call of each round. This is the report to Floris.',
+  { name: 'vetto_scoreboard', description: 'The one number of every brand: its main goal (what it counts, baseline, target, last day, where it stands), its other goals, then each experiment\'s paid numbers (ROAS = revenue ÷ ad spend on the ad arms; organic revenue apart) and the A/B call of each round. This is the report to Floris.',
     inputSchema: { type: 'object', properties: {} },
-    run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/experiments').then(d => d.experiments.map(e => ({ brand: s, experiment: e.name, id: e.id, status: e.status,
-      roas: e.totals.roas, spend: e.totals.spend, revenue: e.totals.revenue, outcomes: e.totals.outcomes, clicks_per_dollar: e.totals.clicks_per_dollar,
-      this_week: { roas: e.this_week.roas, spend: e.this_week.spend, revenue: e.this_week.revenue }, last_week: { roas: e.last_week.roas, spend: e.last_week.spend, revenue: e.last_week.revenue },
-      rounds: e.rounds.map(r => ({ round: r.round, verdict: r.call.verdict, why: r.call.why })) }))).catch(e => [{ brand: s, error: e.message }]))).then(x => x.flat()) },
+    run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/experiments').then(d => ({ brand: s,
+      main_goal: (d.goals || []).find(g => g.main) || null, other_goals: (d.goals || []).filter(g => !g.main),
+      experiments: d.experiments.map(e => ({ experiment: e.name, id: e.id, status: e.status,
+        roas: e.totals.roas, spend: e.totals.spend, revenue: e.totals.revenue, organic_revenue: e.organic_totals?.revenue ?? null, outcomes: e.totals.outcomes, clicks_per_dollar: e.totals.clicks_per_dollar,
+        this_week: { roas: e.this_week.roas, spend: e.this_week.spend, revenue: e.this_week.revenue }, last_week: { roas: e.last_week.roas, spend: e.last_week.spend, revenue: e.last_week.revenue },
+        rounds: e.rounds.map(r => ({ round: r.round, verdict: r.call.verdict, why: r.call.why })) })) })).catch(e => ({ brand: s, error: e.message })))) },
   { name: 'vetto_experiments', description: 'Every experiment of a brand in full: arms with their link codes, per-day numbers, totals, rounds and the A/B call, weeks.',
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/experiments') },
   { name: 'vetto_start_experiment', description: 'Start an experiment in a brand: what counts as revenue (outcome) and what one is worth (value_each, in the brand money).',

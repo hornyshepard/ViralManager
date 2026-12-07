@@ -95,7 +95,7 @@ test('the team decides: a veto needs its reason, goes to the taste log; an appro
 });
 
 test('a stage saved before the ones above it are approved is kept, with a warning', async () => {
-  const r = await api('/stages/goals', { method: 'POST', body: { summary: 'ROAS', body: { primary: { what: 'Prove the shop sells', metric: 'ROAS', target: 1.5 }, secondary: [{ what: 'Emails' }],
+  const r = await api('/stages/goals', { method: 'POST', body: { summary: 'ROAS', body: { primary: { what: 'Prove the shop sells', metric: 'ROAS', baseline: 'unknown', target: 1.5, by: '2027-01-31' }, secondary: [{ what: 'Emails' }],
     recommendations: [{ text: 'One price per product', serves: 'primary' }, { text: 'Collect emails at Buy', serves: 'emails' }, { text: 'Make a logo', serves: 'fame' }] } } });
   assert.deepEqual(r.not_approved_above, ['Profile']);
   assert.deepEqual(r.missing, ['recommendations: 1 serve no goal (serves must be "primary" or a secondary goal\'s what)']);

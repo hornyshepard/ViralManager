@@ -14,6 +14,7 @@ export const FEEDME_BRAND_ID = 1;
 export const BRAND_TABLES = [
   // lib/steps.js: the step log, one row per request
   'steps',
+  'goals',          // lib/goals.js
   // lib/db.js
   'tiktok_accounts',
   'publications',

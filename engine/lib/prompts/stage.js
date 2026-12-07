@@ -17,10 +17,10 @@ const MATERIAL_MAX = 40000;
 const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const js = (v, n) => clip(JSON.stringify(v ?? null), n);
 
-export function userText({ brand, method, onboarding, scan, latest, material = '', ask = '' }) {
+export function userText({ brand, goal = '', method, onboarding, scan, latest, material = '', ask = '' }) {
   const before = method.builds_on.length ? method.builds_on.map(s => `## ${s.stage} (approved v${s.version})\n${s.summary}\n${js(s.body, 6000)}`).join('\n\n') : 'Nothing approved yet.';
   const veto = latest?.status === 'vetoed' && latest.reason ? `\nThe team VETOED version ${latest.version}: "${latest.reason}". Your version must answer that reason.` : '';
-  return `You are Vetto, the marketing brain of a small team running a paid test for one brand. Its single number is ROAS (revenue per ad dollar). You write one stage of the brand's test file: ${method.label} (stage ${method.n} of 8).
+  return `You are Vetto, the marketing brain of a small team working for one brand. ${goal || 'No goal is set yet: the Goals stage sets it.'} You write one stage of the brand's test file: ${method.label} (stage ${method.n} of 8).
 
 BRAND: ${clip(brand.name, 80)}${onboarding.website ? ` · ${clip(onboarding.website, 120)}` : ''}
 

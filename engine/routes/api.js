@@ -4,12 +4,12 @@
 // writes that brand only. The key is made on Signal → Experiments ("Claude's key"); making a new one ends the old.
 //   GET  /api/v1/brand                    who the key is, the brand, its money, the A/B rule
 //   GET  /api/v1/links                    the tracked links with their taps;  POST /api/v1/links  a new link
-//   GET  /api/v1/experiments              every experiment with its arms, rounds, A/B call, weeks and totals
+//   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
 //   POST /api/v1/days                     one arm (id or link code), one day: spend, impressions, clicks, outcomes, revenue
 // The test file (lib/stages.js, 26 Nov 2026): the eight stages from research to content, worked in Claude, kept here.
-//   GET  /api/v1/stages                   every stage's state and what it lacks, the next one, the content money, the spend
+//   GET  /api/v1/stages                   every stage's state and what it lacks, the next one, the content money, the spend, the goals
 //   GET  /api/v1/stages/:stage/method     Vetto's method: what to ask, the rules, the shape, what it builds on, the notes
 //   GET  /api/v1/stages/:stage            the latest version, the approved one, the history
 //   POST /api/v1/stages/:stage            a new version { summary, body, sources, notes, cost_usd }: proposed
@@ -62,6 +62,7 @@ import * as lens from '../lib/lens-api.js';
 import { brandSetting } from '../lib/onboarding.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
+import * as goals from '../lib/goals.js';
 import * as steps from '../lib/steps.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
@@ -156,7 +157,7 @@ const armOut = a => ({ id: a.id, round: a.round, label: a.label, kind: a.kind, c
 export const reportOut = r => ({
   id: r.experiment.id, name: r.experiment.name, question: r.experiment.question, outcome: r.experiment.outcome,
   value_each: r.experiment.value_each, status: r.experiment.status,
-  totals: totalsOut(r.total), this_week: totalsOut(r.thisWeek), last_week: totalsOut(r.lastWeek),
+  totals: totalsOut(r.total), organic_totals: totalsOut(r.organic), this_week: totalsOut(r.thisWeek), last_week: totalsOut(r.lastWeek),
   weeks: r.weeks.map(w => ({ week_of: w.week, ...totalsOut(w.t) })),
   rounds: r.rounds.map(x => ({ round: x.round, call: { verdict: x.call.verdict, winner_arm: x.call.winner ?? null, keep_arm: x.call.keep ?? null, ratio: x.call.ratio ?? null, why: x.call.why },
     arms: x.arms.map(armOut) })),
@@ -181,7 +182,8 @@ apiRouter.post('/api/v1/links', wrap((req, res) => {
   ok(res, { link: linkOut(l) });
 }));
 
-apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { experiments: ex.reports().map(reportOut) }));
+// The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
+apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));
 apiRouter.post('/api/v1/experiments', wrap((req, res) => {
   const e = ex.create(req.body || {}, req.member.user_id);
   ok(res, { experiment: reportOut(ex.report(e.id)) });
@@ -211,7 +213,7 @@ apiRouter.post('/api/v1/days', wrap((req, res) => {
 }));
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
-apiRouter.get('/api/v1/stages', (req, res) => ok(res, stages.overview()));
+apiRouter.get('/api/v1/stages', (req, res) => ok(res, { ...stages.overview(), goals: goals.withProgress() }));
 apiRouter.get('/api/v1/stages/:stage/method', wrap((req, res) => ok(res, { method: stages.method(req.params.stage) })));
 apiRouter.get('/api/v1/stages/:stage', wrap((req, res) => {
   const latest = stages.latest(req.params.stage);
