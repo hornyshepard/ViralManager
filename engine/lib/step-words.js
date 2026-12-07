@@ -41,6 +41,7 @@ const SAY = {
   'POST /api/v1/lens/watch': 'Changed what Lens watches',
   'POST /api/v1/lens/scan': 'Asked Lens for a scan',
   'GET /api/v1/questions': 'Read the onboarding questions',
+  'POST /api/v1/questions/proposal': 'Read what Vetto proposes for a new brand',
   'POST /api/v1/brands': 'Made a new brand',
   'GET /api/v1/steps': 'Read what Vetto did',
 };
@@ -58,6 +59,7 @@ export const TWINS = {
   'POST /experiments/arms/:id/stop': 'POST /api/v1/arms/:id/stop',
   'POST /experiments/days': 'POST /api/v1/days',
   'POST /onboarding/new-brand': 'POST /api/v1/brands',
+  'POST /onboarding/proposal': 'POST /api/v1/questions/proposal',
   'POST /radar/trends/terms': 'POST /api/v1/lens/watch',
   'POST /radar/trends/scan': 'POST /api/v1/lens/scan',
 };

@@ -9,7 +9,8 @@
 //   VETTO_KEYS  one key per brand, "slug=key,slug=key" (Signal → Experiments → Claude's key, in each brand)
 //   VETTO_KEYS_FILE  where the keys of brands made from the chat are kept (vetto_create_brand), default
 //               ~/.config/vetto/keys.json, readable by you only; VETTO_KEYS wins for a slug in both
-//   VETTO_TOOLS  "lens" (what the install line sets): Lens, sign-up and the scan only; unset or "all": every tool
+//   VETTO_TOOLS  a comma list of sets: "lens" (what the install line sets): Lens, sign-up and the scan only; "design":
+//               the design tools, sign-up and brands; "lens,design": both; unset or "all": every tool
 //
 // `node server.mjs signup [email]` is the sign-up in the terminal, the install line's last step (3 Dec 2026): the email
 // (Enter takes the one given), the code, a new brand (Enter skips), the brand to work on (arrow keys), then what to ask.
@@ -22,8 +23,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.11.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.12.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -256,17 +258,68 @@ const TOOLS = [
     run: ({ brand, ...b }) => call(brand, 'POST', '/lens/scan', b) },
 
   // ---------------------------------------------------------------- a new brand, without the pages
-  { name: 'vetto_brand_questions', description: 'The ten onboarding questions of a new brand: each key, the question, its options (pick their value), how many to pick, and what may be written. Ask the person these, in their words, before vetto_create_brand.',
-    inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/questions') },
+  { name: 'vetto_brand_questions', description: 'The onboarding questions of a new brand, which branch: ask the ones marked first (what they sell and to whom, where they are today, what they want, market and language), then only those whose asked_only_when an answer meets. Each has its key, options (pick their value), how many to pick, and what may be written. Call again with answers: Vetto proposes the goal (the number, where it starts, the target, the last day), the monthly and ads caps and 1-3 ways of working, each with why. Show those to the person; what they confirm or change goes to vetto_create_brand.',
+    inputSchema: { type: 'object', properties: { ...brandProp, answers: { type: 'object', description: 'Optional: the answers so far, { key: { pick: [option values], text } }, for Vetto\'s proposal' } } },
+    run: a => (a.answers ? call(a.brand, 'POST', '/questions/proposal', { answers: a.answers }) : call(a.brand, 'GET', '/questions')) },
   { name: 'vetto_create_brand', description: 'Make a new brand in Vetto with its onboarding answers; the person behind your key owns it. Only an owner of the key\'s brand (or a Vetto admin) may; someone outside the team makes at most 3 this way, each with a $10 monthly cap. The new brand\'s key is kept by this server (never shown), so the brand works at once under its slug. Then vetto_scan_start and vetto_test_file for the new brand.',
     inputSchema: { type: 'object', required: ['name'], properties: { ...brandProp, name: { type: 'string', description: 'What the brand is called' },
       answers: { type: 'object', description: 'From vetto_brand_questions: { key: { pick: [option values], text } }; leave out what was not answered' },
-      website: { type: 'string', description: 'The brand\'s website, e.g. brand.com' }, accounts: { type: 'string', description: 'Its social accounts, links or @names' } } },
+      website: { type: 'string', description: 'The brand\'s website, e.g. brand.com' }, accounts: { type: 'string', description: 'Its social accounts, links or @names' },
+      goal: { type: 'object', description: 'The goal the person confirmed or changed, from the proposal: { name, metric, target, baseline (a number, or null for unknown), until (YYYY-MM-DD) }' },
+      caps: { type: 'object', description: 'The caps the person confirmed or changed: { monthly_usd, ads_usd } (ads 0 = no ads)' },
+      way: { type: 'string', description: 'The key of the way of working the person picked, from the proposal\'s ways' } } },
     run: async ({ brand, ...b }) => {
       const { key, ...r } = await call(brand, 'POST', '/brands', b);
       let kept = `the key is kept in ${KEYS_FILE}, for this Vetto (${BASE}); use brand "${r.brand.slug}"`;
       try { keep(r.brand.slug, key); } catch (e) { KEYS[r.brand.slug] = key; kept = `the key works in this session only: it could not be written to ${KEYS_FILE} (${e.code || e.message}). Make a new one on Signal → Experiments in the brand to keep it.`; }
       return { ...r, slug: r.brand.slug, key: kept };
+    } },
+
+  // ---------------------------------------------------------------- Design (system/DESIGN-MCP.md): the engine decides, the agent reads the page and builds the mock
+  { name: 'design_questions', description: 'The questions about a page and its brand (what it sells, who for, the goal, the stage), as taps. Call it before design_review. With a client that has forms it asks the person right here and answers with their answers; otherwise it gives the questions and tells you how to ask them. Pass the answers on in page.answers.',
+    inputSchema: { type: 'object', properties: { ...brandProp } },
+    run: async ({ brand }) => {
+      const { questions } = await call(brand, 'GET', '/design/questions');
+      if (CAN_ELICIT && Array.isArray(questions) && questions.length) {
+        const got = await elicit(questions);
+        if (got) return { answers: got, asked_with: 'form', next: 'Put these answers in page.answers for design_review.' };
+      }
+      return { questions, asked_with: 'agent',
+        instruction: 'Ask these with your own pick-list tool (AskUserQuestion in Claude Code: up to 4 questions with up to 4 options each per call, so make several calls), never as free text. Options are the labels; max above 1 means more than one may be picked. With more than 4 options, offer the 3 that fit this page best and "Something else", and ask again for the rest on that pick. Then pass page.answers as { key: { pick: [option values] } }, leaving out what was skipped.' };
+    } },
+  { name: 'design_review', description: 'Vetto reviews one page: pass page, what you saw on it (url; tokens as rendered: colours, fonts, spacing, radii; sections top to bottom; screenshots as data URLs; answers from design_questions). Answers with review_id and findings, each with its evidence. Show them to the person as they are.',
+    inputSchema: { type: 'object', required: ['page'], properties: { ...brandProp, page: { type: 'object', description: '{ url, viewport?, tokens: { colours, fonts, spacing, radii }, sections: [{ id, kind, heading, text, ctas, images, box }], screenshots?, answers? }; only what you saw' } } },
+    run: ({ brand, page }) => call(brand, 'POST', '/design/review', { page }) },
+  { name: 'design_plan', description: 'The changes to make, each tied to a finding of the review, what to keep, and the tokens (colours, fonts) the mock may use. Pass the review_id from design_review. To revise, pass request: what the person asked to change, in their words. look "bold" gives the bolder look (offer it after the first mock); "keep" is the default. Build the mock from this plan only.',
+    inputSchema: { type: 'object', required: ['review_id'], properties: { ...brandProp, review_id: { type: ['string', 'integer'] }, request: { type: 'string', description: 'The person\'s change request, for a revision' },
+      look: { type: 'string', enum: ['keep', 'bold'], description: 'keep (default) or bold' } } },
+    run: ({ brand, review_id, request, look }) => call(brand, 'POST', '/design/plan', { review_id, ...(request ? { request } : {}), ...(look ? { look } : {}) }) },
+  { name: 'design_check', description: 'Check the finished mock: contrast, sections kept, tokens, and a blind critic. Pass review_id and the mock as html, or as path (the file design_save_mock wrote). Answers pass and the issues to fix.',
+    inputSchema: { type: 'object', required: ['review_id'], properties: { ...brandProp, review_id: { type: ['string', 'integer'] }, html: { type: 'string', description: 'The whole mock' },
+      path: { type: 'string', description: 'Instead of html: the local file of the mock' } } },
+    run: async ({ brand, review_id, html, path: file }) => {
+      if (typeof html !== 'string' || !html) {
+        if (!file) throw new Error('Pass the mock as html, or as path (the file design_save_mock wrote).');
+        try { html = fs.readFileSync(file.replace(/^~(?=\/|$)/, os.homedir()), 'utf8'); } catch (e) { throw new Error(`Could not read ${file} (${e.code || e.message}).`); }
+      }
+      return call(brand, 'POST', '/design/check', { review_id, html });
+    } },
+  { name: 'design_save_mock', description: 'Save the mock on this machine, under ~/vetto/mocks/<site>/. Pass url (the page it redesigns), html (the whole page, one self-contained file) and optionally name (a plain file name, no folders). Answers the path and a file:// link to open for the person.',
+    inputSchema: { type: 'object', required: ['url', 'html'], properties: { url: { type: 'string', description: 'The page the mock is of' }, html: { type: 'string' }, name: { type: 'string', description: 'File name without folders; default from the url path' } } },
+    run: async ({ url, html, name }) => {
+      let u;
+      try { u = new URL(url); } catch { throw new Error('url must be the full page address, e.g. https://brand.com/pricing.'); }
+      if (!/^https?:$/.test(u.protocol)) throw new Error('url must be http or https.');
+      if (typeof html !== 'string' || !html.trim()) throw new Error('html is empty: pass the whole page.');
+      if (name !== undefined && (typeof name !== 'string' || !name || /[\\/\0]|\.\./.test(name))) throw new Error('name is a plain file name: no folders, no "..".');
+      const host = u.hostname.toLowerCase().replace(/[^a-z0-9.-]/g, '-');
+      const slug = name ? name.replace(/\.html?$/i, '') : (u.pathname.split('/').filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || 'index');
+      if (!slug || slug.startsWith('.')) throw new Error('name is a plain file name: no folders, no "..".');
+      const dir = path.join(os.homedir(), 'vetto', 'mocks', host);
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${slug}.html`);
+      fs.writeFileSync(file, html);
+      return { path: file, url: pathToFileURL(file).href, bytes: Buffer.byteLength(html) };
     } },
 ];
 
@@ -274,9 +327,15 @@ const TOOLS = [
 // rest of Vetto joins later behind the same install. Unset or "all": every tool.
 const LENS_SET = new Set(['vetto_signup', 'vetto_verify', 'vetto_brands', 'vetto_brand_questions', 'vetto_create_brand', 'vetto_scan_start', 'vetto_scan',
   'lens_suggest', 'lens_watch', 'lens_scan_now']);
+// design: its own tools, with the sign-up and brand tools a person needs before any key works
+const SIGNUP_SET = new Set(['vetto_signup', 'vetto_verify', 'vetto_brands', 'vetto_brand_questions', 'vetto_create_brand']);
 const SET = String(process.env.VETTO_TOOLS || 'all').trim().toLowerCase();
-const SHOWN = SET === 'lens' ? TOOLS.filter(t => t.name.startsWith('lens_') || LENS_SET.has(t.name)) : TOOLS;
+const SETS = SET.split(',').map(x => x.trim()).filter(x => x === 'lens' || x === 'design' || x === 'all');
+const ALL = !SETS.length || SETS.includes('all');
+const WITH_LENS = !ALL && SETS.includes('lens'), WITH_DESIGN = !ALL && SETS.includes('design');
+const SHOWN = ALL ? TOOLS : TOOLS.filter(t => (WITH_LENS && (t.name.startsWith('lens_') || LENS_SET.has(t.name))) || (WITH_DESIGN && (t.name.startsWith('design_') || SIGNUP_SET.has(t.name))));
 const NO_KEY = 'No brand has a key yet: the quickest way is `node ~/.vetto/vetto-mcp.mjs signup` in a terminal (Enter, the code, Enter). In the chat: ask for the person\'s email, then vetto_signup and vetto_verify. ';
+const DESIGN_INSTRUCTIONS = 'Vetto Design: a better design for a page, ending in a full mock. The flow: read the page the person gives (a browser, fetch, screenshots) and note only what you saw; design_questions (taps: their form, or your own pick-list tool, never free text); design_review with the page and the answers, and show the findings with their evidence; design_plan; write the whole page as ONE self-contained HTML file following the plan and save it with design_save_mock, then open it for the person; design_check, fix what fails and save again; use the site\'s real images from their original URLs and only the plan\'s tokens; after the first mock offer the bolder look (design_plan look bold); to revise, design_plan with request, rewrite, save, check; then offer the site\'s other pages. Vetto decides all the design judgement, you read the page and build; never add an opinion or finding of your own.';
 const LENS_INSTRUCTIONS = 'Vetto Lens: what a brand\'s audience already sees on TikTok (rising videos, the team\'s saves, their patterns, the audience\'s tensions, competitor accounts, winning ads). Start with lens_overview. When the person asks what they can do, or has just signed up, show lens_overview\'s try list as it is (each question with its reason): those are the questions Vetto has data for. Every lens_* answer carries its evidence (urls, save ids, n, dates): cite it, and say when Lens has nothing rather than guess. A new brand: vetto_scan_start reads its website and accounts. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. Before a paid call, give the estimate and wait for a yes.';
 
 // ---------------------------------------------------------------- JSON-RPC over stdio, one message per line
@@ -284,12 +343,44 @@ const send = m => process.stdout.write(`${JSON.stringify(m)}\n`);
 const reply = (id, result) => send({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => send({ jsonrpc: '2.0', id, error: { code, message } });
 
+// A request to the client (elicitation): its answer comes back as a line with our id, matched here.
+let CAN_ELICIT = false, CLIENT_PROTOCOL = '';
+const pending = new Map();
+let rpcN = 0;
+const askClient = (method, params) => new Promise(resolve => { const id = `vetto-${++rpcN}`; pending.set(id, resolve); send({ jsonrpc: '2.0', id, method, params }); });
+
+// design_questions as a form (MCP elicitation, spec 2025-06-18): a flat object of primitives, every field optional (no
+// "required"). That spec has no arrays: a multi-pick question is one list too ("the main one"), as arrays only came with
+// 2025-11-25 (items with titled options). The person's form answers become { key: { pick: [values] } }; null when they
+// declined, cancelled, or the client could not.
+async function elicit(questions) {
+  const arrays = CLIENT_PROTOCOL >= '2025-11-25';
+  const properties = Object.fromEntries(questions.map(q => {
+    const opts = q.options || [];
+    const title = q.short || q.key;
+    if (q.max > 1 && arrays) return [q.key, { type: 'array', title, description: q.q, maxItems: q.max, items: { anyOf: opts.map(o => ({ const: o.value, title: o.label })) } }];
+    return [q.key, { type: 'string', title, description: q.max > 1 ? `${q.q} (the main one)` : q.q, enum: opts.map(o => o.value), enumNames: opts.map(o => o.label) }];
+  }));
+  const r = await askClient('elicitation/create', { message: 'A few taps so Vetto knows what this page is for. Skip any you like.', requestedSchema: { type: 'object', properties } });
+  if (r?.result?.action !== 'accept') return null;
+  const answers = {};
+  for (const q of questions) {
+    const v = r.result.content?.[q.key];
+    const values = new Set((q.options || []).map(o => o.value));
+    const pick = (Array.isArray(v) ? v : v === undefined || v === '' ? [] : [v]).filter(x => values.has(x)).slice(0, q.max || 1);
+    if (pick.length) answers[q.key] = { pick };
+  }
+  return answers;
+}
+
 async function handle(m) {
   if (m.id === undefined) return;   // a notification (initialized, cancelled): nothing to answer
   if (m.method === 'initialize') {
+    CAN_ELICIT = Boolean(m.params?.capabilities?.elicitation);
+    CLIENT_PROTOCOL = String(m.params?.protocolVersion || '');
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: (slugs().length ? '' : NO_KEY) + (SET === 'lens' ? LENS_INSTRUCTIONS : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true.') });
+      instructions: (slugs().length ? '' : NO_KEY) + (!ALL ? [WITH_LENS && LENS_INSTRUCTIONS, WITH_DESIGN && DESIGN_INSTRUCTIONS].filter(Boolean).join(' ') : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method and follow its asks and rules; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. For a better design of a page, follow it like this. ' + DESIGN_INSTRUCTIONS) });
   }
   if (m.method === 'ping') return reply(m.id, {});
   // Every tool takes skill: the skill Claude is following, so the step log says which method did the work.
@@ -436,5 +527,6 @@ else readline.createInterface({ input: process.stdin }).on('line', line => {
   if (!line.trim()) return;
   let m;
   try { m = JSON.parse(line); } catch { return fail(null, -32700, 'Not JSON.'); }
+  if (m.method === undefined && pending.has(m.id)) { const done = pending.get(m.id); pending.delete(m.id); return done(m); }   // the client's answer to our request
   handle(m).catch(e => fail(m.id ?? null, -32603, e.message));
 });

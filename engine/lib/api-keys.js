@@ -55,8 +55,10 @@ export function guard(membershipId, usd = 0) {
 
 // ---------------------------------------------------------------- a brand made through the API
 // The questions of the brand onboarding, as the API shows them: the key, the question, the options and what may be
-// written.
-export const questions = () => QUESTIONS.map(q => ({ key: q.key, question: q.q, why: q.why, pick_at_most: q.max || null,
+// written. They branch (phase 3, PR E): first: true are asked first, to everyone; asked_only_when names the earlier
+// answer that brings a question in (any one of the values picked). An answer to a question not asked is dropped.
+export const questions = () => QUESTIONS.map(q => ({ key: q.key, first: Boolean(q.road), question: q.q, why: q.why, pick_at_most: q.max || null,
+  asked_only_when: q.show ? [].concat(q.show).map(c => ({ question: c.q, picked_any_of: c.any })) : null,
   options: q.options.map(([value, label]) => ({ value, label })), only_alone: q.exclusive || [],
   text: q.text ? { label: q.text.label, max: q.text.max, only_when: q.text.when || null, is_link: Boolean(q.text.link) } : null,
   ...(q.more ? { more: { key: q.more.key, label: q.more.label, max: q.more.max, only_when: q.more.when } } : {}) }));
@@ -97,15 +99,19 @@ function makeBrand(user, body, cap) {
   // each step is its own transaction (addOwnBrand, setUpBrand); a later step that fails archives the half-made brand
   const b = addOwnBrand(user, { open: false });
   try {
-    const set = setUpBrand(b.id, b.slug, { name, answers: a });
+    // the caps the person confirmed; a key with its own cap never makes a brand above it
+    const caps = body.caps && typeof body.caps === 'object' ? { ...body.caps } : null;
+    if (caps && cap !== null) caps.monthly_usd = Math.min(Number(caps.monthly_usd) > 0 ? Number(caps.monthly_usd) : cap, cap);
+    const set = setUpBrand(b.id, b.slug, { name, answers: a, goal: body.goal, caps, way: body.way }, { userId: user.id });
     const key = token();
     tx(() => {
       run('UPDATE memberships SET api_token = ?, api_cap_usd = ? WHERE user_id = ? AND brand_id = ?', key, cap, user.id, b.id);
       run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'made_by_api', ?)`, b.id, String(user.id));
-      if (cap !== null) run('UPDATE brands SET monthly_cap_usd = ? WHERE id = ?', cap, b.id);
+      if (cap !== null && !set.caps) run('UPDATE brands SET monthly_cap_usd = ? WHERE id = ?', cap, b.id);
     });
     return { brand: { id: b.id, slug: set.slug, name: set.name }, key, you: { name: user.name, role: 'owner' },
-      brand_cap_usd: cap ?? spend.limits(b.id).cap, key_cap_usd: cap, understood: set.understood, needs: set.needs };
+      brand_cap_usd: spend.limits(b.id).cap, ads_cap_usd: spend.adsCap(b.id), key_cap_usd: cap, understood: set.understood, needs: set.needs,
+      goal: set.goal, way: set.way, kit: set.kit, skipped: set.skipped };
   } catch (e) {
     run('UPDATE brands SET archived_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
     throw e;

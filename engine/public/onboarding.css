@@ -95,6 +95,11 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-hint { font: var(--t-12); color: var(--muted); }
 .onb-hint:empty { display: none; }
 .onb-hint.is-error { color: var(--ink); font-weight: 500; }
+/* phase 3, PR E: the tip while the scan looks, and the number Vetto proposes to move */
+.onb-tip { margin: 0; padding: var(--g2); border: 1px solid var(--line); border-radius: var(--r); color: var(--muted); font: var(--t-14); }
+.onb-plan-n { margin: 0; font: var(--t-20); color: var(--ink); }
+#onb-plan { display: flex; flex-direction: column; gap: var(--g3); }
+.onb-plan-n::first-letter { text-transform: uppercase; }
 .onb-input, .onb-textarea { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--line-field); background: var(--surface); color: var(--ink); font: var(--t-16); transition: border-color var(--dur-1) var(--ease); }
 .onb-input { min-height: 48px; padding: 0 var(--g2); border-radius: var(--r-pill); }
 .onb-input.lg { min-height: 56px; padding: 0 var(--g3); font: var(--t-20); }
@@ -188,6 +193,8 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 #onb-glass .onb-card :is(h1, .onb-label, .onb-can li, .onb-quiet, .onb-hint.is-error, .onb-line b) { color: var(--si-ink); }
 #onb-glass .onb-card :is(.onb-eyebrow, .onb-line, .onb-label em, .onb-hint, .onb-foot, .onb-back, .onb-photo-acts small) { color: var(--si-ink-2); }
 #onb-glass .onb-card .onb-foot { border-top-color: var(--si-line); }
+#onb-glass .onb-card .onb-tip { border-color: var(--si-line); color: var(--si-ink-2); }
+#onb-glass .onb-card .onb-plan-n { color: var(--si-ink); }
 #onb-glass .onb-card .onb-quiet span { border-bottom-color: var(--si-line); }
 #onb-glass .onb-card .onb-dots i { background: var(--si-line); }
 #onb-glass .onb-card .onb-dots i.done { background: var(--si-ink-2); }

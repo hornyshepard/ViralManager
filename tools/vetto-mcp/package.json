@@ -1,6 +1,6 @@
 {
   "name": "vetto-mcp",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "Vetto's brand API as MCP tools for Claude, over stdio. No dependencies.",
   "type": "module",

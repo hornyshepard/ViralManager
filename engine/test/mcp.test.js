@@ -212,12 +212,20 @@ test('every tool through the MCP server, in the order a test runs', async () => 
 
     // a new brand from the chat: the questions, then the brand; its key is kept and never shown
     const qs = await t('vetto_brand_questions', {});
-    assert.equal(qs.questions.length, 10);
-    const raw = await s.raw('vetto_create_brand', { name: 'Pizza Nonna', website: 'pizzanonna.example', answers: { sell: { pick: ['product'], text: 'Wood-fired pizza, delivered' }, payer: { pick: ['people'] } } });
+    assert.equal(qs.questions.length, 15);
+    assert.deepEqual(qs.questions.filter(q => q.first).map(q => q.key), ['sell', 'payer', 'have', 'goals', 'market', 'lang'], 'the questions that split the roads first');
+    // with the answers, Vetto proposes the goal, the caps and the ways of working (phase 3, PR E)
+    const nonna = { sell: { pick: ['product'], text: 'Wood-fired pizza, delivered' }, payer: { pick: ['people'] }, goals: { pick: ['customers'] }, market: { pick: ['other'], text: 'Rome, Italy' }, lang: { pick: ['local'] } };
+    const prop = await t('vetto_brand_questions', { answers: nonna });
+    assert.equal(prop.goal.label, 'orders a week');
+    assert.ok(prop.why.metric && prop.ways.length >= 1);
+    const raw = await s.raw('vetto_create_brand', { name: 'Pizza Nonna', website: 'pizzanonna.example', answers: nonna, goal: prop.goal, caps: prop.caps, way: prop.ways[0].key });
     used.add('vetto_create_brand');
     assert.ok(!raw.isError, raw.content[0].text);
     const made = JSON.parse(raw.content[0].text);
     assert.equal(made.slug, 'pizza-nonna');
+    assert.equal(made.goal.source, 'intake');
+    assert.equal(made.way.key, prop.ways[0].key);
     const newKey = one('SELECT api_token FROM memberships WHERE brand_id = ? AND user_id = 1', made.brand.id).api_token;
     assert.ok(newKey && !raw.content[0].text.includes(newKey), 'the new key is never in the answer');
     assert.equal(fs.statSync(KEYS_FILE).mode & 0o777, 0o600, 'the keys file is the person\'s own');

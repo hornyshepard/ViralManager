@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.11.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.12.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -57,8 +57,9 @@ Keys stay in your Claude settings and the keys file. The server never puts a key
 
 ```
 You:    Set up a brand for Pizza Nonna, pizzanonna.nl, on Instagram as @pizzanonna.
-Claude: vetto_brand_questions → asks you the ten questions (each can be skipped)
-        vetto_create_brand { name, website, accounts, answers } → brand "pizza-nonna", you own it, key kept
+Claude: vetto_brand_questions → asks you the first questions, then only the ones your answers bring in (each can be skipped)
+        vetto_brand_questions { answers } → Vetto proposes the goal, the two caps and 1-3 ways of working, each with why
+        vetto_create_brand { name, website, accounts, answers, goal, caps, way } → brand "pizza-nonna", you own it, key kept
         vetto_scan_start { brand: "pizza-nonna" } → Vetto reads the website and the accounts (free)
 You:    Who are the competitors?
 Claude: vetto_insights, vetto_test_file → "Vetto: next is Research, nothing saved yet"
@@ -78,7 +79,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 |---|---|
 | `vetto_signup`, `vetto_verify` | sign up or sign in from the chat: an emailed code, then the account, a brand and its key (kept, never shown) |
 | `vetto_brands` | the brands with a key: name, money, your role, your key's own cap, the A/B rule, the onboarding |
-| `vetto_brand_questions`, `vetto_create_brand` | a new brand with its onboarding answers; you own it (see "Who may make a brand") |
+| `vetto_brand_questions`, `vetto_create_brand` | a new brand with its onboarding answers, which branch; Vetto proposes the goal, caps and ways of working, you confirm them; you own it (see "Who may make a brand") |
 | `vetto_insights` | what Vetto sees in its own data, worst first, with its numbers, what to do and the tool (free) |
 | `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
 | `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the notes |

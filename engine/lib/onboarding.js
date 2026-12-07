@@ -24,6 +24,8 @@ import { FEEDME_BRAND_ID } from './brand.js';
 import { SLUG } from './brand-request.js';
 import { unnamedBrand } from './invitations.js';
 import * as scans from './brand-scan.js';
+import * as intake from './intake.js';
+import { languageName } from './market.js';
 
 // ---------------------------------------------------------------- columns, once
 const userCols = () => db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
@@ -53,20 +55,54 @@ export const WORK = [
 ];
 const WORK_KEYS = new Set(WORK.map(([k]) => k));
 
-// The ten questions of the brand onboarding (24 Nov 2026). Not everyone needs a brand, content and growth: the answers
+// The questions of the brand onboarding (24 Nov 2026; they branch since phase 3, PR E, 7 Dec 2026). The first ones
+// (road: true) split the roads: what you sell and to whom, where you are today, what you want to happen, the market and
+// the language. Then only the questions that matter for that road: a question with show is asked only when an earlier
+// answer picked one of show.any (show: { q, any }, or a list of them, any one is enough). An answer to a question that
+// is not asked is not kept. Not everyone needs a brand, content and growth: the answers
 // say which, so every question can be skipped, and "Not sure" is an answer. Each says why it is asked. A question has
 // options (max: how many can be picked, none = any; exclusive: an option that stands alone, like "Not sure yet"), a
-// text (optional words; when: shown only once that option is picked; link: a web address; adds: words a tap puts in
+// text (optional words; when: shown only once that option, or one of a list, is picked; link: a web address; adds: words a tap puts in
 // the field, to start a line), or both. His rule (18 Nov 2026): a person can always pick or write, so a question with
 // options has "Something else" with words of its own, except the time a week, which is a scale (piece 1b).
 // feeds: which need it tells Vetto about (brand, content, growth), for the step that comes after the questions.
 export const QUESTIONS = [
-  { key: 'sell', short: 'What you sell', q: 'What do you sell?', why: 'So every piece talks about the right thing.', feeds: ['brand', 'growth'], max: 1,
+  { key: 'sell', road: true, short: 'What you sell', q: 'What do you sell?', why: 'So every piece talks about the right thing.', feeds: ['brand', 'growth'], max: 1,
     options: [['product', 'A product'], ['service', 'A service'], ['software', 'An app or software'], ['other', 'Something else']],
     text: { label: 'In one sentence', placeholder: 'For example: specialty coffee, roasted every week', max: 200 } },
-  { key: 'payer', short: 'Who pays', q: 'Who pays you?', why: 'Businesses and people buy differently, and they live on different channels.', feeds: ['growth'], max: 1,
+  { key: 'payer', road: true, short: 'Who pays', q: 'Who pays you?', why: 'Businesses and people buy differently, and they live on different channels.', feeds: ['growth'], max: 1,
     options: [['business', 'Businesses'], ['people', 'People'], ['both', 'Both'], ['other', 'Something else']],
     text: { label: 'In your words', placeholder: 'Who pays you', max: 120, when: 'other' } },
+  { key: 'have', road: true, short: 'Where you are today', q: 'Where are you today?', why: 'We start from what you have. An Instagram alone is enough to start.', feeds: ['brand', 'growth'],
+    options: [['social', 'Social accounts'], ['website', 'Website'], ['shop', 'A shop or a place'], ['app', 'An app'], ['logo', 'Logo and colours'], ['ads', 'Ads running'],
+      ['customers', 'Customer list'], ['nothing', 'Nothing yet']],
+    exclusive: ['nothing'], text: { label: 'Your website, or your app\'s App Store or Google Play link', placeholder: 'brand.com', max: 200, when: ['website', 'app'], link: true },
+    // the brand's own accounts (25 Nov 2026): with the website, Vetto looks at what they already show (lib/brand-scan.js)
+    more: { key: 'accounts', label: 'Your accounts', placeholder: 'tiktok.com/@yourbrand, instagram.com/yourbrand', max: 400, when: 'social',
+      hint: 'Links or @names, as many as you like. Vetto only reads what is public.' } },
+  { key: 'goals', road: true, short: 'Next 90 days', q: 'What do you want to happen in the next 90 days?', why: 'This picks the number Vetto proposes to move, and what it starts with.', feeds: ['brand', 'content', 'growth'], max: 2,
+    options: [['aware', 'More people know us'], ['customers', 'More customers or orders'], ['downloads', 'More app downloads'], ['leads', 'More leads or sign-ups'],
+      ['regular', 'Post regularly'], ['brand', 'A clear brand'], ['launch', 'Launch something'], ['other', 'Something else']],
+    text: { label: 'In your words', placeholder: 'What you want', max: 160, when: 'other' } },
+  { key: 'market', road: true, short: 'Your market', q: 'Where are your customers?', why: 'Prices, dates and posts follow the country. Vetto fills them in for you.', feeds: ['content', 'growth'], max: 1,
+    options: [['NL', 'Netherlands'], ['RO', 'Romania'], ['PT', 'Portugal'], ['GB', 'United Kingdom'], ['US', 'United States'], ['other', 'Somewhere else']],
+    text: { label: 'The city, and the country if it is not above', placeholder: 'For example: Lisbon', max: 80 } },
+  { key: 'lang', road: true, short: 'Your language', q: 'What language do your posts speak?', why: 'Vetto writes and recommends in it.', feeds: ['content'], max: 1,
+    options: [['local', 'The country\'s language'], ['en', 'English'], ['other', 'Another one']],
+    text: { label: 'Which one', placeholder: 'For example: Portuguese', max: 40, when: 'other' } },
+  // the roads' own questions: a business buyer, a place people come to, and money on ads
+  { key: 'deal', short: 'How they start', q: 'How does a business start with you?', why: 'A call, a form or a checkout: the number Vetto counts follows it.', feeds: ['growth'], max: 1,
+    show: { q: 'payer', any: ['business', 'both'] },
+    options: [['call', 'A call or a demo'], ['quote', 'A form or a quote'], ['online', 'They buy online'], ['other', 'Something else']],
+    text: { label: 'In your words', placeholder: 'How they start', max: 120, when: 'other' } },
+  { key: 'visit', short: 'How they buy', q: 'How do people buy from you?', why: 'So Vetto counts what really happens: a visit, an order, a delivery.', feeds: ['growth'],
+    show: { q: 'have', any: ['shop'] },
+    options: [['walkin', 'They come in'], ['delivery', 'Delivery apps'], ['online', 'Online'], ['phone', 'Phone or messages'], ['other', 'Something else']],
+    text: { label: 'In your words', placeholder: 'How they buy', max: 120, when: 'other' } },
+  { key: 'ads', short: 'Ads', q: 'Will you pay for ads?', why: 'This sets the second cap, for ads, apart from making the content.', feeds: ['growth'], max: 1,
+    show: { q: 'goals', any: ['customers', 'downloads', 'leads', 'launch'] },
+    options: [['none', 'Not now'], ['small', 'A small test'], ['running', 'We already run ads']],
+    text: { label: 'About how much a month, in USD', placeholder: '300', max: 12, when: 'running' } },
   { key: 'for', short: 'Who it is for', q: 'Who is it for, in your words?', why: 'We write for one real person, not for “everyone”.', feeds: ['brand', 'content'],
     options: [], text: { label: 'Who they are', placeholder: 'For example: small cafés in the north, and people who brew at home', max: 600, long: true, hint: 'Anything that helps. Tap one to start a line.', adds: ['Age', 'Job', 'City'] } },
   { key: 'why', short: 'Why you', q: 'Why do people pick you over the alternative?', why: 'This is your positioning. “Not sure yet” is a fine answer: Vetto helps find it.', feeds: ['brand'],
@@ -75,15 +111,7 @@ export const QUESTIONS = [
   { key: 'stage', short: 'Where you are', q: 'Where are you now?', why: 'A launch and a growing business need different first steps.', feeds: ['growth'], max: 1,
     options: [['idea', 'An idea'], ['first', 'First customers'], ['growing', 'Growing'], ['known', 'Well known'], ['other', 'Something else']],
     text: { label: 'In your words', placeholder: 'Where you are now', max: 120, when: 'other' } },
-  { key: 'goals', short: 'Next 90 days', q: 'What do you want in the next 90 days?', why: 'This picks what Vetto starts with.', feeds: ['brand', 'content', 'growth'], max: 2,
-    options: [['aware', 'More people know us'], ['customers', 'More customers'], ['regular', 'Post regularly'], ['brand', 'A clear brand'], ['launch', 'Launch something'], ['other', 'Something else']],
-    text: { label: 'In your words', placeholder: 'What you want', max: 160, when: 'other' } },
-  { key: 'have', short: 'What you have', q: 'What do you already have?', why: 'We use what you have. Nothing here is required.', feeds: ['brand', 'growth'],
-    options: [['website', 'Website'], ['logo', 'Logo and colours'], ['social', 'Social accounts'], ['ads', 'Ads running'], ['customers', 'Customer list'], ['nothing', 'Nothing yet']],
-    exclusive: ['nothing'], text: { label: 'Your website', placeholder: 'brand.com', max: 200, when: 'website', link: true },
-    // the brand's own accounts (25 Nov 2026): with the website, Vetto looks at what they already show (lib/brand-scan.js)
-    more: { key: 'accounts', label: 'Your accounts', placeholder: 'tiktok.com/@yourbrand, instagram.com/yourbrand', max: 400, when: 'social',
-      hint: 'Links or @names, as many as you like. Vetto only reads what is public.' } },
+
   { key: 'channels', short: 'Your channels', q: 'Where are your people?', why: 'The plan only makes pieces for these channels.', feeds: ['content', 'growth'],
     options: [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['elsewhere', 'Somewhere else'], ['unsure', 'Not sure, help me pick']], exclusive: ['unsure'],
     text: { label: 'Where', placeholder: 'For example: YouTube, a newsletter, a forum', max: 120, when: 'elsewhere' } },
@@ -169,10 +197,18 @@ function image(v, what) {
 }
 // The answers to the ten questions: { key: { pick: [values], text } }, only what each question allows. A question left
 // out, or with nothing picked and nothing written, was skipped and is not kept.
+// Is this question asked, given the answers before it? (show: { q, any } or a list; any one picked is enough.)
+export function shown(q, a = {}) {
+  if (!q.show) return true;
+  return [].concat(q.show).some(c => (a[c.q]?.pick || []).some(k => c.any.includes(k)));
+}
+const whenOk = (when, pick) => !when || [].concat(when).some(w => pick.includes(w));
 export function answers(v) {
   const out = {};
   const src = v && typeof v === 'object' ? v : {};
   for (const q of QUESTIONS) {
+    // a question this road does not ask keeps no answer (the earlier answers are already in out: questions come in order)
+    if (!shown(q, out)) continue;
     const a = src[q.key];
     if (!a || typeof a !== 'object') continue;
     const allowed = new Set(q.options.map(([k]) => k));
@@ -181,11 +217,11 @@ export function answers(v) {
     if (alone) pick = [alone];
     if (q.max && pick.length > q.max) throw new Error(`${q.q} Pick up to ${q.max}.`);
     let text = '';
-    if (q.text && (!q.text.when || pick.includes(q.text.when))) {
+    if (q.text && whenOk(q.text.when, pick)) {
       text = q.text.long ? cleanLong(a.text, q.text.max) : clean(a.text, q.text.max);
       if (text && q.text.link) text = link(text);
     }
-    const more = q.more && pick.includes(q.more.when) ? clean(a[q.more.key], q.more.max) : '';
+    const more = q.more && whenOk(q.more.when, pick) ? clean(a[q.more.key], q.more.max) : '';
     if (pick.length || text) out[q.key] = { pick, text, ...(more ? { [q.more.key]: more } : {}) };
   }
   return out;
@@ -218,7 +254,7 @@ const sentence = s => { const t = String(s || '').trim().replace(/\s*\n+\s*/g, '
 const PHRASE = {
   why: { cheaper: 'a lower price', quality: 'better quality', faster: 'speed', local: 'being local and knowing them', only: 'being the only one that does it' },
   stage: { idea: 'You are at the idea stage', first: 'You have your first customers', growing: 'You are growing', known: 'You are well known' },
-  goals: { aware: 'more people to know you', customers: 'more customers', regular: 'to post regularly', brand: 'a clear brand', launch: 'to launch something' },
+  goals: { aware: 'more people to know you', customers: 'more customers', downloads: 'more app downloads', leads: 'more leads', regular: 'to post regularly', brand: 'a clear brand', launch: 'to launch something' },
   payer: { business: 'Businesses pay you', people: 'People pay you', both: 'Businesses and people pay you' },
   make: { film: 'you film yourself', photos: 'you take photos', write: 'you write' },
   time: { '15m': 'About 15 minutes a week', hour: 'About an hour a week', hours: 'A few hours a week' },
@@ -246,7 +282,9 @@ export function understood(a = {}) {
     const where = ch.includes('unsure') ? 'Not sure where yet: Vetto helps you pick.' : names.length ? sentence(andList(names)) : '';
     const mk = picked('make'), make = mk.includes('none') ? 'Vetto drafts everything.'
       : mk.length ? sentence(andList(mk.map(k => (k === 'other' ? words('make') : PHRASE.make[k])).filter(Boolean))) : '';
-    lines.where = [where, make, sentence(PHRASE.time[picked('time')[0]])].filter(Boolean).join(' '); }
+    const mk2 = intake.marketOf(a), lang = mk2.language ? languageName(mk2.language) : '';
+    const market = mk2.country ? sentence(`In ${[mk2.place, mk2.country_name].filter(Boolean).join(', ')}${lang ? `, in ${lang}` : ''}`) : '';
+    lines.where = [market, where, make, sentence(PHRASE.time[picked('time')[0]])].filter(Boolean).join(' '); }
   // the look: what they have, as it is; never one Vetto makes
   lines.look = picked('have').includes('logo') ? 'Your logo and colours, as they are. Vetto uses them and does not redesign them.'
     : a.have ? 'No logo or colours yet. Vetto works in each platform\'s own style and does not design one.' : '';
@@ -284,8 +322,10 @@ export function needs(a = {}) {
       + ` Vetto plans and drafts pieces${ch.length ? ` for ${andList(ch)}` : ''}${time ? `, for ${time} a week` : ''}.` };
   } else out.content = { state: 'later', why: 'Not asked for yet. Turn it on when you want to post.' };
   // growth: customers or a launch, or a business that has started
-  if (goals.includes('customers') || goals.includes('launch')) {
+  if (goals.includes('customers') || goals.includes('launch') || goals.includes('downloads') || goals.includes('leads')) {
     out.growth = { state: 'start', why: goals.includes('launch') ? 'You want to launch something. Vetto plans how people hear about it and counts who comes.'
+      : goals.includes('downloads') ? 'You want more downloads. Posts that bring people to your app, and links we can count.'
+      : goals.includes('leads') ? 'You want more leads. Posts that bring the right people to talk to you, and links we can count.'
       : 'You want more customers. Posts that bring people to you, and links we can count.' };
   } else if (stage === 'first' || stage === 'growing') {
     out.growth = { state: 'later', why: 'You already have customers. Growth comes once the posting runs.' };
@@ -327,7 +367,8 @@ export const FOUND_OFF = ['Not ours', 'Out of date', 'Numbers look wrong', 'We s
 // What the onboarding scans: the website of question 7 (a scan needs one) and the accounts written with it.
 export function scanInput(a = {}) {
   const have = a.have || {};
-  return { link: (have.pick || []).includes('website') ? have.text || '' : '', accounts: (have.pick || []).includes('social') ? have.accounts || '' : '' };
+  const p = have.pick || [];
+  return { link: p.includes('website') || p.includes('app') ? have.text || '' : '', accounts: p.includes('social') ? have.accounts || '' : '' };
 }
 export function foundChoice(v, brandId) {
   const f = v && typeof v === 'object' ? v : {};
@@ -376,15 +417,17 @@ export function slugFor(name, brandId) {
 export function saveBrand(user, body = {}, session = {}) {
   const m = membershipOf(user, session);
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
-  setUpBrand(m.brand_id, m.slug, body);
+  setUpBrand(m.brand_id, m.slug, body, { userId: user.id });
   offerTour(user.id, m.brand_id);
   return '/';
 }
 
 // What the brand onboarding writes, for the page above and for a brand made through the API (routes/api.js, 30 Nov
 // 2026): the name (and the address, while it is still a working one), the logo, the answers, the six lines, the needs.
-// Returns { name, slug, understood, needs }.
-export function setUpBrand(brandId, slug, body = {}) {
+// Since phase 3, PR E (lib/intake.js): the kit's market and category where empty, so the brand can produce at once, and
+// what the person confirmed of Vetto's proposal: the goal, the two caps, the way of working (body.goal, body.caps,
+// body.way; each only when sent). Returns { name, slug, understood, needs, kit, goal, caps, way, skipped }.
+export function setUpBrand(brandId, slug, body = {}, { userId = null } = {}) {
   const m = { brand_id: brandId, slug };
   const name = clean(body.name, 60);
   if (!name) throw new Error('The brand needs a name.');
@@ -398,6 +441,8 @@ export function setUpBrand(brandId, slug, body = {}) {
   });
   const values = { logo: image(body.logo, 'The logo'), answers: Object.keys(a).length ? a : null, link: a.have?.text || '',
     understood: lines.some(l => l.text) ? lines : null, needs: picked, found: foundChoice(body.found, m.brand_id) };
+  // answering again without a new scan keeps what the last one found
+  if (body.again === true && !values.found) delete values.found;
   const put = db.prepare('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value');
   const drop = db.prepare('DELETE FROM brand_settings WHERE brand_id = ? AND key = ?');
   db.exec('BEGIN');
@@ -410,7 +455,10 @@ export function setUpBrand(brandId, slug, body = {}) {
     }
     db.exec('COMMIT');
   } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
-  return { name, slug: one('SELECT slug FROM brands WHERE id = ?', m.brand_id)?.slug, understood: values.understood || [], needs: picked };
+  const kit = intake.fillKit(m.brand_id, a);
+  const set = intake.confirm(m.brand_id, a, { goal: body.goal, caps: body.caps, way: body.way, userId });
+  return { name, slug: one('SELECT slug FROM brands WHERE id = ?', m.brand_id)?.slug, understood: values.understood || [], needs: picked,
+    kit, goal: set.goal, caps: set.caps, way: set.way, skipped: set.skipped };
 }
 
 // ---------------------------------------------------------------- the tour

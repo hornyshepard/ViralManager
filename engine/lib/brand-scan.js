@@ -175,8 +175,10 @@ const prune = () => { const old = Date.now() - PREVIEW_MS; for (const [k, r] of 
 export async function start(brandId, { link: input, handles: given, name: givenName = '', paid = false, userId = null, preview = false } = {}) {
   const brand = Number(brandId);
   if (!brand) throw new Error('No brand to scan.');
-  const url = link(input);
+  // a brand known only by its accounts (phase 3, PR E: a café with an Instagram and no website) is scanned from them:
+  // the ad libraries, the accounts, founders and community, and no website part
   const accounts = await handles(given);
+  const url = !String(input ?? '').trim() && Object.keys(accounts).length ? '' : link(input);
   const name = searchName(givenName);
   const usePaid = Boolean(paid) && !preview && paidReady();
   if (usePaid) spend.guard('trend', plannedUsd(), brand);   // SpendCapError past the brand's cap or its treg data cap

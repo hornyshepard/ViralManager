@@ -8,8 +8,12 @@
 //                                 (piece 1d): { rows, needs, states } or { error }; saves nothing
 //   POST /onboarding/scan         { answers, name?, paid? }: scans the website and accounts of question 7 in the background,
 //                                 searching by the brand name typed at onboarding (name)
-//                                 (lib/brand-scan.js): { scan } or { skip } when there is no website; a preview's scan is kept in memory only
+//                                 (lib/brand-scan.js): { scan } or { skip } with no website, app or account; a preview's scan is kept in memory only
 //   GET  /onboarding/scan/:id.json   how it goes, and what we found: { scan, found, paidReady, maxCredits }
+//   POST /onboarding/proposal     { answers }: what Vetto proposes (lib/intake.js): the goal, the two caps, 1-3 ways of
+//                                 working, each with why; saves nothing, free (phase 3, PR E)
+//   GET  /onboarding/brand?again=1   an owner answers a set-up brand's questions again, with today's answers filled in;
+//                                 the last step saves them and the new goal, caps and way (phase 3, PR E)
 //   GET  /onboarding/tour.json, PUT /onboarding/tour   the tour offered once per person and brand (public/fx/tour.js)
 // Any page with ?onboarding=account|brand opens the preview, for an owner, off the production address.
 import { Router } from 'express';
@@ -19,6 +23,7 @@ import * as onb from '../lib/onboarding.js';
 import { run } from '../lib/db.js';
 import { addOwnBrand } from '../lib/invitations.js';
 import * as scans from '../lib/brand-scan.js';
+import * as intake from '../lib/intake.js';
 
 export const onboardingRouter = Router();
 
@@ -80,12 +85,19 @@ onboardingRouter.get('/onboarding/account', requireUser, (req, res) => {
   res.send(shell(req, 'Your account', { kind: 'account', preview, ...onb.accountState(req.user, req.session) }));
 });
 
+// The owner of a brand already set up, answering again (?again=1): the brands made before take the questions that
+// branch with their answers of today filled in.
+const againOf = (req) => {
+  const m = onb.membershipOf(req.user, req.session);
+  return m && m.role === 'owner' && m.onboarded_at ? m : null;
+};
 onboardingRouter.get('/onboarding/brand', requireUser, (req, res) => {
   const preview = isPreview(req), d = onb.due(req.user, req.session);
   // a brand added beside others is not due (it holds nothing back), but its owner can still set it up on this page
   const added = d === null && unfinishedOf(req.user, onb.membershipOf(req.user, req.session)?.brand_id);
-  if (!preview && d !== 'brand' && !added) return res.redirect(d === 'account' ? '/onboarding/account' : '/');
-  res.send(shell(req, 'Your brand', { kind: 'brand', preview, ...onb.brandState(req.user, req.session) }));
+  const again = !preview && d === null && req.query.again === '1' && againOf(req);
+  if (!preview && d !== 'brand' && !added && !again) return res.redirect(d === 'account' ? '/onboarding/account' : '/');
+  res.send(shell(req, 'Your brand', { kind: 'brand', preview, again: Boolean(again), ...onb.brandState(req.user, req.session) }));
 });
 
 // What the card starts from: a brand not made yet (no ?brand), or one of yours not finished (?brand=<id>).
@@ -128,7 +140,8 @@ onboardingRouter.post('/onboarding/brand', requireUser, (req, res) => {
   const m = onb.membershipOf(req.user, session);
   if (named && m?.brand_id !== Number(req.body.brand)) return res.status(404).json({ error: 'That brand is not yours.' });
   if (!m || m.role !== 'owner') return res.status(403).json({ error: 'Only the brand\'s owner sets it up.' });
-  if (m.onboarded_at) return res.status(409).json({ error: `${m.name} is already set up.` });
+  // answering again (?again=1) is the owner's own choice; otherwise a brand is set up once
+  if (m.onboarded_at && !(req.body?.again === true && !named)) return res.status(409).json({ error: `${m.name} is already set up.` });
   answer(res, () => {
     const next = onb.saveBrand(req.user, req.body || {}, session);
     if (named) openBrand(req, m.brand_id);
@@ -139,6 +152,12 @@ onboardingRouter.post('/onboarding/brand', requireUser, (req, res) => {
 // What we understood (piece 1c): the draft answers in, the six lines out. Nothing is saved; free (no Claude call).
 onboardingRouter.post('/onboarding/understood', requireUser, (req, res) => {
   try { const a = onb.answers(req.body?.answers); res.json({ rows: onb.understood(a), needs: onb.needs(a), states: onb.NEED_STATES }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// What Vetto proposes (phase 3, PR E): the draft answers in, the goal, caps and ways out. Nothing is saved; free.
+onboardingRouter.post('/onboarding/proposal', requireUser, (req, res) => {
+  try { const a = onb.answers(req.body?.answers); res.json({ ...intake.proposal(a), market: intake.marketOf(a) }); }
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
@@ -158,7 +177,8 @@ onboardingRouter.post('/onboarding/scan', requireUser, async (req, res) => {
   if (!who) return res.status(403).json({ error: 'Only the brand\'s owner, while setting it up.' });
   try {
     const { link, accounts } = onb.scanInput(onb.answers(req.body?.answers));
-    if (!link) return res.json({ skip: 'no website' });
+    // a website, an app link, or only the brand's accounts (phase 3, PR E); with none of them there is nothing to read
+    if (!link && !accounts) return res.json({ skip: 'no website or accounts' });
     const scan = await scans.start(who.brand, { link, handles: accounts, name: req.body?.name, paid: !who.preview && Boolean(req.body?.paid), userId: req.user.id, preview: who.preview });
     res.json({ scan: { id: scan.id, status: scan.status, handles: scan.handles, paid: scan.paid } });
   } catch (e) { res.status(e.name === 'SpendCapError' ? 402 : e.status || 400).json({ error: e.message }); }

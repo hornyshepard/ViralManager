@@ -20,7 +20,7 @@ the bundle carries no SDK. Vetto writes with `lib/claude.js`.
 
 ## Built from
 
-- REM at commit `5b78198` (18 Oct 2026), plus `vetto-patch.diff`. The patch does four things:
+- REM at commit `5b78198` (18 Oct 2026), plus `vetto-patch.diff`. The patch does five things:
   - `maxCredits: 0` means "no Scrape Creators client at all". Without it, a run with the key set and a budget of 0 still
     tries the first paid calls and marks those areas as errors. With it, the free scan tries no paid call and those
     areas come back as unknowns.
@@ -37,6 +37,9 @@ the bundle carries no SDK. Vetto writes with `lib/claude.js`.
     own inline scripts (not scripts with `src`), and a real `<a href>` still wins. toqi.life sets its App Store and Google
     Play buttons from JavaScript, so the scan found no app; the App Store search fallback found the app but drops it,
     because its listing has no seller URL to match the domain (another app has the same name).
+  - `reverseEngineer('', { handles })` (7 Dec 2026, phase 3 PR E): a brand known only by its accounts, with no website
+    and no app link (a café with an Instagram). The target is `kind: "accounts"`; the website, SEO, history and app areas
+    are skipped, and the ad libraries, social accounts, founders and community run by the brand's name and handles.
 - `entry.ts` here: what the bundle exports.
 
 ## Rebuild

@@ -47,7 +47,9 @@
 // The step log (lib/steps.js, 4 Dec 2026): what was done in the brand, from the app and through this API.
 //   GET  /api/v1/steps                    the work, newest first: one Claude conversation's calls together (?limit, ?conversation, ?source)
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
-//   POST /api/v1/brands                   { name, answers, website?, accounts? }: the brand, its onboarding, its own key
+//   POST /api/v1/questions/proposal       { answers }: the goal, caps and ways of working Vetto proposes, each with why (free)
+//   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way? }: the brand, its onboarding,
+//                                         its own key; the kit filled where empty, the confirmed goal, caps and way
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
 // Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
@@ -70,7 +72,8 @@ import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
 import * as lens from '../lib/lens-api.js';
 import * as design from '../lib/design-engine.js';
-import { brandSetting } from '../lib/onboarding.js';
+import { brandSetting, answers as cleanAnswers } from '../lib/onboarding.js';
+import * as intake from '../lib/intake.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
 import * as goals from '../lib/goals.js';
@@ -303,7 +306,10 @@ apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   const paid = b.paid === true;
   if (paid && !approverKey(req.member)) return res.status(403).json({ ok: false, error: 'Only the brand\'s owner, or an approver the owner named, turns on the paid part of a scan.' });
   if (paid) keys.guard(req.member.membership_id, PAID_SCAN_USD);
-  const scan = await scans.start(B(), { link: b.link || brandSetting(B(), 'link'), handles: b.handles || null, name: b.name || req.brand?.name || '', paid, userId: req.member.user_id });
+  // the accounts given at the onboarding when none come here: a brand with only an Instagram is scanned from it (phase 3, PR E)
+  const given = parsed('answers', {})?.have || {};
+  const handles = b.handles || ((given.pick || []).includes('social') && given.accounts) || null;
+  const scan = await scans.start(B(), { link: b.link || brandSetting(B(), 'link'), handles, name: b.name || req.brand?.name || '', paid, userId: req.member.user_id });
   ok(res, { scan: scanOut(scan), paid_ready: scans.paidReady(), paid_note: scans.paidNote() });
 }));
 apiRouter.get('/api/v1/scan', (req, res) => ok(res, { latest: scanOut(scans.latest(B())), past: scans.list(B()), paid_ready: scans.paidReady(), paid_note: scans.paidNote() }));
@@ -361,7 +367,13 @@ apiRouter.post('/api/v1/lens/scan', wrap(async (req, res) => {
 
 // ---------------------------------------------------------------- a new brand (lib/api-keys.js)
 apiRouter.get('/api/v1/questions', (req, res) => ok(res, { questions: keys.questions(),
-  note: 'answers: { key: { pick: [option values], text } }. Leave out what the person did not answer. The website and the accounts may also come apart, as website and accounts.' }));
+  note: 'answers: { key: { pick: [option values], text } }. Ask the first questions, then only those whose asked_only_when an answer meets. Leave out what the person did not answer. The website and the accounts may also come apart, as website and accounts. Then POST /api/v1/questions/proposal with the answers: Vetto\'s goal, caps and ways of working, for the person to confirm or change before POST /api/v1/brands.' }));
+// What Vetto proposes from the answers (lib/intake.js, phase 3 PR E): free, nothing saved.
+apiRouter.post('/api/v1/questions/proposal', wrap((req, res) => {
+  const a = cleanAnswers(req.body?.answers);
+  ok(res, { answers: a, ...intake.proposal(a), market: intake.marketOf(a), category: intake.categoryOf(a),
+    note: 'Show the person each value with its why. What they confirm or change goes to POST /api/v1/brands as goal, caps and way (a key of ways).' });
+}));
 apiRouter.post('/api/v1/brands', wrap((req, res) => {
   const r = keys.createBrand(req.member, req.body || {});
   ok(res, { ...r, next: 'Use the new key for this brand. Then the brand scan (POST /api/v1/scan) and the test file (GET /api/v1/stages).' });
