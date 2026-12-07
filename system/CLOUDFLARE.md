@@ -21,7 +21,7 @@ The workers.dev addresses (`vetto-engine-staging.jetskibay.workers.dev`, `vetto-
 
 ### Sleep
 
-The container sleeps after 30 minutes without requests, but only when `/health` says `busy: false`. A sleeping container costs nothing. A cron wakes it every 6 hours (minute 17), so the engine's own scheduler runs: TikTok metrics, the knowledge base, Monday tensions.
+The container sleeps after 30 minutes without requests, but only when `/health` says `busy: false`. A sleeping container costs nothing. A cron wakes it every 6 hours (minute 17), so the engine's own scheduler runs: TikTok metrics, the knowledge base, Monday tensions. A second cron runs every 5 minutes and wakes it only when a scheduled TikTok post is due: the engine writes the time of the next due post to `files/data/next-due.json` in its bucket (`container/start.sh` links `data/next-due.json` to it), and the Worker reads that object through the `ENGINE_FILES` R2 binding (`cloudflare/src/due.js`). No object, an unreadable one, or a later time means no wake. A post goes out within a minute of the container waking: the engine's due-post job runs every minute and on every tick. Environments do not inherit `triggers`, so production, staging and dev each list both crons, and each has the `ENGINE_FILES` binding on its own bucket (read only by the Worker; the media bucket `PUB_FILES` stays dev only). Scheduled posts, the claim, and the direct-post setting are in `system/TIKTOK-POSTING.md`.
 
 ## Data
 
@@ -101,7 +101,7 @@ TikTok's inbox photo post pulls each slide from a public URL whose prefix is ver
 - `/legal/*`: forwarded to the engine (the privacy and terms pages the TikTok portal names).
 - Anything else on the host: 404. The app itself is never reachable there.
 
-Vars, in `env.dev` and `env.staging` (`cloudflare/wrangler.jsonc`; the staging host is `media-staging.vetto.world`, bucket `vetto-staging`): `PUBLIC_MEDIA_HOST`, `PUBLIC_MEDIA_BASE` (the engine reads it too), `PUB_PREFIX`, `TIKTOK_PREFIX_SIG_PATH`, `TIKTOK_PREFIX_SIG`, `POSTING_MODE` (`off` until the first test send; `inbox` turns sending on) and `TIKTOK_SCOPES`. Production has none of them (and no `PUB_FILES` bucket binding). On staging `TIKTOK_PREFIX_SIG_PATH` and `TIKTOK_PREFIX_SIG` are empty placeholders until the TikTok portal gives a signature for `https://media-staging.vetto.world/pub/`; `POSTING_MODE` and `TIKTOK_SCOPES` are not set there.
+Vars, in `env.dev` and `env.staging` (`cloudflare/wrangler.jsonc`; the staging host is `media-staging.vetto.world`, bucket `vetto-staging`): `PUBLIC_MEDIA_HOST`, `PUBLIC_MEDIA_BASE` (the engine reads it too), `PUB_PREFIX`, `TIKTOK_PREFIX_SIG_PATH`, `TIKTOK_PREFIX_SIG`, `POSTING_MODE` (`off` until the first test send; `inbox` sends drafts, `direct` posts and asks TikTok for `video.publish`), `TIKTOK_AUDITED` (leave unset until TikTok has audited the app: direct posts are then private) and `TIKTOK_SCOPES`. Production has none of them (and no `PUB_FILES` bucket binding). On staging `TIKTOK_PREFIX_SIG_PATH` and `TIKTOK_PREFIX_SIG` are empty placeholders until the TikTok portal gives a signature for `https://media-staging.vetto.world/pub/`; `POSTING_MODE` is not set there, and `TIKTOK_SCOPES` is a secret.
 
 Manual steps (not done by code):
 1. Remove the custom domain `media.vetto.world` from the Reel Mill Worker `reelmill-preview` (Workers, Settings, Domains & Routes).

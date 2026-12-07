@@ -11,7 +11,11 @@
   "routes": [{ "pattern": "vetto.world", "custom_domain": true }],
   "preview_urls": false,
   "observability": { "enabled": true },
-  "triggers": { "crons": ["17 */6 * * *"] },
+  // Two crons (src/index.js, src/due.js): every 6 hours wakes the engine; every 5 minutes wakes it only when a scheduled
+  // TikTok post is due. An environment does not inherit triggers, so staging and dev repeat them.
+  "triggers": { "crons": ["17 */6 * * *", "*/5 * * * *"] },
+  // The engine's bucket, read by the 5-minute cron for files/data/next-due.json. Read-only use; the engine writes it.
+  "r2_buckets": [{ "binding": "ENGINE_FILES", "bucket_name": "vetto-production" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VettoEngine"] }],
   "containers": [
     {
@@ -50,7 +54,7 @@
         { "pattern": "media-staging.vetto.world", "custom_domain": true }
       ],
       // The bucket the Worker serves media from; the engine writes it under PUB_PREFIX. The same bucket as R2_BUCKET below.
-      "r2_buckets": [{ "binding": "PUB_FILES", "bucket_name": "vetto-staging" }],
+      "r2_buckets": [{ "binding": "PUB_FILES", "bucket_name": "vetto-staging" }, { "binding": "ENGINE_FILES", "bucket_name": "vetto-staging" }],
       "containers": [
         {
           "class_name": "VettoEngine",
@@ -62,6 +66,7 @@
       ],
       "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
       "version_metadata": { "binding": "VERSION" },
+      "triggers": { "crons": ["17 */6 * * *", "*/5 * * * *"] },
       "vars": {
         "PUBLIC_BASE_URL": "https://staging.vetto.world",
         "R2_BUCKET": "vetto-staging",
@@ -94,7 +99,8 @@
       // media.vetto.world is the public media host (src/media-host.js): TikTok pulls slide images from it, outside Access.
       "routes": [{ "pattern": "media.vetto.world", "custom_domain": true }],
       // The bucket the Worker serves slides from; the engine writes them under PUB_PREFIX.
-      "r2_buckets": [{ "binding": "PUB_FILES", "bucket_name": "vetto-dev" }],
+      "r2_buckets": [{ "binding": "PUB_FILES", "bucket_name": "vetto-dev" }, { "binding": "ENGINE_FILES", "bucket_name": "vetto-dev" }],
+      "triggers": { "crons": ["17 */6 * * *", "*/5 * * * *"] },
       "containers": [
         {
           "class_name": "VettoEngine",
@@ -121,9 +127,10 @@
         // TikTok's URL-prefix verification for media.vetto.world/pub/: the file path and its body. Public by design.
         "TIKTOK_PREFIX_SIG_PATH": "/pub/tiktokTi8HKqlJkXqudZ7JdsM1qsSI2jezpgPM.txt",
         "TIKTOK_PREFIX_SIG": "tiktok-developers-site-verification=Ti8HKqlJkXqudZ7JdsM1qsSI2jezpgPM",
-        // Posting stays off until the sandbox app is switched on.
+        // Posting stays off until the sandbox app is switched on: "inbox" sends drafts, "direct" posts (video.publish is asked
+        // for only then). TIKTOK_AUDITED stays unset until TikTok has audited the app: until then direct posts are private.
         "POSTING_MODE": "off",
-        // The scopes of the sandbox TikTok app (D147).
+        // The scopes of the sandbox TikTok app (D147). video.publish is added by the engine in direct mode only.
         "TIKTOK_SCOPES": "user.info.basic,user.info.stats,video.list,video.upload,video.publish"
       }
     }

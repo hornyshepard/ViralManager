@@ -30,7 +30,7 @@ export const isV1 = v => typeof v === 'string' && v.startsWith(PREFIX);
 export const isSealed = v => isV1(v) || (typeof v === 'string' && v.startsWith(PREFIX2));
 
 // Posting is on (lib/publish.js reads the same variable): tokens must then never be stored in clear.
-export const postingOn = () => process.env.POSTING_MODE === 'inbox';
+export const postingOn = () => ['inbox', 'direct'].includes(process.env.POSTING_MODE);
 
 export function requireKeyWhenPosting() {
   if (postingOn() && keyStatus() !== 'set') throw new SecretError('Posting is on, so ENGINE_SECRET_KEY must be set (32 bytes in base64, made with: openssl rand -base64 32). Set it and restart.');

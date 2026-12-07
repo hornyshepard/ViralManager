@@ -4,6 +4,7 @@
 import { Container, getContainer } from '@cloudflare/containers';
 import { mediaHost } from './media-host.js';
 import { MAIL_HOST, relayMail } from './mail-relay.js';
+import { shouldWake } from './due.js';
 import { engineEnv, fingerprint, forwarded, outdated, sendToEngine, WANT, OUTDATED } from './engine-fetch.js';
 
 export class VettoEngine extends Container {
@@ -84,9 +85,11 @@ export default {
     return sendToEngine(() => getContainer(env.ENGINE), forwarded(request), env.VERSION?.timestamp);
   },
 
-  // Wakes the engine every 6 hours so its own scheduler runs (TikTok metrics, the knowledge base, Monday tensions);
+  // Wakes the engine every 6 hours so its own scheduler runs (TikTok metrics, the knowledge base, Monday tensions), and every
+  // 5 minutes when a scheduled TikTok post is due (src/due.js);
   // it sleeps again once idle.
   async scheduled(event, env, ctx) {
+    if (!(await shouldWake(event.cron, env))) return;
     ctx.waitUntil(sendToEngine(() => getContainer(env.ENGINE), new Request('http://engine/health'), env.VERSION?.timestamp));
   },
 };

@@ -231,14 +231,20 @@ function stripComments(text) {
 
 test('wrangler.jsonc: production has no media host or bucket; dev and staging have their own', () => {
   const cfg = JSON.parse(stripComments(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')));
-  assert.equal(cfg.r2_buckets, undefined);
+  // Production: only the engine's own bucket, read for the next due post (src/due.js); never a media bucket.
+  assert.deepEqual(cfg.r2_buckets.map(b => b.binding), ['ENGINE_FILES']);
   assert.equal(cfg.vars.PUBLIC_MEDIA_HOST, undefined);
+  assert.deepEqual(cfg.env.staging.r2_buckets.map(b => b.binding).sort(), ['ENGINE_FILES', 'PUB_FILES']);
+  // JSON.parse keeps only the last of two equal keys, so a second "r2_buckets" in one environment would drop a binding.
+  assert.equal(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8').match(/"r2_buckets"/g).length, 3);
+  // An environment does not inherit triggers: each one that runs posts has both crons.
+  for (const c of [cfg, cfg.env.staging, cfg.env.dev]) assert.deepEqual(c.triggers.crons, ['17 */6 * * *', '*/5 * * * *']);
   assert.equal(cfg.env.dev.vars.PUBLIC_MEDIA_HOST, 'media.vetto.world');
   const st = cfg.env.staging;
   assert.equal(st.vars.PUBLIC_MEDIA_HOST, 'media-staging.vetto.world');
   assert.equal(st.vars.PUBLIC_MEDIA_BASE, 'https://media-staging.vetto.world');
   assert.equal(st.vars.PUB_PREFIX, 'brands/');
-  assert.deepEqual(st.r2_buckets, [{ binding: 'PUB_FILES', bucket_name: 'vetto-staging' }]);
+  assert.deepEqual(st.r2_buckets.find(b => b.binding === 'PUB_FILES'), { binding: 'PUB_FILES', bucket_name: 'vetto-staging' });
   assert.equal(st.vars.R2_BUCKET, 'vetto-staging');
   assert.ok(st.routes.some(r => r.pattern === 'media-staging.vetto.world' && r.custom_domain));
   // the signature is a placeholder (empty) until the portal gives one; set, the path must sit under /pub/

@@ -151,18 +151,21 @@ test('TikTok refuses: the row fails and the post can be sent again', async () =>
   assert.equal(one('SELECT COUNT(*) n FROM publications WHERE production_id = ?', id).n, 2);
 });
 
-test('network error on init: the row stays sending, blocks a resend until an owner gives it up', async () => {
+test('network error on init: the row is failed and uncertain, blocks a new send until an owner gives it up', async () => {
   const acc = realAccount();
   const id = carousel();
   init = 'network';
   assert.equal(await status(() => pub.sendCarousel(id, { userId: owner, role: 'owner', accountId: acc, body }, deps)), 'error');
   const r = one('SELECT * FROM publications WHERE production_id = ?', id);
-  assert.equal(r.status, 'sending');
+  assert.equal(r.status, 'failed');
+  assert.equal(r.uncertain, 1);
+  assert.equal(inits().length, 1, 'never retried');
   init = 'ok';
   assert.equal(await status(() => pub.sendCarousel(id, { userId: owner, role: 'owner', accountId: acc, body }, deps)), 409);
   assert.equal(await status(() => pub.abandon(r.id, { userId: owner, role: 'viewer' })), 403);
   const given = pub.abandon(r.id, { userId: owner, role: 'owner' });
   assert.equal(given.status, 'failed');
+  assert.equal(given.uncertain, 0);
   assert.match(given.error, /given up by Owner Person/);
   const sent = await pub.sendCarousel(id, { userId: owner, role: 'owner', accountId: acc, body }, deps);
   assert.equal(sent.status, 'processing');

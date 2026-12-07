@@ -41,7 +41,12 @@ const REFRESH = 'tiktok.refresh_token';
 // What a sealed token is bound to (lib/secrets.js, enc:v2): the row's brand and TikTok user.
 const bindOf = row => `${row.brand_id}:${row.open_id}`;
 
-export class TikTokError extends Error {}
+// `http` is the HTTP status when TikTok answered (a refusal is a 4xx or an error code; a 5xx says nothing about whether it posted).
+export class TikTokError extends Error {
+  constructor(message, http = null) { super(message); this.http = http; }
+}
+// Whether a failed post call may have gone through anyway: no answer came (network, timeout: not a TikTokError) or it was a 5xx.
+export const outcomeUnknown = e => !(e instanceof TikTokError) || (e.http !== null && e.http >= 500);
 
 // The account a call acts for: a row, an id, or nothing for the first connected account.
 function resolve(which) {
@@ -61,7 +66,7 @@ async function call(path, { method = 'POST', body, token, form } = {}) {
   const err = data.error && data.error.code && data.error.code !== 'ok' ? data.error : null;
   if (!res.ok || err || data.error_description) {
     const msg = err ? `${err.code}: ${err.message}` : data.error_description || `HTTP ${res.status}`;
-    throw new TikTokError(`TikTok: ${msg}${err?.log_id ? ` (log ${err.log_id})` : ''}`);
+    throw new TikTokError(`TikTok: ${msg}${err?.log_id ? ` (log ${err.log_id})` : ''}`, res.status);
   }
   return data;
 }
@@ -231,7 +236,18 @@ export function chunkPlan(size) {
   return { chunkSize, count: Math.floor(size / chunkSize) };
 }
 
-export async function uploadDraft(filePath, mime, title, which) {
+// The request body of a direct video post's init call (apart from the call, for a test): post_info carries the creator's
+// choices. An inbox draft has none.
+export const videoInitBody = ({ size, chunkSize, count, direct = null }) => ({
+  ...(direct ? { post_info: {
+    title: direct.title, privacy_level: direct.privacy, disable_comment: !direct.allowComment, disable_duet: !direct.allowDuet,
+    disable_stitch: !direct.allowStitch, brand_content_toggle: direct.brandedContent, brand_organic_toggle: direct.yourBrand, is_aigc: direct.isAigc,
+  } } : {}),
+  source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: count },
+});
+
+// A video by FILE_UPLOAD: to the inbox as a draft, or posted at once (direct = the creator's choices). Never retried.
+export async function uploadVideo(filePath, mime, title, which, direct = null) {
   const token = await accessToken(which);
   const size = fs.statSync(filePath).size;
   if (token === 'demo') {
@@ -241,9 +257,7 @@ export async function uploadDraft(filePath, mime, title, which) {
     return publishId;
   }
   const { chunkSize, count } = chunkPlan(size);
-  const init = await call('/v2/post/publish/inbox/video/init/', { token, body: {
-    source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: count },
-  } });
+  const init = await call(direct ? '/v2/post/publish/video/init/' : '/v2/post/publish/inbox/video/init/', { token, body: videoInitBody({ size, chunkSize, count, direct }) });
   const { publish_id: publishId, upload_url: uploadUrl } = init.data;
   const fd = fs.openSync(filePath, 'r');
   try {
@@ -256,11 +270,13 @@ export async function uploadDraft(filePath, mime, title, which) {
         'Content-Type': mime || 'video/mp4', 'Content-Length': String(buf.length),
         'Content-Range': `bytes ${start}-${end}/${size}`,
       } });
-      if (!res.ok) throw new TikTokError(`TikTok upload failed at chunk ${i + 1}/${count}: HTTP ${res.status}`);
+      if (!res.ok) throw new TikTokError(`TikTok upload failed at chunk ${i + 1}/${count}: HTTP ${res.status}`, res.status);
     }
   } finally { fs.closeSync(fd); }
   return publishId;
 }
+
+export const uploadDraft = (filePath, mime, title, which) => uploadVideo(filePath, mime, title, which);
 
 export async function publishStatus(publishId, which) {
   const token = await accessToken(which);
@@ -280,7 +296,7 @@ export function simulatePost(publishId) {
   return v ? v.id : null;
 }
 
-// ---------------------------------------------------------------- Content Posting API: photo posts (inbox only)
+// ---------------------------------------------------------------- Content Posting API: photo posts (inbox, or direct)
 // Needs video.publish. TikTok answers an error code (e.g. spam_risk_too_many_posts) when the creator cannot post now.
 export async function creatorInfo(which) {
   const token = await accessToken(which);
@@ -290,10 +306,14 @@ export async function creatorInfo(which) {
   return { ...c, privacy_level_options: Array.isArray(c.privacy_level_options) ? c.privacy_level_options : [] };
 }
 
-// The request body for /v2/post/publish/content/init/, apart from the call so a test can check what leaves.
-export const photoInitBody = ({ title, description, imageUrls, isAigc }) => ({
-  media_type: 'PHOTO', post_mode: 'MEDIA_UPLOAD', is_aigc: isAigc,
-  post_info: { title, description },
+// The request body for /v2/post/publish/content/init/, apart from the call so a test can check what leaves. `direct` (the
+// creator's choices) makes it a direct post; without it the photos go to the inbox.
+export const photoInitBody = ({ title, description, imageUrls, isAigc, direct = null }) => ({
+  media_type: 'PHOTO', post_mode: direct ? 'DIRECT_POST' : 'MEDIA_UPLOAD', is_aigc: isAigc,
+  post_info: { title, description, ...(direct ? {
+    privacy_level: direct.privacy, disable_comment: !direct.allowComment, auto_add_music: false,
+    brand_content_toggle: direct.brandedContent, brand_organic_toggle: direct.yourBrand,
+  } : {}) },
   source_info: { source: 'PULL_FROM_URL', photo_images: imageUrls, photo_cover_index: 0 },
 });
 
