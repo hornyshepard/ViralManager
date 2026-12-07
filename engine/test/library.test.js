@@ -111,7 +111,7 @@ test('with no library, the page says what it is and how to fill it', async () =>
   assert.match(lens, /<a class="veil-row cur" href="\/library"[^>]*aria-current="page">/);
   // Anyone else is told who imports it.
   const ed = (await get('/library', editor)).text;
-  assert.match(ed, /Ask Dumitru to import it on this page\./);
+  assert.match(ed, /Ask a Vetto admin to import it on this page\./);
   assert.doesNotMatch(ed, /action="\/library\/import"/);
   // The unit page has a place for pins, with the way to the library.
   const unit = (await get(`/units/${unitId}`)).text;

@@ -245,7 +245,7 @@ const glossary = ({ core, characters, words }) => [
     ['Sprint', 'One test of one Core Message: ideas, two gates, a test on TikTok or in ads, then a decision.'],
     ['Core Message', `The one thing the sprint wants people to feel: a tension plus what ${core.name} promises.`],
     ['Concept', 'One idea for a video: a hook, an angle and a format.'],
-    ['Gate 1', `Dumitru decides if an idea sounds like ${core.name}: a score from 1 to 5 and a yes or no. A no needs a reason.`],
+    ['Gate 1', `The owner or an approver decides if an idea sounds like ${core.name}: a score from 1 to 5 and a yes or no. A no needs a reason.`],
     ['Gate 2', `A ${words.panel_who ? `${words.panel_who} ` : ''}panel votes on the ideas that passed Gate 1: would they send it to their group chat?`],
     ['Variant', 'One version of a concept in the test, on one channel (a TikTok post or an ad).'],
     ['Lab', 'The numbers of the variants and the verdict under the locked test rules.'],
@@ -283,7 +283,7 @@ const glossary = ({ core, characters, words }) => [
     ['In Numbers', 'A unit marked Posted, with the link of its TikTok or Instagram post as its final content, goes into Posting → Numbers on its own, on its batch’s account, and its numbers are typed there like any post’s. Once per post: a post added on Numbers before is not counted twice.'],
   ]],
   ['Characters', [
-    ['Character', `One of our AI people, with fixed pictures that Dumitru approved: ${characters.map(c => c.tag ? `${c.name} (${c.tag})` : c.name).join(' and ') || 'none yet'}. Every piece with one is marked AI.`],
+    ['Character', `One of our AI people, with fixed pictures that the owner approved: ${characters.map(c => c.tag ? `${c.name} (${c.tag})` : c.name).join(' and ') || 'none yet'}. Every piece with one is marked AI.`],
     ['Put a character in', 'One of our characters takes the place of a person in a video or a photo, and everything else stays. Vetto shows the price before it spends.'],
     ['In every frame', 'The approved pictures that say who he is. They go with every frame he is in, so he looks the same everywhere.'],
     ['Real background', 'After a swap, the original street or room is kept and only the character is laid over it. Optional, with its own price.'],

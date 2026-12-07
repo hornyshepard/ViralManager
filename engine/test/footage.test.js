@@ -69,7 +69,7 @@ let first;
 test('Alina sends two clips and a photo with the shared password: kept whole, with posters, no Claude, no piece', async () => {
   const before = uploads().length;
   const to = await send([[take1, 'video/quicktime'], [take2, 'video/mp4'], [photo, 'image/jpeg']], { note: 'dorm lunch, 3 takes' });
-  assert.match(to, /^\/footage\?ok=Sent 3 clips\. Dumitru sees them on Home\.#waiting$/);
+  assert.match(to, /^\/footage\?ok=Sent 3 clips\. The owner sees them on Home\.#waiting$/);
   const rows = all('SELECT * FROM footage ORDER BY id');
   assert.equal(rows.length, 3);
   assert.deepEqual(rows.map(r => [r.kind, r.name, r.sent_by, r.status, r.via]),
@@ -136,7 +136,7 @@ test('the page: each clip plays, downloads under its own name and offers a piece
   // Alina sends: the form first, then what waits for Dumitru, in short; "all" shows her the clips too.
   const hers = await (await get('/footage', ALINA)).text();
   assert.ok(hers.indexOf('id="send"') < hers.indexOf('id="waiting"'));
-  assert.match(hers, /Waiting for Dumitru <span class="count">3<\/span>/);
+  assert.match(hers, /Waiting for the editor <span class="count">3<\/span>/);
   assert.match(hers, /3 clips from Alina<\/a>\s*<span class="meta">[^<]*dorm lunch, 3 takes · 0:04, 0:20, photo<\/span>/);
   assert.doesNotMatch(hers, /\/make"/);
   assert.equal(((await (await get('/footage?all=1', ALINA)).text()).match(/\/make"/g) || []).length, 3);

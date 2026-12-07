@@ -93,7 +93,7 @@ test('in Review: a sheet reads as it will on the page, under its plain name and 
   assert.match(c, /<span class="k">No<\/span><span><ins>Hungry\? FeedMe has you covered! 🍔 #food #delivery<\/ins> <span class="pill">Marketing voice/);
   const alina = (await get('/brand?g=who', 2)).text;
   assert.doesNotMatch(alina, /Context: Meme account/, 'not on her page while it waits');
-  assert.match(alina, /7 suggestions wait for Dumitru|\d+ suggestions wait for Dumitru/);
+  assert.match(alina, /\d+ suggestions wait for the owner or an approver/);
 });
 
 test('Use: the sheet is an experiment in "Who we talk to", its first three fields on view, its saves linked; then in the prompt', async () => {

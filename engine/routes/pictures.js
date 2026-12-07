@@ -8,6 +8,7 @@ import * as pictures from '../lib/pictures.js';
 import { mascotOf } from '../lib/shots.js';
 import { label } from '../lib/brandbook.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
+import { canApprove } from '../lib/brand-request.js';
 
 const usd = x => `$${Number(x).toFixed(2)}`;
 const brandingSelect = (name, value) => html`<label>Branding <select name="${name}">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT()[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
@@ -28,7 +29,7 @@ const coloursNote = (p, ctx = brandCtx()) => {
 function blocker(req) {
   const ready = pictures.readiness();
   if (!ready.ok) return html`<p class="small bad-text">${ready.reason}</p>`;
-  if (req.user.role !== 'admin') return html`<p class="small muted">Dumitru approves the spend and starts it.</p>`;
+  if (!canApprove(req)) return html`<p class="small muted">The owner or an approver approves the spend and starts it.</p>`;
   if (req.session?.via !== 'own') return html`<p class="small muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`;
   return null;
 }

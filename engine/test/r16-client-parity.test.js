@@ -59,6 +59,8 @@ function allowed(out) {
   const drop = x => (Array.isArray(x) ? x.filter(v => v !== 'goalset').map(drop) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, drop(v)])) : x);
   for (const k of ['tabs', 'sections']) if (out[k]) out[k] = JSON.stringify(drop(JSON.parse(out[k])));
   if (out.ask) out.ask = out.ask.replace(/1,\?500\|/g, '');
+  // phase 3, PR C: no person's name in the app's words
+  for (const k of Object.keys(out)) if (typeof out[k] === 'string') out[k] = out[k].replace(/Dumitru or Alina approves; the other/g, 'The owner or an approver approves; another').replace(/Dumitru or Alina approves/g, 'The owner or an approver approves');
   return out;
 }
 

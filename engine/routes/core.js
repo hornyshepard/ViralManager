@@ -23,6 +23,7 @@ import { accountsToday, mediaOf } from '../lib/ideas.js';
 import * as proposals from '../lib/proposals.js';
 import * as board from '../lib/board.js';
 import { ideasCss, icon, pieceView } from './ideas.js';
+import { canApprove } from '../lib/brand-request.js';
 
 const guard = loginGuard();
 // Where a sign-in lands when no other page was asked for: the welcome (GET /hub), where the opening logo plays.
@@ -125,7 +126,7 @@ const otherStep = req => {
     <span class="si-eyebrow">Other ways</span><h1>Sign in with a password</h1>
     <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p></header>
     <div class="si-body">
-    ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- Dumitru</code>.</div>` : ''}
+    ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- <name></code>.</div>` : ''}
     ${flash(req)}
     <form method="post" action="/login" class="si-form">
       <label><span class="si-lab">Your name</span> <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
@@ -395,7 +396,7 @@ function goalCard(g) {
 
 // The old Now page; / is the Hub's dashboard since rebrand stage 0b (routes/dashboards.js).
 core.get('/now', requireUser, async (req, res) => {
-  const admin = req.user.role === 'admin';
+  const admin = canApprove(req);
   const now = new Date();
   const f = await contentFlow();
   const step = flowNext(f, admin);
@@ -414,7 +415,7 @@ core.get('/now', requireUser, async (req, res) => {
     [f.toAdapt.length, 'to adapt', '/radar#adapt'],
     [f.waiting.length, f.waiting.length === 1 ? 'needs footage' : 'need footage', '/ideas?show=footage'],
     [f.toMake.length, 'ready to make', f.toMake[0]?.href || '/ideas'],
-    [f.drafts.list.length, `${admin ? 'to approve' : 'with Dumitru'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
+    [f.drafts.list.length, `${admin ? 'to approve' : 'with an approver'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
     [f.ready.length, 'ready to post', POST_QUEUE],
     [f.posted, 'posted', `${POST_QUEUE}#posted`],
   ];

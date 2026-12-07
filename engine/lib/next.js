@@ -361,14 +361,14 @@ export function sprintNext(s, admin = true) {
   const openRound = count(`SELECT COUNT(*) n FROM panel_rounds WHERE sprint_id = ? AND brand_id = ? AND status = 'open'`, s.id, B()) > 0;
 
   if (!locked) return admin ? { label: 'Lock the test rules', why: 'Before any concept, decide how a winner is judged.', href: `/sprints/${s.id}#rules` }
-    : { label: 'Save a video to the Radar', why: 'Dumitru is setting up this sprint.', href: '/radar?add=1' };
+    : { label: 'Save a video to the Radar', why: 'The owner is setting up this sprint.', href: '/radar?add=1' };
   if (s.concepts_status === 'pending') return { label: 'Claude is writing the concepts…', why: 'This takes about a minute.', href: `/sprints/${s.id}#concepts`, busy: true };
   if (!total) return admin ? { label: 'Generate the concepts', why: '12 ideas from the Core Message and the Radar.', href: `/sprints/${s.id}#concepts` }
     : { label: 'Save a video to the Radar', why: 'Concepts for this sprint are not written yet.', href: '/radar?add=1' };
   if (by('proposed') && admin) return { label: `Gate 1 · ${by('proposed')} waiting`, why: `Decide which ideas sound like ${brandCtx().core.name}.`, href: '/gates' };
   if (openRound) return { label: 'Gate 2 · the panel is voting', why: admin ? 'Send the links, then wait for the votes.' : 'Cast your vote on each concept.', href: '/gates/panel' };
   if (by('brand_ok')) return admin ? { label: `Open a panel round · ${by('brand_ok')} ready`, why: 'They passed Gate 1 and wait for the panel.', href: '/gates/panel' }
-    : { label: 'Gate 2 · waiting for a round', why: 'Dumitru opens the next panel round.', href: '/gates/panel' };
+    : { label: 'Gate 2 · waiting for a round', why: 'The owner opens the next panel round.', href: '/gates/panel' };
   const ready = all(`SELECT c.id FROM concepts c WHERE c.sprint_id = ? AND c.brand_id = ? AND c.status = 'panel_ok' AND NOT EXISTS (SELECT 1 FROM variants v WHERE v.concept_id = c.id AND v.brand_id = c.brand_id) ORDER BY c.id`, s.id, B());
   if (ready.length && !variants) return { label: `Start a test · ${ready.length} ready`, why: 'Upload the video and start a variant.', href: `/concepts/${ready[0].id}` };
   if (variants && !decided) return { label: 'Read the Lab verdict', why: `${variants} variant${variants === 1 ? '' : 's'} in test.`, href: `/sprints/${s.id}/lab` };

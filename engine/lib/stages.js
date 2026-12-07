@@ -13,7 +13,7 @@
 //   8 content    the batches: funnel stage, channel, dates, organic or paid, budget and days, the arm that counts them
 // The team decides: a version is proposed, then approved or vetoed by a person (a veto always says why). Gates advise:
 // a stage saved before the ones above it are approved is kept, with a warning.
-import { db, one, all, run } from './db.js';
+import { db, one, all, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as spend from './spend.js';
 import * as ledger from './ledger.js';
@@ -31,6 +31,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS brand_stages (
   author TEXT NOT NULL DEFAULT 'chat', vetto TEXT NOT NULL DEFAULT '{}',
   made_by INTEGER, decided_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, decided_at TEXT,
   UNIQUE (brand_id, stage, version))`);
+// Where a yes or a veto was said, and the person's words, quoted (phase 3, PR C): 'page' (the Test file in the app),
+// 'chat' (Claude through the Vetto MCP) or 'api' (a call by hand); request is its number in the step log (lib/steps.js).
+addColumn('brand_stages', 'said_in', 'TEXT');
+addColumn('brand_stages', 'words', 'TEXT');
+addColumn('brand_stages', 'decided_request', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS outside_costs (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), what TEXT NOT NULL, provider TEXT NOT NULL DEFAULT '',
   usd REAL NOT NULL, stage TEXT, made_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
@@ -275,7 +280,8 @@ const parse = (v, d) => { try { return JSON.parse(v); } catch { return d; } };
 const shape = r => r && ({ id: r.id, stage: r.stage, version: r.version, status: r.status, reason: r.reason || null, summary: r.summary,
   body: parse(r.body, {}), sources: parse(r.sources, []), notes: parse(r.notes, []), cost_usd: r.cost_usd,
   author: r.author, ...(r.author === 'vetto' ? { vetto: parse(r.vetto, {}) } : {}),
-  made_by: r.made_by, created_at: r.created_at, decided_by: r.decided_by, decided_at: r.decided_at });
+  made_by: r.made_by, created_at: r.created_at, decided_by: r.decided_by, decided_at: r.decided_at,
+  ...(r.decided_at ? { said_in: r.said_in || null, words: r.words || null, decided_request: r.decided_request || null } : {}) });
 
 export const latest = stage => shape(one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC LIMIT 1', B(), stageOf(stage)));
 export const approved = stage => shape(one(`SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? AND status = 'approved' ORDER BY version DESC LIMIT 1`, B(), stageOf(stage)));
@@ -304,7 +310,8 @@ export function save(stage, { summary = '', body = {}, sources = [], notes = [],
 
 // The team's word on the latest version: approved, or vetoed with the reason (it goes to the taste log, so the next
 // version and the next brand start from it).
-export function decide(stage, { verdict, reason = '', version = null } = {}, userId = null) {
+export const SAID_IN = ['page', 'chat', 'api'];
+export function decide(stage, { verdict, reason = '', version = null, said_in = null, words = null, request = null } = {}, userId = null) {
   const k = stageOf(stage);
   const row = version ? one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? AND version = ?', B(), k, Number(version))
     : one('SELECT * FROM brand_stages WHERE brand_id = ? AND stage = ? ORDER BY version DESC LIMIT 1', B(), k);
@@ -312,7 +319,10 @@ export function decide(stage, { verdict, reason = '', version = null } = {}, use
   if (!['approved', 'vetoed'].includes(verdict)) throw new Error('verdict: approved or vetoed.');
   const why = String(reason || '').trim().slice(0, 500);
   if (verdict === 'vetoed' && !why) throw new Error('A veto says why: give the reason in the person\'s words.');
-  run(`UPDATE brand_stages SET status = ?, reason = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, verdict, why, userId, row.id, B());
+  const where = SAID_IN.includes(said_in) ? said_in : null;
+  const quoted = String(words ?? '').trim().slice(0, 500) || why || null;
+  run(`UPDATE brand_stages SET status = ?, reason = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP, said_in = ?, words = ?, decided_request = ? WHERE id = ? AND brand_id = ?`,
+    verdict, why, userId, where, quoted, request ? String(request).slice(0, 64) : null, row.id, B());
   // the taste log keeps the yes or the no with its reason, and writes it to the learning ledger
   taste.record({ kind: 'brand_stage', refId: row.id, verdict: verdict === 'approved' ? 'yes' : 'no', reason: why, userId, what: `${STAGES[k].label} v${row.version}` });
   const missingNow = missing(k, parse(row.body, {}));

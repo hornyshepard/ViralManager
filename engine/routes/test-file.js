@@ -93,6 +93,8 @@ function vettoSaid(v) {
   </div>`;
 }
 
+const SAID = { page: 'on this page', chat: 'in the chat with Claude', api: 'through the API' };
+
 // The yes and the veto, on the version shown (so a version saved meanwhile is never decided by mistake).
 function decideForms(req, k, v) {
   if (!canDecide(req)) return html`<p class="small muted">An owner or an editor approves or vetoes a stage.</p>`;
@@ -112,7 +114,8 @@ function historyList(hist) {
     <ol class="tf-history">${hist.map(h => html`<li>
       <span class="tf-hist-h"><b>v${h.version}</b>${statusChip(h.status)}<span class="meta">${localTime(h.created_at)} · ${savedBy(h)}</span></span>
       ${h.summary ? html`<span>${h.summary}</span>` : ''}
-      ${h.decided_at ? html`<small class="muted">${STATUS[h.status]?.[1] || h.status} ${localTime(h.decided_at)}${nameOf(h.decided_by) ? ` by ${nameOf(h.decided_by)}` : ''}</small>` : ''}
+      ${h.decided_at ? html`<small class="muted">${STATUS[h.status]?.[1] || h.status} ${localTime(h.decided_at)}${nameOf(h.decided_by) ? ` by ${nameOf(h.decided_by)}` : ''}${h.said_in ? ` · ${SAID[h.said_in] || h.said_in}` : ''}</small>` : ''}
+      ${h.decided_at && h.words && h.words !== h.reason ? html`<small class="muted">“${h.words}”</small>` : ''}
       ${h.reason ? html`<small class="tf-reason">Why: ${h.reason}</small>` : ''}
     </li>`)}</ol></details>`;
 }
@@ -189,7 +192,9 @@ testFileRouter.post('/core/test/:stage/decide', requireUser, (req, res) => {
   if (!canDecide(req)) return to('err', 'Only the brand\'s owner or an editor approves or vetoes a stage.');
   const b = req.body || {};
   try {
-    const r = stages.decide(k, { verdict: b.verdict, reason: b.reason, version: b.version || null }, req.user.id);
+    const said = b.verdict === 'approved' ? `Approve v${b.version || ''}`.trim() : null;
+    const r = stages.decide(k, { verdict: b.verdict, reason: b.reason, version: b.version || null, said_in: 'page', words: b.reason || said,
+      request: res.get('X-Vetto-Request') || null }, req.user.id);
     const d = r.decided;
     const label = stages.STAGES[k].label;
     if (d.status === 'vetoed') return to('ok', `Vetoed ${label} v${d.version}. The reason is in the taste log.`);

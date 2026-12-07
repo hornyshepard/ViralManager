@@ -65,7 +65,7 @@ admin.get('/admin/users', requireUser, requireAdmin, requireOwnLogin, (req, res)
         : without ? 'People without their own password cannot log in.' : ''}</p></section>
     <section class="card stack">
       ${users.map(u => html`<div class="stack">
-        <div class="row"><b>${u.name}</b><span class="small muted">${u.role === 'admin' ? 'brand, approves spend' : u.role}</span>
+        <div class="row"><b>${u.name}</b><span class="small muted">${u.role === 'admin' ? 'Vetto admin' : u.role}</span>
           ${u.own ? html`<span class="pill ok">own password</span><span class="small muted">since ${localTime(u.password_set_at)}</span>`
             : html`<span class="pill ${shared ? 'warn' : 'bad'}">${shared ? 'shared password' : 'no password'}</span>`}</div>
         <form method="post" action="/admin/users/${u.id}/password" class="row">

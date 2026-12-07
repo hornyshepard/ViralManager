@@ -168,13 +168,13 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Dumitru/);
   // the clear map (16 Nov 2026) has no place for Atlas in the bar: the map of the brand moved to the account menu
   // "Whisper" since 25 Nov 2026: four words (Account, Brand, Team, Settings), each opening its pages; Log out under them
-  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/admin/people', '/admin/users', '/help', '/design', '/admin/doctor', '/?tour=1']);
+  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/team', '/admin/people', '/admin/users', '/help', '/design', '/admin/doctor', '/?tour=1']);
   assert.deepEqual([...a.matchAll(/class="me-head"[^>]*><b>(\w+)<\/b>/g)].map(m => m[1]), ['Account', 'Brand', 'Team', 'Settings']);
   assert.match(a, /<form method="post" action="\/logout"><button class="me-out">Log out<\/button><\/form>/);
   assert.match(a, /<a class="me-row" href="\/atlas" data-pic="atlas" data-say="Atlas: the six spaces and how they join" style="--k:0"><span class="me-n">Map of the brand<\/span>/, 'each page carries its picture and its line');
   const e = me(await get('/radar', editor));
-  assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
-  assert.doesNotMatch(e, /<b>Team<\/b>/, 'no Team word when there is nothing in it');
+  assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/team', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
+  assert.match(e, /<b>Team<\/b>/, 'Team holds the brand\'s own page: who is in it and who approves');
   // The sprint tests left Signal's tabs (Q12): their own two tabs on their pages; Drops is Stage's (in the bar)
   assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
   assert.ok(!topTabs(await get('/learnings', admin)).includes('/sprints'));

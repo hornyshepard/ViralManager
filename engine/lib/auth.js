@@ -260,9 +260,24 @@ export function requireUser(req, res, next) {
   res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
 }
 
+// A Vetto admin, for the machine's own pages (people's passwords, the doctor, the spaces): not for a brand's money.
 export function requireAdmin(req, res, next) {
   if (req.user?.role === 'admin') return next();
-  res.status(403).send('Only Dumitru (brand) can do this.');
+  res.status(403).send('Only a Vetto admin can do this.');
+}
+
+// The brand's owner, or a member the owner named as an approver (req.membership, lib/brand-request.js): spending, public
+// posts, characters and people, and the brand's own decisions. A Vetto admin outside the brand does not pass.
+export const APPROVER_ONLY = 'Only this brand\'s owner, or an approver the owner named, can do this.';
+export function requireApprover(req, res, next) {
+  const m = req.membership;
+  if (m && m.role !== 'staff' && m.role !== 'viewer' && m.approver) return next();
+  res.status(403).send(APPROVER_ONLY);
+}
+// The brand's owner only: the caps and who approves.
+export function requireOwner(req, res, next) {
+  if (req.membership?.role === 'owner') return next();
+  res.status(403).send('Only this brand\'s owner can do this.');
 }
 
 // Spending and managing people need the person's own login (email code, Access or own password), not the shared password.

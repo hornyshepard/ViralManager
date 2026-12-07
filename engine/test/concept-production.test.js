@@ -83,7 +83,7 @@ test('a concept gets "Make the video" once it passes Gate 1', async () => {
 
   const page = (await get(`/concepts/${cid}`, 2)).text;
   assert.match(page, new RegExp(`<form method="post" action="/concepts/${cid}/produce"`));
-  assert.match(page, /<input type="checkbox" name="mascot" value="1" > with BLOB \(only with Dumitru's or Alina's yes\)/, 'BLOB is never ticked for you');
+  assert.match(page, /<input type="checkbox" name="mascot" value="1" > with BLOB \(only with the owner's or an approver's yes\)/, 'BLOB is never ticked for you');
   assert.match(page, /<option value="15" selected>15 s<\/option>/, 'the length of the script already written');
   assert.match(page, /<select name="branding"><option value="human"[^>]*>Human, no brand<\/option><option value="light"[^>]*selected>Light<\/option><option value="branded"[^>]*>Branded<\/option><\/select>/, 'branding is picked per piece, light unless a person picks another');
   assert.match(page, />Make the video<\/button>/);

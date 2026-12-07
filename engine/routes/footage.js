@@ -17,6 +17,7 @@ import * as production from '../lib/production.js';
 import { brandingSelect, statusPill } from './productions.js';
 import { accountFields, pickedAccount, accountLine } from './account-plans.js';
 import * as plans from '../lib/account-plans.js';
+import { canApprove } from '../lib/brand-request.js';
 
 export const footageRouter = Router();
 
@@ -99,20 +100,20 @@ footageRouter.get('/footage', requireUser, (req, res) => {
       </form>
     </section>`;
   // Dumitru edits: the clips first, each with its piece. The others send: the form first, then what waits, in short.
-  const editor = req.user.role === 'admin' || req.query.all === '1';
+  const editor = canApprove(req) || req.query.all === '1';
   const toEdit = editor ? html`<section id="waiting">
       <h2>To edit${n ? html` <span class="count">${n}</span>` : ''}</h2>
       ${waiting.length ? waiting.map(s => html`<section class="card unit" id="send-${s.batch}">${sendHead(s)}
         <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)
       : html`<div class="card empty"><p><b>Nothing to edit.</b></p><p>Clips sent from the phone show up here.</p></div>`}
     </section>`
-    : html`<section class="card" id="waiting"><div class="card-head"><h2>Waiting for Dumitru${n ? html` <span class="count">${n}</span>` : ''}</h2></div>
+    : html`<section class="card" id="waiting"><div class="card-head"><h2>Waiting for the editor${n ? html` <span class="count">${n}</span>` : ''}</h2></div>
       ${waiting.length ? html`<ul class="jobs">${waiting.map(s => html`<li id="send-${s.batch}"><a href="/footage?all=1#send-${s.batch}">${plural(s.clips.length, 'clip')} from ${s.sender}</a>
         <span class="meta">${localTime(s.at)}${s.note ? ` · ${s.note}` : ''} · ${s.clips.map(f => footage.describe(f).split(' · ')[0]).join(', ')}</span></li>`)}</ul>`
       : html`<p class="muted">Nothing waits: every clip sent is edited or set aside.</p>`}</section>`;
   res.send(page(req, 'Footage', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
-    ${pageHead({ back: ['/radar', 'Radar'], title: 'Footage', lead: 'Raw clips from the phone. Dumitru edits them and picks the account of each piece. Sending is free: no save, no Claude.' })}
+    ${pageHead({ back: ['/radar', 'Radar'], title: 'Footage', lead: 'Raw clips from the phone. The owner or an approver edits them and picks the account of each piece. Sending is free: no save, no Claude.' })}
     ${editor ? html`${toEdit}${sendCard}` : html`${sendCard}${toEdit}`}
     ${editor && done.length ? html`<section id="done"><h2>Done in the last 14 days</h2>${done.map(s => html`<section class="card unit">${sendHead(s)}
         <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)}</section>` : ''}
@@ -124,7 +125,7 @@ footageRouter.post('/footage', requireUser, receive('files'), async (req, res) =
   try {
     const rows = await take(req);
     const ids = footage.add(rows, { userId: req.user.id, note: req.body?.note, via: 'web' });
-    back(res, `Sent ${plural(ids.length, 'clip')}. ${req.user.role === 'admin' ? 'They wait below.' : 'Dumitru sees them on Home.'}`, false, 'waiting');
+    back(res, `Sent ${plural(ids.length, 'clip')}. ${canApprove(req) ? 'They wait below.' : 'The owner sees them on Home.'}`, false, 'waiting');
   } catch (e) { dropFiles(req); back(res, e.message, true, 'send'); }
 });
 

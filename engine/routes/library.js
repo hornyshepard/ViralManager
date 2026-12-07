@@ -147,7 +147,7 @@ function about(lib, last, admin) {
   const fr = library.freshness(lib);
   return html`<section class="lib-about">
     <p class="lib-meta">${plural(lib.items.length, 'example')} from ${lib.source || 'Spyglass'} · collected ${lib.collected_at ? localTime(lib.collected_at) : 'on an unknown date'}${fr ? html` · ${fr.age} <span class="pill ${fr.level}">${fr.label}</span>` : ''}</p>
-    ${fr && fr.level !== 'ok' ? html`<p class="small ${fr.level === 'bad' ? 'bad-text' : 'warn-text'}">Older than ${fr.level === 'bad' ? 'a month' : 'a week'}: collect a new export from Spyglass in Claude Code${admin ? html` and <a href="#import">import it below</a>` : ', and ask Dumitru to import it'}.</p>` : ''}
+    ${fr && fr.level !== 'ok' ? html`<p class="small ${fr.level === 'bad' ? 'bad-text' : 'warn-text'}">Older than ${fr.level === 'bad' ? 'a month' : 'a week'}: collect a new export from Spyglass in Claude Code${admin ? html` and <a href="#import">import it below</a>` : ', and ask a Vetto admin to import it'}.</p>` : ''}
     ${lib.note || lib.queries.length || last?.report ? html`<details><summary>About this library</summary>
       ${lib.note ? html`<p class="small">${lib.note}</p>` : ''}
       ${lib.queries.length ? html`<p class="small muted">Found with these searches: ${lib.queries.join(' · ')}.</p>` : ''}
@@ -229,7 +229,7 @@ function emptyState(admin) {
     <p>It holds winning ads from Spyglass, the ad corpus the team reads through Claude Code: ads that ran long or reached many people. The team learns how they work, and Claude builds ad suggestions on them.</p>
     <ol class="lib-steps">
       <li>In Claude Code, ask Spyglass for the winning ads in our market and save them as a JSON export.</li>
-      <li>${admin ? 'Import the file below.' : 'Ask Dumitru to import it on this page.'} On the server, <code>npm run ads:library -- import export.json</code> works too.</li>
+      <li>${admin ? 'Import the file below.' : 'Ask a Vetto admin to import it on this page.'} On the server, <code>npm run ads:library -- import export.json</code> works too.</li>
       <li>Pin the best examples to a content unit: its ad suggestions build on them first.</li>
     </ol>
   </div>`;
@@ -276,7 +276,7 @@ adsLibrary.get('/library', requireUser, (req, res) => {
         <span class="small muted">${pinnedHere ? `${plural(pinnedHere, 'example')} pinned. Its next ad suggestions build on ${pinnedHere === 1 ? 'it' : 'them'} first.` : 'Nothing pinned yet. Its next ad suggestions build on what you pin first.'}</span></div>
       <div class="row"><a class="button" href="/units/${unit.id}#pins">Back to the unit</a><a class="small" href="${link({ unit: '' })}">Stop pinning</a></div>
     </section>` : ''}
-    ${lib.error ? html`<section class="card"><p class="bad-text">${lib.error}.</p><p class="small">${admin ? 'Import a new export below, with "Start over" ticked.' : 'Ask Dumitru to import a new export.'}</p></section>` : ''}
+    ${lib.error ? html`<section class="card"><p class="bad-text">${lib.error}.</p><p class="small">${admin ? 'Import a new export below, with "Start over" ticked.' : 'Ask a Vetto admin to import a new export.'}</p></section>` : ''}
     ${empty ? (lib.error ? '' : emptyState(admin)) : html`
       <nav class="seg sticky" aria-label="Sections"><a href="#patterns">What wins <span class="n">${fac.patterns.length}</span></a>
         <a href="#examples">The ads <span class="n">${list.length}</span></a>${admin ? html`<a href="#import">Import</a>` : ''}</nav>

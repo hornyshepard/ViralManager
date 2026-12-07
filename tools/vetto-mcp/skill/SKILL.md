@@ -45,7 +45,7 @@ money. If it is not saved in Vetto, it did not happen.
    shape, `sources`, `notes` (the note ids used), `cost_usd` (what it cost in the chat, if anything). Pass on
    `vetto_says`, `missing` and `not_approved_above` (a warning, never a block).
 6. **Show** the summary and what is missing, and ask: is this right?
-7. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words. Never decide
+7. **Record their word** with `vetto_decide`: `approved`, or `vetoed` with the reason in their own words; pass `words`, what they said, quoted exactly. Never decide
    for them. A veto means a new version that answers the reason.
 
 A long stage comes from `vetto_stage` as an outline; read one part with `part`.

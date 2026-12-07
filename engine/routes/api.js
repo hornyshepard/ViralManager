@@ -13,7 +13,8 @@
 //   GET  /api/v1/stages/:stage/method     Vetto's method: what to ask, the rules, the shape, what it builds on, the notes
 //   GET  /api/v1/stages/:stage            the latest version, the approved one, the history
 //   POST /api/v1/stages/:stage            a new version { summary, body, sources, notes, cost_usd }: proposed
-//   POST /api/v1/stages/:stage/decide     { verdict: approved|vetoed, reason, version? }: the team's word
+//   POST /api/v1/stages/:stage/decide     { verdict: approved|vetoed, reason, version?, words? }: the team's word; words:
+//                                         the person's own words, quoted, kept with where they were said (chat or api)
 //   POST /api/v1/stages/:stage/recommend  { ask?, material? }: Vetto writes the stage itself (a Claude call, under the cap)
 //   GET  /api/v1/insights                 what Vetto sees in its own data, worst first (?about=experiments|stages|…); free
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
@@ -46,7 +47,7 @@
 // Limits: 600 calls a minute from one address before the key is checked, 120 a minute per key. A key may have its own
 // monthly cap (memberships.api_cap_usd, lib/api-keys.js) on top of the brand's: a paid call past it answers 402.
 // Viewers read; owners and editors write. Nothing here posts or starts an ad; money is spent only by the paid scan and
-// a confirmed Lens scan, and only on the owner's word.
+// a confirmed Lens scan, and only on the word of the owner or an approver the owner named.
 // Cloudflare Access must let /api/v1/* through (system/CLOUDFLARE.md, the public paths): the key is the lock.
 import { Router } from 'express';
 import { one, today } from '../lib/db.js';
@@ -77,10 +78,12 @@ const keyOf = req => /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '')?.[
 export function keyMember(req) {
   const t = keyOf(req);
   if (!t) return null;
-  return one(`SELECT m.id AS membership_id, m.user_id, m.role, u.name FROM memberships m JOIN users u ON u.id = m.user_id
+  return one(`SELECT m.id AS membership_id, m.user_id, m.role, m.approver, u.name FROM memberships m JOIN users u ON u.id = m.user_id
     WHERE m.api_token = ? AND m.brand_id = ? AND m.removed_at IS NULL AND u.disabled_at IS NULL`, t, B()) || null;
 }
 const WRITERS = new Set(['owner', 'editor']);
+// Money is approved by the brand's owner or an approver the owner named (lib/brand-request.js approves).
+const approverKey = m => m.role === 'owner' || (m.role === 'editor' && Boolean(m.approver));
 
 // The MCP server and its skill (tools/vetto-mcp), before the key: an outside developer downloads them from here, since
 // the repository is private. In the image they are at /app/tools/vetto-mcp (Dockerfile).
@@ -167,7 +170,7 @@ export const reportOut = r => ({
 apiRouter.get('/api/v1/brand', (req, res) => {
   const ctx = brandCtx();
   ok(res, { brand: { id: B(), slug: req.brand?.slug, name: req.brand?.name, currency: ctx.market?.currency || 'USD', today: today() },
-    you: { name: req.member.name, role: req.member.role, key_cap: keys.keyCap(req.member.membership_id) },
+    you: { name: req.member.name, role: req.member.role, approves_money: approverKey(req.member), key_cap: keys.keyCap(req.member.membership_id) },
     tracked_links: Boolean(ctx.capabilities?.tracked_links), default_link_target: ctx.links?.target || null,
     ab_rule: { min_impressions_per_arm: ex.RULE.minImpressions, clicks_per_dollar_ratio: ex.RULE.ratio },
     onboarding: onboardingOut() });
@@ -240,7 +243,12 @@ apiRouter.get('/api/v1/insights', (req, res) => {
   const items = insights.list({ about: req.query.about ? String(req.query.about) : null });
   ok(res, { headline: insights.headline(items), insights: items });
 });
-apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => ok(res, stages.decide(req.params.stage, req.body || {}, req.member.user_id))));
+apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => {
+  const b = req.body || {};
+  const chat = req.get('x-vetto-client') === 'mcp' || Boolean(req.get('x-vetto-conversation'));
+  ok(res, stages.decide(req.params.stage, { verdict: b.verdict, reason: b.reason, version: b.version, words: b.words,
+    said_in: chat ? 'chat' : 'api', request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+}));
 
 // ---------------------------------------------------------------- money
 apiRouter.get('/api/v1/spend', (req, res) => ok(res, { ...stages.overview().spend_this_month, key_cap: keys.keyCap(req.member.membership_id), costs: stages.costs() }));
@@ -269,7 +277,7 @@ const scanOut = s => s && ({ ...s, found: scans.found(s) });
 apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   const b = req.body || {};
   const paid = b.paid === true;
-  if (paid && req.member.role !== 'owner') return res.status(403).json({ ok: false, error: 'Only the brand\'s owner turns on the paid part of a scan.' });
+  if (paid && !approverKey(req.member)) return res.status(403).json({ ok: false, error: 'Only the brand\'s owner, or an approver the owner named, turns on the paid part of a scan.' });
   if (paid) keys.guard(req.member.membership_id, PAID_SCAN_USD);
   const scan = await scans.start(B(), { link: b.link || brandSetting(B(), 'link'), handles: b.handles || null, name: b.name || req.brand?.name || '', paid, userId: req.member.user_id });
   ok(res, { scan: scanOut(scan), paid_ready: scans.paidReady(), paid_note: scans.paidNote() });
@@ -308,7 +316,7 @@ apiRouter.post('/api/v1/lens/scan', wrap(async (req, res) => {
   const b = req.body || {};
   const ask = { terms: b.terms, accounts: b.accounts, confirm: b.confirm === true };
   if (ask.confirm) {
-    if (req.member.role !== 'owner') return res.status(403).json({ ok: false, error: 'Only the brand\'s owner confirms a paid scan.' });
+    if (!approverKey(req.member)) return res.status(403).json({ ok: false, error: 'Only the brand\'s owner, or an approver the owner named, confirms a paid scan.' });
     keys.guard(req.member.membership_id, lens.scanPlan(b.terms !== undefined || b.accounts !== undefined ? { terms: b.terms || [], accounts: b.accounts || [] } : null).at_most_usd);
   }
   ok(res, await lens.scanNow(ask));

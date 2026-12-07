@@ -3,14 +3,14 @@
 //        ledger and, on approve, runs the kind's apply hook (store.APPLY). An unknown id (another brand's too) is a 404, an
 //        already decided proposal a 409. Answers { ok, proposal }.
 import { Router } from 'express';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser, requireApprover } from '../lib/auth.js';
 import * as ledger from '../lib/ledger.js';
 import * as store from '../lib/learning/store.js';
 
 export const learningRouter = Router();
 const DECISIONS = { approve: ['approved', 'keep'], reject: ['rejected', 'veto'] };
 
-learningRouter.post('/learning/proposals/:id', requireUser, requireAdmin, (req, res, next) => {
+learningRouter.post('/learning/proposals/:id', requireUser, requireApprover, (req, res, next) => {
   const d = DECISIONS[req.body?.decision];
   if (!d) return res.status(400).json({ error: 'decision must be approve or reject' });
   const p = store.proposal(req.params.id);

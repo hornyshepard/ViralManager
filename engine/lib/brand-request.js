@@ -15,6 +15,10 @@ import { one, all, run, addColumn } from './db.js';
 import { withBrand } from './brand-context.js';
 
 addColumn('users', 'last_brand_id', 'INTEGER REFERENCES brands(id)');
+// Phase 3, PR C (decision of 7 Dec 2026): money over the cap, public posts and any character or real person are approved
+// by the brand's owner, or by a member the owner names as an approver, for that brand only. A Vetto admin who is not a
+// member of the brand does not approve there.
+addColumn('memberships', 'approver', 'INTEGER NOT NULL DEFAULT 0');
 
 export const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const PREFIX = /^\/b\/([^/?#]+)(\/[^?#]*)?(\?.*)?$/;
@@ -44,6 +48,17 @@ export function roleIn(user, brandId) {
   if (m) return m.role;
   return isStaff(user) && brandById(brandId) ? 'staff' : null;
 }
+
+// The person's membership in a live brand: { role, approver }, the role as roleIn gives it ('staff' without one), or null.
+export function memberOf(user, brandId) {
+  const role = roleIn(user, brandId);
+  if (!role) return null;
+  const m = role === 'staff' ? null : one('SELECT approver FROM memberships WHERE user_id = ? AND brand_id = ? AND removed_at IS NULL', user.id, Number(brandId));
+  return { role, approver: role === 'owner' || Boolean(m?.approver) };
+}
+// Who approves money, public posts and people in a brand: its owner, or a member the owner named as an approver.
+export const approves = membership => Boolean(membership && membership.role !== 'staff' && membership.role !== 'viewer' && membership.approver);
+export const canApprove = req => approves(req?.membership);
 
 // The brands a person can open, for the switcher: their memberships, or every live brand for staff.
 export function brandChoices(user) {
@@ -135,7 +150,7 @@ export function brandMiddleware(notFound) {
       req.url = `${m[2] || '/'}${m[3] || ''}`;
       req.brandPrefix = `/b/${brand.slug}`;
       req.brand = brand;
-      req.membership = { role };
+      req.membership = memberOf(req.user, brand.id);
       remember(req, brand);
       keepPrefix(res, req.brandPrefix);
       return withBrand(brand, next);
@@ -153,7 +168,7 @@ export function brandMiddleware(notFound) {
     if (!brand) return next();   // a person with no brand yet: the onboarding and the account pages
     if (isBrandPath(req.path) && wantsPage(req)) return res.redirect(`/b/${brand.slug}${req.originalUrl}`);
     req.brand = brand;
-    req.membership = { role: roleIn(req.user, brand.id) };
+    req.membership = memberOf(req.user, brand.id);
     remember(req, brand);
     return withBrand(brand, next);
   };

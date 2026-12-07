@@ -321,7 +321,7 @@ function stepCard(c, st, key, ctx) {
       : !has ? proposeForm(c, key, ctx.brand, { primary: isCurrent })
       : html`<div class="cg-acts">${key === 'idea' ? '' : html`<form method="post" action="/campaigns/${c.id}/steps/${key}/approve" class="cg-inline"><button class="${isCurrent && s.status !== 'rejected' ? 'primary' : ''}" ${s.status === 'rejected' ? raw('disabled') : ''}>${meta.gate ? `Approve the brief (Gate ${meta.gate})` : 'Approve'}</button></form>`}
           ${key === 'brief' && s.status !== 'rejected' ? tiny(`/campaigns/${c.id}/brief/reject`, 'Not this brief') : ''}</div>
-        ${key === 'idea' ? html`<p class="meta">Gate 2: pick one route; Dumitru or Alina. Kill the ones you would not run.</p>` : ''}
+        ${key === 'idea' ? html`<p class="meta">Gate 2: pick one route; the owner or an approver. Kill the ones you would not run.</p>` : ''}
         ${editable ? editForm(c, key, s) : ''}
         ${blocked ? '' : html`<details class="cg-more"><summary>Propose again</summary>${proposeForm(c, key, ctx.brand, { again: true })}</details>`}`}
     </div>
