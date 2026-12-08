@@ -315,6 +315,22 @@ export function onBoard(u) {
     files: (Array.isArray(files) ? files : []).filter(f => f?.url).map(f => ({ url: String(f.url), name: String(f.name || ''), role: String(f.role || '') })) };
 }
 
+// A piece whose post reached a checkpoint (lib/post-checkpoints.js) moves to measured at that mark: forward only, never
+// over a later state, and each move is a row of the decision log like any other. Returns true when it moved.
+export function markMeasured(uid, mark, { userId = null, said_in = 'vetto' } = {}) {
+  const to = `measured_${mark}`;
+  if (!STATE_KEYS.includes(to)) throw bad('mark: one of 24h, 48h or 7d.');
+  ensureUids();
+  const r = row(uid);
+  if (!r || rank(r.state) >= rank(to)) return false;
+  tx(() => {
+    run(`UPDATE board_units SET state = ?, status = ?, state_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE uid = ? AND brand_id = ?`,
+      to, boardStep(r.status, to) || r.status, r.uid, B());
+    record(r.uid, `${r.letter || '?'}${r.n}`, { from: r.state, to, said_in }, userId);
+  });
+  return true;
+}
+
 // ---------------------------------------------------------------- a piece's posts (phase 4, part C)
 // Where a post can go out. TikTok and Instagram are the brand's accounts in Vetto (Posting → Accounts) and go into
 // Numbers; on any other channel the account is the page or profile's name, as the person says it.
@@ -388,18 +404,15 @@ function socialAccount(platform, named, url, batchAccountId) {
   throw bad(`Which ${PLATFORM_NAME[platform]} account did it go out on? Send account, one of ${accountsText(accounts)}. Nothing was changed.`, 409);
 }
 
-// How the post will be measured, said plainly: the 24 h, 48 h and 7 days marks exist only for a TikTok video on an
-// account connected through the API (lib/checkpoints.js); everything else is a post made by hand, with typed numbers.
+// How the post will be measured, said plainly. Every post gets its 24 h, 48 h and 7 days checkpoints
+// (lib/post-checkpoints.js): a TikTok video on an account connected through the API is pulled; every other post asks for
+// its numbers when a checkpoint is due, typed on Posting → Numbers or sent with vetto_checkpoint.
 function measurementOf(platform, account, linked, postedAt) {
-  if (linked) {
-    const at = Date.parse(postedAt);
-    return { checkpoints: Object.keys(MARKS), due: Object.fromEntries(Object.entries(MARKS).map(([m, h]) => [m, new Date(at + h * 3600000).toISOString()])),
-      how: 'Vetto pulls this post\'s numbers from TikTok every 6 hours and keeps them at 24 h, 48 h and 7 days against the account\'s usual.' };
-  }
-  if (ON_ACCOUNTS.includes(platform)) {
-    return { checkpoints: [], how: `${account} is posted by hand in Vetto (not connected through the TikTok API), so nothing is pulled on its own: type the post's numbers on Posting → Numbers, or import a stats file. The 24 h / 48 h / 7 days marks start only on a connected TikTok account.` };
-  }
-  return { checkpoints: [], how: `Vetto keeps the post and its link. It does not read numbers from ${PLATFORM_NAME[platform]}, so nothing is measured on its own yet.` };
+  const at = Date.parse(postedAt);
+  const marks = { checkpoints: Object.keys(MARKS), due: Object.fromEntries(Object.entries(MARKS).map(([m, h]) => [m, new Date(at + h * 3600000).toISOString()])) };
+  if (linked) return { ...marks, numbers_from: 'pulled', how: 'Vetto pulls this post\'s numbers from TikTok every 6 hours and keeps them at 24 h, 48 h and 7 days against the account\'s usual.' };
+  const why = ON_ACCOUNTS.includes(platform) ? `${account} is posted by hand in Vetto (not connected through the TikTok API)` : `Vetto does not read numbers from ${PLATFORM_NAME[platform]}`;
+  return { ...marks, numbers_from: 'hand', how: `${why}, so each checkpoint asks for the numbers when it is due, at 24 h, 48 h and 7 days: type them on Posting → Numbers, or send them with vetto_checkpoint (POST /api/v1/checkpoints). They are kept as typed by hand.` };
 }
 
 // Records a post of a piece: platform, account, the post's link (or id), when it went out and, from a tool that posted

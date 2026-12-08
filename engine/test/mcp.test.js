@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 51);
+    assert.equal(names.length, 54);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -221,6 +221,11 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     // its post, as social-mcp records it after it went out (phase 4, part C)
     const pp = await t('vetto_piece_post', { id: np.piece.id, platform: 'tiktok', account: '@mcppieces', url: 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', job_id: 'mcpjob1' });
     assert.deepEqual([pp.piece.state, pp.piece.post, pp.post.job_id, pp.post.source], ['posted', 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', 'mcpjob1', 'social-mcp']);
+    // its checkpoints (phase 5, part 4): a post on an account posted by hand asks for its numbers at 24 h, 48 h and 7 days
+    const pn = await t('vetto_piece_numbers', { id: np.piece.id });
+    assert.deepEqual(pn.posts[0].checkpoints.map(c => [c.mark, c.state]), [['24h', 'upcoming'], ['48h', 'upcoming'], ['7d', 'upcoming']]);
+    assert.ok(Array.isArray((await t('vetto_checkpoints', {})).due));
+    await assert.rejects(t('vetto_checkpoint', { piece: np.piece.id, mark: '24h', views: 10 }), /not due yet/);
     const read = await t('vetto_pieces', { id: np.piece.id });
     assert.equal(read.piece.history.find(h => h.to === 'approved').said_in, 'chat');
     assert.ok((await t('vetto_pieces', { batch: String(np.piece.batch.id) })).pieces.some(x => x.id === np.piece.id));

@@ -57,7 +57,7 @@ test('a post made by hand on LinkedIn: the piece shows posted with the link, wit
   assert.equal(r.piece.state_label, 'posted');
   assert.equal(r.piece.post, url, 'the piece shows its post\'s link');
   assert.equal(r.piece.posts.length, 1);
-  assert.deepEqual(r.measurement.checkpoints, []);
+  assert.deepEqual([r.measurement.checkpoints, r.measurement.numbers_from], [['24h', '48h', '7d'], 'hand'], 'every post has its checkpoints; these ask for numbers');
   assert.match(r.measurement.how, /does not read numbers from LinkedIn/);
   assert.equal(r.numbers, undefined, 'a LinkedIn post is not a line in Numbers');
   assert.equal(one('SELECT account_id FROM board_batches WHERE id = ? AND brand_id = 1', p.batch.id).account_id, 0, 'the batch stays the brand\'s own');
@@ -104,7 +104,7 @@ test('social-mcp records its post: posted, the link on the piece, into Numbers; 
   assert.ok(r.numbers?.production_id, `into Numbers: ${JSON.stringify(r.numbers)}`);
   assert.equal(one('SELECT url FROM manual_posts WHERE production_id = ? AND brand_id = 1', r.numbers.production_id).url, url);
   assert.equal(postsOf(p.id)[0].production_id, r.numbers.production_id);
-  assert.deepEqual(r.measurement.checkpoints, [], 'an account posted by hand has no automatic marks');
+  assert.deepEqual([r.measurement.checkpoints, r.measurement.numbers_from], [['24h', '48h', '7d'], 'hand'], 'an account posted by hand: its checkpoints ask for the numbers');
   assert.match(r.measurement.how, /@cafebica is posted by hand in Vetto/);
   assert.equal(one('SELECT account_id FROM board_batches WHERE id = ? AND brand_id = 1', p.batch.id).account_id, acct);
 
