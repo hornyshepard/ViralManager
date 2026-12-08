@@ -212,7 +212,8 @@ test('parity: a veto in the app and a yes through the MCP land in the one log, a
     await s.tool('vetto_decide', { stage: 'research', verdict: 'approved', words: 'Da, aprob v2' });
     // a piece approved through the MCP
     const np = await s.tool('vetto_new_piece', { kind: 'static', made_in: 'claude', subject: 'Decision log test', state: 'generated' });
-    await s.tool('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'Yes, post it' });
+    // only a person approves (8 Dec 2026): the agent passes on the person's quoted words, marked as said by the person
+    await s.tool('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'Yes, post it', said_by: 'person' });
 
     const mine = decisions.listDecisions({ about: ['stage', 'piece'], since: '2026-12-01' });
     const veto = mine.find(d => d.about === 'stage' && d.verdict === 'no'), yes = mine.find(d => d.about === 'stage' && d.verdict === 'yes');
@@ -222,6 +223,10 @@ test('parity: a veto in the app and a yes through the MCP land in the one log, a
     assert.deepEqual([veto.said_in, veto.reason, veto.who.id, veto.what], ['page', 'Too thin on competitors', 1, 'Research v1']);
     assert.deepEqual([yes.said_in, yes.words, yes.who.id, yes.what], ['chat', 'Da, aprob v2', 1, 'Research v2']);
     assert.deepEqual([piece.verdict, piece.words, piece.said_in, piece.subject.id], ['yes', 'Yes, post it', 'chat', np.piece.id]);
+    // who wrote it and whose words: an agent with the key's owner, the person's words; the page's veto, the person
+    assert.deepEqual([piece.written_by, piece.words_by], ['agent', 'person']);
+    assert.match(piece.by, /^an agent with .+'s key, passing on the person's own words$/);
+    assert.deepEqual([veto.written_by, veto.by], ['person', veto.who.name]);
     // each names its request in the step log: the page's from the app, the chat's from the MCP
     assert.equal(veto.request, pageRequest);
     assert.equal(steps.byRequest(1, veto.request)?.source, 'app');

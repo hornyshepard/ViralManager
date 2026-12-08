@@ -52,12 +52,18 @@
 //   POST /api/v1/lens/watch               { add_terms, remove_terms, add_accounts, remove_accounts }: the kit's watch lists
 //   POST /api/v1/lens/scan                { terms?, accounts?, confirm? }: the plan and its cost; confirm: true runs it (owner)
 // Pieces and their states (lib/pieces.js, phase 4 part A, 8 Dec 2026): a piece is a unit of a batch on Studio → Batches.
-//   GET  /api/v1/pieces                   the brand's pieces (?batch, ?state, ?made_in, ?limit), each with its state and cost
+//   GET  /api/v1/batches                  the brand's batches (?goal, ?limit): name, level, account, goal, how many pieces
+//   POST /api/v1/batches/:id              { goal }: the batch moves to that goal; its pieces count for it from now on
+//   GET  /api/v1/pieces                   the brand's pieces (?batch, ?state, ?made_in, ?goal, ?limit), each with its state,
+//                                         cost and goal (its batch's: a batch belongs to one goal, the main one by default)
 //   GET  /api/v1/pieces/:id               one piece, with every change of state (who, when, the words) and its costs
-//   POST /api/v1/pieces                   { kind, made_in, made_with?, batch? | subject + account?, script?, reference?,
+//   POST /api/v1/pieces                   { kind, made_in, made_with?, batch? | subject + account? + goal?, script?, reference?,
 //                                         files?, state?, words? }: a new piece in a batch (a new batch when none is named;
 //                                         with no account it is the brand's own until a piece is posted)
-//   POST /api/v1/pieces/:id/state         { state, words?, reason?, post?, account? }: approved keeps the person's words; a
+//   POST /api/v1/pieces/:id/state         { state, words?, reason?, said_by?, post?, account? }: only a person approves (8 Dec
+//                                         2026): approved with said_by "person" is the person's yes, their words quoted and
+//                                         passed on; without it the agent only proposes (proposed: true, the piece stays
+//                                         where it is, the proposal shown until a person decides); a
 //                                         step back keeps the reason; posted asks for the account when the batch has none
 //                                         (409 when the brand has none); post (the post's link) puts it in Numbers
 //   POST /api/v1/pieces/:id/files         { files: [{ url, name?, role? }] }: links to its files (a Mac path is fine)
@@ -378,15 +384,21 @@ apiRouter.post('/api/v1/costs', wrap((req, res) => {
 const saidIn = req => (req.get('x-vetto-client') === 'mcp' || Boolean(req.get('x-vetto-conversation')) ? 'chat' : 'api');
 apiRouter.get('/api/v1/pieces', wrap((req, res) => {
   const q = req.query || {};
-  ok(res, pieces.list({ batch: q.batch ?? null, state: q.state ? String(q.state) : null, made_in: q.made_in ? String(q.made_in) : null, limit: q.limit }));
+  ok(res, pieces.list({ batch: q.batch ?? null, state: q.state ? String(q.state) : null, made_in: q.made_in ? String(q.made_in) : null, goal: q.goal ?? null, limit: q.limit }));
+}));
+apiRouter.get('/api/v1/batches', wrap((req, res) => ok(res, pieces.batches({ goal: req.query?.goal ?? null, limit: req.query?.limit }))));
+apiRouter.post('/api/v1/batches/:id', wrap((req, res) => {
+  if (req.body?.goal === undefined) throw Object.assign(new Error('goal: the id of the goal the batch is for (GET /api/v1/goals).'), { status: 400 });
+  ok(res, { batch: pieces.setBatchGoal(req.params.id, req.body.goal) });
 }));
 apiRouter.get('/api/v1/pieces/:id', wrap((req, res) => ok(res, { piece: pieces.get(req.params.id) })));
 apiRouter.post('/api/v1/pieces', wrap((req, res) => {
-  ok(res, { piece: pieces.create(req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+  const { proposed, ...piece } = pieces.create(req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null });
+  ok(res, proposed ? { piece, proposed: true, note: pieces.PROPOSED_NOTE } : { piece });
 }));
 apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
   const b = req.body || {};
-  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
 }));
 apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
   ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));

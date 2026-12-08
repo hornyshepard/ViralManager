@@ -34,20 +34,20 @@ const safe = (f, d) => { try { return f(); } catch { return d; } };
 const short = d => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 
 // ---------------------------------------------------------------- the pieces of a goal
-// A piece is not tied to one goal yet (pieces.js has no goal), so a goal's pieces are those made from its first day to
-// its last. Goals that run at the same time share them, and the answer says so (PIECES_RULE).
-export const PIECES_RULE = 'The pieces made from the goal\'s first day to its last. A piece is not tied to one goal yet, so goals that run at the same time share them.';
+// A piece counts for its batch's goal (lib/board.js, 8 Dec 2026): a batch belongs to one goal, the brand's main goal when
+// none is named, and goals that run at the same time do not share pieces (PIECES_RULE).
+export const PIECES_RULE = 'The pieces of the goal\'s batches. A batch belongs to one goal (the brand\'s main goal unless another is named), and its pieces count for that goal only.';
 function madeAt(p, history) {
   const first = history?.[0]?.at;
   const batch = one('SELECT created_at FROM board_batches WHERE id = ? AND brand_id = ?', p.batch.id, B())?.created_at;
   return [dayOf(first), dayOf(batch)].filter(Boolean).sort()[0] || null;
 }
 function piecesOf(g) {
-  const { pieces: list } = pieces.list({ limit: 200 });
+  const { pieces: list } = pieces.list({ goal: g.id, limit: 200 });
   return list.map(p => {
     const full = safe(() => pieces.get(p.id), { ...p, history: [] });
     return { ...full, made_on: madeAt(p, full.history) };
-  }).filter(p => p.made_on && p.made_on >= g.from && p.made_on <= g.until);
+  });
 }
 
 // ---------------------------------------------------------------- the three swappable parts
@@ -135,7 +135,7 @@ function decisionsNow(g, goalPieces) {
   const made = g.stage_version ? String(one(`SELECT id FROM brand_stages WHERE brand_id = ? AND stage = 'goals' AND version = ?`, B(), g.stage_version)?.id ?? '') || null : null;
   return listDecisions({ limit: 200 }).filter(d => d.about !== 'piece' || d.subject?.type !== 'piece' || mine.has(String(d.subject.id)))
     .map(d => ({ at: d.at, about: d.about, what: d.what, ...(d.subject?.type === 'piece' ? { piece: d.subject.id } : {}),
-      verdict: VERDICT_OF[d.verdict] || d.verdict, words: d.words || d.reason || null, by: d.who?.name || null, said_in: d.said_in || null,
+      verdict: VERDICT_OF[d.verdict] || d.verdict, words: d.words || d.reason || null, by: d.by || d.who?.name || null, written_by: d.written_by || null, words_by: d.words_by || null, said_in: d.said_in || null,
       ...(d.undone_at ? { undone_at: d.undone_at } : {}),
       ...((d.about === 'goal' && String(d.subject?.id) === String(g.id)) || (made && d.subject?.type === 'brand_stage' && String(d.subject.id) === made) ? { made_this_goal: true } : {}) }));
 }

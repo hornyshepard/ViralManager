@@ -62,11 +62,16 @@
 
   // ---------------------------------------------------------------- the data, as the board uses it
   const WORD = { TOFU: 'Know', MOFU: 'Like', BOFU: 'Love' };
+  // a level is stored TOFU / MOFU / BOFU and written TOF / MOF / BOF (lib/board.js LEVEL_LABEL)
+  const lvl = k => D.levels?.[k]?.label || k;
   const account = id => D.accounts.find(a => a.id === id) || { name: 'Account', handle: '' };
   const person = id => D.people.find(p => p.id === id) || { name: 'Unassigned', i: '–' };
   const personIndex = id => D.people.findIndex(p => p.id === id) % 2;
-  const letter = b => b.letter || D.levels[b.level]?.letter || 'P';
-  const code = (b, u) => `${letter(b)}${u.n}`;
+  // A batch's name (lib/board.js batchName): its subject, else the name the engine gave it (an old code such as P4, or
+  // "Batch 9 Dec"); a piece is the batch's name and its number, "Ce mâncăm? #2". The level stays a label of its own.
+  const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+  const bname = b => cut(String(b.subject || '').trim().replace(/\s+/g, ' '), 60) || b.name || 'Batch';
+  const code = (b, u) => `${bname(b)} #${u.n}`;
   const statusLabel = s => D.statuses.find(([k]) => k === s)?.[1] || 'Idea';
   const stageIndex = s => D.statuses.findIndex(([k]) => k === s);
   const label = (list, k) => list.find(([v]) => v === k)?.[1] || '';
@@ -80,6 +85,38 @@
   const pieceFiles = u => (u.piece?.files?.length ? `<div class="fl"><span>Files</span>${u.piece.files.map(f => `<div class="m-link"><span class="m-host">${ICON.link}${esc(ROLE[f.role] || 'File')}</span>${isUrl(f.url)
     ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(fileName(f))}</a>` : `<a title="${esc(f.url)}">${esc(fileName(f))}</a>`}</div>`).join('')}</div>` : '');
   const pieceLine = u => (u.piece ? [u.piece.label, usd(u.piece.cost)].filter(Boolean).join(' · ') : '');
+  // A person decides a piece here (8 Dec 2026): approve with their own words, veto with the reason (it goes back to
+  // script written), or move it to another state before it is posted. An agent's proposal to approve shows above; only
+  // a person's yes approves. Posting stays the board's own (the post link); creating a piece stays in Claude.
+  const BEFORE_POST = ['script_written', 'reference_found', 'sent_to_generation', 'generated', 'approved'];
+  const rankOf = k => (D.pieceStates || []).findIndex(([s]) => s === k);
+  function decideField(u) {
+    const p = u.piece;
+    if (!p || rankOf(p.state) > rankOf('approved') || rankOf(p.state) < 0) return '';
+    const words = S.dw[u.uid] || '', approved = p.state === 'approved';
+    const prop = p.proposal ? `<div class="check warn"><span class="w">Proposed to approve${p.proposal.by ? ` by an agent with ${esc(p.proposal.by)}'s key` : ' by an agent'}${p.proposal.words ? `: “${esc(p.proposal.words)}”` : ''}. It is approved only when a person says yes.</span></div>` : '';
+    const moves = (D.pieceStates || []).filter(([k]) => BEFORE_POST.includes(k) && k !== p.state && k !== 'approved');
+    return `<div class="words decide"><label class="wl"><span>Decide · now ${esc(p.label)}</span>
+      <textarea class="field" data-dw rows="2" maxlength="500" placeholder="Your words: what you say yes to, or why not">${esc(words)}</textarea></label>${prop}
+      <div class="acts">${approved ? '' : '<button type="button" class="btn small" data-pa>Approve</button>'}${rankOf(p.state) > 0 ? '<button type="button" class="btn quiet small danger" data-pv>Veto</button>' : ''}
+        ${moves.length ? `<select data-pm aria-label="Move the piece to another state"><option value="">Move to…</option>${moves.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>` : ''}</div>
+      <span class="fl-note">Approve needs your words; a veto or a step back needs the reason. Both go into the decision log as yours.</span></div>`;
+  }
+  // the move, saved by the engine (lib/pieces.js move, said in the page): the batch comes back as it is now
+  function decide(uid, state) {
+    const { b, u } = byUid(uid);
+    if (!u?.piece) return;
+    const words = String(S.dw[uid] || '').trim();
+    const back = rankOf(state) < rankOf(u.piece.state);
+    if (state === 'approved' && !words) return toast('Write your words first: what you say yes to.', { bad: true });
+    if (back && !words) return toast('Write the reason first: why it goes back.', { bad: true });
+    send(b.id, `/piece/${encodeURIComponent(u.piece.uid)}/state`, { state, ...(back ? { reason: words } : { words }) }).then(j => {
+      merge(j); delete S.dw[uid];
+      toast(`${code(b, u)} is ${u.piece.label}.`);
+      if (S.open === uid) openSheet(uid);
+      vt(render);
+    }, () => {});
+  }
   const day = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
   const fmt = (d, o = { weekday: 'short', day: 'numeric' }) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', o);
   const findB = id => D.batches.find(x => x.id === id);
@@ -203,7 +240,7 @@
     const early = u.status === 'idea' || u.status === 'scripted';
     const place = u.place || b.film.place;
     return `<button class="card tcard${S.fresh.has(u.uid) ? ' new' : ''}${off ? ' dim' : ''}" draggable="true" data-uid="${u.uid}" style="view-transition-name:c${u.uid}">
-      <span class="main"><span class="top">${week ? '' : `<span class="lvl">${b.level}</span>`}<span class="code">${S.acc ? '' : `${esc(account(b.account).name)} · `}${code(b, u)} · ${esc(b.subject || 'Untitled')}</span>${u.owner ? `<span class="avatar" data-p="${personIndex(u.owner)}" title="${esc(person(u.owner).name)}">${esc(person(u.owner).i)}</span>` : ''}</span>
+      <span class="main"><span class="top">${week ? '' : `<span class="lvl">${lvl(b.level)}</span>`}<span class="code">${S.acc ? '' : `${esc(account(b.account).name)} · `}${esc(code(b, u))}</span>${u.owner ? `<span class="avatar" data-p="${personIndex(u.owner)}" title="${esc(person(u.owner).name)}">${esc(person(u.owner).i)}</span>` : ''}</span>
       <span class="name">${esc(u.script || u.tactic || 'No script yet')}</span>
       <span class="tags">${u.tactic ? `<span class="chip">${esc(u.tactic)}</span>` : ''}${u.piece ? `<span class="chip" title="State of the piece">${esc(pieceLine(u))}</span>` : ''}${tail}${u.prep.length && early ? `<span class="when">Prep ${u.prep.filter(x => x.done).length}/${u.prep.length}</span>` : ''}${place && early ? `<span class="when" title="Location">· ${esc(place)}</span>` : ''}</span></span>
       ${media ? `<video class="thumb" src="${esc(media.url)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}
@@ -215,7 +252,7 @@
     const off = (S.who && !b.units.some(u => u.owner === S.who)) || (S.focus && S.focus !== b.id);
     const meta = [S.acc ? '' : account(b.account).name, b.film.at, b.film.place, b.film.by].filter(Boolean).map(esc).join(' · ');
     return `<button class="card fcard${off ? ' dim' : ''}" draggable="true" data-film-b="${b.id}" style="view-transition-name:f${b.id}">
-      <span class="k">Filming · ${b.units.length} ${b.units.length === 1 ? 'video' : 'videos'}</span><span class="name">${letter(b)} · ${esc(b.subject || 'Untitled')}</span>${meta ? `<span class="when">${meta}</span>` : ''}</button>`;
+      <span class="k">Filming · ${b.units.length} ${b.units.length === 1 ? 'video' : 'videos'}</span><span class="name">${esc(bname(b))}</span>${meta ? `<span class="when">${meta}</span>` : ''}</button>`;
   }
 
   // ---------------------------------------------------------------- the composer: two short steps
@@ -234,17 +271,17 @@
     if (S.step === 1) return `<div class="card compose" id="compose"><div class="stepin ${S.dir}">
       <span class="lbl"><span>New batch · 1 of 2</span><span>${esc(account(S.acc).name)}</span></span>
       <input class="subj" id="subj" placeholder="Subject, e.g. Midnight cravings" maxlength="120" autocomplete="off" value="${esc(d.subject)}" aria-label="Subject">
-      <div class="lvls" role="group" aria-label="Level">${Object.keys(D.levels).map(k => `<button type="button" data-l="${k}" aria-pressed="${k === d.level}">${k} · ${WORD[k] || ''}</button>`).join('')}</div>
+      <div class="lvls" role="group" aria-label="Level">${Object.keys(D.levels).map(k => `<button type="button" data-l="${k}" aria-pressed="${k === d.level}">${lvl(k)} · ${WORD[k] || ''}</button>`).join('')}</div>
       ${counter(d.count)}
       <div class="row"><button type="button" class="btn quiet small" data-x>Cancel</button><button type="button" class="btn small" data-next>Next</button></div></div></div>`;
     while (d.tactics.length < d.count) d.tactics.push(L.tactics[d.tactics.length % 3]);
     d.tactics.length = d.count;
     return `<div class="card compose" id="compose"><div class="stepin ${S.dir}">
-      <span class="lbl"><span>New batch · 2 of 2</span><span>${esc(d.subject)} · ${d.level}</span></span>
+      <span class="lbl"><span>New batch · 2 of 2</span><span>${esc(d.subject)} · ${lvl(d.level)}</span></span>
       <span class="lbl"><span>Angle (optional)</span></span>
       ${angleChips(d.angle)}
       <span class="lbl"><span>Tactics</span></span>
-      <div class="trows">${d.tactics.map((t, i) => `<div class="trow"><b>${L.letter}${i + 1}</b>${S.newTactic === i ? `<input data-newt="${i}" placeholder="New tactic, Enter" maxlength="60" autocomplete="off">` : tacticSelect(`data-t="${i}" aria-label="Tactic of ${L.letter}${i + 1}"`, t)}</div>`).join('')}</div>
+      <div class="trows">${d.tactics.map((t, i) => `<div class="trow"><b>#${i + 1}</b>${S.newTactic === i ? `<input data-newt="${i}" placeholder="New tactic, Enter" maxlength="60" autocomplete="off">` : tacticSelect(`data-t="${i}" aria-label="Tactic of #${i + 1}"`, t)}</div>`).join('')}</div>
       <div class="row"><button type="button" class="btn quiet small" data-back>Back</button><button type="button" class="btn small" data-go>Add ${d.count} ${d.count === 1 ? 'card' : 'cards'}</button></div></div></div>`;
   }
   function startNew() {
@@ -278,8 +315,8 @@
     const bs = D.batches.filter(ofAcc);
     if (S.focus && !bs.some(b => b.id === S.focus)) S.focus = null;
     $('strip').innerHTML = bs.map(b => `<button class="bchip${b.id === S.freshB ? ' fresh' : ''}" data-fb="${b.id}" aria-pressed="${S.focus === b.id}" style="view-transition-name:s${b.id}">
-      <span class="t"><span>${letter(b)}</span>${esc(b.subject || 'Untitled')}</span><span class="bar">${b.units.map(u => `<i class="st-${u.status}"></i>`).join('')}</span>
-      <span class="m">${S.acc ? '' : `${esc(account(b.account).name)} · `}${b.level}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${b.units.filter(u => u.status === 'posted').length}/${b.units.length} posted</span></button>`).join('')
+      <span class="t">${esc(bname(b))}</span><span class="bar">${b.units.map(u => `<i class="st-${u.status}"></i>`).join('')}</span>
+      <span class="m">${S.acc ? '' : `${esc(account(b.account).name)} · `}${lvl(b.level)}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${b.units.filter(u => u.status === 'posted').length}/${b.units.length} posted</span></button>`).join('')
       || `<span class="meta">No batch yet${S.acc ? ` on ${esc(account(S.acc).name)}. Start one with New batch.` : '.'}</span>`;
     const fb = S.focus && findB(S.focus);
     const film = fb && [fb.film.on && fmt(fb.film.on, { weekday: 'short', day: 'numeric', month: 'short' }), fb.film.at, fb.film.place].filter(Boolean).join(' · ');
@@ -336,7 +373,7 @@
       if (a.dataset.fa === 'del') {
         const i = D.batches.indexOf(b);
         D.batches.splice(i, 1); S.focus = null; vt(render);
-        send(b.id, `/${b.id}/delete`, {}).then(() => toast(`Batch ${letter(b)} · ${b.subject || 'Untitled'} deleted.`, {
+        send(b.id, `/${b.id}/delete`, {}).then(() => toast(`${bname(b)} deleted.`, {
           undo: () => send(b.id, `/${b.id}/restore`, {}).then(j => { replace(j, i); vt(render); }, () => {}),
         }), () => { D.batches.splice(i, 0, b); vt(render); });
       }
@@ -352,7 +389,7 @@
       const nb = replace(j), u = nb.units.find(x => x.n === j.n);
       if (S.focus === b.id) S.focus = nb.id;
       S.fresh.add(u.uid); vt(render); openSheet(u.uid, null, 'fwd');
-      toast(`${code(nb, u)} added to ${nb.subject || 'the batch'}.`);
+      toast(`${code(nb, u)} added.`);
     }, () => {});
   }
 
@@ -393,7 +430,7 @@
       const b = replace(j);
       b.units.forEach(u => S.fresh.add(u.uid)); S.freshB = b.id; S.step = 0; S.ownTactics = [];
       render();
-      toast(`${letter(b)}1${b.units.length > 1 ? `–${letter(b)}${b.units.length}` : ''} added to Idea.`);
+      toast(`${bname(b)}: ${b.units.length > 1 ? `#1–#${b.units.length}` : '#1'} added to Idea.`);
     }, err => { if (go) go.disabled = false; toast(err.message, { bad: true }); });
   }
   function composeKey(e) {
@@ -465,7 +502,7 @@
     if (!card || !dragUid || Number(card.dataset.uid) === dragUid) return null;
     const src = byUid(dragUid), dst = byUid(Number(card.dataset.uid));
     if (!src.b || !dst.b || src.b.id === dst.b.id || src.b.account !== dst.b.account || dst.b.units.length >= D.unitsMax) return null;
-    card.dataset.join = `Join ${letter(dst.b)} · ${dst.b.subject || 'Untitled'}`;
+    card.dataset.join = `Join ${bname(dst.b)}`;
     return { card, src, dst };
   }
   const takeBoth = j => {
@@ -482,7 +519,7 @@
       takeBoth(j);
       const nu = j.to.units.find(x => x.n === j.moved.at);
       S.fresh.add(nu.uid); vt(render);
-      toast(`${was} joined ${letter(j.to)} · ${j.to.subject || 'Untitled'} as ${code(j.to, nu)}${j.moved.emptied ? `; ${b.subject || 'its batch'} had no other video, so it is gone` : ''}.`, {
+      toast(`${was} joined ${bname(j.to)} as ${code(j.to, nu)}${j.moved.emptied ? `; ${b.subject || 'its batch'} had no other video, so it is gone` : ''}.`, {
         undo: () => send(to.id, '/unit/unjoin', { moved: j.moved }).then(k => { replace({ batch: k.to }); replace({ batch: k.from }, at); vt(render); }, () => {}),
       });
     }, () => vt(render));
@@ -497,7 +534,7 @@
     if (b.film.on === v) return vt(render);
     const was = b.film.on, move = to => { b.film.on = to; saveBatch(b, { film_on: to }); vt(render); };
     move(v);
-    toast(`Filming of ${letter(b)} · ${b.subject || 'Untitled'} moved to ${fmt(v, { weekday: 'long', day: 'numeric' })}`, { undo: () => move(was) });
+    toast(`Filming of ${bname(b)} moved to ${fmt(v, { weekday: 'long', day: 'numeric' })}`, { undo: () => move(was) });
   }
 
   // ---------------------------------------------------------------- the sheet: each stage shows only what it needs
@@ -564,12 +601,13 @@
     if (S.look === u.status) S.look = null;
     S.lastUid = uid;
     const stage = S.look || u.status, si = stageIndex(stage);
-    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${b.level}</span><span>${code(b, u)} · ${i + 1} of ${b.units.length}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${esc(account(b.account).name)}</span>${u.piece ? `<span>${esc(pieceLine(u))} · made in ${esc(MADE[u.piece.madeIn] || u.piece.madeIn || 'Vetto')}${u.piece.madeWith ? ` (${esc(u.piece.madeWith)})` : ''}</span>` : ''}</div>
+    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${lvl(b.level)}</span><span>${esc(code(b, u))} · ${i + 1} of ${b.units.length}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${esc(account(b.account).name)}</span>${u.piece ? `<span>${esc(pieceLine(u))} · made in ${esc(MADE[u.piece.madeIn] || u.piece.madeIn || 'Vetto')}${u.piece.madeWith ? ` (${esc(u.piece.madeWith)})` : ''}</span>` : ''}</div>
         <div class="row"><h2>${esc(b.subject || 'Untitled')}</h2><button type="button" class="btn quiet" data-walk="-1" ${i ? '' : 'disabled'} aria-label="Previous video">‹</button><button type="button" class="btn quiet" data-walk="1" ${i < b.units.length - 1 ? '' : 'disabled'} aria-label="Next video">›</button></div></header>
       <div class="body">
         <div class="stagebar" role="group" aria-label="Stage"><span class="knob" style="transform:translateX(calc(${si} * (100% + 4px)))"></span>${D.statuses.map(([s, l]) => `<button type="button" class="st-${s}" data-s="${s}" aria-pressed="${s === stage}">${l}</button>`).join('')}</div>
         <div class="stagebody ${dir || ''}">${stageBody(b, u, stage)}</div>
         ${pieceFiles(u)}
+        ${decideField(u)}
         <details class="more"><summary>More: tactic, type, format, owner, day</summary><div class="grid2">
           <label>Tactic${tacticSelect('data-f="tactic"', u.tactic)}</label>
           <label>Type<select data-f="type"><option value="">Choose a type</option>${D.types.map(([k, l]) => `<option value="${k}" ${k === u.type ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
@@ -579,7 +617,7 @@
           <label>Posts at<input type="time" data-f="postAt" value="${esc(u.postAt)}"></label>
           <label>On camera<input data-f="onCamera" value="${esc(u.onCamera)}" maxlength="200" autocomplete="off" placeholder="Who is in the video"></label></div></details>
       </div>
-      <footer><button type="button" class="btn quiet small danger" data-rm ${b.units.length <= 1 ? 'disabled' : ''}>Remove ${code(b, u)}</button><button type="button" class="btn quiet small" data-more ${b.units.length >= D.unitsMax ? 'disabled' : ''}>+ Video</button><span class="sp"></span><span class="meta">Saves as you type</span><button type="button" class="btn" data-close>Done</button></footer>`;
+      <footer><button type="button" class="btn quiet small danger" data-rm ${b.units.length <= 1 ? 'disabled' : ''}>Remove ${esc(code(b, u))}</button><button type="button" class="btn quiet small" data-more ${b.units.length >= D.unitsMax ? 'disabled' : ''}>+ Video</button><span class="sp"></span><span class="meta">Saves as you type</span><button type="button" class="btn" data-close>Done</button></footer>`;
     showSheet();
     if (S.look === 'posted' && !u.final) setTimeout(() => sheet().querySelector('[data-post-link]')?.focus(), 380);
   }
@@ -620,6 +658,7 @@
     $('scrim').onclick = closeSheet;
     R.addEventListener('click', e => { const c = e.target.closest?.('.tcard'); if (c && !c.closest('.sheet')) openSheet(Number(c.dataset.uid)); });
     sh.addEventListener('input', e => {
+      if (e.target.matches?.('[data-dw]')) { S.dw[S.open] = e.target.value; return; }
       const el = e.target.closest?.('[data-w]');
       if (el) {
         const u = sheetUnit(); u[el.dataset.w] = el.value;
@@ -656,6 +695,7 @@
       if (el.matches('[data-post-link]')) { if (el.value.trim()) takeLink(S.open, el.value); return; }
       if (el.matches('[data-m-link]')) { if (el.value.trim()) { setUnit(S.open, { ref: el.value.trim() }); openSheet(S.open); } return; }
       if (el.matches('[data-m-file]') && el.files[0]) return putFile(el.dataset.mFile, el.files[0]);
+      if (el.matches('[data-pm]')) { if (el.value) decide(S.open, el.value); return; }
       const c = el.closest('[data-prep-i]');
       if (c) { const u = sheetUnit(), prep = u.prep.map((x, i) => (i === Number(c.dataset.prepI) ? { ...x, done: c.checked } : x)); setUnit(u.uid, { prep }, { draw: false }); render(); return openSheet(u.uid); }
       const f = el.dataset.f; if (!f) return;
@@ -680,6 +720,8 @@
       if (S.sheetMode === 'film') return;
       const { b, u } = byUid(S.open);
       if (!u) return;
+      if (e.target.closest('[data-pa]')) return decide(u.uid, 'approved');
+      if (e.target.closest('[data-pv]')) return decide(u.uid, 'script_written');
       const pr = e.target.closest('[data-prep-rm]');
       if (pr) {
         e.preventDefault();
@@ -722,7 +764,7 @@
         flush();
         const i = b.units.indexOf(u);
         b.units.splice(i, 1); closeSheet(); vt(render);
-        send(b.id, `/${b.id}/unit/remove`, { n: u.n }).then(() => toast(`${code(b, u)} removed from ${b.subject || 'the batch'}.`, {
+        send(b.id, `/${b.id}/unit/remove`, { n: u.n }).then(() => toast(`${code(b, u)} removed.`, {
           undo: () => send(b.id, `/${b.id}/unit/restore`, { n: u.n }).then(j => { replace(j); vt(render); }, () => {}),
         }), () => { b.units.splice(i, 0, u); vt(render); });
       }
@@ -732,7 +774,7 @@
   // ---------------------------------------------------------------- the filming of a batch: day, time, place, who films
   function openFilm(b) {
     S.sheetMode = 'film'; S.open = null; S.filmB = b.id;
-    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${b.level}</span><span>${esc(account(b.account).name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: filming</h2></div>
+    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${lvl(b.level)}</span><span>${esc(account(b.account).name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: filming</h2></div>
       <p class="meta">The whole batch is filmed in one session. A video filmed somewhere else says so in its own Location.</p></header>
       <div class="body"><div class="fl"><span>When</span><div class="fl2"><input type="date" data-film="on" value="${esc(b.film.on)}" aria-label="Filming day"><input type="time" data-film="at" value="${esc(b.film.at)}" aria-label="Filming time"></div></div>
         <label class="fl"><span>Place</span><input data-film="place" list="places" value="${esc(b.film.place)}" maxlength="120" autocomplete="off" placeholder="Where it is filmed">
@@ -747,12 +789,12 @@
   function openPosted(b, rows = {}) {
     S.sheetMode = 'posted'; S.open = null; S.postedB = b.id;
     const a = account(b.account);
-    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${b.level}</span><span>${esc(a.name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: posted links</h2></div>
+    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${lvl(b.level)}</span><span>${esc(a.name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: posted links</h2></div>
       <p class="meta">Already out? Paste each post’s link. Each one is checked, and its video moves to Posted with its publish time.</p></header>
       <div class="body"><div class="plist">${b.units.map(u => {
-        if (u.status === 'posted' && u.final) return `<div class="r"><div class="rh"><b>${code(b, u)}</b><span class="stage st-posted">Posted</span><span class="meta">${u.postedOn ? when(u) : ''}</span></div></div>`;
+        if (u.status === 'posted' && u.final) return `<div class="r"><div class="rh"><b>${esc(code(b, u))}</b><span class="stage st-posted">Posted</span><span class="meta">${u.postedOn ? when(u) : ''}</span></div></div>`;
         const r = rows[u.uid] || {};
-        return `<div class="r"><div class="rh"><b>${code(b, u)}</b><input class="field m-in" data-pl="${u.uid}" value="${esc(r.link || '')}" placeholder="https://www.tiktok.com/@${esc(a.handle || 'account')}/video/…" inputmode="url" aria-label="Post link of ${code(b, u)}"><span class="stage st-${u.status}">${statusLabel(u.status)}</span></div>
+        return `<div class="r"><div class="rh"><b>${esc(code(b, u))}</b><input class="field m-in" data-pl="${u.uid}" value="${esc(r.link || '')}" placeholder="https://www.tiktok.com/@${esc(a.handle || 'account')}/video/…" inputmode="url" aria-label="Post link of ${esc(code(b, u))}"><span class="stage st-${u.status}">${statusLabel(u.status)}</span></div>
           ${r.c ? `<div class="check ${r.c.level}"><span class="w">${esc(r.c.level === 'ok' ? `${r.c.p.platform}${r.c.p.handle ? ` · @${r.c.p.handle}` : ''}${r.c.p.at ? ` · published ${new Date(r.c.p.at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}${r.c.msg ? `. ${r.c.msg}` : ''}` : r.c.msg)}</span>${r.c.level === 'warn' ? `<label><input type="checkbox" data-force="${u.uid}" ${r.force ? 'checked' : ''}> Use anyway</label>` : ''}</div>` : ''}</div>`;
       }).join('')}</div></div>
       <footer><span class="sp"></span><button type="button" class="btn quiet" data-close>Close</button><button type="button" class="btn" data-savepl>Mark them Posted</button></footer>`;
@@ -780,7 +822,7 @@
     D = data;
     const who = Number(D.pick?.who) || 0;
     const acc = Number(host.dataset.acc) || D.accounts[0]?.id || 0;
-    S = { acc, lastAcc: acc, view: host.dataset.view === 'week' ? 'week' : 'board', who: D.people.some(p => p.id === who) ? who : 0, focus: null, step: 0, dir: '', d: null, newAngle: false, newTactic: null,
+    S = { dw: {}, acc, lastAcc: acc, view: host.dataset.view === 'week' ? 'week' : 'board', who: D.people.some(p => p.id === who) ? who : 0, focus: null, step: 0, dir: '', d: null, newAngle: false, newTactic: null,
       fresh: new Set(), freshB: null, open: null, sheetMode: 'unit', look: null, pending: null, lastUid: null, week: 0, ownTactics: [], uploading: null };
     // a link to one batch (/batches/<account>#b-<id>) opens its account with only that batch
     const m = location.hash.match(/^#b-(\d+)$/), fb = m && findB(Number(m[1]));

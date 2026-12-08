@@ -27,6 +27,11 @@ import { MARKS } from './checkpoints.js';
 for (const c of ['uid', 'kind', 'made_in', 'made_with', 'files', 'state', 'state_at']) addColumn('board_units', c, 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS board_units_uid ON board_units (uid)');
 addColumn('outside_costs', 'piece', 'TEXT');   // the piece a cost was paid for (its uid), or null
+// Only a person approves (8 Dec 2026): through the API or the MCP an agent may only propose an approval. The proposal is
+// kept on the piece ({ words, by, at, said_in }) and shown until a person approves the piece, or sends it back, in their
+// own words: in the app (the batch board's sheet), or in the chat, where the agent passes on the person's quoted words
+// marked said_by 'person'.
+addColumn('board_units', 'proposal', 'TEXT');
 // A piece's posts (phase 4, part C, 8 Dec 2026): one row per post, wherever it went out. social-mcp records its own posts
 // here after they went out (job_id: its plan id, so the same job is never recorded twice); a post made by hand on any
 // channel (LinkedIn, Facebook, Google Business…) is recorded the same way, and old social-mcp jobs come in as "import".
@@ -57,6 +62,18 @@ export const KINDS = ['video', 'static', 'carousel', 'story', 'page'];
 export const MADE_IN = ['engine', 'claude', 'figma', 'hand'];
 export const ROLES = ['final', 'reference', 'source', 'other'];
 const SAID_IN = ['page', 'chat', 'api'];
+// Whose words a move carries, when an agent sends it: the person's (quoted, passed on) or the agent's own.
+export const SAID_BY = ['person', 'agent'];
+const saidByOf = v => {
+  const k = lower(v);
+  if (!k) return null;
+  if (!SAID_BY.includes(k)) throw bad(`said_by: ${SAID_BY.join(' or ')}: whose words these are.`);
+  return k;
+};
+// Who writes in the app is the person; through the API or the MCP, an agent with a person's key.
+const writerOf = said_in => (said_in === 'page' ? 'person' : 'agent');
+// An approval needs a person: in the app, or the person's own words passed on by an agent (said_by 'person').
+const byPerson = (said_in, saidBy) => said_in === 'page' || saidBy === 'person';
 // The board's format for a kind (the form it ships in, lib/board.js FORMATS); the kind itself is kept too.
 const FORMAT_OF = { video: 'short_video', static: 'poster', carousel: 'carousel', story: 'short_video', page: 'article' };
 // The board's own four steps follow the piece forward, never back: a step back on a piece is a no, not a new stage.
@@ -71,25 +88,36 @@ const lower = v => String(v ?? '').trim().toLowerCase();
 
 // Units made before pieces (and by the board's own forms) get their uid the first time pieces are read.
 function ensureUids() {
+  board.fillGoals();   // a batch made before batches had a goal takes the main goal (lib/board.js)
   run("UPDATE board_units SET uid = 'pc_' || lower(hex(randomblob(6))) WHERE uid IS NULL AND brand_id = ?", B());
 }
 
 const COST_SQL = 'SELECT COALESCE(SUM(usd), 0) AS usd, COUNT(*) AS n FROM outside_costs WHERE piece = ? AND brand_id = ?';
 const round = n => Math.round(n * 10000) / 10000;
 
+// An agent's proposal to approve, as the API shows it: { words, by (the key's owner), at, said_in }, or null.
+function proposalOut(v) {
+  const p = json(v, null);
+  if (!p || typeof p !== 'object') return null;
+  return { words: p.words || '', by: p.by ? one('SELECT name FROM users WHERE id = ?', Number(p.by))?.name || null : null, at: p.at || null, said_in: p.said_in || null,
+    note: 'Proposed by an agent: the piece is approved only when a person says yes in their own words.' };
+}
+// The goal a piece counts for: its batch's (lib/board.js), { id, name } or null when the brand has no goal yet.
+const goalOut = id => { const g = id ? board.goalOf({ goal_id: id }) : null; return g ? { id: g.id, name: g.name } : null; };
 // A unit of the board as a piece: what the API and the MCP answer.
 function out(row, { history = false } = {}) {
   const c = one(COST_SQL, row.uid, B());
   const files = json(row.files, []);
   const posts = postsOf(row.uid);
   const piece = {
-    id: row.uid, code: `${row.letter || '?'}${row.n}`,
-    batch: { id: row.batch_id, code: row.batch_code || null, subject: row.subject || '', level: row.level, account: row.account_name || null },
+    id: row.uid, code: codeOf(row),
+    batch: { id: row.batch_id, name: board.batchName({ subject: row.subject, code: row.batch_code, created_at: row.batch_created_at }), code: row.batch_code || null, subject: row.subject || '', level: board.levelLabel(row.level), account: row.account_name || null, goal: goalOut(row.batch_goal) },
     kind: row.kind || null, made_in: row.made_in || null, made_with: row.made_with || null,
     state: row.state || null, state_label: stateLabel(row.state), state_at: row.state_at || null,
     board_status: row.status, script: row.script || '', reference: row.ref_link || '',
     post: board.isPostLink(row.final_link) ? row.final_link : posts.find(x => x.url)?.url || null, posts,
     files: Array.isArray(files) ? files : [], cost_usd: round(c.usd), costs: c.n,
+    proposal: proposalOut(row.proposal),
   };
   if (history) {
     piece.history = stateHistory(row.uid);
@@ -98,10 +126,12 @@ function out(row, { history = false } = {}) {
   return piece;
 }
 
-const ROW_SQL = `SELECT u.*, b.letter, b.level, b.subject, b.code AS batch_code, b.account_id, a.name AS account_name
+const ROW_SQL = `SELECT u.*, b.letter, b.level, b.subject, b.code AS batch_code, b.created_at AS batch_created_at, b.goal_id AS batch_goal, b.account_id, a.name AS account_name
   FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
   LEFT JOIN social_accounts a ON a.id = b.account_id AND a.brand_id = b.brand_id
   WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL`;
+// A piece's name: its batch's name and its number, "Ce mâncăm? #2" (lib/board.js batchName).
+const codeOf = r => board.pieceCode({ subject: r.subject, code: r.batch_code, created_at: r.batch_created_at }, r.n);
 const row = uid => one(`${ROW_SQL} AND u.uid = ?`, B(), String(uid || ''));
 
 export function get(uid, { history = true } = {}) {
@@ -112,7 +142,7 @@ export function get(uid, { history = true } = {}) {
 }
 
 // The brand's pieces, the newest batch first. batch: its id or its code; state: one state; made_in: where they were made.
-export function list({ batch = null, state = null, made_in = null, limit = 50 } = {}) {
+export function list({ batch = null, state = null, made_in = null, goal = null, limit = 50 } = {}) {
   ensureUids();
   const n = Math.max(1, Math.min(200, Number(limit) || 50));
   const where = [], args = [B()];
@@ -121,9 +151,29 @@ export function list({ batch = null, state = null, made_in = null, limit = 50 } 
     where.push('u.batch_id = ?'); args.push(b.id);
   }
   if (state) { if (!STATE_KEYS.includes(state)) throw bad(`state: one of ${STATE_KEYS.join(', ')}.`); where.push('u.state = ?'); args.push(state); }
+  if (goal !== null && goal !== undefined && goal !== '') { where.push('b.goal_id = ?'); args.push(Number(goal) || 0); }
   if (made_in) { if (!MADE_IN.includes(made_in)) throw bad(`made_in: one of ${MADE_IN.join(', ')}.`); where.push('u.made_in = ?'); args.push(made_in); }
   const rows = all(`${ROW_SQL} ${where.map(w => `AND ${w}`).join(' ')} ORDER BY b.id DESC, u.n LIMIT ?`, ...args, n);
   return { pieces: rows.map(r => out(r)), states: STATES.map(([key, label]) => ({ key, label })) };
+}
+
+// The brand's batches, the newest first, each with its name, level, account, goal and how many pieces it holds; goal: only
+// the batches of that goal. What GET /api/v1/batches and the MCP's vetto_batches answer.
+export function batches({ goal = null, limit = 50 } = {}) {
+  ensureUids();
+  const n = Math.max(1, Math.min(200, Number(limit) || 50));
+  const byGoal = goal !== null && goal !== undefined && goal !== '';
+  const rows = all(`SELECT b.*, a.name AS account_name, (SELECT COUNT(*) FROM board_units u WHERE u.batch_id = b.id AND u.brand_id = b.brand_id AND u.removed_at IS NULL) AS units
+    FROM board_batches b LEFT JOIN social_accounts a ON a.id = b.account_id AND a.brand_id = b.brand_id
+    WHERE b.brand_id = ? AND b.deleted_at IS NULL ${byGoal ? 'AND b.goal_id = ?' : ''} ORDER BY b.id DESC LIMIT ?`, B(), ...(byGoal ? [Number(goal) || 0] : []), n);
+  return { batches: rows.map(r => ({ id: r.id, name: board.batchName(r), code: r.code || null, subject: r.subject || '', level: board.levelLabel(r.level),
+    account: r.account_name || null, goal: goalOut(r.goal_id), pieces: r.units, created_at: r.created_at })) };
+}
+// A batch moved to another goal (lib/board.js setGoal): its pieces count for that goal from now on.
+export function setBatchGoal(id, goal) {
+  const b = batchOf(id);
+  board.setGoal(b.id, goal);
+  return batches({ limit: 200 }).batches.find(x => x.id === b.id);
 }
 
 // A batch by its id or its code (the code an approved Content stage gave it, or the one given when it was made here).
@@ -180,14 +230,16 @@ function checkMove(from, to, { words, reason }) {
   if (from && rank(to) < rank(from) && !reason) throw bad(`From ${stateLabel(from)} back to ${stateLabel(to)} is a no: send reason, in the person's words.`);
 }
 
-function record(uid, code, { from, to, words, reason, said_in, request, post }, userId) {
+function record(uid, code, { from, to, words, reason, said_in, said_by = null, request, post }, userId) {
+  // who wrote the move (a person in the app, an agent through the API or the MCP) and whose words it keeps
+  const writtenBy = writerOf(said_in), wordsBy = writtenBy === 'person' ? 'person' : said_by || 'agent';
   const id = ledger.record({ userId }, { kind: 'change', action: 'piece_state', subject: { type: 'piece', id: uid },
-    payload: { code, from: from || null, to, words: words || null, reason: reason || null, said_in, request: request || null, ...(post ? { post } : {}) } });
+    payload: { code, from: from || null, to, words: words || null, reason: reason || null, said_in, written_by: writtenBy, words_by: wordsBy, request: request || null, ...(post ? { post } : {}) } });
   if (!id) throw bad('The change of state could not be written in the decision log, so nothing was changed. Try again.', 500);
   // the person's yes (approved, their words) or no (a step back, their reason): the one decision log (lib/decisions.js)
   if (to === 'approved' || (from && rank(to) < rank(from))) {
     decisions.record({ about: 'piece', kind: 'piece_state', subject: { type: 'piece', id: uid }, what: `${code}: ${from || 'new'} → ${to}`,
-      verdict: to === 'approved' ? 'yes' : 'no', words: words || null, reason: reason || '', said_in, request, userId, origin: `learning_events:${id}` });
+      verdict: to === 'approved' ? 'yes' : 'no', words: words || null, reason: reason || '', said_in, request, userId, origin: `learning_events:${id}`, writtenBy, wordsBy });
   }
   return id;
 }
@@ -196,7 +248,9 @@ function record(uid, code, { from, to, words, reason, said_in, request, post }, 
 export function stateHistory(uid) {
   return all(`SELECT e.at, e.payload, e.actor_id, u.name FROM learning_events e LEFT JOIN users u ON u.id = e.actor_id
     WHERE e.brand_id = ? AND e.subject_type = 'piece' AND e.subject_id = ? AND e.action = 'piece_state' ORDER BY e.id`, B(), String(uid))
-    .map(r => { const p = json(r.payload, {}); return { at: r.at, from: p.from, to: p.to, label: stateLabel(p.to), by: r.name || null, words: p.words, reason: p.reason, said_in: p.said_in, ...(p.post ? { post: p.post } : {}) }; });
+    .map(r => { const p = json(r.payload, {}); const written = p.written_by || (p.said_in === 'page' ? 'person' : ['api', 'chat'].includes(p.said_in) ? 'agent' : null);
+      return { at: r.at, from: p.from, to: p.to, label: stateLabel(p.to), by: decisions.byLine({ written, wordsBy: p.words_by, name: r.name }) || r.name || null,
+        written_by: written, words_by: p.words_by || null, words: p.words, reason: p.reason, said_in: p.said_in, ...(p.post ? { post: p.post } : {}) }; });
 }
 
 // The board's step for a state: forward only.
@@ -213,61 +267,92 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
   if (!MADE_IN.includes(madeIn)) throw bad(`made_in: one of ${MADE_IN.join(', ')} (where the piece was made).`);
   const script = str(body.script, MAX.script);
   const reference = str(body.reference, MAX.url);
-  const state = lower(body.state) || (script ? 'script_written' : reference ? 'reference_found' : '');
-  if (!state) throw bad(`state: where the piece is now, one of ${STATE_KEYS.join(', ')}.`);
+  const asked = lower(body.state) || (script ? 'script_written' : reference ? 'reference_found' : '');
+  if (!asked) throw bad(`state: where the piece is now, one of ${STATE_KEYS.join(', ')}.`);
   const words = str(body.words, MAX.words), reason = str(body.reason, MAX.words);
-  checkMove(null, state, { words, reason });
+  const saidBy = saidByOf(body.said_by);
+  checkMove(null, asked, { words, reason });
+  // an agent cannot save a piece as approved: it is saved generated, with the approval proposed (only a person approves)
+  const proposed = asked === 'approved' && !byPerson(said_in, saidBy);
+  const state = proposed ? 'generated' : asked;
   const files = cleanFiles(body.files, userId);
   const where = SAID_IN.includes(said_in) ? said_in : 'api';
   const uid = tx(() => {
     let b;
-    if (body.batch !== undefined && body.batch !== null && body.batch !== '') b = batchOf(body.batch);
-    else {
+    if (body.batch !== undefined && body.batch !== null && body.batch !== '') {
+      b = batchOf(body.batch);
+      // a piece counts for its batch's goal: another goal is a batch of its own, or the batch moved (POST /api/v1/batches/:id)
+      if (body.goal !== undefined && body.goal !== null && body.goal !== '' && Number(body.goal) !== Number(b.goal_id ?? board.mainGoalId()))
+        throw bad(`goal: batch ${board.batchName(b)} is for goal ${b.goal_id ?? 'none'}, and a piece counts for its batch's goal. Leave goal out, start a new batch (subject and goal), or move the batch with POST /api/v1/batches/${b.id} { goal }.`);
+    } else {
       const subject = str(body.subject, MAX.subject);
       if (!subject) throw bad('batch: the batch the piece belongs to (its id or code), or subject (and account) to start a new one.');
       const a = accountOf(body.account) || (postedOrLater(state) ? postAccount(null) : null);
-      const lv = board.LEVELS[String(body.level || '').toUpperCase()] ? String(body.level).toUpperCase() : 'TOFU';
+      const lv = board.levelKey(body.level) || 'TOFU';
       const code = str(body.batch_code, MAX.code) || null;
-      const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, created_by, code) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        B(), a ? a.id : BRAND_LEVEL, board.LEVELS[lv].letter, lv, subject, userId, code).lastInsertRowid);
+      const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, created_by, code, goal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        B(), a ? a.id : BRAND_LEVEL, board.LEVELS[lv].letter, lv, subject, userId, code, board.goalFor(body.goal)).lastInsertRowid);
       b = board.get(id);
     }
     if (postedOrLater(state) && !b.account_id) {
       const a = postAccount(body.account);
       run('UPDATE board_batches SET account_id = ? WHERE id = ? AND brand_id = ?', a.id, b.id, B());
     }
-    if (b.units.length >= board.UNITS_MAX) throw bad(`Batch ${b.letter} already holds ${board.UNITS_MAX} pieces, the most a batch holds. Start a new batch (subject) for more.`);
+    if (b.units.length >= board.UNITS_MAX) throw bad(`Batch ${board.batchName(b)} already holds ${board.UNITS_MAX} pieces, the most a batch holds. Start a new batch (subject) for more.`);
     const n = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ? AND brand_id = ?', b.id, B())?.n || 0) + 1;
     const id = `pc_${crypto.randomBytes(6).toString('hex')}`;
     const status = boardStep('idea', state) || 'idea';
-    run(`INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, script, ref_link, status, posted_on, owner_id, uid, kind, made_in, made_with, files, state, state_at)
-      VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
+    run(`INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, script, ref_link, status, posted_on, owner_id, uid, kind, made_in, made_with, files, state, state_at, proposal)
+      VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?)`,
     B(), b.id, n, FORMAT_OF[kind], script, reference, status, status === 'posted' ? today() : null, userId, id, kind, madeIn,
-    str(body.made_with, 60) || null, JSON.stringify(files), state);
+    str(body.made_with, 60) || null, JSON.stringify(files), state, proposed ? proposalJson(words, userId, where) : null);
     run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', b.id, B());
-    record(id, `${b.letter || '?'}${n}`, { from: null, to: state, words, reason, said_in: where, request }, userId);
+    record(id, board.pieceCode(b, n), { from: null, to: state, words: proposed ? null : words, reason, said_in: where, said_by: saidBy, request }, userId);
+    if (proposed) proposeLog(id, board.pieceCode(b, n), words, where, request, userId);
     return id;
   });
-  return get(uid);
+  return proposed ? { ...get(uid), proposed: true } : get(uid);
 }
 
+// ---------------------------------------------------------------- an agent's proposal to approve
+const proposalJson = (words, userId, said_in) => JSON.stringify({ words, by: userId ?? null, at: new Date().toISOString(), said_in });
+// The proposal is kept in the ledger too (not in the decision log: it is no decision), with the key's owner.
+function proposeLog(uid, code, words, said_in, request, userId) {
+  ledger.record({ userId }, { kind: 'change', action: 'piece_proposal', subject: { type: 'piece', id: uid },
+    payload: { code, words, said_in, written_by: 'agent', request: request || null } });
+}
+export const PROPOSED_NOTE = 'Only a person approves a piece. It stays as it is, with your proposal shown, until a person says yes in their own words: on Studio → Batches, or in the chat (send their words, quoted, with said_by "person").';
+
 // Moves a piece to a state. A post link (post) with posted puts the post on the unit; the board then counts it in Numbers.
-export async function move(uid, { state, words, reason, post, account, said_in = 'api', request = null } = {}, userId = null, { follow } = {}) {
+export async function move(uid, { state, words, reason, post, account, said_in = 'api', said_by = null, request = null } = {}, userId = null, { follow } = {}) {
   ensureUids();
   const r = row(uid);
   if (!r) throw bad(`No piece ${str(uid, 40)} in this brand.`, 404);
   const to = lower(state);
   const w = str(words, MAX.words), why = str(reason, MAX.words);
+  const where = SAID_IN.includes(said_in) ? said_in : 'api';
+  const saidBy = saidByOf(said_by);
   checkMove(r.state, to, { words: w, reason: why });
+  // only a person approves: an agent's approved is a proposal, and the piece stays where it is
+  if (to === 'approved' && !byPerson(where, saidBy)) {
+    if (rank(r.state) >= rank('approved')) throw bad(`Piece ${codeOf(r)} is already ${stateLabel(r.state)}. Nothing was changed.`, 409);
+    tx(() => {
+      run('UPDATE board_units SET proposal = ? WHERE uid = ? AND brand_id = ?', proposalJson(w, userId, where), r.uid, B());
+      proposeLog(r.uid, codeOf(r), w, where, request, userId);
+    });
+    return { piece: get(r.uid), proposed: true, note: PROPOSED_NOTE };
+  }
   const link = str(post, MAX.url);
   if (link && !board.isPostLink(link)) throw bad('post: the link of the TikTok or Instagram post.');
   if (link && rank(to) < rank('posted')) throw bad('post: a post link goes with posted (or a later state).');
-  const code = `${r.letter || '?'}${r.n}`;
+  const code = codeOf(r);
   // a brand-level batch takes the account its first post went out on (asked for here, never invented)
   const goesOut = postedOrLater(to) && !r.account_id ? postAccount(account) : null;
   tx(() => {
     if (goesOut) run('UPDATE board_batches SET account_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', goesOut.id, r.batch_id, B());
     const up = { state: to };
+    // a person's yes or no answers the proposal: it goes
+    if (to === 'approved' || rank(to) < rank(r.state)) up.proposal = null;
     const step = boardStep(r.status, to);
     if (step) up.status = step;
     if ((step || r.status) === 'posted' && !r.posted_on) up.posted_on = today();
@@ -275,7 +360,7 @@ export async function move(uid, { state, words, reason, post, account, said_in =
     const cols = Object.keys(up).map(k => `${k} = ?`).join(', ');
     run(`UPDATE board_units SET ${cols}, state_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE uid = ? AND brand_id = ?`,
       ...Object.values(up), r.uid, B());
-    record(r.uid, code, { from: r.state, to, words: w, reason: why, said_in: SAID_IN.includes(said_in) ? said_in : 'api', request, post: link || null }, userId);
+    record(r.uid, code, { from: r.state, to, words: w, reason: why, said_in: where, said_by: saidBy, request, post: link || null }, userId);
   });
   // the board's own path into Numbers (lib/board.js toNumbers): once per link, a post already in Vetto is tied, not added
   let counted = null;
@@ -305,7 +390,7 @@ export function addCost(uid, { usd, what, provider = '' } = {}, userId = null) {
   if (!r) throw bad(`No piece ${str(uid, 40)} in this brand.`, 404);
   const label = str(what, MAX.what);
   if (!label) throw bad('what: say what was paid for (e.g. "Seedance 2.0 mini, 8 s at 720p").');
-  const code = `${r.letter || '?'}${r.n}`;
+  const code = codeOf(r);
   const c = stages.addCost({ what: `${code} · ${label}`.slice(0, MAX.what), provider, usd }, userId);
   run('UPDATE outside_costs SET piece = ? WHERE id = ? AND brand_id = ?', r.uid, c.id, B());
   return { cost: { id: c.id, usd: round(Number(usd)), month_usd: c.month_usd }, piece: get(r.uid, { history: false }) };
@@ -317,7 +402,8 @@ export function onBoard(u) {
   if (!u?.state) return null;
   const c = u.uid ? one(COST_SQL, u.uid, B()) : { usd: 0, n: 0 };
   const files = json(u.files, []);
-  return { state: u.state, label: stateLabel(u.state), cost: c.n ? round(c.usd) : null, madeIn: u.made_in || '', madeWith: u.made_with || '', kind: u.kind || '',
+  return { uid: u.uid, state: u.state, label: stateLabel(u.state), cost: c.n ? round(c.usd) : null, madeIn: u.made_in || '', madeWith: u.made_with || '', kind: u.kind || '',
+    proposal: proposalOut(u.proposal),
     files: (Array.isArray(files) ? files : []).filter(f => f?.url).map(f => ({ url: String(f.url), name: String(f.name || ''), role: String(f.role || '') })) };
 }
 
@@ -332,7 +418,7 @@ export function markMeasured(uid, mark, { userId = null, said_in = 'vetto' } = {
   tx(() => {
     run(`UPDATE board_units SET state = ?, status = ?, state_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE uid = ? AND brand_id = ?`,
       to, boardStep(r.status, to) || r.status, r.uid, B());
-    record(r.uid, `${r.letter || '?'}${r.n}`, { from: r.state, to, said_in }, userId);
+    record(r.uid, codeOf(r), { from: r.state, to, said_in }, userId);
   });
   return true;
 }
@@ -464,7 +550,7 @@ export async function recordPost(uid, body = {}, userId = null, { said_in = 'api
   const moves = to !== r.state;
   const hasLink = board.isPostLink(r.final_link);
   const setLink = onAccounts && !hasLink;   // the piece's own post (and its line in Numbers) is its first TikTok or Instagram post
-  const code = `${r.letter || '?'}${r.n}`;
+  const code = codeOf(r);
   const where = SAID_IN.includes(said_in) ? said_in : 'api';
   const postId = tx(() => {
     if (acct && !r.account_id) run('UPDATE board_batches SET account_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', acct.id, r.batch_id, B());

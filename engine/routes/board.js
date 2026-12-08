@@ -82,7 +82,7 @@ export function clientUnit(b, u) {
     // its state as a piece (lib/pieces.js), in VETTO.md's words, and what it cost; null for a card that is no piece yet
     piece: pieces.onBoard(u) };
 }
-export const clientBatch = b => ({ id: b.id, account: b.account_id || -1, letter: b.letter, level: b.level, subject: b.subject, angle: b.angle,
+export const clientBatch = b => ({ id: b.id, account: b.account_id || -1, name: board.batchName(b), level: b.level, subject: b.subject, angle: b.angle,
   film: { on: b.film_on || '', at: b.film_at || '', place: b.film_place || '', by: b.film_by || '' },
   copiedFrom: b.copied_from_account || 0, units: b.units.map(u => clientUnit(b, u)) });
 // Batches saved from Claude before the brand has an account (lib/pieces.js BRAND_LEVEL) show on a tab of their own, named
@@ -98,10 +98,10 @@ function boardData(req) {
     today: board.ymd(new Date()), me: req.user.id, pick: board.pick(req.user.id),
     accounts: accs.map(a => ({ id: a.id, name: a.name, kind: a.kind, handle: a.handle || '', platform: a.platform, ...(a.brand ? { brand: true } : {}) })),
     people: board.people().map(p => ({ id: p.id, name: p.name, i: initials(p.name) })),
-    levels: Object.fromEntries(board.LEVEL_KEYS.map(k => [k, { letter: board.LEVELS[k].letter, feel: board.LEVELS[k].feel, tactics: board.LEVELS[k].tactics }])),
+    levels: Object.fromEntries(board.LEVEL_KEYS.map(k => [k, { letter: board.LEVELS[k].letter, label: board.levelLabel(k), feel: board.LEVELS[k].feel, tactics: board.LEVELS[k].tactics }])),
     tactics: board.tactics(), angles: board.angles(), ownAngles: board.ownAngles(),
     types: board.TYPES.map(([k, label]) => [k, label]), formats: board.FORMATS.flatMap(([, list]) => list.map(([k, label]) => [k, label])),
-    statuses: board.STATUSES, captionHint: board.CAPTION_HINT(brandCtx()), unitsNew: board.UNITS_NEW, unitsMax: board.UNITS_MAX, fileMaxMb: board.FILE_MAX_MB, accept: board.ACCEPT,
+    statuses: board.STATUSES, pieceStates: pieces.STATES, captionHint: board.CAPTION_HINT(brandCtx()), unitsNew: board.UNITS_NEW, unitsMax: board.UNITS_MAX, fileMaxMb: board.FILE_MAX_MB, accept: board.ACCEPT,
     batches: accs.flatMap(a => board.list(a.brand ? pieces.BRAND_LEVEL : a.id)).map(clientBatch),
   };
 }
@@ -132,6 +132,14 @@ boardRouter.post('/batches/api/pick', requireUser, api(req => {
   const tab = board.accounts().some(a => String(a.id) === String(req.body.tab)) ? String(req.body.tab) : undefined;
   board.setPick(req.user.id, { who, ...(tab ? { tab } : {}) });
   return {};
+}));
+// A piece's state moved by a person on the card's sheet (8 Dec 2026, the team: approve or veto in the app, creating stays in
+// Claude). The person's own words are required, as in the API: approved keeps their yes, a step back (a veto) its reason.
+// Written by the person (decision log: written_by person, words_by person), never as a proposal.
+boardRouter.post('/batches/api/piece/:uid/state', requireUser, api(async req => {
+  const b = req.body || {};
+  const r = await pieces.move(String(req.params.uid), { state: b.state, words: b.words, reason: b.reason, said_in: 'page' }, req.user.id);
+  return { ...sendBatch(r.piece.batch.id), piece: r.piece };
 }));
 boardRouter.post('/batches/api/new', requireUser, api(req => sendBatch(board.createBatch(req.body.account, req.body, req.user.id).id)));
 boardRouter.post('/batches/api/angle/delete', requireUser, api(req => { board.removeAngle(req.body.name); return { angles: board.angles(), ownAngles: board.ownAngles() }; }));
@@ -293,7 +301,7 @@ boardRouter.post('/batches/:id/unit/add', requireUser, numeric, receive, (req, r
     req.files = [];
     const b = saveCard(req);
     const n = board.addUnit(b.id);
-    back(res, `/batches/${b.account_id}#b-${b.id}`, `${b.letter}${n} added.`);
+    back(res, `/batches/${b.account_id}#b-${b.id}`, `${board.pieceCode(b, n)} added.`);
   } catch (e) { back(res, b0 ? `/batches/${b0.account_id}#b-${b0.id}` : '/batches', e.message, true); }
 });
 boardRouter.post('/batches/:id/unit/remove', requireUser, numeric, receive, (req, res) => {
@@ -309,7 +317,7 @@ boardRouter.post('/batches/:id/unit/restore', requireUser, numeric, (req, res) =
   const b0 = board.get(req.params.id);
   try {
     const b = board.restoreUnit(req.params.id, req.body.n);
-    back(res, `/batches/${b.account_id}#b-${b.id}`, `${b.letter}${Number(req.body.n)} is back.`);
+    back(res, `/batches/${b.account_id}#b-${b.id}`, `${board.pieceCode(b, Number(req.body.n))} is back.`);
   } catch (e) { back(res, b0 ? `/batches/${b0.account_id}#b-${b0.id}` : '/batches', e.message, true); }
 });
 

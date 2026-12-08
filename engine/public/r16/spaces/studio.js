@@ -15,7 +15,8 @@
   const BATCHES = D.batches.length, GONE = Math.max(0, (D.tables.board_batches || 0) - BATCHES);
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
   // P, C and A: the batch letters on the board, each with its level of the funnel
-  const LETTERS = [['P', 'TOFU', 'Pull in'], ['C', 'MOFU', 'Convince'], ['A', 'BOFU', 'Act']];
+  // the batches by their level of the funnel (the level is the label; batch letters are gone, 8 Dec 2026)
+  const LEVELS = [['TOF', 'Pull in'], ['MOF', 'Convince'], ['BOF', 'Act']];
   const accName = (id) => (D.accounts.find((a) => a.id === id) || {}).name || `Account ${id}`;
   // the snapshot's day (what was posted comes from it) and the real day (the ticks the team makes on this page)
   const TODAY = D.asOf, NOW = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
@@ -74,7 +75,7 @@
       { id: 'today', title: 'Today', line: 'What is ready to make, and where the pieces wait.', blocks: ['hero', 'kpis'] },
       { id: 'make', title: 'Make', line: 'The road from an idea to a post, and the next draft on it.', blocks: ['pipeline', 'next', 'scripts', 'insight'] },
       { id: 'productions', title: 'Productions', line: 'What is made, what waits, what stopped.', blocks: ['prodTable', 'prodStatus', 'stopped', 'prodDays'] },
-      { id: 'batches', title: 'Batches', line: 'P, C and A on each account: pull in, convince, act.', blocks: ['batches', 'mix'] },
+      { id: 'batches', title: 'Batches', line: 'TOF, MOF and BOF on each account: pull in, convince, act.', blocks: ['batches', 'mix'] },
       { id: 'topost', title: 'To post', line: 'Today’s posts, account by account.', blocks: ['today', 'targets', 'posted'] },
     ],
     figures: () => [['Pieces on the board', UNITS, 'from idea to posted'], ['Productions', PALL, `${num(P.done || 0)} done`], ['Batches', BATCHES, `on ${new Set(D.batches.map((b) => b.account)).size} accounts${GONE ? `, ${num(GONE)} deleted not counted` : ''}`],
@@ -157,8 +158,8 @@
       batches: { title: 'The batch board', sub: () => `${plural(BATCHES, 'batch', 'batches')}${GONE ? `; ${num(GONE)} deleted, not counted` : ''}`, w: 8, h: 6,
         // the board's adjacent pages: the whole board to make and edit batches (pages/studio-batch.js), and the calendar
         extra: () => `<a class="b-pill sm" href="${R16.pageHref('studio', 'batch')}">${R16.svg('plus')}Open the board</a><a class="b-pill sm" href="${R16.pageHref('studio', 'calendar')}">${R16.svg('clock')}Open the calendar</a>`,
-        render: () => `<div class="studio-board">${LETTERS.map(([L, lvl, word], ci) => { const bs = D.batches.filter((b) => b.letter === L);
-          return `<div class="studio-col"><header><b>${L}</b><span>${word}</span><small>${lvl} · ${count(bs.length, 'em')}</small></header>${bs.length ? bs.slice(0, 6).map((b, i) => `<div class="studio-bt" style="--dl:${(0.15 + ci * 0.12 + i * 0.07).toFixed(2)}s"><span>${esc(b.subject || 'Untitled')}</span><small>${esc(accName(b.account))}</small></div>`).join('') + (bs.length > 6 ? `<p>and ${num(bs.length - 6)} more</p>` : '') : '<p>None yet.</p>'}</div>`; }).join('')}</div>${(() => { const o = D.batches.filter((b) => !LETTERS.some(([L]) => L === b.letter)).length; return o ? `<p class="studio-note">${num(o)} ${o === 1 ? 'batch has' : 'batches have'} a letter other than P, C or A.</p>` : ''; })()}` },
+        render: () => `<div class="studio-board">${LEVELS.map(([lvl, word], ci) => { const bs = D.batches.filter((b) => b.level === lvl);
+          return `<div class="studio-col"><header><b>${lvl}</b><span>${word}</span><small>${count(bs.length, 'em')}</small></header>${bs.length ? bs.slice(0, 6).map((b, i) => `<div class="studio-bt" style="--dl:${(0.15 + ci * 0.12 + i * 0.07).toFixed(2)}s"><span>${esc(b.name || b.subject || 'Untitled')}</span><small>${esc(accName(b.account))}</small></div>`).join('') + (bs.length > 6 ? `<p>and ${num(bs.length - 6)} more</p>` : '') : '<p>None yet.</p>'}</div>`; }).join('')}</div>` },
       mix: { title: 'Batches by account', sub: 'How many on each account', w: 4, h: 6,
         render: () => { const rows = D.accounts.map((a) => [a.name.replace(/ \(.*\)/, ''), D.batches.filter((b) => b.account === a.id).length]);
           const empty = rows.filter((r) => !r[1]).map((r) => r[0]);

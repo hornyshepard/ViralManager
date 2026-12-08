@@ -113,7 +113,7 @@ function profile(body) {
 
 // ---------------------------------------------------------------- content
 const PLATFORM = [[/tiktok/i, 'tiktok'], [/insta|\big\b|reels?/i, 'instagram']];
-const LEVEL = { TOFU: 'TOFU', MOFU: 'MOFU', BOFU: 'BOFU', retention: 'BOFU' };
+const LEVEL = { TOFU: 'TOFU', MOFU: 'MOFU', BOFU: 'BOFU', TOF: 'TOFU', MOF: 'MOFU', BOF: 'BOFU', retention: 'BOFU' };
 const slug = s => String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
 function accountFor(b) {
   const accounts = social.list();

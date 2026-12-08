@@ -14,9 +14,9 @@ the one command that saves it later. Standard library only; the settings are vet
 from the environment or its settings file).
 
   vetto_piece.py new   --brand SLUG --kind static --made-with brand-design [--made-in figma]
-                       [--batch ID|CODE | --subject "..." [--batch-code CODE] [--level TOFU|MOFU|BOFU]]
+                       [--batch ID|CODE | --subject "..." [--batch-code CODE] [--level TOF|MOF|BOF]]
                        [--script TEXT|@file] [--reference URL] [--file URL ...] [--state STATE [--words "..."]]
-  vetto_piece.py state --brand SLUG --piece pc_... --to generated [--file URL ...] [--words "..."] [--reason "..."]
+  vetto_piece.py state --brand SLUG --piece pc_... --to generated [--file URL ...] [--words "..."] [--reason "..."] [--said-by person|agent]
   vetto_piece.py files --brand SLUG --piece pc_... --file URL [--file URL ...] [--role final|reference|source|other]
   vetto_piece.py cost  --brand SLUG --piece pc_... --usd 0.15 --what "..." [--provider cloudflare]
   vetto_piece.py show  --brand SLUG [--piece pc_... | --batch ID|CODE]
@@ -103,7 +103,7 @@ def say_not_saved(why, how, out=sys.stderr):
 
 
 def new(brand, kind, made_with, *, made_in="claude", batch=None, subject=None, batch_code=None, level=None,
-        script=None, reference=None, files=None, state=None, words=None, how=None):
+        script=None, reference=None, files=None, state=None, words=None, said_by=None, how=None):
     """A new piece in Vetto. Returns the piece (dict) or None when it is not saved (said plainly on stderr)."""
     brand = _brand(brand)
     body = {"kind": kind, "made_in": made_in, "made_with": made_with}
@@ -115,7 +115,7 @@ def new(brand, kind, made_with, *, made_in="claude", batch=None, subject=None, b
             body["batch_code"] = batch_code
         if level:
             body["level"] = level
-    for k, v in (("script", script), ("reference", reference), ("state", state), ("words", words)):
+    for k, v in (("script", script), ("reference", reference), ("state", state), ("words", words), ("said_by", said_by)):
         if v:
             body[k] = v
     if files:
@@ -128,8 +128,10 @@ def new(brand, kind, made_with, *, made_in="claude", batch=None, subject=None, b
         return None
 
 
-def move(brand, piece, to, *, words=None, reason=None, files=None, skill=None):
-    """Moves a piece to a state, after linking new files. Returns the piece or None (said plainly)."""
+def move(brand, piece, to, *, words=None, reason=None, said_by=None, files=None, skill=None):
+    """Moves a piece to a state, after linking new files. Returns the piece or None (said plainly). Only a person
+    approves: approved with said_by "person" passes on the person's own words, quoted; without it Vetto keeps it as a
+    proposal and the piece stays where it is (said on stderr)."""
     brand = _brand(brand)
     how = (f"{SELF} state --brand {brand or 'SLUG'} --piece {piece} --to {to}"
            " (or the MCP tool vetto_piece_state)")
@@ -145,7 +147,12 @@ def move(brand, piece, to, *, words=None, reason=None, files=None, skill=None):
             body["words"] = words
         if reason:
             body["reason"] = reason
-        return _call(brand, "POST", f"/pieces/{urllib.parse.quote(piece)}/state", body, skill=skill)["piece"]
+        if said_by:
+            body["said_by"] = said_by
+        ans = _call(brand, "POST", f"/pieces/{urllib.parse.quote(piece)}/state", body, skill=skill)
+        if ans.get("proposed"):
+            print(f"PROPOSED, NOT APPROVED: {ans.get('note') or 'only a person approves a piece'}", file=sys.stderr)
+        return ans["piece"]
     except NotSaved as e:
         say_not_saved(e, how)
         return None
@@ -197,9 +204,11 @@ def main():
     x.add_argument("--batch"); x.add_argument("--subject"); x.add_argument("--batch-code"); x.add_argument("--level")
     x.add_argument("--script"); x.add_argument("--reference"); x.add_argument("--file", action="append", default=[])
     x.add_argument("--state", choices=STATES); x.add_argument("--words")
+    x.add_argument("--said-by", choices=["person", "agent"], help="whose words: person only for the person's own yes, quoted")
     x = s.add_parser("state"); brand(x)
     x.add_argument("--piece", required=True); x.add_argument("--to", required=True, choices=STATES)
     x.add_argument("--file", action="append", default=[]); x.add_argument("--words"); x.add_argument("--reason")
+    x.add_argument("--said-by", choices=["person", "agent"], help="whose words: person only for the person's own yes, quoted")
     x = s.add_parser("files"); brand(x)
     x.add_argument("--piece", required=True); x.add_argument("--file", action="append", required=True)
     x.add_argument("--role", default="final", choices=ROLES)
@@ -213,9 +222,9 @@ def main():
     if a.cmd == "new":
         piece = new(a.brand, a.kind, a.made_with, made_in=a.made_in, batch=a.batch, subject=a.subject,
                     batch_code=a.batch_code, level=a.level, script=_text(a.script), reference=a.reference,
-                    files=a.file, state=a.state, words=a.words)
+                    files=a.file, state=a.state, words=a.words, said_by=a.said_by)
     elif a.cmd == "state":
-        piece = move(a.brand, a.piece, a.to, words=a.words, reason=a.reason, files=a.file)
+        piece = move(a.brand, a.piece, a.to, words=a.words, reason=a.reason, said_by=a.said_by, files=a.file)
     elif a.cmd == "files":
         piece = add_files(a.brand, a.piece, a.file, a.role)
     elif a.cmd == "cost":

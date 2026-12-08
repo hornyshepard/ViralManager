@@ -39,6 +39,7 @@ import { ideasRouter } from './ideas.js';
 import { methodRouter, recipeLine } from './method.js';
 import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
+import { levelLabel } from '../lib/board.js';
 
 export const units = Router();
 // The account plans: what each account is for, and what its pieces start from (routes/account-plans.js).
@@ -155,7 +156,7 @@ function adCard(a, n, verdict, examples, u, setId, ctx) {
   const piece = a.creative.use === 'new' ? null : u.pieces.find(x => x.id === a.creative.use);
   const based = a.based_on.map(id => examples.get(id)).filter(Boolean);
   return html`<article class="card ad" id="ad-${n}">
-    <div class="row between"><b>Ad ${n}</b><span class="tags"><span class="pill ${a.funnel === 'BOFU' ? 'warn' : ''}">${a.funnel}</span><span class="pill">${a.objective}</span><span class="pill">${a.angle}</span></span></div>
+    <div class="row between"><b>Ad ${n}</b><span class="tags"><span class="pill ${a.funnel === 'BOFU' ? 'warn' : ''}">${levelLabel(a.funnel)}</span><span class="pill">${a.objective}</span><span class="pill">${a.angle}</span></span></div>
     <p class="small muted">${a.objection ? `Objection: ${a.objection}` : a.pain ? `Pain: ${a.pain}` : 'Answers no named objection or pain'}</p>
     <p class="hook small-hook">${a.hook}</p>
     <label class="small">Copy: click to select it
@@ -269,7 +270,7 @@ function adaptationsSection(u) {
     <div class="card-head"><h2>Adaptations</h2><a class="button" href="/radar/${u.id}#adaptations">Write a shot list or adapt footage</a></div>
     ${u.adaptations.length ? html`<div class="cards">${u.adaptations.map(a => html`<div class="card adaptation-card ${a.deep ? 'deep' : ''}">
       <div class="row between"><b>${a.n + 1}. ${a.title}</b>${a.deep ? html`<span class="pill ok">deep</span>` : ''}</div>
-      ${a.funnel || a.use || a.route || (a.mascot && mascot) ? html`<div class="tags">${a.funnel ? html`<span class="pill">${ads.textOf(a.funnel)}</span>` : ''}${a.use ? html`<span class="pill">use: ${ads.textOf(a.use)}</span>` : ''}${a.route ? html`<span class="pill">route: ${ads.textOf(a.route)}</span>` : ''}${a.mascot && mascot ? html`<span class="pill">${mascot.name} fits</span>` : ''}</div>` : ''}
+      ${a.funnel || a.use || a.route || (a.mascot && mascot) ? html`<div class="tags">${a.funnel ? html`<span class="pill">${levelLabel(ads.textOf(a.funnel))}</span>` : ''}${a.use ? html`<span class="pill">use: ${ads.textOf(a.use)}</span>` : ''}${a.route ? html`<span class="pill">route: ${ads.textOf(a.route)}</span>` : ''}${a.mascot && mascot ? html`<span class="pill">${mascot.name} fits</span>` : ''}</div>` : ''}
       <p class="hook small-hook">${a.hook}</p>
       ${a.beats ? html`<p class="small">${ads.textOf(a.beats)}</p>` : ''}
       ${ads.anchorOf(a)?.anchor ? html`<p class="small"><b>Anchor:</b> ${anchorLine(ads.anchorOf(a))}</p>` : ''}
@@ -515,7 +516,7 @@ function showcasePage(req, u, set) {
       <h2>Ads to run</h2>
       ${plan?.first?.length ? html`<p class="lead">First split test: ${plan.first.map(n => `ad ${n}`).join(' and ')}.${plan.why ? ` ${plan.why}` : ''}</p>` : ''}
       <div class="ad-cards">${set.data.ads.map((a, k) => html`<article class="card ad compact">
-        <div class="row between"><b>Ad ${k + 1}</b><span class="tags"><span class="pill">${a.funnel}</span>${a.voucher ? html`<span class="pill ok">${brandMoney(a.voucher, ctx.market)}</span>` : ''}</span></div>
+        <div class="row between"><b>Ad ${k + 1}</b><span class="tags"><span class="pill">${levelLabel(a.funnel)}</span>${a.voucher ? html`<span class="pill ok">${brandMoney(a.voucher, ctx.market)}</span>` : ''}</span></div>
         <p class="hook small-hook">${a.hook}</p>
         <p>${a.primary_text}</p>
         <div class="row between"><b>${a.headline}</b><span class="pill">${a.cta_button}</span></div>

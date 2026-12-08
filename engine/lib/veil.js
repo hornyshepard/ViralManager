@@ -64,7 +64,7 @@ export function veilData(d) {
     '/ideas': { m: n(units.idea) ? String(units.idea) : '', s: 'Every save and what we made from it, by stage.',
       v: boardAll ? ['prog', [['Ideas', pct('idea')], ['Scripted', pct('scripted')], ['Made', pct('made')], ['Posted', pct('posted')]]] : null },
     '/batches': { m: d.batches?.length ? String(d.batches.length) : '', s: `${plural(n(d.batches?.length), 'batch', 'batches')} on the board, by stage or by day of the week.`,
-      v: d.batches?.length ? ['list', d.batches.slice(-4).reverse().map(b => [`${b.letter || 'Batch'}${b.level ? ` ${b.level}` : ''}`, String(b.subject || '').slice(0, 28)])] : null },
+      v: d.batches?.length ? ['list', d.batches.slice(-4).reverse().map(b => [`${b.level || 'Batch'}`, String(b.name || b.subject || '').slice(0, 28)])] : null },
     '/productions': { m: making ? `${making} making` : '', f: n(st.error) > 0, s: `The videos and statics, with what they cost. ${n(st.done)} done${n(st.error) ? `, ${st.error} stopped` : ''}.`,
       v: d.productions?.recent?.length ? ['list', d.productions.recent.slice(0, 4).map(p => [String(p.title).slice(0, 30), STATUS_WORD[p.status] || p.status])] : null },
     '/to-post': { m: n(units.made) ? `${units.made} ready` : '', f: n(units.made) > 0, s: 'Ready pieces, in posting order.' },

@@ -53,6 +53,8 @@ const SAY = {
   'POST /api/v1/pieces/:id/files': 'Added links to a piece\'s files',
   'POST /api/v1/pieces/:id/costs': 'Recorded what a piece cost',
   'POST /api/v1/pieces/:id/post': 'Recorded a post of a piece',
+  'GET /api/v1/batches': 'Read the batches and the goal each is for',
+  'POST /api/v1/batches/:id': 'Moved a batch to another goal',
   'GET /api/v1/pieces/:id/measure': 'Read a piece\'s numbers at each checkpoint',
   // phase 5: the goal, its number, the checkpoints of a post, the talk before a plan
   'GET /api/v1/goals': 'Read the goals and where each stands',
@@ -94,6 +96,8 @@ export const TWINS = {
   // phases 4 and 5: a post's numbers at a checkpoint, a post of a piece, the talk before a plan
   'POST /to-post/checkpoints': 'POST /api/v1/checkpoints',
   'POST /to-post/:id/posted': 'POST /api/v1/pieces/:id/post',
+  // a piece approved or sent back by a person on the batch board (8 Dec 2026)
+  'POST /batches/api/piece/:uid/state': 'POST /api/v1/pieces/:id/state',
   'POST /flows/talk/:id/say': 'POST /api/v1/talks',
   'POST /flows/talk/:id/pick': 'POST /api/v1/talks/:id/pick',
 };

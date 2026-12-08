@@ -15,6 +15,7 @@ import { todayIn } from './market.js';
 import { brandingOf } from './prompts/shared.js';
 import { learningOn } from './learning/store.js';
 import { learningData } from './learning/hub.js';
+import * as board from './board.js';
 
 const safe = (f, d) => { try { return f(); } catch { return d; } };
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -71,8 +72,8 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   const units = { idea: 0, scripted: 0, made: 0, posted: 0 };
   q(`SELECT u.status AS s, COUNT(*) AS n FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id WHERE u.brand_id = ? AND b.deleted_at IS NULL GROUP BY u.status`, [], B())
     .forEach(r => { if (r.s in units) units[r.s] = r.n; });
-  const batches = q('SELECT id, account_id, letter, level, subject FROM board_batches WHERE brand_id = ? AND deleted_at IS NULL ORDER BY id', [], B())
-    .map(b => ({ id: b.id, account: b.account_id, letter: b.letter, level: b.level, subject: b.subject }));
+  const batches = q('SELECT id, account_id, letter, level, subject, code, created_at FROM board_batches WHERE brand_id = ? AND deleted_at IS NULL ORDER BY id', [], B())
+    .map(b => ({ id: b.id, account: b.account_id, name: board.batchName(b), level: board.levelLabel(b.level), subject: b.subject }));
   const status = {};
   q('SELECT status AS s, COUNT(*) AS n FROM productions WHERE brand_id = ? GROUP BY status', [], B()).forEach(r => { status[r.s] = r.n; });
   const productions = {

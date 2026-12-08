@@ -240,7 +240,7 @@ def piece_new(jd, a=None):
     return p["id"]
 
 
-def piece_step(jd, to, files=None, words=None):
+def piece_step(jd, to, files=None, words=None, said_by=None):
     """Moves the job's piece forward to `to` (never back: a later round only adds its files), linking new files. Never
     stops the job; when the piece is not saved it says so."""
     pid = piece_new(jd)
@@ -256,7 +256,7 @@ def piece_step(jd, to, files=None, words=None):
     if not forward:
         p = vp.add_files(brand, pid, files, skill="vetto-studio") if files else None
     else:
-        p = vp.move(brand, pid, to, words=words, files=files, skill="vetto-studio")
+        p = vp.move(brand, pid, to, words=words, said_by=said_by, files=files, skill="vetto-studio")
     if p:
         j = load(jd)
         j["piece_state"] = p["state"]
@@ -501,8 +501,8 @@ def cmd_pick(a):
     with open(TASTE, "a") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
     print(f"{a.verdict}: {f}")
-    if a.verdict == "yes":   # the person's yes: the piece is approved, with their words
-        piece_step(jd, "approved", files=[f"{jd}/out/{f}"], words=a.words or a.why)
+    if a.verdict == "yes":   # the person's yes: approved with their own words (--words); with only a why, Vetto keeps a proposal
+        piece_step(jd, "approved", files=[f"{jd}/out/{f}"], words=a.words or a.why, said_by="person" if a.words else None)
 
 
 def cmd_piece(a):

@@ -27,7 +27,7 @@ const recorder = name => new Proxy(function () {}, { get: (_, k) => recorder(`${
 function data() {
   const D = liveData();
   D.accounts = [{ id: 1, name: 'FMPT2', platform: 'tiktok', handle: '@a', daily_target: 2 }, { id: 2, name: 'Fred Mey (PS2)', platform: 'tiktok', handle: '@b', daily_target: 2 }, { id: 3, name: 'Frank May (Real)', platform: 'tiktok', handle: '@c', daily_target: 3 }];
-  D.batches = [{ id: 1, account: 2, letter: 'A', level: 'TOFU', subject: 's' }, { id: 2, account: 3, letter: 'B', level: 'MOFU', subject: 't' }];
+  D.batches = [{ id: 1, account: 2, letter: 'A', level: 'TOF', subject: 's' }, { id: 2, account: 3, letter: 'B', level: 'MOF', subject: 't' }];
   D.proposals = [{ id: 1, section: 'Audience context: Jane', text: 'x' }, { id: 2, section: 'Offer: what only FeedMe does', text: 'y' }];
   D.radar = { saves: 5, archived: 0, last: '2026-11-10', topics: D.brand.territories.map((t, i) => [t.label, i + 1]), recent: [{ author: 'ann', topic: D.brand.territories[1].label, day: '2026-11-10' }] };
   D.metrics = { postsMeasured: 2, downloads: 40, goal: 1500, goalDay: '2026-12-31' };
@@ -37,7 +37,7 @@ function data() {
   return D;
 }
 
-function run(src, D, file) {
+function run(src, D, file, raw = false) {
   let def;
   const base = { D, FULL: false, T: recorder('T'), CH: recorder('CH'), esc, num, count: (n, t = 'b') => `<${t}>${n}</${t}>`, svg: n => `<svg ${n}>`, icon: n => `<i ${n}>`, space: (_, d) => { def = d; }, bus: recorder('bus'), css() {} };
   const R16 = new Proxy(base, { get: (t, k) => (k in t ? t[k] : recorder(`R16.${String(k)}`)) });
@@ -51,7 +51,7 @@ function run(src, D, file) {
     out.ask = JSON.stringify((def.ask || []).map(a => [String(a[0]).toLowerCase(), ...a.slice(1)]));
     out.suggest = JSON.stringify(def.suggest); out.sections = JSON.stringify(def.sections); out.tabs = JSON.stringify(def.tabs);
   }
-  return JSON.stringify(allowed(out), (_, v) => (v instanceof RegExp ? String(v).toLowerCase() : v));
+  return JSON.stringify(raw ? out : allowed(out), (_, v) => (v instanceof RegExp ? String(v).toLowerCase() : v));
 }
 // The brand goal's differences, taken out of both sides: the goalset block, its place in the tabs and sections, "1,?500|" in an ask.
 function allowed(out) {
@@ -61,8 +61,18 @@ function allowed(out) {
   if (out.ask) out.ask = out.ask.replace(/1,\?500\|/g, '');
   // phase 3, PR C: no person's name in the app's words
   for (const k of Object.keys(out)) if (typeof out[k] === 'string') out[k] = out[k].replace(/Dumitru or Alina approves; the other/g, 'The owner or an approver approves; another').replace(/Dumitru or Alina approves/g, 'The owner or an approver approves');
+  // 8 Dec 2026: no batch letters; the studio board groups batches by TOF / MOF / BOF (as r16-data writes the levels) and shows their names (its own test below)
+  if (out.file === 'studio') delete out['block batches render'];
+  if (out.sections) out.sections = out.sections.replace('P, C and A on each account', 'TOF, MOF and BOF on each account');
   return out;
 }
+
+test('the studio board groups batches by TOF / MOF / BOF, by name, with no letter note', () => {
+  const html = JSON.parse(run(newSrc('spaces/studio.js'), data(), 'studio', true))['block batches render'];
+  assert.deepEqual([...html.matchAll(/<header><b>(\w+)<\/b>/g)].map(m => m[1]), ['TOF', 'MOF', 'BOF']);
+  assert.equal((html.match(/class="studio-bt"/g) || []).length, 2, 'both batches sit in their column');
+  assert.doesNotMatch(html, /letter other than/);
+});
 
 const old = oldSrc('spaces/core.js');
 for (const f of ['core', 'hub', 'lens', 'signal', 'stage', 'studio']) {

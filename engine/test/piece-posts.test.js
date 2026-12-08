@@ -34,7 +34,7 @@ const api = async (p, { method = 'GET', body, chat = false } = {}) => {
 const approvedPiece = async (subject, extra = {}) => {
   const made = await api('/pieces', { method: 'POST', chat: true, body: { kind: 'video', made_in: 'claude', made_with: 'vetto-studio', subject, script: `Hook: ${subject}`, ...extra } });
   assert.equal(made.ok, true, made.error);
-  const ap = await api(`/pieces/${made.piece.id}/state`, { method: 'POST', chat: true, body: { state: 'approved', words: 'Yes, post it' } });
+  const ap = await api(`/pieces/${made.piece.id}/state`, { method: 'POST', chat: true, body: { state: 'approved', words: 'Yes, post it', said_by: 'person' } });
   assert.equal(ap.piece.state, 'approved', ap.error);
   return made.piece;
 };

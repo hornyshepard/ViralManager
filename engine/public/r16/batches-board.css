@@ -190,7 +190,7 @@ textarea.field { resize: vertical; line-height: 24px; }
 .fl { display: grid; gap: var(--g1); }
 .fl > span { font: var(--t-14); color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: var(--g1); }
 .fl input { min-height: 44px; border: 1px solid var(--line-field); border-radius: var(--r); padding: 0 var(--g2); font: var(--t-14); color: var(--text); background: var(--white); width: 100%; }
-.fl .fl-note { font: var(--t-12); color: var(--muted); }
+.fl .fl-note, .decide .fl-note { font: var(--t-12); color: var(--muted); }
 .fl2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--g2); }
 .prep { display: grid; gap: var(--g-half); }
 .prep .pi { display: flex; align-items: center; gap: var(--g1); min-height: 40px; padding: 0 var(--g1) 0 var(--g2); border-radius: var(--r); background: var(--surface-2); box-shadow: var(--ring-inset); animation: rise var(--dur-3) var(--ease-out); }
@@ -200,6 +200,8 @@ textarea.field { resize: vertical; line-height: 24px; }
 .prep .pi .m-x { position: static; flex: none; }
 .prep .addp { min-height: 40px; border: 1px solid var(--line-field); border-radius: var(--r); padding: 0 var(--g2); font: var(--t-14); background: var(--white); color: var(--text); }
 .words { display: grid; gap: var(--g2); }
+.decide .acts { display: flex; flex-wrap: wrap; gap: var(--g1); align-items: center; }
+.decide select { min-height: 44px; border: 1px solid var(--line-field); border-radius: var(--r); padding: 0 var(--g2); background: var(--white); font: var(--t-14); }
 .wl { display: grid; gap: var(--g1); }
 .wl > span { font: var(--t-14); color: var(--muted); display: flex; justify-content: space-between; }
 .wl i { font-style: normal; }
