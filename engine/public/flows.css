@@ -226,3 +226,30 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
   .fl-locus input { font: var(--t-16); }
 }
 
+
+/* The talk before a plan (8 Dec 2026, lib/talk.js): the conversation, Vetto's turn (what it understood, what it knows,
+   what is missing), answers to tap, the ways it recommends; the plan is drawn only after a pick. */
+.tk { display: grid; gap: var(--g3); max-width: var(--measure); margin: 0 auto; padding: var(--g5) var(--g2) var(--g8); }
+.tk-h { margin: 0; font: var(--t-28); }
+.tk-msgs { display: grid; gap: var(--g1); margin: 0; padding: 0; list-style: none; }
+.tk-msg { max-width: 85%; padding: var(--g1) var(--g2); border-radius: var(--r); font: var(--t-16); }
+.tk-msg.person { justify-self: end; background: var(--surface-2); box-shadow: var(--ring-inset); }
+.tk-msg.vetto { justify-self: start; background: var(--surface); box-shadow: var(--card-ring); }
+.tk-reply { display: grid; gap: var(--g2); }
+.tk-line { margin: 0; font: var(--t-14); }
+.tk-line b { display: block; font-weight: 500; }
+.tk-have { margin: var(--g-half) 0 0; padding-left: var(--g2); }
+.tk-have small, .tk-note, .tk-meta, .tk-foot { font: var(--t-12); color: var(--muted); }
+.tk-note, .tk-meta, .tk-foot { margin: 0; }
+.tk-options { display: flex; flex-wrap: wrap; gap: var(--g1); margin: 0; padding: 0; list-style: none; }
+.tk-say-one { margin: 0; }
+.tk-ways { display: grid; gap: var(--g2); margin: 0; padding: 0; list-style: none; }
+.tk-way { display: grid; gap: var(--g1); padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.tk-way h2 { display: flex; align-items: center; gap: var(--g1); margin: 0; font: var(--t-20); }
+.tk-way p { margin: 0; font: var(--t-14); }
+.tk-way form { margin: 0; }
+.tk-steps { display: flex; flex-wrap: wrap; gap: var(--g-half) var(--g1); margin: 0; padding: 0; list-style: none; font: var(--t-12); color: var(--muted); }
+.tk-steps li + li::before { content: '→ '; }
+.tk-answer { display: flex; gap: var(--g1); margin: 0; }
+.tk-answer input { flex: 1; min-width: 0; }
+.tk-wait { margin: 0; font: var(--t-14); color: var(--muted); }

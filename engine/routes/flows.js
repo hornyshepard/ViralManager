@@ -10,6 +10,7 @@ import { Router } from 'express';
 import { html, raw, page, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as flows from '../lib/flows.js';
+import * as talk from '../lib/talk.js';
 import { brandNext } from '../lib/next.js';
 
 export const flowsRouter = Router();
@@ -32,17 +33,6 @@ const lightPage = (req, title, body, { script = false, horizon = false } = {}) =
 
 const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; return html`<span class="fl-chip ${tone}">${label}</span>`; };
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
-// Vetto's question when it did not know what to make (POST /flows/chat sends the ask back): which pieces, as buttons
-// that make the plan with that format; or, for something Vetto does not make, only the plain answer.
-const asked = req => {
-  const ask = String(req.query.ask || '').trim().slice(0, flows.ASK_MAX);
-  const say = ask && flows.question(ask);
-  if (!say) return '';
-  return html`<p class="fl-flash" role="status" id="hz-asked">${say}</p>
-    <ul class="hz-starts" aria-label="Make it as">${Object.entries(flows.FORMAT_LABELS).map(([format, label]) => html`<li><form method="post" action="/flows/chat">
-      <input type="hidden" name="ask" value="${ask}"><input type="hidden" name="format" value="${format}"><button type="submit" data-ask="${ask}" data-format="${format}">${label}</button></form></li>`)}</ul>`;
-};
-
 // ---------------------------------------------------------------- /light
 // Mercury OS (Jason Yuan, 2019) as the model (13 Nov 2026): one line to say what you want (the Locus), and the
 // spaces made so far on a Timeline. Saying it makes a space named after it; inside, the steps are modules in a row.
@@ -89,7 +79,7 @@ flowsRouter.get('/light', requireUser, async (req, res) => {
           <button class="primary">Make it</button>
         </form>
         <p class="hz-read" id="fl-read" aria-live="polite"></p>
-        ${msg(req)}${asked(req)}
+        ${msg(req)}
         <ul class="hz-starts" aria-label="Start from">
           ${START_WORDS.map(([label, ask]) => html`<li><form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button type="submit" data-ask="${ask}" title="${ask}">${label}</button></form></li>`)}
           <li><form method="post" action="/flows/new"><button type="submit" data-ask="" title="An empty plan, your own steps">From scratch</button></form></li>
@@ -114,14 +104,83 @@ flowsRouter.get('/flows/api/read', requireUser, (req, res) => res.json({ ok: tru
 
 flowsRouter.get('/flows', requireUser, (req, res) => res.redirect('/light'));
 
-flowsRouter.post('/flows/chat', requireUser, (req, res) => {
-  const ask = String(req.body?.ask || '').trim();
+// Saying what you want starts a talk (lib/talk.js, 8 Dec 2026): Vetto reads it, looks in what it knows, asks what is
+// missing and recommends 1 or 2 ways; the plan is drawn only after the person picks one. A format button (older pages)
+// is said as words.
+flowsRouter.post('/flows/chat', requireUser, async (req, res) => {
+  const format = flows.FORMAT_LABELS[req.body?.format] || '';
+  const ask = [String(req.body?.ask || '').trim(), format].filter(Boolean).join(' · ');
   if (!ask) return res.redirect(`/light?err=${encodeURIComponent('Write what you want first.')}`);
-  const format = flows.FORMAT_LABELS[req.body?.format] ? req.body.format : null;
-  // Unsure means ask (VETTO.md §3.4): no plan is drawn until Vetto knows what to make; /light shows its question.
-  if (flows.question(ask, format)) return res.redirect(`/light?ask=${encodeURIComponent(ask.slice(0, flows.ASK_MAX))}`);
-  const f = flows.create({ ask, origin: 'chat', userId: req.user.id, format });
-  res.redirect(`/flows/${f.id}`);
+  try {
+    const t = await talk.say(null, ask, { userId: req.user.id });
+    res.redirect(`/flows/talk/${t.id}`);
+  } catch (e) { res.redirect(`/light?ask=${encodeURIComponent(ask.slice(0, flows.ASK_MAX))}&err=${encodeURIComponent(e.message)}`); }
+});
+
+// ---------------------------------------------------------------- /flows/talk/:id
+// The talk: what was said, then Vetto's last turn: what it understood, what it already knows (with where from), what is
+// missing, its one question with answers to tap, or the ways it recommends, each with why, its steps, its stops for the
+// person and its cost. While Vetto thinks, the page shows what it is doing and a tip (the interview, [15:15]).
+const TIPS = [
+  'Vetto looks in what it already knows before it asks you anything.',
+  'Nothing is posted without your yes.',
+  'Every step that costs money stops for a yes first.',
+  'A plan is a starting point: you can change every step after.',
+  'Your no is kept with its reason, so Vetto does not propose it again.',
+];
+const money = n => `${Number(n).toFixed(2).replace(/\.00$/, '')} USD`;
+const wayMeta = w => [`${w.count} ${w.count === 1 ? 'piece' : 'pieces'}`, `stops for you ${w.picks} ${w.picks === 1 ? 'time' : 'times'}`,
+  w.usd ? `about ${money(w.usd)}, only after your yes` : 'nothing to pay'].join(' · ');
+const sayForm = (t, text, label, cls = '') => html`<form method="post" action="/flows/talk/${t.id}/say" class="tk-say-one"><input type="hidden" name="text" value="${text}"><button type="submit" class="${cls}">${label}</button></form>`;
+const talkBody = (req, t) => {
+  const r = t.reply || {}, open = t.status !== 'made';
+  return html`<main class="tk" id="tk">
+    <h1 class="tk-h">Before Vetto draws anything</h1>
+    <ol class="tk-msgs">${t.messages.map(m => html`<li class="tk-msg ${m.who}"><span class="sr-only">${m.who === 'person' ? 'You' : 'Vetto'}: </span>${m.text}</li>`)}</ol>
+    ${msg(req)}
+    ${open ? html`<section class="tk-reply" aria-label="Vetto's turn">
+      ${r.understood ? html`<p class="tk-line"><b>What I understood</b> ${r.understood}</p>` : ''}
+      ${r.have?.length ? html`<div class="tk-line"><b>What I already know</b><ul class="tk-have">${r.have.map(h => html`<li>${h.text} <small>${h.source}</small></li>`)}</ul></div>`
+        : html`<p class="tk-line"><b>What I already know</b> Nothing about this yet.</p>`}
+      ${r.missing?.length ? html`<p class="tk-line"><b>Still missing</b> ${r.missing.join(', ')}</p>` : ''}
+      ${r.note ? html`<p class="tk-note">${r.note}</p>` : ''}
+      ${r.options?.length ? html`<ul class="tk-options" aria-label="Answers">${r.options.map(o => html`<li>${sayForm(t, o, o)}</li>`)}</ul>` : ''}
+      ${r.ways?.length ? html`<ul class="tk-ways" aria-label="Ways of working">${r.ways.map((w, i) => html`<li class="tk-way">
+        <h2>${w.name}${i === 0 ? html` <span class="fl-chip tint">Recommended</span>` : ''}</h2>
+        <p>${w.why}</p>
+        <ol class="tk-steps">${w.labels.map(l => html`<li>${l}</li>`)}</ol>
+        <p class="tk-meta">${wayMeta(w)}</p>
+        <form method="post" action="/flows/talk/${t.id}/pick"><input type="hidden" name="way" value="${w.key}"><button type="submit" class="${i === 0 ? 'primary' : ''}">Use this way</button></form>
+      </li>`)}</ul>` : ''}
+    </section>
+    <form method="post" action="/flows/talk/${t.id}/say" class="tk-answer">
+      <label class="sr-only" for="tk-text">Your answer</label>
+      <input id="tk-text" name="text" maxlength="${flows.ASK_MAX}" required autocomplete="off" placeholder="${r.ways?.length ? 'Or say what to change' : 'Your answer, in your words'}">
+      <button type="submit">Send</button>
+    </form>
+    <p class="tk-wait" id="tk-wait" role="status" aria-live="polite" hidden></p>`
+    : html`<p class="tk-line">The plan is drawn. <a class="button primary" href="/flows/${t.flow_id}">Open the plan</a></p>`}
+    <p class="tk-foot"><a href="/light">Back to Start</a></p>
+  </main>
+  <script>(() => { const tips = ${raw(JSON.stringify(TIPS))}, w = document.getElementById('tk-wait'); if (!w) return;
+    document.querySelectorAll('#tk form').forEach(f => f.addEventListener('submit', () => {
+      document.querySelectorAll('#tk button').forEach(b => { b.disabled = true; });
+      let i = Math.floor(Math.random() * tips.length); w.hidden = false;
+      const say = () => { w.textContent = (f.action.endsWith('/pick') ? 'Drawing the steps of the way you picked… ' : 'Vetto is reading what it already knows… ') + tips[i++ % tips.length]; };
+      say(); setInterval(say, 3500); })); })();</script>`;
+};
+flowsRouter.get('/flows/talk/:id', requireUser, numeric, (req, res, next) => {
+  const t = talk.get(req.params.id);
+  if (!t) return next();
+  res.send(lightPage(req, 'Talk it through', talkBody(req, t)));
+});
+flowsRouter.post('/flows/talk/:id/say', requireUser, numeric, async (req, res) => {
+  try { await talk.say(req.params.id, String(req.body?.text || ''), { userId: req.user.id }); res.redirect(`/flows/talk/${req.params.id}`); }
+  catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
+});
+flowsRouter.post('/flows/talk/:id/pick', requireUser, numeric, (req, res) => {
+  try { const { flow } = talk.pick(req.params.id, String(req.body?.way || ''), { userId: req.user.id }); res.redirect(`/flows/${flow.id}`); }
+  catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
 });
 
 flowsRouter.post('/flows/new', requireUser, (req, res) => {

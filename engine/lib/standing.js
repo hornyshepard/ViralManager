@@ -24,6 +24,7 @@ export const KINDS = {
   daily_set: 'the morning\'s daily set',
   save: 'the analysis of a save sent from the Shortcut',
   recommend: 'Vetto\'s recommendation asked from Claude',
+  talk: 'Vetto thinking through a request in a talk asked from Claude',
 };
 export const SAVE_USD = 0.08;   // a save's analysis: one Claude call with its frames (as lib/library-adapt.js ANALYSIS_USD)
 export const MAX_PER_DAY = 50;   // USD: a standing yes is for small sums; more is asked each time

@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 55);
+    assert.equal(names.length, 57);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -142,6 +142,15 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal(alm.chapters.length, 6);
     assert.match(alm.rule, /Read here first/);
     assert.ok(Array.isArray((await t('vetto_almanac', { q: 'goals' })).cards));
+
+    // the talk before a plan (lib/talk.js, 8 Dec 2026): ask first, ways, the plan only after the pick
+    let talked = await t('vetto_talk', { text: 'make me a logo' });
+    assert.equal(talked.talk.kind, 'cannot');
+    talked = await t('vetto_talk', { text: 'Carousels', talk: talked.talk.id });
+    assert.equal(talked.talk.status, 'ready');
+    const picked = await t('vetto_pick_way', { talk: talked.talk.id, way: talked.talk.ways[0].key });
+    assert.equal(picked.talk.status, 'made');
+    assert.match(picked.flow.path, /^\/flows\/\d+$/);
 
     // the test file: method, a version, the person's veto, Vetto's own version, the person's yes
     const method = await t('vetto_method', { stage: 'research' });

@@ -61,24 +61,37 @@ test('an ask with no known format is not drawn: Vetto asks which pieces, or says
   assert.equal(flows.preview('something nice for friday', 'make_static').known, true);
   assert.equal(flows.readAsk('something nice for friday', 'make_nonsense').format, null);
 
-  // the pages: POST /flows/chat sends the ask back to /light with the question and the buttons; no flow is made
+  // the pages (8 Dec 2026, lib/talk.js): POST /flows/chat starts a talk; Vetto says it does not make a logo and offers
+  // what it makes as answers to tap; no plan is drawn until a way is picked
   const before = flows.list().length;
-  const post = (body) => fetch(`${base}/flows/chat`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body });
+  const post = (body, to = '/flows/chat') => fetch(`${base}${to}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body });
   const r = await post('ask=make+me+a+logo');
   assert.equal(r.status, 302);
-  assert.match(r.headers.get('location'), /^\/light\?ask=make%20me%20a%20logo$/);
+  const at = r.headers.get('location');
+  assert.match(at, /^\/flows\/talk\/\d+$/);
   assert.equal(flows.list().length, before, 'no plan drawn');
-  const page = await (await fetch(`${base}${r.headers.get('location')}`, { headers: { cookie } })).text();
+  const page = await (await fetch(`${base}${at}`, { headers: { cookie } })).text();
   assert.match(page, /does not make a logo yet/);
-  assert.match(page, /name="format" value="make_static"/);
+  assert.match(page, /name="text" value="Statics"/, 'what Vetto makes, as answers to tap');
+  assert.doesNotMatch(page, /Use this way/, 'no way yet: nothing to make was named');
   const read = await (await fetch(`${base}/flows/api/read?ask=make+me+a+logo`, { headers: { cookie } })).json();
   assert.equal(read.known, false);
-  // a picked format makes the plan
-  const r2 = await post('ask=something+nice+for+friday&format=make_static');
-  assert.match(r2.headers.get('location'), /^\/flows\/\d+$/);
-  const made = flows.get(r2.headers.get('location').split('/').pop());
+  // the tapped answer: now Vetto knows what to make and recommends ways, still without drawing
+  const r2 = await post('text=Statics', `${at}/say`);
+  assert.equal(r2.headers.get('location'), at);
+  assert.equal(flows.list().length, before, 'still no plan: a way is picked first');
+  const ways = await (await fetch(`${base}${at}`, { headers: { cookie } })).text();
+  assert.match(ways, /Use this way/);
+  // the pick draws the plan
+  const r3 = await post('way=straight', `${at}/pick`);
+  assert.match(r3.headers.get('location'), /^\/flows\/\d+$/);
+  const made = flows.get(r3.headers.get('location').split('/').pop());
   assert.ok(made.nodes.some(n => n.kind === 'make_static'));
   assert.ok(!made.nodes.some(n => n.kind === 'make_video'));
+  // a format button of an older page is said as words: the talk goes straight to its ways
+  const r4 = await post('ask=something+nice+for+friday&format=make_static');
+  const t4 = await (await fetch(`${base}${r4.headers.get('location')}`, { headers: { cookie } })).text();
+  assert.match(t4, /Use this way/);
 });
 
 test('a saved graph is checked: unknown steps, loops, joins into a start and repeats are dropped', () => {
@@ -158,6 +171,10 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
 
   let r = await post('/flows/chat', { ask: 'three carousels about splitting the bill' });
   assert.equal(r.status, 302);
+  const talkAt = r.headers.get('location');
+  assert.match(talkAt, /^\/flows\/talk\/\d+$/, 'a talk first: the plan waits for a way to be picked');
+  assert.match(await (await get(talkAt)).text(), /Use this way/);
+  r = await post(`${talkAt}/pick`, { way: 'straight' });
   const id = Number(r.headers.get('location').match(/\/flows\/(\d+)/)[1]);
   const pageHtml = await (await get(`/flows/${id}`)).text();
   assert.match(pageHtml, /id="fl-data"/);
