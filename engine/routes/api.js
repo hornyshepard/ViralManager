@@ -14,7 +14,7 @@
 //                                         from, its pieces with state, cost, post and numbers, money against the caps, the
 //                                         decisions with the person's words, the next step (lib/goal-view.js)
 //   GET  /api/v1/goal/number?day=         the goal's number of a day (today by default), who typed it, source "hand"
-//   POST /api/v1/goal/number              { value, day? }: typed by hand, in the same store as Signal (a daily goal's count
+//   POST /api/v1/goal/number              { value, day?, note? }: typed by hand, in the same store as Signal (a daily goal's count
 //                                         of the day, or the total so far of a goal of the brand's own; lib/downloads.js)
 //   GET  /api/v1/stages                   every stage's state and what it lacks, the first stage not done (next), the content
 //                                         money, the spend, the goals, and the brand's one next step (next_step, lib/next.js)
@@ -296,7 +296,7 @@ apiRouter.get('/api/v1/goals/:id', wrap(async (req, res) => {
 
 // The goal's number of a day, by hand (lib/downloads.js): the same store as Signal. day defaults to the brand's today.
 apiRouter.get('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.goalNumber({ day: req.query.day }))));
-apiRouter.post('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.typeGoalNumber(req.body?.value, req.member.user_id, { day: req.body?.day }))));
+apiRouter.post('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.typeGoalNumber(req.body?.value, req.member.user_id, { day: req.body?.day, note: req.body?.note }))));
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
 // next_step is the brand's one next step (lib/next.js brandNext): the same rule, and the same step, as the platform's pages.

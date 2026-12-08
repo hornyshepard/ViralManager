@@ -63,6 +63,8 @@ function allowed(out) {
   for (const k of Object.keys(out)) if (typeof out[k] === 'string') out[k] = out[k].replace(/Dumitru or Alina approves; the other/g, 'The owner or an approver approves; another').replace(/Dumitru or Alina approves/g, 'The owner or an approver approves');
   // 8 Dec 2026: no batch letters; the studio board groups batches by TOF / MOF / BOF (as r16-data writes the levels) and shows their names (its own test below)
   if (out.file === 'studio') delete out['block batches render'];
+  // 9 Dec 2026: the Hub's "one thing" is the brand's one next step (brandNext), no list of its own (its own test below)
+  if (out.file === 'hub') { delete out['block next render']; delete out.status; }
   if (out.sections) out.sections = out.sections.replace('P, C and A on each account', 'TOF, MOF and BOF on each account');
   return out;
 }
@@ -99,6 +101,14 @@ test('r5charts topic labels: only the territory short labels differ (PO 4)', () 
   const ol = D.radar.topics.map(([n]) => n.split(/[:/]/)[0].trim().replace('Indecision', 'What to eat').replace('Life in Amsterdam', 'Amsterdam'));
   const diff = ol.map((v, i) => [v, nw[i]]).filter(([x, y]) => x !== y);
   assert.deepEqual(diff, [['What to eat', 'What do we eat?'], ['Food as mood', 'Food as mood'], ['Exams and deadlines', 'Exams']].filter(([x, y]) => x !== y));
+});
+
+test('the Hub says the brand\'s one next step as it came from the server, and sends to its page', () => {
+  const step = { label: 'Approve or send back piece P4 #1', why: 'It is generated and waits for a person\'s yes.', href: '/batches/3', button: 'Open the batch' };
+  const out = JSON.parse(run(newSrc('spaces/hub.js'), { ...data(), nextStep: step }, 'hub', true));
+  assert.match(out['block next render'], /Approve or send back piece P4 #1/);
+  assert.match(out['block next render'], /waits for a person's yes/);
+  assert.match(JSON.stringify(out.status), /The one thing: Approve or send back piece P4 #1/);
 });
 
 test('the Hub says the native share against the kit target, and "no pieces yet" with none', () => {

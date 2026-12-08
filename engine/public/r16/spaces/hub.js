@@ -51,18 +51,9 @@
     ]; };
   const waiting = () => needs().filter((r) => r[5]);
 
-  // ---------- the one thing: the first step of the loop that is not done ----------
-  const steps = () => { const pr = proposals();
-    return [
-      [!posted ? 'Post the first piece' : measured >= posted ? `Measure every post that went out` : measured ? `Measure the ${plural(Math.max(0, posted - measured), 'post')} still without a number` : `Measure the ${plural(posted, 'post')} that went out`, posted > 0 && measured >= posted, posted ? 'signal' : 'studio',
-        `${num(measured)} of ${num(posted)} measured. Until a post has a number, ${HAS ? `the ${num(goal)} goal cannot be read` : 'Vetto cannot learn from it'}.`],
-      HAS && IS_DL ? ['Type the downloads', downloads > 0 || (TB.daily_downloads || 0) > 0, 'signal', `No day's downloads are typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}.`]
-        : HAS ? ['Get the goal moving', prog > 0, 'signal', `No ${UNIT} have come in yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}.`]
-        : ['Set the goal', false, 'signal', `${BN} has no goal yet. Pick what it counts, the number and the last day on Signal.`],
-      [`Decide ${plural(pr.waiting.length, 'brand proposal')}`, pr.waiting.length === 0, 'core', `${num(pr.waiting.length)} of ${num(D.proposals.length)} wait. What you keep becomes the brand.`],
-      [`Restart ${plural(P.error || 0, 'stopped production')}`, !(P.error > 0), 'studio', `${num(P.error || 0)} stopped with an error in Studio.`],
-      ['Mark a post that worked', (TB.content_worked || 0) > 0 || D.campaigns > 0, 'stage', 'A campaign starts from a post the team marks “it worked”. None is marked.'],
-    ]; };
+  // ---------- the one thing: the brand's one next step (lib/next.js brandNext), read from the server ----------
+  // The Hub keeps no list of loop steps of its own: it says the step every other page, the API and the MCP say.
+  const NEXT = D.nextStep || null;
 
   // ---------- the native share (lib/r16-data.js nativeShare): pieces not in the brand look, against the kit's target ----------
   const nativeLine = () => { const n = D.nativeShare; if (!n) return '';
@@ -207,7 +198,7 @@
 
   R16.space('hub', {
     line: 'Taste is a veto.',
-    fact: () => { const n = steps().find((s) => !s[1]); return n ? `The one thing today: ${n[0].charAt(0).toLowerCase() + n[0].slice(1)}.` : 'Every step of the loop has moved.'; },
+    fact: () => (NEXT ? `The one thing today: ${NEXT.label}.` : 'Open Now for the one thing to do.'),
     // the real app's hub sections (engine: the hub page): Today, Veto, Make, Measure
     tabs: [['Today', [...TODAY, 'hero', 'kpis', 'next', 'moved', 'doors']], ['Veto', ['needs', 'where', 'deck', 'taste']], ['Make', ['flow', 'units', 'prods']], ['Measure', ['goal', 'week', 'measured', 'tiktok']],
       ...(L ? [['Learn', LEARN]] : [])],
@@ -221,8 +212,7 @@
     ],
     figures: () => [[IS_DL ? 'Downloads typed' : M.goalLabel || 'The goal', prog, HAS ? `of ${num(goal)} by ${fmt(M.goalDay)}` : 'no goal yet'], ['Posts out', posted, `${num(measured)} measured`],
       ['Wait for you', waitingTotal(), 'across the spaces'], ['Last here', fmt(D.lastSeen), `snapshot of ${fmt(D.asOf)}`]],
-    status: () => { const n = steps().find((s) => !s[1]);
-      return [['idle', `${num(waitingTotal())} things wait for you across the spaces`], ['searching', 'Reading every space'], ...(n ? [['speaking', `The one thing: ${n[0].charAt(0).toLowerCase() + n[0].slice(1)}`]] : [])]; },
+    status: () => [['idle', `${num(waitingTotal())} things wait for you across the spaces`], ['searching', 'Reading every space'], ...(NEXT ? [['speaking', `The one thing: ${NEXT.label}`]] : [])],
     suggest: ['What should I do first?', 'What waits for me?', 'How far is the goal?'],
     ask: [[/first|next|do|one thing/i, 'The one thing', 'The first step of the loop that has not moved.', { label: 'Show it', block: 'next' }],
       [/wait|need|veto|decide/i, 'What waits for you', 'Space by space, with the number that waits.', { label: 'Show it', block: 'needs' }],
@@ -247,11 +237,9 @@
             ['Units posted', posted, all ? posted / all : 0],
             ['Posts measured', measured, posted ? measured / posted : 0]]); } },
       next: { title: 'The one thing to do', shell: 'flush', cls: 'hub-next', w: 5, h: 5,
-        render: () => { const s = steps(), now = s.find((x) => !x[1]);
-          return T.checklist({ title: now ? now[0] : 'Every step has moved', line: now ? now[3] : 'Nothing in the loop is stuck. Open a space to go on.', items: s.map(([l, d]) => [l, d]) }); },
-        mount: (el) => { const s = steps(); el.querySelectorAll('.b-check li').forEach((li, i) => { const k = s[i] && s[i][2]; if (!k) return;
-          li.title = `Open ${SP[k].name}`; li.tabIndex = 0; const g = li.querySelector('.b-grow'); if (g) g.insertAdjacentHTML('afterend', `<em>${esc(SP[k].name)}</em>`);
-          li.onclick = () => open(k); li.onkeydown = (e) => e.key === 'Enter' && open(k); }); } },
+        render: () => T.checklist({ title: NEXT ? NEXT.label : 'The one thing is on Now', line: NEXT ? NEXT.why : 'Open Now to read it.', items: [[NEXT ? NEXT.button || 'Open' : 'Open Now', false]] }),
+        mount: (el) => { const li = el.querySelector('.b-check li'); if (!li) return; const to = NEXT ? NEXT.href : '/now';
+          li.title = 'Open the step'; li.tabIndex = 0; li.onclick = () => { location.href = to; }; li.onkeydown = (e) => e.key === 'Enter' && (location.href = to); } },
       moved: { title: 'What moved', sub: () => `Since ${fmt(D.lastSeen)}`, w: 7, h: 5,
         render: () => rows(moved().map(([k, n, words, when]) => [k, n, words, SP[k].name, `<em>${esc(when)}</em>`]), 'hub-moved') },
 

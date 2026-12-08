@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.20.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.21.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -283,9 +283,10 @@ const TOOLS = [
     run: ({ brand, ...b }) => call(brand, 'POST', '/checkpoints', b) },
   { name: 'vetto_goal_number', description: 'The goal\'s number of a day, the same one typed on Signal. Without value: read it (who typed it, the progress). With value: type it, with the source "hand" and the person\'s name; only a number the person read or said, never guessed. A daily goal (downloads, sign-ups…) takes the day\'s count; a goal of the brand\'s own takes the total so far. A goal Vetto reads by itself (followers, taps, views) is not typed. day defaults to today; typed again, a day is replaced. Free.',
     inputSchema: { type: 'object', properties: { ...brandProp, value: { type: 'integer', description: 'The number; leave out to read' },
-      day: { type: 'string', description: 'YYYY-MM-DD, default today' } } },
-    run: ({ brand, value, day }) => (value === undefined || value === null ? call(brand, 'GET', `/goal/number${day ? `?${new URLSearchParams({ day })}` : ''}`)
-      : call(brand, 'POST', '/goal/number', { value, ...(day ? { day } : {}) })) },
+      day: { type: 'string', description: 'YYYY-MM-DD, default today' },
+      note: { type: 'string', description: 'A short note kept with the number and said in the goal view, e.g. "test value". Say it whenever the number is a test value, not a real one.' } } },
+    run: ({ brand, value, day, note }) => (value === undefined || value === null ? call(brand, 'GET', `/goal/number${day ? `?${new URLSearchParams({ day })}` : ''}`)
+      : call(brand, 'POST', '/goal/number', { value, ...(day ? { day } : {}), ...(note ? { note } : {}) })) },
 
   // ---------------------------------------------------------------- the brand scan
   { name: 'vetto_steps', description: 'What was done in a brand, newest first, from the app and from Claude: each piece of work (one Claude conversation\'s calls together, or one action in the app) with its steps in plain words, what each read and saved, what it cost and how it ended. Read only, free. Pass this_conversation: true for this chat\'s own steps.',
