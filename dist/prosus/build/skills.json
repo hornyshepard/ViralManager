@@ -62,6 +62,10 @@
         {
           "from": "tools/vetto-cost/vetto_cost.py",
           "to": "scripts/vetto_cost.py"
+        },
+        {
+          "from": "tools/vetto-cost/vetto_piece.py",
+          "to": "scripts/vetto_piece.py"
         }
       ]
     },

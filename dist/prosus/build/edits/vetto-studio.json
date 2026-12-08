@@ -143,5 +143,15 @@
     "file": "references/photo.md",
     "find": "Name the brand (`--brand SLUG`, once per job): with `--go`",
     "replace": "With a brand in Vetto, name it (`--brand SLUG`, once per job): with `--go`"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "    \"\"\"Vetto's piece record (tools/vetto-cost/vetto_piece.py), found like vetto_cost(); None when it is missing.\"\"\"\n    sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), \"../../../../tools/vetto-cost\"),\n                    os.path.join(ROOT, \"tools/vetto-cost\")]\n    try:\n        import vetto_piece as vp\n    except ImportError:\n        print(\"NOT SAVED IN VETTO: tools/vetto-cost/vetto_piece.py is missing in this checkout; update it, then run \"\n              \"studio.py piece JOB --brand SLUG\", file=sys.stderr)",
+    "replace": "    \"\"\"Vetto's piece record for a brand in Vetto: vetto_piece.py next to this script; None when it is missing.\"\"\"\n    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n    try:\n        import vetto_piece as vp\n    except ImportError:\n        print(\"NOT SAVED IN VETTO: scripts/vetto_piece.py is missing next to studio.py; reinstall the plugin, then run \"\n              \"studio.py piece JOB --brand SLUG\", file=sys.stderr)"
+  },
+  {
+    "file": "scripts/studio.py",
+    "find": "The piece in Vetto (phase 4 B, tools/vetto-cost/vetto_piece.py): a job with a brand is one piece of a batch on Studio ->",
+    "replace": "The piece in Vetto (scripts/vetto_piece.py): a job with a brand is one piece of a batch on Studio ->"
   }
 ]

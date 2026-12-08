@@ -107,6 +107,7 @@ subprocess.run(["cp", raw, keep_raw], check=True)
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-i", clip, "-map", "0:v", "-map", "1:a?", "-c:v", "copy", "-c:a", "copy",
                 "-shortest", "-movflags", "+faststart", a.out], check=True)
 data = open(a.out, "rb").read()
+_gate.made(a, ROOT, a.out)   # the piece in Vetto: its file, generated
 entry = {"file": os.path.basename(a.out), "raw": os.path.basename(keep_raw), "kind": "aleph edit", "source": os.path.basename(a.source),
          "span_s": [a.start, end], "provider": "cloudflare-workers-ai", "model": MODEL,
          "anchors": [{"file": os.path.basename(x), "seconds": t} for x, t in anchors], "prompt": a.prompt,

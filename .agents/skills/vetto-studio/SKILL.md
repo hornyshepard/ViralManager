@@ -81,11 +81,32 @@ the team; posting is theirs (the `social` MCP, after their own yes to the plan).
 
 **Board (optional).** `.claude/board/vetto-studio.md` in the main checkout: queue, in progress, done.
 
-## 4. Where the result is saved
+## 4. Where the result is saved: the piece in Vetto
 
-Today: the job folder on the Mac, the cost in Vetto (`--brand`), the verdict with `vetto_decide`. Not yet: the piece
-itself in Vetto (a unit in a batch on `/batches`, with its code, its state and its file or a link). That is phase 4
-of the plan; until then, end every job by telling the team where the files are and which code they belong to.
+Every job is one **piece** in Vetto (a unit of a batch on Studio → Batches): kind, made in Claude with
+`vetto-studio`, links to its files (the files stay in the job folder), its cost and its state. Files stay where they
+are; Vetto keeps the link.
+
+| Step of the job | With `studio.py` (it calls the API itself) | With the Vetto MCP alone |
+|---|---|---|
+| Job started with its brand | `studio.py new ... --brand SLUG [--kind static\|video\|page\|carousel\|story] [--batch ID\|CODE \| --subject "..."] [--code "R1 · I07 · ..."]`: the piece, *reference found* (*script written* with no reference) | `vetto_new_piece` (`made_in: claude`, `made_with: vetto-studio`, the batch or a subject, the brief as `script`, the reference) |
+| A paid call that Vetto allowed | moves it to *sent to generation* | `vetto_piece_state` `sent_to_generation` |
+| A result | links the file and moves it to *generated*; a later round only adds its files | `vetto_piece_files`, then `vetto_piece_state` `generated` |
+| Its cost | written on the piece (it still counts under the brand's cap, once) | `vetto_piece_cost` (not also `vetto_cost`) |
+| The person's yes | `studio.py pick JOB FILE yes --why "..." --words "their exact words"`: *approved*, with their words | `vetto_piece_state` `approved` with `words`, only their own |
+| A route with no `studio.py` step (a page, hypit, the video engine) | `python3 tools/vetto-cost/vetto_piece.py new\|state\|files` | the same MCP tools |
+
+Keep the idea's code from `ad-ladder` on the piece (`--code`, or the first line of its `script`) and give the batch
+the ideas were saved in (`--batch`). A "no" leaves the piece where it is; record it with `vetto_decide`. Posting stays
+the team's: `posted` comes from the `social` MCP's post, with its link.
+
+**No brand, or no Vetto:** every step prints `NOT SAVED IN VETTO: <why>. To save it: <command>`; say that line to
+the team, never skip it. A job made without a brand is saved later with `studio.py piece JOB --brand SLUG`, which
+replays where it got to (sent, generated, approved with the yes it had). End every job by saying the piece's code,
+its state and its cost (`studio.py piece JOB` shows them), or that it is not saved and why.
+
+Testing the save with no paid call: `VETTO_STUDIO_MOCK=1` with `VETTO_URL` on `localhost` (image and video only:
+a placeholder picture, nothing paid).
 
 ## 5. The script
 

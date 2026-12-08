@@ -370,6 +370,18 @@ outputs/YYYY-MM-DD/
 
 Per-concept format is defined in [references/static-ad-templates.md](references/static-ad-templates.md). The human workflow this supports: open the folder, scan INDEX.md, pick the best 5-10 for testing — picking 5 winners from 50 concepts yields better creative than picking 5 from 10.
 
+### In Vetto: every picked concept is a piece
+
+When the work is for a brand in Vetto, what this skill writes is saved there, not only in `outputs/`. Every concept or
+variation the person keeps becomes a piece, *script written*: `vetto_new_piece` with `made_in: claude`,
+`made_with: ad-creative`, `kind` (static, carousel, story or video, from its format), the batch it belongs to
+(`batch`: its id or code from `vetto_pieces` or `ad-ladder`; a new one with `subject`), and its copy as `script`
+(the idea's code on the first line when it has one). Generated images and their cost go through `vetto-studio`
+(`studio.py new ... --brand SLUG --piece pc_...`), so the picture, its state and its cost land on the same piece.
+The person's yes on a concept: `vetto_piece_state` `approved` with their words. Without the MCP:
+`python3 tools/vetto-cost/vetto_piece.py new --brand SLUG --kind static --made-with ad-creative --batch CODE --script @concept.md`.
+No brand in Vetto, or no way to reach it: say plainly that the concepts are not saved in Vetto, and give that command.
+
 ### Creative Review Page (client / stakeholder approval)
 
 When a person who isn't you needs to review and pick — a client, a partner, a stakeholder — produce a **creative review page**: a self-contained HTML artifact that presents each concept as an in-feed platform mockup (Instagram/Facebook, with a whitelist-handle toggle), breaks carousels into a labeled frame-by-frame storyboard, lets them toggle headline/copy variations, and discloses what's grounded in real assets. It's the visual upgrade to INDEX.md — a decision made off one link instead of by reading markdown. The template ships at [assets/creative-review-template.html](assets/creative-review-template.html) (one file, no build, hostable anywhere); populate its `DATA` object from your generated concepts. Full data model, grounding rules (the disclosure block is required), and delivery in [references/creative-review-page.md](references/creative-review-page.md).

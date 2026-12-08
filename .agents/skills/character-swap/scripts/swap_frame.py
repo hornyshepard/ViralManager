@@ -133,6 +133,7 @@ out_dir = os.path.dirname(os.path.abspath(a.frame))
 stem = os.path.splitext(os.path.basename(a.frame))[0]
 file = f"{out_dir}/{stem}-swap-{a.tag}.jpg"
 open(file, "wb").write(data)
+_gate.made(a, ROOT, file)   # the piece in Vetto: its file, generated
 entry = {"file": os.path.basename(file), "frame_file": os.path.basename(a.frame), "persona": a.persona,
          "provider": "cloudflare-workers-ai", "model": MODEL, "aspect": ratio, "size": "2K",
          "refs": [os.path.basename(a.frame)] + [os.path.basename(r) for r in ref_paths], "prompt": text,

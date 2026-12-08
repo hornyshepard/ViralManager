@@ -5,5 +5,11 @@
     "find": "> \\*\\*Vetto note\\.\\*\\* Copied from .*\\n> House rules beat this skill: .*\\n",
     "replace": "> **Vetto note.** Copied from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (MIT, commit 88c79f6; licence in the plugin's NOTICE). Use it for hooks and variants of TikTok and Reels ads (references/hook-system.md, short-form-video-specs.md). Generation runs through `vetto-studio` on your own key; the tools in references/generative-tools.md are background only.\n> House rules beat this skill: claims only from the brand's confirmed facts; show the cost and wait for a yes before any paid call; it proposes starting points, the person decides. The skill is written for SaaS: skip what does not fit a consumer brand.\n",
     "count": 1
+  },
+  {
+    "file": "SKILL.md",
+    "find": "`python3 tools/vetto-cost/vetto_piece.py new",
+    "replace": "`python3 <vetto-studio skill dir>/scripts/vetto_piece.py new",
+    "count": 1
   }
 ]

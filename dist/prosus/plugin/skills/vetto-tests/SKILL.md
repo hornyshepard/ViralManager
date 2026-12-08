@@ -69,6 +69,9 @@ what it already holds is not asked again; cite a card by its id when you use it.
 | `content` | the batches: name, funnel stage, origin (vetto or team), channel, first day, organic/paid/both, budget and days for paid, the arm's link code, the pieces | `vetto_start_experiment` + `vetto_add_arm` for every paid batch (its code goes in the batch, so Vetto reads what it spent); the `vetto-studio` skill to make the pieces; `ad-creative` for ad copy |
 
 Ask, in `content`, whether the person wants Vetto's recommendations or brings their own ideas, and write it in `origin`.
+Every piece of those batches lives in Vetto as a piece with its state (`vetto_pieces` shows them): `ad-ladder` saves the
+ideas (*script written*), `vetto-studio`, `brand-design` and `character-swap` move them on (*generated*, *approved* on
+the person's words), each with its files and cost. A piece made in the chat without those skills: `vetto_new_piece`.
 
 - **Goal is downloads (an app) → `aso`.** In `goals`, when the main goal is downloads, run the `aso` skill on the
   store listing before `channels`: every paid and organic tap converts or leaks there.

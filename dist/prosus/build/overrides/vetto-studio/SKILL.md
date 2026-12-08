@@ -78,10 +78,23 @@ per video. No real person in a video, or changed, without their consent; swaps o
 or an invented person. No source song and no source watermark in anything posted. Every output is AI and labelled
 so. Nothing is posted from here: finished pieces go to the person; posting is theirs.
 
-## 4. Where the result is saved
+## 4. Where the result is saved: the piece in Vetto
 
-The job folder in your work folder; with a brand in Vetto, the cost in Vetto (`--brand`) and the verdict with
-`vetto_decide`. End every job by saying where the files are and which code they belong to.
+The job folder in your work folder. With a brand in Vetto (`--brand SLUG`), every job is also one **piece** in Vetto
+(a unit of a batch): kind, made in Claude with `vetto-studio`, links to its files (the files stay in the job folder),
+its cost and its state. `studio.py` calls Vetto itself (`scripts/vetto_piece.py`):
+
+| Step of the job | `studio.py` | With the Vetto MCP alone |
+|---|---|---|
+| Job started | `new ... --brand SLUG [--kind static\|video\|page\|carousel\|story] [--batch ID\|CODE \| --subject "..."] [--code "..."]`: *reference found* (*script written* with no reference); `--piece pc_...` works on a piece that exists | `vetto_new_piece` |
+| A paid call Vetto allowed | *sent to generation* | `vetto_piece_state` |
+| A result | its file linked, *generated*; a later round only adds its files | `vetto_piece_files`, `vetto_piece_state` |
+| Its cost | written on the piece (counted under the brand's cap, once) | `vetto_piece_cost` |
+| The person's yes | `pick JOB FILE yes --why "..." --words "their exact words"`: *approved* | `vetto_piece_state` `approved` with `words` |
+
+No brand, or no Vetto: every step prints `NOT SAVED IN VETTO: <why>. To save it: <command>`; say it, never skip it.
+`studio.py piece JOB --brand SLUG` saves a job later and replays where it got to. End every job by saying where the
+files are, which code they belong to, and the piece's state and cost (or that it is not saved, and why).
 
 ## 5. The script
 
