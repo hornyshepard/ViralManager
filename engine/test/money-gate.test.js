@@ -148,3 +148,55 @@ test('every skill script that calls a paid provider goes through the gate', () =
   const gated = f => GATE.test(fs.readFileSync(f, 'utf8')) || files.some(g => g !== f && GATE.test(fs.readFileSync(g, 'utf8')) && fs.readFileSync(g, 'utf8').includes(`./${path.basename(f)}`));
   assert.deepEqual(paid.filter(f => !gated(f)).map(f => path.relative(ROOT, f)), []);
 });
+
+// Hypit used by hand (production/hypit/packages/provider-cloudflare/src/gate.js): every Cloudflare call of the Provider
+// goes through the same helper, vetto_cost.py, against this engine. The paid call is a fake: nothing reaches Cloudflare.
+const hypitGate = await import('../../production/hypit/packages/provider-cloudflare/src/gate.js');
+const gateEnv = more => ({ PATH: process.env.PATH, HOME: dir, VETTO_URL: base, VETTO_KEYS: `feedme=${KEY}`, VETTO_COST: 'on', VETTO_BRAND: 'feedme', ...more });
+const IMAGE = { model: 'google/nano-banana-pro', input: { image_size: '2K' }, kind: 'image', need: 'need-1' };
+
+test('Hypit by hand: no brand, no key or over the cap, the Cloudflare call never runs', async () => {
+  let called = 0;
+  const call = async () => { called++; return 'artifact'; };
+  await assert.rejects(hypitGate.createGate({ env: gateEnv({ VETTO_BRAND: '' }) }).paid(IMAGE, call),
+    e => e.code === 'VETTO_SPEND_STOP' && /no brand\. Start the Hypit worker with the brand that pays/.test(e.message));
+  await assert.rejects(hypitGate.createGate({ env: gateEnv({ VETTO_BRAND: 'other-brand' }) }).paid(IMAGE, call),
+    /nothing was paid: No Vetto key for brand 'other-brand'/);
+  await assert.rejects(hypitGate.createGate({ env: gateEnv({ VETTO_URL: '' }) }).paid(IMAGE, call), /VETTO_URL is not set/);
+  fill(99.9);   // at least 99.90 of 100 USD this month (other tests' spend counts too)
+  const video = { model: 'bytedance/seedance-2.0-mini', input: { duration: 5, resolution: '720p' }, kind: 'video', need: 'shot-2' };
+  await assert.rejects(hypitGate.createGate({ env: gateEnv() }).paid(video, call),
+    /This call \(~\$0\.45\) is over what is left of the spend cap for this brand: \$0\.\d\d of \$100\.00 left this month\. Raise it in Stage → Spend\. \(brand feedme, this call ~\$0\.45\)/);
+  fill(1);      // past 100 of 100
+  await assert.rejects(hypitGate.createGate({ env: gateEnv() }).paid(IMAGE, call), /Spend cap reached for this brand: \$10\d\.\d\d of \$100\.00 this month/);
+  assert.equal(called, 0);
+  assert.deepEqual(outside('hypit:'), [], 'nothing written for calls that never ran');
+});
+
+test('Hypit by hand: the cost is written after the call, a billed failure at its estimate, a refusal not at all', async () => {
+  const gate = hypitGate.createGate({ env: gateEnv() });
+  const phases = [];
+  const report = async p => { phases.push(p); };
+  assert.equal(await gate.paid({ ...IMAGE, report }, async () => 'artifact'), 'artifact');
+  assert.deepEqual(outside('hypit: need-1'), [{ what: 'hypit: need-1 image (google/nano-banana-pro)', usd: 0.15 }]);
+  assert.match(phases.join('\n'), /Vetto: allowed for feedme, ~\$0\.15/);
+  assert.match(phases.join('\n'), /Vetto: counted ~\$0\.15 for feedme/);
+  const timeout = Object.assign(new Error('Cloudflare bytedance/seedance-2.0-mini: no answer (timed out after 600 s)'), { name: 'TimeoutError' });
+  const video = { model: 'bytedance/seedance-2.0-mini', input: { duration: 4, resolution: '480p' }, kind: 'video', need: 'shot-3' };
+  await assert.rejects(gate.paid(video, async () => { throw timeout; }), /timed out/);
+  assert.deepEqual(outside('hypit: shot-3'), [{ what: 'hypit: shot-3 video (bytedance/seedance-2.0-mini) [failed, may be billed]', usd: 0.16 }]);
+  const refused = Object.assign(new Error('Cloudflare bytedance/seedance-2.0-mini returned HTTP 400'), { billed: false });
+  await assert.rejects(gate.paid({ ...video, need: 'shot-4' }, async () => { throw refused; }), /HTTP 400/);
+  assert.deepEqual(outside('hypit: shot-4'), []);
+  assert.equal(spend.brandMonth(1).total >= 0.31, true, 'both count under the brand\'s cap');
+});
+
+test('Hypit run by the engine (HYPIT_SPEND=engine): the gate stands aside, the engine already counts the build', () => {
+  assert.equal(hypitGate.createGate({ env: { HYPIT_SPEND: 'engine' } }), null);
+  assert.match(fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8'), /HYPIT_SPEND=engine/);
+  // every Cloudflare call of the Provider passes through the gate
+  const provider = fs.readFileSync(path.join(ROOT, 'production/hypit/packages/provider-cloudflare/src/provider.js'), 'utf8');
+  assert.match(provider, /return gate\.paid\(\{ model, input, kind/);
+  assert.equal((provider.match(/await run\(context,/g) || []).length, 3, 'image, video and voice all go through run()');
+  assert.throws(() => hypitGate.estimateUsd('some/new-model', {}), /No rate for some\/new-model/);
+});

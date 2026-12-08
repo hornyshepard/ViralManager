@@ -16,6 +16,10 @@
 // call on 4 Oct 2026: engine production #1, two shots with a person in the first frame.
 // Reference images travel as data: URIs, the only form both models accept.
 //
+// Every paid call goes through Vetto's money gate when Hypit is used by hand (gate.js): the brand's cap is asked with
+// the call's estimate first, and the cost is written into Vetto after, success or failure. When the engine runs Hypit
+// (HYPIT_SPEND=engine), the engine counts it and the gate stands aside.
+//
 // The voice is not confirmed by a paid call yet (engine/lib/voice.js keeps it off until ENGINE_VOICE=on); the test that
 // confirms it is in the project README.
 import { execFile } from "node:child_process";
@@ -27,6 +31,7 @@ import { generationTypes, sealGeneratedAudioSet, sealGeneratedImageSet, sealGene
 import { SPEECH, inlineAudio, speechInput, speechSupport, tagWords, wordTimings } from "./speech.js";
 import { nanoSupport, seedanceSupport } from "./support.js";
 import { longPost } from "./post.js";
+import { createGate } from "./gate.js";
 
 export const providerModule = { name: "@feedme/provider-cloudflare", version: "1" };
 
@@ -88,11 +93,21 @@ export function createCloudflareProvider(options) {
   if (!/^[0-9a-f]{32}$/u.test(accountId)) throw new Error("Cloudflare accountId must be the 32-character account id");
   const fetcher = options.fetch ?? globalThis.fetch;
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run`;
+  const gate = options.gate === undefined ? createGate() : options.gate;
 
   // `finish(bytes, body, mediaType)` may rewrite the downloaded bytes, given Cloudflare's whole answer (the voice's word timings).
-  async function run(context, model, input, kind, timeoutMs, { needsAudio = false, finish } = {}) {
+  async function run(context, model, input, kind, timeoutMs, extra = {}) {
     const secret = context.credentials.apiToken?.secret;
     if (!secret) throw new Error("The Cloudflare API token is not available to this Endpoint");
+    if (!gate) return call(context, secret, model, input, kind, timeoutMs, extra);
+    const report = phase => context.reportProgress?.({ phase }) ?? Promise.resolve();
+    return gate.paid({ model, input, kind, need: context.need?.id, report }, () => call(context, secret, model, input, kind, timeoutMs, extra));
+  }
+
+  // A refusal before Cloudflare did any work carries `billed: false`: the gate then writes nothing. Any other failure
+  // after the request was sent (a timeout, a 5xx, an answer without media, a failed download) may have been billed.
+  const refused = e => Object.assign(e, { billed: false });
+  async function call(context, secret, model, input, kind, timeoutMs, { needsAudio = false, finish } = {}) {
     await context.reportProgress?.({ phase: `Generating with ${model} (one synchronous call, no retry)` });
     let response;
     try {
@@ -103,17 +118,19 @@ export function createCloudflareProvider(options) {
         ? await fetcher(endpoint, { method: "POST", headers, body, signal: AbortSignal.timeout(timeoutMs) })
         : await longPost(endpoint, { headers, body, timeoutMs });
     } catch (e) {
-      throw new Error(`Cloudflare ${model}: no answer (${e.name === "TimeoutError" ? `timed out after ${Math.round(timeoutMs / 1000)} s; the remote outcome is unknown and may be billed` : e.message})`);
+      const never = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(e.code ?? e.cause?.code);
+      throw Object.assign(new Error(`Cloudflare ${model}: no answer (${e.name === "TimeoutError" ? `timed out after ${Math.round(timeoutMs / 1000)} s; the remote outcome is unknown and may be billed` : e.message})`), never ? { billed: false } : {});
     }
     const text = await response.text();
     let body;
     try { body = JSON.parse(text); } catch { body = undefined; }
     const errors = (body?.errors || []).map(e => e?.message || String(e)).join("; ") || (body ? "" : text);
     if (/insufficient balance/iu.test(errors)) {
-      throw Object.assign(new Error("Cloudflare: insufficient balance on the AI Gateway. Top up before running again."), { code: "CLOUDFLARE_INSUFFICIENT_BALANCE" });
+      throw Object.assign(new Error("Cloudflare: insufficient balance on the AI Gateway. Top up before running again."), { code: "CLOUDFLARE_INSUFFICIENT_BALANCE", billed: false });
     }
     if (!response.ok || body?.success === false) {
-      throw new Error(`Cloudflare ${model} returned HTTP ${response.status}${errors ? `: ${redact(errors)}` : ""}`);
+      const e = new Error(`Cloudflare ${model} returned HTTP ${response.status}${errors ? `: ${redact(errors)}` : ""}`);
+      throw response.status >= 400 && response.status < 500 ? refused(e) : e;
     }
     const url = resultUrl(body, kind);
     // The voice may come inline (base64) instead of as a URL; Cloudflare's output schema says a URL.
