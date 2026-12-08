@@ -88,7 +88,7 @@ function decisionsToday(g, goalPieces) {
       const back = h.from && pieces.STATES.findIndex(([k]) => k === h.to) < pieces.STATES.findIndex(([k]) => k === h.from);
       if (h.to !== 'approved' && !back) continue;
       out.push({ at: h.at, about: 'piece', what: `Piece ${p.code}, ${h.label}`, piece: p.id,
-        verdict: h.to === 'approved' && !back ? 'yes' : 'veto', words: h.words || h.reason || null, by: h.by, said_in: h.said_in || null });
+        verdict: h.to === 'approved' && !back ? 'yes' : 'veto', words: h.words || h.reason || null, by: h.by, words_note: h.words_note || null, said_in: h.said_in || null });
     }
   }
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -135,7 +135,7 @@ function decisionsNow(g, goalPieces) {
   const made = g.stage_version ? String(one(`SELECT id FROM brand_stages WHERE brand_id = ? AND stage = 'goals' AND version = ?`, B(), g.stage_version)?.id ?? '') || null : null;
   return listDecisions({ limit: 200 }).filter(d => d.about !== 'piece' || d.subject?.type !== 'piece' || mine.has(String(d.subject.id)))
     .map(d => ({ at: d.at, about: d.about, what: d.what, ...(d.subject?.type === 'piece' ? { piece: d.subject.id } : {}),
-      verdict: VERDICT_OF[d.verdict] || d.verdict, words: d.words || d.reason || null, by: d.by || d.who?.name || null, written_by: d.written_by || null, words_by: d.words_by || null, said_in: d.said_in || null,
+      verdict: VERDICT_OF[d.verdict] || d.verdict, words: d.words || d.reason || null, by: d.by || d.who?.name || null, written_by: d.written_by || null, words_by: d.words_by || null, words_note: d.words_note || null, said_in: d.said_in || null,
       ...(d.undone_at ? { undone_at: d.undone_at } : {}),
       ...((d.about === 'goal' && String(d.subject?.id) === String(g.id)) || (made && d.subject?.type === 'brand_stage' && String(d.subject.id) === made) ? { made_this_goal: true } : {}) }));
 }
@@ -149,17 +149,18 @@ export const sources = { numbers: numbersNow, decisions: decisionsNow, next: nex
 function latestOf(g, p) {
   const value = p?.value ?? null;
   const to = [g.until, p?.today || g.until].sort()[0];
-  const base = { value, as_of: p?.today || null, from: g.metric === 'roas' ? goals.KINDS.roas.from : (METRICS[g.metric] || METRICS.custom).from };
+  const base = { value, note: null, as_of: p?.today || null, from: g.metric === 'roas' ? goals.KINDS.roas.from : (METRICS[g.metric] || METRICS.custom).from };
   if (value === null) return { ...base, at: null, by: null };
   if (g.metric === 'custom') {
-    const r = one('SELECT day, entered_by, entered_at FROM goal_days WHERE brand_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC LIMIT 1', B(), g.from, to);
-    return { ...base, at: r?.day || null, by: nameOf(r?.entered_by), from: 'the total so far, typed on Signal' };
+    const r = one('SELECT day, note, entered_by, entered_at FROM goal_days WHERE brand_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC LIMIT 1', B(), g.from, to);
+    return { ...base, at: r?.day || null, by: nameOf(r?.entered_by), note: r?.note || null, from: 'the total so far, typed on Signal' };
   }
   const col = METRICS[g.metric]?.col;
   if (col) {
     const r = one('SELECT COUNT(*) AS n, MAX(day) AS last FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, to);
-    const by = r.last ? nameOf(one('SELECT entered_by FROM daily_downloads WHERE brand_id = ? AND day = ?', B(), r.last)?.entered_by) : null;
-    return { ...base, at: r.last, by, days: r.n, from: `the sum of ${plural(r.n, 'day')} typed on Downloads` };
+    const lastRow = r.last ? one('SELECT entered_by, goal_note FROM daily_downloads WHERE brand_id = ? AND day = ?', B(), r.last) : null;
+    const by = nameOf(lastRow?.entered_by);
+    return { ...base, at: r.last, by, note: lastRow?.goal_note || null, days: r.n, from: `the sum of ${plural(r.n, 'day')} typed on Downloads` };
   }
   if (g.metric === 'followers') {
     const r = one('SELECT MAX(day) AS last FROM account_days WHERE brand_id = ? AND followers IS NOT NULL AND day BETWEEN ? AND ?', B(), g.from, to);
@@ -180,9 +181,10 @@ export function why(g, latest, goalPieces) {
     return `No number has come in yet for ${g.label}: it is ${latest.from}.`;
   }
   const who = latest.by ? ` by ${latest.by}` : '';
+  const noted = latest.note ? ` (note: ${latest.note})` : '';
   const when = latest.at ? ` for ${short(dayOf(latest.at))}` : '';
-  const head = g.metric === 'custom' ? `${nf(latest.value)} ${g.label} is the total typed${who} on Signal${when}`
-    : `${nf(latest.value)} ${g.label} is ${latest.from}${latest.at ? `, up to ${short(dayOf(latest.at))}` : ''}${who ? `, typed${who}` : ''}`;
+  const head = (g.metric === 'custom' ? `${nf(latest.value)} ${g.label} is the total typed${who} on Signal${when}`
+    : `${nf(latest.value)} ${g.label} is ${latest.from}${latest.at ? `, up to ${short(dayOf(latest.at))}` : ''}${who ? `, typed${who}` : ''}`) + noted;
   const base = g.baseline === null ? '' : ` (it started at ${nf(g.baseline)})`;
   const cutoff = latest.at ? dayOf(latest.at) : latest.as_of;
   const before = goalPieces.filter(p => p.posts.some(x => dayOf(x.posted_at) <= cutoff));

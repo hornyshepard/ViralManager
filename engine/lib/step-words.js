@@ -61,6 +61,7 @@ const SAY = {
   'GET /api/v1/goals/:id': 'Read a goal: its number, the decisions and the next step',
   'GET /api/v1/goal/number': 'Read the goal\'s number of a day',
   'POST /api/v1/goal/number': 'Typed the goal\'s number of a day',
+  'POST /api/v1/decisions/confirm': 'Recorded a yes to the goal, caps or way',
   'GET /api/v1/checkpoints': 'Read the checkpoints that are due',
   'POST /api/v1/checkpoints': 'Entered a post\'s numbers at a checkpoint',
   'POST /api/v1/talks': 'Talked a request through with Vetto',

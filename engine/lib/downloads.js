@@ -3,7 +3,7 @@
 // target, the days left and the downloads needed per day, counted in the brand's own day (market.timezone). The page to
 // post from (routes/posting.js) shows it, and Home can read it too. A day typed again replaces that day: the latest
 // numbers win.
-import { db, one, all, run, today } from './db.js';
+import { db, one, all, run, today, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx, getBrandContext, saveKitGroup } from './brand-kit-store.js';
 import { todayIn } from './market.js';
@@ -16,6 +16,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS daily_downloads (
   day TEXT NOT NULL, store_visits INTEGER, downloads INTEGER NOT NULL, signups INTEGER, vouchers INTEGER,
   source TEXT, note TEXT, entered_by INTEGER, entered_at TEXT DEFAULT CURRENT_TIMESTAMP,
   brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
+
+// A note on the goal's number of a day ("test value"): kept with the number, said in the goal view's why.
+addColumn('goal_days', 'note', 'TEXT');
+addColumn('daily_downloads', 'goal_note', 'TEXT');
+export const NOTE_MAX = 120;
+const noteOf = t => { const n = String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX); return n || null; };
 
 // The month's target from the kit (goal.target): counted from `from` to `until`, both days included. null when the kit
 // has no target, or its number is typed on Downloads (a daily metric) and the brand does not count downloads
@@ -69,14 +75,14 @@ export function clearGoal({ brandId = B() } = {}) {
   goals.fromKit(brandId);   // the main goal it mirrored ends (lib/goals.js)
 }
 // A goal of the brand's own (metric "custom"): the total so far, typed for today (the latest day counts).
-export function saveProgress(value, userId = null, { brandId = B(), now = new Date(), day: on = null } = {}) {
+export function saveProgress(value, userId = null, { brandId = B(), now = new Date(), day: on = null, note = null } = {}) {
   const ctx = getBrandContext(brandId), g = goalOf(ctx);
   if (!g || g.metric !== 'custom') throw new Error('Only a goal of your own is typed here; the others are read by Vetto.');
   const n = countOf(value, g.label);
   if (n === null) throw new Error(`Type ${g.unit} so far, as a whole number.`);
   const day = on || dayOf(now, ctx);
-  run(`INSERT INTO goal_days (brand_id, day, value, entered_by) VALUES (?, ?, ?, ?)
-       ON CONFLICT(brand_id, day) DO UPDATE SET value = excluded.value, entered_by = excluded.entered_by, entered_at = CURRENT_TIMESTAMP`, brandId, day, n, userId);
+  run(`INSERT INTO goal_days (brand_id, day, value, entered_by, note) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(brand_id, day) DO UPDATE SET value = excluded.value, entered_by = excluded.entered_by, note = excluded.note, entered_at = CURRENT_TIMESTAMP`, brandId, day, n, userId, noteOf(note));
   return { day, value: n };
 }
 // ---------------------------------------------------------------- the goal's number of a day, by hand
@@ -99,28 +105,28 @@ export function goalNumber({ day, brandId = B(), now = new Date() } = {}) {
   const head = { goal: { metric: g.metric, label: g.label, unit: g.unit, target: g.target, from: g.from, until: g.until }, day: d, typed: how,
     progress: progressOf(g, { brandId, today: dayOf(now, ctx), now }) };
   if (!how) return { ...head, value: null, by: null, at: null, source: null, note: `${g.label} is not typed: it is ${(METRICS[g.metric] || {}).from || 'read by Vetto'}.` };
-  const r = how === 'total' ? one('SELECT value, entered_by, entered_at FROM goal_days WHERE brand_id = ? AND day = ?', brandId, d)
-    : one(`SELECT ${METRICS[g.metric].col} AS value, source, entered_by, entered_at FROM daily_downloads WHERE brand_id = ? AND day = ?`, brandId, d);
+  const r = how === 'total' ? one('SELECT value, note, entered_by, entered_at FROM goal_days WHERE brand_id = ? AND day = ?', brandId, d)
+    : one(`SELECT ${METRICS[g.metric].col} AS value, goal_note AS note, source, entered_by, entered_at FROM daily_downloads WHERE brand_id = ? AND day = ?`, brandId, d);
   if (!r || r.value === null || r.value === undefined) return { ...head, value: null, by: null, at: null, source: null };
   // every number here is typed by a person (source "hand"); a day's count may say where they read it (App Store Connect)
-  return { ...head, value: r.value, by: nameOf(r.entered_by), at: r.entered_at, source: 'hand', ...(r.source && sourcesOf(ctx)[r.source] ? { read_in: sourcesOf(ctx)[r.source] } : {}) };
+  return { ...head, value: r.value, by: nameOf(r.entered_by), at: r.entered_at, source: 'hand', note: r.note || null, ...(r.source && sourcesOf(ctx)[r.source] ? { read_in: sourcesOf(ctx)[r.source] } : {}) };
 }
 // The goal's number of a day, typed by a person (source "hand", with their name): the day's count for a daily goal, the
 // total so far for a goal of the brand's own. A day typed again replaces that day, as on Signal.
-export function typeGoalNumber(value, userId, { day, brandId = B(), now = new Date() } = {}) {
+export function typeGoalNumber(value, userId, { day, note = null, brandId = B(), now = new Date() } = {}) {
   const ctx = getBrandContext(brandId), g = goalOf(ctx);
   if (!g) throw Object.assign(new Error('This brand has no goal yet: set one on Signal, or confirm one at the intake.'), { status: 404 });
   const d = goalDay(day, ctx, now), how = typedHow(g);
   if (!how) throw new Error(`${g.label} is not typed by hand: it is ${(METRICS[g.metric] || {}).from || 'read by Vetto'}.`);
-  if (how === 'total') saveProgress(value, userId, { brandId, now, day: d });
+  if (how === 'total') saveProgress(value, userId, { brandId, now, day: d, note });
   else {
     const col = METRICS[g.metric].col, n = countOf(value, g.label);
     if (n === null) throw new Error(`value: ${g.unit} of ${d}, as a whole number (0 if there were none).`);
     // the other numbers of the day stay; downloads cannot be empty in this table, so a day first typed for another
     // metric holds 0 downloads (a brand whose goal is not downloads never reads them)
-    run(`INSERT INTO daily_downloads (brand_id, day, downloads, ${col === 'downloads' ? '' : `${col}, `}entered_by, entered_at) VALUES (?, ?, ?, ${col === 'downloads' ? '' : '?, '}?, CURRENT_TIMESTAMP)
-      ON CONFLICT(brand_id, day) DO UPDATE SET ${col} = excluded.${col}, entered_by = excluded.entered_by, entered_at = excluded.entered_at`,
-    ...(col === 'downloads' ? [brandId, d, n, userId] : [brandId, d, 0, n, userId]));
+    run(`INSERT INTO daily_downloads (brand_id, day, downloads, ${col === 'downloads' ? '' : `${col}, `}entered_by, goal_note, entered_at) VALUES (?, ?, ?, ${col === 'downloads' ? '' : '?, '}?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(brand_id, day) DO UPDATE SET ${col} = excluded.${col}, entered_by = excluded.entered_by, goal_note = excluded.goal_note, entered_at = excluded.entered_at`,
+    ...(col === 'downloads' ? [brandId, d, n, userId, noteOf(note)] : [brandId, d, 0, n, userId, noteOf(note)]));
   }
   return goalNumber({ day: d, brandId, now });
 }

@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 59);
+    assert.equal(names.length, 60);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -251,6 +251,10 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.deepEqual([typedNumber.typed, typedNumber.value, typedNumber.source, typedNumber.goal.metric], ['day', 120, 'hand', 'downloads']);
     assert.ok(typedNumber.by, 'the person\'s name');
     assert.equal((await t('vetto_goal_number', {})).value, 120);
+    // a yes to the goal the brand has, in the person's words, through the one decision log
+    const confirmed = await t('vetto_confirm', { about: 'goal', words: 'Da, ăsta e scopul', said_by: 'person' });
+    assert.equal(confirmed.about, 'goal');
+    assert.ok((await t('vetto_decisions', { about: ['goal'] })).decisions.some(d => d.words === 'Da, ăsta e scopul' && d.words_by === 'person'));
     const read = await t('vetto_pieces', { id: np.piece.id });
     assert.equal(read.piece.history.find(h => h.to === 'approved').said_in, 'chat');
     assert.ok((await t('vetto_pieces', { batch: String(np.piece.batch.id) })).pieces.some(x => x.id === np.piece.id));

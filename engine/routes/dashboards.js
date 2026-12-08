@@ -13,6 +13,7 @@ import { html, raw, page } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { one, run } from '../lib/db.js';
 import { liveData } from '../lib/r16-data.js';
+import { brandNext } from '../lib/next.js';
 import { veilData } from '../lib/veil.js';
 import { membershipOf } from '../lib/onboarding.js';
 
@@ -57,10 +58,12 @@ ${raw(CSS.map(f => `<link rel="stylesheet" href="/static/r16/${f}?v=${V}">`).joi
 for (const [space, sp] of Object.entries(R16_SPACES)) dashboards.get(sp.path, requireUser, dashboard(space));
 
 // the live data, in the shape of the prototype's VETTO_DATA, with this person's saved layout of the space asked for
-dashboards.get('/r16/data.json', requireUser, (req, res) => {
+dashboards.get('/r16/data.json', requireUser, async (req, res) => {
   const space = R16_SPACES[req.query.space] ? req.query.space : null;
   res.set('Cache-Control', 'no-store');
-  res.json({ data: liveData({ user: req.user, brandId: membershipOf(req.user, req.session)?.brand_id ?? null }), layout: space ? readLayout(req.user, space) : null });
+  // The Hub's "one thing today" is the brand's one next step (lib/next.js brandNext), the same as every other page.
+  const nextStep = await brandNext().catch(() => null);
+  res.json({ data: { ...liveData({ user: req.user, brandId: membershipOf(req.user, req.session)?.brand_id ?? null }), nextStep }, layout: space ? readLayout(req.user, space) : null });
 });
 
 // this person's layout of one space: order, sections, sizes, pinned, vetoed, added, tab

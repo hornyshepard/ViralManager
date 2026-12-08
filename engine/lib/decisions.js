@@ -363,6 +363,7 @@ export function listDecisions({ brand = null, about = null, since = null, until 
     return {
     id: r.id, at: r.at, brand_id: r.brand_id, who: r.user_id ? { id: r.user_id, name: r.who_name || null } : null,
     written_by: written, words_by: r.words_by || null, by: byLine({ written, wordsBy: r.words_by, name: r.who_name }),
+    words_note: wordsLine({ written, wordsBy: r.words_by, name: r.who_name }),
     about: r.about, kind: r.kind, subject: { type: r.subject_type, id: r.subject_id }, what: r.what, verdict: r.verdict,
     words: r.words || null, reason: notes.get(r.id)?.why || r.reason || '', said_in: r.said_in || null, request: r.request || null,
     undone_at: notes.get(r.id)?.undone_at || null, source: r.source, origin: r.origin || null,
@@ -372,10 +373,16 @@ export function listDecisions({ brand = null, about = null, since = null, until 
 export function byLine({ written = null, wordsBy = null, name = null } = {}) {
   const who = name || 'someone';
   if (written === 'agent') {
-    const words = wordsBy === 'person' ? ', passing on the person\'s own words' : wordsBy === 'agent' ? ', in its own words' : '';
+    const words = wordsBy === 'person' ? ', passing on the person\'s own words' : wordsBy === 'agent' ? ', in its own words' : ', words not a person\'s';
     return `an agent with ${who}'s key${words}`;
   }
   return name || null;
+}
+// Whose words a row holds, said plainly where an agent wrote it and no person's words came with it: such a row is never
+// a person's yes. null when a person wrote it or an agent passed on a person's own words.
+export function wordsLine({ written = null, wordsBy = null, name = null } = {}) {
+  if (written !== 'agent' || wordsBy === 'person') return null;
+  return `words: not a person's (written by an agent with ${name || 'someone'}'s key)`;
 }
 
 // ---------------------------------------------------------------- the rows held before this log, copied in once

@@ -250,7 +250,7 @@ export function stateHistory(uid) {
     WHERE e.brand_id = ? AND e.subject_type = 'piece' AND e.subject_id = ? AND e.action = 'piece_state' ORDER BY e.id`, B(), String(uid))
     .map(r => { const p = json(r.payload, {}); const written = p.written_by || (p.said_in === 'page' ? 'person' : ['api', 'chat'].includes(p.said_in) ? 'agent' : null);
       return { at: r.at, from: p.from, to: p.to, label: stateLabel(p.to), by: decisions.byLine({ written, wordsBy: p.words_by, name: r.name }) || r.name || null,
-        written_by: written, words_by: p.words_by || null, words: p.words, reason: p.reason, said_in: p.said_in, ...(p.post ? { post: p.post } : {}) }; });
+        written_by: written, words_by: p.words_by || null, words_note: decisions.wordsLine({ written, wordsBy: p.words_by, name: r.name }), words: p.words, reason: p.reason, said_in: p.said_in, ...(p.post ? { post: p.post } : {}) }; });
 }
 
 // The board's step for a state: forward only.

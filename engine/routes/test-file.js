@@ -195,7 +195,12 @@ testFileRouter.get('/core/test', requireUser, async (req, res) => {
   // The brand's one next step (lib/next.js brandNext): the same as Now's and the MCP's, not only the next stage.
   const step = await brandNext();
   const open = String(req.query.open || '');
-  const count = st => o.stages.filter(s => s.status === st).length;
+  // A goal already confirmed decides the Goals stage, as lib/next.js reads it (nextFacts): its stage, still "proposed" or
+  // empty, is not counted as waiting, and counts as approved.
+  const confirmed = Boolean(goals.main() || goals.list().find(g => g.status === 'approved'));
+  const decided = s => confirmed && s.stage === 'goals' && s.status !== 'skipped';
+  const count = st => o.stages.filter(s => (st === 'approved' ? s.status === st || decided(s) : s.status === st && !decided(s))).length;
+  const firstOpen = o.stages.find(s => !decided(s) && s.status !== 'approved' && s.status !== 'skipped') || null;
   const body = html`${css()}${tabs(BRAND_TABS, req.path)}
     ${pageHead({ title: 'Test file', lead: 'The brand\'s way from research to content, in eight stages. Claude writes each stage in the chat; here the team reads the latest version and approves or vetoes it. A veto always says why.' })}
     ${flash(req)}
@@ -203,7 +208,7 @@ testFileRouter.get('/core/test', requireUser, async (req, res) => {
     <div class="stats">
       <div class="stat"><b>${count('approved')} of ${o.stages.length - count('skipped')}</b><span>stages approved${count('skipped') ? `, ${count('skipped')} not needed` : ''}</span></div>
       <div class="stat"><b>${count('proposed')}</b><span>waiting for a decision</span></div>
-      <div class="stat"><b>${o.next ? o.next.label : 'None'}</b><span>${o.next ? 'first stage not approved' : 'every stage approved'}</span></div>
+      <div class="stat"><b>${firstOpen ? firstOpen.label : 'None'}</b><span>${firstOpen ? 'first stage not approved' : 'every stage approved'}</span></div>
     </div>
     ${goalsTable()}
     <ol class="card tf-rows">${o.stages.map(s => stageRow(req, s, open === s.stage))}${measureRow()}</ol>

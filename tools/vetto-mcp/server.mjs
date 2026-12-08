@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.20.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.22.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -189,6 +189,10 @@ const TOOLS = [
       words: { type: 'string', description: 'What the person said in the chat, quoted exactly (e.g. "Da, aprob v3"): Vetto keeps it with the decision, as said in the chat' } } },
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/decide`, b) },
 
+  { name: 'vetto_confirm', description: 'Record the person\'s yes to what the brand already has: its current main goal, its caps or its way of working, with their own words quoted. It changes no value; it adds one yes to the decision log (vetto_decisions) with the values as they stand now. Only when the person said it in the chat; never confirm for them. Pass said_by: "person" when the words are theirs, passed on by you; without it the log says the words are not a person\'s.',
+    inputSchema: { type: 'object', required: ['about', 'words'], properties: { ...brandProp, about: { type: 'string', enum: ['goal', 'caps', 'way'] },
+      words: { type: 'string', description: 'What the person said, quoted exactly' }, said_by: { type: 'string', enum: ['person', 'agent'], description: 'person when the words are the person\'s own' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/decisions/confirm', b) },
   { name: 'vetto_decisions', description: 'The decision log: every yes and veto a person gave in the brand, in one place, newest first, from the app, this chat or the API. Each with who gave it, what it was about (a stage, a piece, a spend, a way of working, a goal, a proposal, a scan finding, a warning gone past), their own words, the reason of a no, where it was said (page, chat, api), when, and the request id of the step log (vetto_steps). A decision taken back has undone_at. Read only, free.',
     inputSchema: { type: 'object', properties: { ...brandProp, about: { type: 'array', items: { type: 'string', enum: ['stage', 'piece', 'spend', 'way', 'goal', 'proposal', 'finding', 'warning'] } },
       verdict: { type: 'array', items: { type: 'string', enum: ['yes', 'no', 'edit', 'skip'] } }, since: { type: 'string', description: 'From this day or time (ISO, e.g. 2026-12-01)' },
@@ -283,9 +287,10 @@ const TOOLS = [
     run: ({ brand, ...b }) => call(brand, 'POST', '/checkpoints', b) },
   { name: 'vetto_goal_number', description: 'The goal\'s number of a day, the same one typed on Signal. Without value: read it (who typed it, the progress). With value: type it, with the source "hand" and the person\'s name; only a number the person read or said, never guessed. A daily goal (downloads, sign-ups…) takes the day\'s count; a goal of the brand\'s own takes the total so far. A goal Vetto reads by itself (followers, taps, views) is not typed. day defaults to today; typed again, a day is replaced. Free.',
     inputSchema: { type: 'object', properties: { ...brandProp, value: { type: 'integer', description: 'The number; leave out to read' },
-      day: { type: 'string', description: 'YYYY-MM-DD, default today' } } },
-    run: ({ brand, value, day }) => (value === undefined || value === null ? call(brand, 'GET', `/goal/number${day ? `?${new URLSearchParams({ day })}` : ''}`)
-      : call(brand, 'POST', '/goal/number', { value, ...(day ? { day } : {}) })) },
+      day: { type: 'string', description: 'YYYY-MM-DD, default today' },
+      note: { type: 'string', description: 'A short note kept with the number and said in the goal view, e.g. "test value". Say it whenever the number is a test value, not a real one.' } } },
+    run: ({ brand, value, day, note }) => (value === undefined || value === null ? call(brand, 'GET', `/goal/number${day ? `?${new URLSearchParams({ day })}` : ''}`)
+      : call(brand, 'POST', '/goal/number', { value, ...(day ? { day } : {}), ...(note ? { note } : {}) })) },
 
   // ---------------------------------------------------------------- the brand scan
   { name: 'vetto_steps', description: 'What was done in a brand, newest first, from the app and from Claude: each piece of work (one Claude conversation\'s calls together, or one action in the app) with its steps in plain words, what each read and saved, what it cost and how it ended. Read only, free. Pass this_conversation: true for this chat\'s own steps.',

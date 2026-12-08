@@ -14,7 +14,7 @@
 //                                         from, its pieces with state, cost, post and numbers, money against the caps, the
 //                                         decisions with the person's words, the next step (lib/goal-view.js)
 //   GET  /api/v1/goal/number?day=         the goal's number of a day (today by default), who typed it, source "hand"
-//   POST /api/v1/goal/number              { value, day? }: typed by hand, in the same store as Signal (a daily goal's count
+//   POST /api/v1/goal/number              { value, day?, note? }: typed by hand, in the same store as Signal (a daily goal's count
 //                                         of the day, or the total so far of a goal of the brand's own; lib/downloads.js)
 //   GET  /api/v1/stages                   every stage's state and what it lacks, the first stage not done (next), the content
 //                                         money, the spend, the goals, and the brand's one next step (next_step, lib/next.js)
@@ -87,6 +87,8 @@
 //                                         it was about, their words, the reason, where it was said, when, the request id
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/questions/proposal       { answers }: the goal, caps and ways of working Vetto proposes, each with why (free)
+//   POST /api/v1/decisions/confirm        { about: goal|caps|way, words, said_by? }: a yes, in the person's words, to the brand's current
+//                                         goal, caps or way, in the decision log; no value changes
 //   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way?, words? }: the brand, its
 //                                         onboarding, its own key; the kit filled where empty, the confirmed goal, caps and
 //                                         way, each a decision with the person's words (words: required with any of them)
@@ -296,7 +298,7 @@ apiRouter.get('/api/v1/goals/:id', wrap(async (req, res) => {
 
 // The goal's number of a day, by hand (lib/downloads.js): the same store as Signal. day defaults to the brand's today.
 apiRouter.get('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.goalNumber({ day: req.query.day }))));
-apiRouter.post('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.typeGoalNumber(req.body?.value, req.member.user_id, { day: req.body?.day }))));
+apiRouter.post('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.typeGoalNumber(req.body?.value, req.member.user_id, { day: req.body?.day, note: req.body?.note }))));
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
 // next_step is the brand's one next step (lib/next.js brandNext): the same rule, and the same step, as the platform's pages.
@@ -425,6 +427,14 @@ apiRouter.get('/api/v1/decisions', wrap((req, res) => {
   const q = req.query || {};
   ok(res, { decisions: decisions.listDecisions({ brand: B(), about: listOf(q.about), since: q.since ? String(q.since) : null, until: q.until ? String(q.until) : null,
     verdict: listOf(q.verdict), subject: q.subject_type ? { type: String(q.subject_type), id: q.subject_id ?? null } : null, limit: q.limit }) });
+}));
+
+// A yes, in the person's words, to the brand's current goal, caps or way: one row in the log, no value changed.
+// { about: "goal"|"caps"|"way", words, said_by?: "person" }. An agent passing on a person's own words says said_by "person".
+apiRouter.post('/api/v1/decisions/confirm', wrap(async (req, res) => {
+  const intake = await import('../lib/intake.js');
+  const b = req.body || {};
+  ok(res, intake.confirmCurrent(B(), { about: b.about, words: b.words, said_by: b.said_by, said_in: saidIn(req), userId: req.member.user_id }));
 }));
 
 // ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)

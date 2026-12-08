@@ -174,9 +174,9 @@ linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
       const r = downloads.save({ ...old, day, downloads: b.downloads, source: old.source }, req.user.id);
       saved.downloads = r.downloads;
     }
-    if (b.goal !== undefined && String(b.goal).trim() !== '') saved.goal = downloads.saveProgress(b.goal, req.user.id).value;
+    if (b.goal !== undefined && String(b.goal).trim() !== '') saved.goal = downloads.saveProgress(b.goal, req.user.id, { note: b.note }).value;
     // a daily goal that is not downloads (sign-ups, store visits, vouchers): its count of the day, in the same place
-    if (b.daily !== undefined && String(b.daily).trim() !== '') saved.daily = downloads.typeGoalNumber(b.daily, req.user.id, { day }).value;
+    if (b.daily !== undefined && String(b.daily).trim() !== '') saved.daily = downloads.typeGoalNumber(b.daily, req.user.id, { day, note: b.note }).value;
     const accs = b.accounts && typeof b.accounts === 'object' ? b.accounts : {};
     saved.accounts = 0;
     for (const [id, v] of Object.entries(accs)) {
