@@ -19,7 +19,7 @@ cp hypit.runtime.example.json hypit.runtime.json   # then set accountId
 cp ~/Documents/blob-framework/ref/source-sheet.png assets/blob-sheet.png
 # the brand fonts (Lilita One, Onest) are copied to assets/fonts by the engine at each build
 set -a && . ../../engine/.env && set +a     # the worker needs the Cloudflare key in its environment
-hypit runtime up                           # local render browser and media tools
+VETTO_BRAND=<slug> hypit runtime up        # the brand that pays (see "Money" below); local render browser and media tools
 ```
 
 The API token is read from the environment variable `CLOUDFLARE_API_TOKEN` (the engine's `.env`). It is never written into a Hypit file.
@@ -30,10 +30,30 @@ The Provider runs inside Hypit's worker, so the token must be in the **worker's*
 hypit activity                             # Active Builds must be 0
 hypit runtime down
 set -a && . ../../engine/.env && set +a
-hypit runtime up
+VETTO_BRAND=<slug> hypit runtime up
 ```
 
 When the worker is down, the engine's next build starts it with the engine's environment, which has the token.
+
+## Money: Vetto's cap before every paid call
+
+Every paid call of the Provider (each image, clip and voice line) goes through Vetto's money gate
+(`packages/provider-cloudflare/src/gate.js`, which runs `tools/vetto-cost/vetto_cost.py`, as the skill scripts do;
+`system/COST-RECORD.md`):
+
+- Before the call, the brand's monthly cap is asked with the call's estimate. Over the cap, the call does not run and
+  the Build fails with Vetto's words ("Spend cap reached…" or "This call (~$0.45) is over what is left of the spend cap…").
+- After it, the cost is written into Vetto (`hypit: <need> <kind> (<model>)`). A call that failed after Cloudflare took
+  it (a timeout, a 5xx, a failed download) may have been billed: it is written at its estimate, marked failed.
+- The brand is `VETTO_BRAND` in the **worker's** environment, like the Cloudflare token: restart the worker to change
+  it. `VETTO_URL` and `VETTO_KEYS` (one Vetto key per brand) come from that environment or `engine/.env` of the main
+  checkout. No brand, no key, or Vetto not reachable: the call stops with the reason (`hypit logs <build-id>`).
+- `VETTO_COST=off` in the worker's environment pays without the check (the person's own choice); the costs then wait in
+  `~/.vetto/cost-pending.jsonl` for `python3 tools/vetto-cost/vetto_cost.py flush`.
+- In the Cloudflare Container only the engine runs Hypit, and it counts its builds itself: there `HYPIT_SPEND=engine`
+  (Dockerfile) keeps the gate aside. Never set it on the Mac for Hypit used by hand.
+
+The person's yes to the cost still comes first, before `hypit build`: the gate is the cap, not the yes.
 
 ## Make a video
 

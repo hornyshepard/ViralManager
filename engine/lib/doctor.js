@@ -77,6 +77,7 @@ export const ENV = [
   ['ENGINE_KB_DIR', 'optional', 'Another knowledge base folder.'],
   ['ENGINE_HYPIT_DIR', 'optional', 'The Hypit project (production/hypit).'],
   ['ENGINE_HYPIT_BIN', 'optional', 'The Hypit command, when it is not on PATH.'],
+  ['HYPIT_SPEND', 'optional', '"engine" where only the engine runs Hypit (the Container): the engine counts its builds, so the Cloudflare Provider\'s own money gate stands aside. Never on the Mac for Hypit used by hand.'],
   ['POSTING_MODE', 'optional', '"inbox" lets a finished carousel or video be sent to the TikTok inbox as a draft; "direct" posts it (and asks TikTok for video.publish). Anything else: posting is off.'],
   ['TIKTOK_AUDITED', 'optional', '"on" once TikTok has audited the app. Until then a direct post is private (only the account sees it).'],
   ['PUBLIC_MEDIA_BASE', 'optional', 'The public https address TikTok pulls slide images from when a post is sent.'],

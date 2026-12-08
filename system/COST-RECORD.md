@@ -1,7 +1,8 @@
 # One cost record
 
 Status: design of 30 Nov 2026 (task S5 of the week plan "Sistemul în ordine"); built for every path in this repository
-on 8 Dec 2026 (phase 4, part D: "the money gate closed for every paid path"). The list of paths and where each stands is
+on 8 Dec 2026 (phase 4, part D: "the money gate closed for every paid path"; Hypit used by hand closed the same day,
+after the audit). The list of paths and where each stands is
 at the end, under "Every paid path". The three paths in other repositories wait for their own PRs.
 
 ## The problem
@@ -48,7 +49,7 @@ Details every path follows:
 | 2 | **Studio** (`.agents/skills/vetto-studio/scripts/studio.py`) | `creative/studio/spend.jsonl` and each `job.json` `calls` | No | **Built.** `--brand` on paid commands (or `brand` in `job.json`, or `VETTO_BRAND`); with `--go` it asks `check` first and writes `record` in `record()`. |
 | 3 | **Video engine** (`~/Projects/vetto-video-engine`: `engine/replicate.py run`, `engine/ailook.py make/redo_shot`, `engine/cartoon.py spend()`) | `cartoon.json` `spend` per cartoon; `ailook` returns `paid` to `server.py`; `replicate.py` nothing of its own | No; `server.py` has its own per-job cap (`cap_usd`) | Copy `tools/vetto-cost/vetto_cost.py` into `engine/`. `check` where the page's yes is taken (`server.py` "Say yes to the cost first", `do_ai_video`), `record` inside `cartoon.spend()` and after each `ailook` paid step. The project picks its brand. Alina's repository: her yes first (S3). |
 | 4 | **New-person remake** (`~/Projects/new-person-remake/scripts/new_person.py`) | `<job>/manifest-calls.json` (`spent()` sums it) | No | Same helper, called by path from the main checkout (as `studio.py` reads `engine/.env`): `check` at the `--yes` gate, `record` where a call is appended to `manifest-calls.json`. Own repository: Dumitru's yes. |
-| 5 | **Hypit by hand** (`hypit` CLI, `production/hypit`) outside the engine (promo films, cartoons) | Nothing but the Cloudflare dashboard | No | No hook in the CLI. The `hypit` skill says: `vetto_cost.py check --brand … --usd <estimate>` before `hypit build`, `vetto_cost.py record` after it. When the engine runs Hypit it is path 1. |
+| 5 | **Hypit by hand** (`hypit` CLI, `production/hypit`) outside the engine (promo films, cartoons) | Nothing but the Cloudflare dashboard | Yes, since 8 Dec 2026 | **Built.** The Cloudflare Provider asks the cap before each call and writes it after (`packages/provider-cloudflare/src/gate.js`, through `vetto_cost.py`); the brand is `VETTO_BRAND` in the Hypit worker's environment. When the engine runs Hypit (the Container, `HYPIT_SPEND=engine`) it is path 1 and the gate stands aside. |
 | 6 | **vetto-creative MCP** (`~/Projects/vetto-creative/mcp/generate.mjs`, `vetto_generate`) | `~/Vetto/spend.jsonl` (`VETTO_OUT`) | Half: it already writes `/costs` after a job, but does not check before | Add `POST /spend/check {usd}` at the yes step, before the provider call. Another session is building it: after that session is done. |
 
 The Claude chat itself (Vetto MCP: `vetto_spend_check`, then `vetto_cost`) already follows the rule.
@@ -93,10 +94,17 @@ no connection) counts nothing. Test: `engine/test/money-gate.test.js`.
 | Skill: `vetto-studio` `studio.py --go` (image, video, swap) | Cloudflare, Replicate | `vetto_cost.check` | `vetto_cost.after` | Cloudflare failures and lost downloads now written; was only Kling |
 | Skill: `character-swap` (`swap_frame.py`, `replace_video.py`, `grok_edit.py`, `aleph_edit.py`) | Cloudflare | none: now `vetto_cost.paid` (`_gate.py`), `--brand` required | was none: now written | now written |
 | Skill: `ad-ladder` trend study (`study.mjs` through `sc.mjs`) | treg | none: now `vetto_cost.py check --usd <cap>`, `--brand` required | was a local file only: now written | treg bills failed calls too: written, marked failed |
+| Hypit by hand (`hypit build` on the Mac: `production/hypit/packages/provider-cloudflare/src/provider.js`, every image, video and voice call) | Cloudflare | none: now `gate.js` runs `vetto_cost.py check` before each call with its estimate (Nano Banana Pro 0.15, 4K 0.30; Seedance per second at its resolution; voice per character). No `VETTO_BRAND`, no key, no Vetto: the call stops and the Build fails with the reason | was none: now `vetto_cost.py record`, `hypit: <need> <kind> (<model>)` | a timeout, a 5xx, an answer without media, a failed download: written at its estimate, marked failed; an HTTP 4xx or no connection: nothing |
 | Skill: `brand-design` (aesthetic-lab) | Cloudflare | through `studio.py --brand --go` only | same | same |
 | Dev scripts `engine/scripts/kb-eval/` | Anthropic, Cloudflare | none | none | none: a dev tool with no brand, left out on purpose |
 
-Outside this repository (a later PR each, with their owner's yes):
+Hypit run by the engine (the Container) is the engine's productions row above: `HYPIT_SPEND=engine` (Dockerfile) keeps
+the Provider's gate aside there, so a build is never counted twice. Never set it on the Mac for Hypit used by hand. A
+local engine copy on the Mac that builds through Hypit must start its worker with `HYPIT_SPEND=engine` (else the gate
+asks for a brand). With `concurrency` above 1 in the Hypit profile, two calls may be checked at once and pass the cap
+together by one call; the default is 1.
+
+What is left, outside this repository (a later PR each, with their owner's yes):
 - `~/Projects/vetto-creative/mcp/generate.mjs` (`vetto_generate`): writes `/costs` after a job, but does not ask
   `/spend/check` before, and a failed job is not written.
 - `~/Projects/new-person-remake/scripts/new_person.py`: no check, no record in Vetto (its own `manifest-calls.json`).

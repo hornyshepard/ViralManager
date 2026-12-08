@@ -75,7 +75,10 @@ RUN cd production/hypit && sed 's/ACCOUNT_ID/00000000000000000000000000000000/' 
  && hypit runtime use hypit.runtime.json && hypit runtime up && hypit runtime down \
  && rm -rf hypit.runtime.json .hypit
 
+# HYPIT_SPEND=engine: here only the engine runs Hypit, and it asks the brand's cap and counts every build itself, so the
+# Cloudflare Provider's own money gate (production/hypit/packages/provider-cloudflare/src/gate.js) stands aside.
 ENV NODE_ENV=production \
+    HYPIT_SPEND=engine \
     PORT=8787 \
     ENGINE_DATA_DIR=/data \
     ENGINE_TUNNEL=off \
