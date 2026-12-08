@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 58);
+    assert.equal(names.length, 59);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -224,10 +224,18 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     // a piece made in this chat (phase 4, part A): saved in a new batch, moved, its files and its cost, then read back
     const acct = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'MCP pieces', 'tiktok', 'mcppieces')`).lastInsertRowid);
     const np = await t('vetto_new_piece', { kind: 'carousel', made_in: 'claude', made_with: 'brand-design', subject: 'Pizza night', account: String(acct), script: 'Slide 1: two pizzas', skill: 'vetto-studio' });
-    assert.deepEqual([np.piece.code, np.piece.state], ['P1', 'script_written']);
+    assert.deepEqual([np.piece.code, np.piece.state], ['Pizza night #1', 'script_written'], 'a piece is named after its batch');
     assert.equal((await t('vetto_piece_state', { id: np.piece.id, state: 'generated' })).piece.state_label, 'generated');
-    const ap = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'Yes, that one' });
+    // only a person approves: the agent's own approve is a proposal, the piece stays generated
+    const pr = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'The checker passed it' });
+    assert.deepEqual([pr.proposed, pr.piece.state, pr.piece.proposal.words], [true, 'generated', 'The checker passed it']);
+    const ap = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'Yes, that one', said_by: 'person' });
     assert.equal(ap.piece.state, 'approved');
+    // its batch belongs to a goal (the main one by default); vetto_batches lists them and moves one
+    const bl = await t('vetto_batches', {});
+    const itsBatch = bl.batches.find(x => x.id === np.piece.batch.id);
+    assert.ok(itsBatch, 'the piece\'s batch is listed');
+    assert.equal(itsBatch.goal?.id ?? null, np.piece.batch.goal?.id ?? null, 'the batch and its piece name the same goal');
     assert.equal((await t('vetto_piece_files', { id: np.piece.id, files: [{ url: 'https://www.figma.com/design/x/Pizza', role: 'final' }] })).piece.files.length, 1);
     assert.equal((await t('vetto_piece_cost', { id: np.piece.id, what: 'Three slides', provider: 'cloudflare', usd: 0.12 })).piece.cost_usd, 0.12);
     // its post, as social-mcp records it after it went out (phase 4, part C)

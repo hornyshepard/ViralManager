@@ -378,7 +378,7 @@ variation the person keeps becomes a piece, *script written*: `vetto_new_piece` 
 (`batch`: its id or code from `vetto_pieces` or `ad-ladder`; a new one with `subject`), and its copy as `script`
 (the idea's code on the first line when it has one). Generated images and their cost go through `vetto-studio`
 (`studio.py new ... --brand SLUG --piece pc_...`), so the picture, its state and its cost land on the same piece.
-The person's yes on a concept: `vetto_piece_state` `approved` with their words. Without the MCP:
+The person's yes on a concept: `vetto_piece_state` `approved` with their words and `said_by: "person"` (only a person approves; without it the approval is only proposed). Without the MCP:
 `python3 tools/vetto-cost/vetto_piece.py new --brand SLUG --kind static --made-with ad-creative --batch CODE --script @concept.md`.
 No brand in Vetto, or no way to reach it: say plainly that the concepts are not saved in Vetto, and give that command.
 

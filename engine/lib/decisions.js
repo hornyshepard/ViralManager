@@ -12,7 +12,7 @@
 //   format when they are known. The posts with numbers, ranked by share rate, are the results.
 // teamChoices() is the short text the prompts get, as preference and never as a rule; learning() is the Brand brain's
 // "What we're learning"; proposals.suggest() turns it into rule changes a person can use or dismiss.
-import { db as logDb, one, all, run, json } from './db.js';
+import { db as logDb, one, all, run, json, addColumn } from './db.js';
 import * as steps from './steps.js';
 import { B } from './brand-context.js';
 import { postFormatStats, FORMAT_KIND } from './learnings.js';
@@ -235,6 +235,15 @@ CREATE TRIGGER IF NOT EXISTS decision_log_no_delete BEFORE DELETE ON decision_lo
   BEGIN SELECT RAISE(ABORT, 'decision_log is append-only'); END;
 `);
 
+// Who wrote a decision and whose words it keeps (the team's decision after the audit of 8 Dec 2026: only a person
+// approves). written_by: 'person', in the app, or 'agent', through the API or the MCP with a person's key (user_id is
+// the key's owner then); words_by: 'person' when the words are a person's, quoted (in the app, or passed on by an agent
+// marked as said by the person), 'agent' when they are the agent's own (a checker's reason, say). Rows written before
+// keep NULL and are read from where they were said (WRITER_OF_SAID).
+addColumn('decision_log', 'written_by', 'TEXT');
+addColumn('decision_log', 'words_by', 'TEXT');
+export const WRITERS = ['person', 'agent'];
+const WRITER_OF_SAID = { page: 'person', chat: 'agent', api: 'agent' };
 export const ABOUT = ['stage', 'piece', 'spend', 'way', 'goal', 'proposal', 'finding', 'warning'];
 export const DECISION_VERDICTS = ['yes', 'no', 'edit', 'skip'];
 export const SAID_IN = ['page', 'chat', 'api'];
@@ -266,7 +275,7 @@ export function tasteOrigin(id, brandId = null) {
 // tasteId, at, brandId }. said_in and request default to the request's own (the step log). Returns the row's id; the
 // same origin twice gives the first row's id. Never throws: a problem in the log never breaks the person's action.
 export function record({ about, kind = '', subject = null, what = '', verdict, words = null, reason = '', userId = null, said_in = null,
-  request = null, origin = null, tasteId = null, parentId = null, at = null, brandId = null, source = 'live' } = {}) {
+  request = null, origin = null, tasteId = null, parentId = null, at = null, brandId = null, source = 'live', writtenBy = null, wordsBy = null } = {}) {
   try {
     if (![...DECISION_VERDICTS, ...NOTE_VERDICTS].includes(verdict)) throw new Error(`verdict: one of ${DECISION_VERDICTS.join(', ')}`);
     if (!NOTE_VERDICTS.includes(verdict) && !ABOUT.includes(about)) throw new Error(`about: one of ${ABOUT.join(', ')}`);
@@ -278,12 +287,14 @@ export function record({ about, kind = '', subject = null, what = '', verdict, w
     const where = SAID_IN.includes(said_in) ? said_in : (step && Number(step.brand_id) === brand ? SAID_OF_SOURCE[step.source] || null : null);
     const req = request ? String(request).slice(0, 64) : (step && Number(step.brand_id) === brand ? step.request : null);
     const w = clip(words, WORDS_MAX) || null;
+    const writer = WRITERS.includes(writtenBy) ? writtenBy : (source === 'migrated' ? null : WRITER_OF_SAID[where] || null);
+    const wordsOf = w || reason ? (WRITERS.includes(wordsBy) ? wordsBy : writer === 'person' ? 'person' : null) : null;
     const r = run(`INSERT OR IGNORE INTO decision_log (brand_id, about, kind, subject_type, subject_id, what, verdict, words, reason, user_id, said_in, request,
-      parent_id, taste_id, origin, source, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
+      parent_id, taste_id, origin, source, written_by, words_by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
       brand, about || 'proposal', clip(kind, 60), clip(subject?.type, 60), subject?.id === null || subject?.id === undefined ? '' : String(subject.id).slice(0, 120),
       clip(what, WHAT_MAX), verdict, w, clip(reason, WORDS_MAX), userId === null || userId === undefined ? null : Number(userId), where, req,
       parentId === null || parentId === undefined ? null : Number(parentId), tasteId === null || tasteId === undefined ? null : Number(tasteId),
-      origin ? String(origin).slice(0, 160) : null, source === 'migrated' ? 'migrated' : 'live', at ? isoAt(at) : null);
+      origin ? String(origin).slice(0, 160) : null, source === 'migrated' ? 'migrated' : 'live', writer, wordsOf, at ? isoAt(at) : null);
     if (r.changes) return Number(r.lastInsertRowid);
     return origin ? one('SELECT id FROM decision_log WHERE brand_id = ? AND origin = ?', brand, String(origin).slice(0, 160))?.id ?? null : null;
   } catch (e) {
@@ -347,12 +358,24 @@ export function listDecisions({ brand = null, about = null, since = null, until 
       else e.undone_at = x.at;
     }
   }
-  return rows.map(r => ({
+  return rows.map(r => {
+    const written = r.written_by || WRITER_OF_SAID[r.said_in] || null;
+    return {
     id: r.id, at: r.at, brand_id: r.brand_id, who: r.user_id ? { id: r.user_id, name: r.who_name || null } : null,
+    written_by: written, words_by: r.words_by || null, by: byLine({ written, wordsBy: r.words_by, name: r.who_name }),
     about: r.about, kind: r.kind, subject: { type: r.subject_type, id: r.subject_id }, what: r.what, verdict: r.verdict,
     words: r.words || null, reason: notes.get(r.id)?.why || r.reason || '', said_in: r.said_in || null, request: r.request || null,
     undone_at: notes.get(r.id)?.undone_at || null, source: r.source, origin: r.origin || null,
-  }));
+  }; });
+}
+// Who wrote a decision, in words, for the log's readers: "<name>"; "an agent with <name>'s key, in <name>'s words"…
+export function byLine({ written = null, wordsBy = null, name = null } = {}) {
+  const who = name || 'someone';
+  if (written === 'agent') {
+    const words = wordsBy === 'person' ? ', passing on the person\'s own words' : wordsBy === 'agent' ? ', in its own words' : '';
+    return `an agent with ${who}'s key${words}`;
+  }
+  return name || null;
 }
 
 // ---------------------------------------------------------------- the rows held before this log, copied in once

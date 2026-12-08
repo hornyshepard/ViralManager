@@ -59,8 +59,15 @@ test('pieces, numbers, money, decisions: the view explains the latest number', a
   assert.equal(made.ok, true, made.error);
   piece = made.piece;
   await api(`/pieces/${piece.id}/costs`, { method: 'POST', body: { usd: 0.36, what: 'Seedance 4 s', provider: 'cloudflare' } });
-  const yes = await api(`/pieces/${piece.id}/state`, { method: 'POST', body: { state: 'approved', words: 'Da, e bun, postează-l' } });
+  // only a person approves (8 Dec 2026): through the API, approved without the person's words marked is a proposal
+  const proposed = await api(`/pieces/${piece.id}/state`, { method: 'POST', body: { state: 'approved', words: 'The checker says it is ready' } });
+  assert.equal(proposed.proposed, true, proposed.error);
+  assert.equal(proposed.piece.state, piece.state, 'the piece stays where it was');
+  assert.equal(proposed.piece.proposal.words, 'The checker says it is ready');
+  const yes = await api(`/pieces/${piece.id}/state`, { method: 'POST', body: { state: 'approved', words: 'Da, e bun, postează-l', said_by: 'person' } });
   assert.equal(yes.piece.state, 'approved', yes.error);
+  assert.equal(yes.piece.proposal, null, 'the person\'s yes answers the proposal');
+  assert.deepEqual(yes.piece.batch.goal, { id: goal.id, name: goal.name }, 'a new batch is for the main goal');
   const post = await api(`/pieces/${piece.id}/post`, { method: 'POST', body: { url: 'https://www.instagram.com/reel/DBicaView1/', source: 'hand' } });
   assert.equal(post.ok, true, post.error);
   const prod = one('SELECT production_id FROM piece_posts WHERE brand_id = 1 AND piece = ?', piece.id).production_id;
@@ -96,9 +103,10 @@ test('a stage veto is in the decisions with its words', async () => {
   assert.deepEqual([d.what, d.verdict, d.words], ['Research v1', 'veto', 'Prea general, vreau cartierul']);
 });
 
-test('a piece made before the goal started is not one of its pieces', async () => {
+test('a piece counts for its batch\'s goal only: a goal running at the same time does not share it', async () => {
   const later = goals.add({ name: 'Reviews', metric: 'Google reviews', baseline: 5, target: 30, from: '2030-01-01', by: '2030-03-07' });
   assert.deepEqual((await goalView.view(later.id)).pieces, []);
+  assert.match((await goalView.view(later.id)).pieces_rule, /A batch belongs to one goal/);
   assert.match((await goalView.view(later.id)).why, /only the main goal's own number is typed on Signal/);
   goals.end(later.id);
 });

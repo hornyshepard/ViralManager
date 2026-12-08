@@ -93,7 +93,7 @@ are; Vetto keeps the link.
 | A paid call that Vetto allowed | moves it to *sent to generation* | `vetto_piece_state` `sent_to_generation` |
 | A result | links the file and moves it to *generated*; a later round only adds its files | `vetto_piece_files`, then `vetto_piece_state` `generated` |
 | Its cost | written on the piece (it still counts under the brand's cap, once) | `vetto_piece_cost` (not also `vetto_cost`) |
-| The person's yes | `studio.py pick JOB FILE yes --why "..." --words "their exact words"`: *approved*, with their words | `vetto_piece_state` `approved` with `words`, only their own |
+| The person's yes | `studio.py pick JOB FILE yes --why "..." --words "their exact words"`: *approved*, with their words | `vetto_piece_state` `approved` with `words`, only their own, and `said_by: "person"` (without it Vetto keeps only a proposal: only a person approves) |
 | A route with no `studio.py` step (a page, hypit, the video engine) | `python3 tools/vetto-cost/vetto_piece.py new\|state\|files` | the same MCP tools |
 
 Keep the idea's code from `ad-ladder` on the piece (`--code`, or the first line of its `script`) and give the batch

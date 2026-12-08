@@ -43,7 +43,7 @@ const page = (u, body) => fetch(base + u, body ? { method: 'POST', redirect: 'ma
 const approvedPiece = async subject => {
   const made = await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', made_with: 'vetto-studio', subject, script: `Hook: ${subject}` } });
   assert.equal(made.ok, true, made.error);
-  assert.equal((await api(`/pieces/${made.piece.id}/state`, { method: 'POST', body: { state: 'approved', words: 'Yes' } })).piece.state, 'approved');
+  assert.equal((await api(`/pieces/${made.piece.id}/state`, { method: 'POST', body: { state: 'approved', words: 'Yes', said_by: 'person' } })).piece.state, 'approved');
   return made.piece;
 };
 const ago = h => new Date(Date.now() - h * H).toISOString();

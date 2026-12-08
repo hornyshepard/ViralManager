@@ -44,7 +44,7 @@ test('a brand with no account: a piece is saved and approved; posted asks for th
   assert.equal(p.batch.account, null, 'the brand\'s own batch: no account invented');
   assert.equal(one('SELECT account_id FROM board_batches WHERE id = ? AND brand_id = 1', p.batch.id).account_id, 0);
   for (const state of ['sent_to_generation', 'generated']) assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state } })).piece.state, state);
-  assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', chat: true, body: { state: 'approved', words: 'Yes, post it tomorrow' } })).piece.state, 'approved');
+  assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', chat: true, body: { state: 'approved', words: 'Yes, post it tomorrow', said_by: 'person' } })).piece.state, 'approved');
 
   // posting needs the account it went out on: with none, Vetto says so and nothing changes
   const refused = await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'posted', post: 'https://www.tiktok.com/@cafebica/video/7400000000000000009' } });
@@ -77,7 +77,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
   assert.equal(made.ok, true, made.error);
   const p = made.piece;
   assert.match(p.id, /^pc_[0-9a-f]{12}$/);
-  assert.equal(p.code, 'P1');
+  assert.equal(p.code, 'Rainy day pasta #1', 'a piece is named after its batch, plus its number');
   assert.deepEqual([p.batch.subject, p.batch.code, p.batch.account], ['Rainy day pasta', 'rain-1', 'Pieces test']);
   assert.deepEqual([p.kind, p.made_in, p.made_with, p.state, p.state_label, p.board_status], ['video', 'claude', 'vetto-studio', 'script_written', 'script written', 'scripted']);
   assert.equal(p.files[0].name, 'rain.mp4', 'a Mac path is kept as a link');
@@ -85,7 +85,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
 
   // a second piece in the same batch, by its code
   const two = await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'figma', batch: 'rain-1', reference: 'https://www.tiktok.com/@a/video/1' } });
-  assert.deepEqual([two.piece.code, two.piece.state, two.piece.batch.id], ['P2', 'reference_found', p.batch.id]);
+  assert.deepEqual([two.piece.code, two.piece.state, two.piece.batch.id], ['Rainy day pasta #2', 'reference_found', p.batch.id]);
 
   // the states, forward; approved keeps the person's words; a step back keeps the reason
   assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'sent_to_generation' } })).piece.state, 'sent_to_generation');
@@ -93,7 +93,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
   const noWords = await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'approved' } });
   assert.equal(noWords.status, 400);
   assert.match(noWords.error, /words/);
-  const yes = await api(`/pieces/${p.id}/state`, { method: 'POST', chat: true, body: { state: 'approved', words: 'Da, asta e, postăm mâine.' } });
+  const yes = await api(`/pieces/${p.id}/state`, { method: 'POST', chat: true, body: { state: 'approved', words: 'Da, asta e, postăm mâine.', said_by: 'person' } });
   assert.equal(yes.piece.state_label, 'approved');
   const noReason = await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'generated' } });
   assert.equal(noReason.status, 400, 'a step back is a no and says why');
@@ -109,7 +109,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
   assert.equal(c.piece.cost_usd, 0.72);
   const cost = one('SELECT * FROM outside_costs WHERE id = ? AND brand_id = 1', c.cost.id);
   assert.equal(cost.piece, p.id);
-  assert.match(cost.what, /^P1 · Seedance/);
+  assert.match(cost.what, /^Rainy day pasta #1 · Seedance/);
 
   // one piece: the whole history, with who, where and the words
   const one1 = (await api(`/pieces/${p.id}`)).piece;
@@ -122,7 +122,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
 
   // the list: by batch and by state
   const listed = await api(`/pieces?batch=rain-1`);
-  assert.deepEqual(listed.pieces.map(x => x.code), ['P1', 'P2']);
+  assert.deepEqual(listed.pieces.map(x => x.code), ['Rainy day pasta #1', 'Rainy day pasta #2']);
   assert.equal(listed.states.length, 10);
   assert.deepEqual((await api('/pieces?state=reference_found')).pieces.map(x => x.id), [two.piece.id]);
 
@@ -136,7 +136,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
 });
 
 test('posted with its link: the post goes on the piece and into Numbers', async () => {
-  const p = (await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'engine', subject: 'Posted pasta', account: String(account), state: 'approved', words: 'yes' } })).piece;
+  const p = (await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'engine', subject: 'Posted pasta', account: String(account), state: 'approved', words: 'yes', said_by: 'person' } })).piece;
   const bad = await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'posted', post: 'https://example.com/x' } });
   assert.equal(bad.status, 400);
   const r = await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'posted', post: 'https://www.tiktok.com/@piecestest/video/7400000000000000001' } });
@@ -153,7 +153,7 @@ test('the rules: viewers read, a batch must exist, a brand with several accounts
   assert.equal((await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', batch: 'nope', script: 'x' } })).status, 404);
   assert.match((await api('/pieces', { method: 'POST', body: { kind: 'gif', made_in: 'claude', subject: 'x' } })).error, /kind/);
   run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'Second', 'instagram', 'second')`);
-  const loose = (await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'x', script: 'y', state: 'approved', words: 'ok' } })).piece;
+  const loose = (await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'x', script: 'y', state: 'approved', words: 'ok', said_by: 'person' } })).piece;
   const which = await api(`/pieces/${loose.id}/state`, { method: 'POST', body: { state: 'posted' } });
   assert.equal(which.status, 409);
   assert.match(which.error, /send account, one of @piecestest, @second/, 'a brand on several accounts names the one it posted on');
@@ -176,7 +176,7 @@ test('the board shows a piece\'s state and its cost; a card that is no piece sho
 
 // Proof of phase 4, gap 1: a cost recorded at $0 shows "$0"; a piece with no cost recorded shows none.
 test('the board tells a $0 cost from no cost at all', async () => {
-  const two = (await api('/pieces?batch=rain-1')).pieces.find(x => x.code === 'P2');
+  const two = (await api('/pieces?batch=rain-1')).pieces.find(x => x.code === 'Rainy day pasta #2');
   const unitOf = async () => {
     const data = await (await fetch(`${base}/batches/api`, { headers: { cookie } })).json();
     return data.batches.find(x => x.id === two.batch.id).units.find(x => x.n === 2);

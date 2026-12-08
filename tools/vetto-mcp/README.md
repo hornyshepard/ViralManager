@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.19.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.20.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -102,7 +102,8 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
 | `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment. `vetto_scoreboard` with `goal` (an id or "main"): that goal's transparency view, the same as its page in Vetto (the latest number and where it came from, its pieces with their numbers, money against the caps, decisions with the person's words, the next step) |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
-| `vetto_pieces` | the brand's pieces with their state, files and cost; `id` for one piece with every change of state and its costs (free) |
+| `vetto_batches` | the brand's batches with their name, level and the goal each is for; `id` and `goal` move a batch to another goal (free) |
+| `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
 | `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as Signal |
@@ -115,9 +116,10 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 
 | Tool | API | Sends | Answers |
 |---|---|---|---|
-| `vetto_pieces` | `GET /api/v1/pieces` (`?batch`, `?state`, `?made_in`, `?limit`); `GET /api/v1/pieces/:id` | | `pieces` (or `piece` with `history` and `cost_rows`), `states` |
-| `vetto_new_piece` | `POST /api/v1/pieces` | `kind`, `made_in`, `made_with?`, `batch?` or `subject` (+ `account?`, `level?`, `batch_code?`), `script?`, `reference?`, `files?`, `state?`, `words?` | `piece` |
-| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `post?`, `account?` | `piece`, and `numbers` when a post link was given |
+| `vetto_batches` | `GET /api/v1/batches` (`?goal`, `?limit`); `POST /api/v1/batches/:id` | `goal` (with `id`) | `batches`, or `batch` |
+| `vetto_pieces` | `GET /api/v1/pieces` (`?batch`, `?state`, `?made_in`, `?goal`, `?limit`); `GET /api/v1/pieces/:id` | | `pieces` (or `piece` with `history` and `cost_rows`), `states` |
+| `vetto_new_piece` | `POST /api/v1/pieces` | `kind`, `made_in`, `made_with?`, `batch?` or `subject` (+ `account?`, `level?`, `batch_code?`, `goal?`), `script?`, `reference?`, `files?`, `state?`, `words?`, `said_by?` | `piece` (`proposed: true` when an approval was only proposed) |
+| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `said_by?`, `post?`, `account?` | `piece`, and `numbers` when a post link was given; `proposed: true` and `note` when an approval was only proposed (only a person approves: `said_by: "person"` with their quoted words) |
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
 | `vetto_piece_post` | `POST /api/v1/pieces/:id/post` | `platform`, `account`, `url` (or `post_id`), `posted_at?`, `job_id?`, `source?` | `piece`, `post`, `moved`, `measurement`, and `numbers` for a TikTok/Instagram post (`already: true` when the job or link was recorded before) |

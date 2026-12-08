@@ -1,7 +1,7 @@
 // The batch board (27 Oct 2026): the team's own artifact "FeedMe batch board" (claude.ai, Alina and Dumitru, 26 Oct),
 // brought into Vetto as a tab of Ideas, with the same structure. One tab per account, plus a weekly calendar.
 // - A batch is one subject at one level of the funnel (TOFU, MOFU, BOFU), with an angle, made as three units. Its
-//   letter names the units: P1, P2, P3. It belongs to one account (lib/social-accounts.js, the Accounts of Posting).
+//   name names the units: "Subject #1", "#2", "#3" (batchName). It belongs to one account (lib/social-accounts.js, the Accounts of Posting).
 // - A unit has a type (why it is made), a format (the form it ships in), a tactic (Meme, UGC, Offer…), a reference (a
 //   link, a Radar save or a file), the script adapted to the account and its level, the final content (the posted link
 //   or a file), an owner (Alina or Dumitru) and a status: Idea, Scripted, Made, Posted (with the day it was posted).
@@ -183,12 +183,63 @@ export function accounts() {
 }
 export const people = users;
 
+// ---------------------------------------------------------------- a batch's goal (8 Dec 2026, VETTO.md section 5)
+// Brand → Goal → … → Batch → Piece: a batch belongs to one goal, and its pieces count for that goal only (the goal view,
+// lib/goal-view.js). A new batch takes the goal it is given, else the brand's main goal; a batch made before batches had
+// a goal takes the main goal the first time pieces are read (fillGoals), so nothing made before is lost to a goal.
+addColumn('board_batches', 'goal_id', 'INTEGER');
+const hasGoals = () => Boolean(one(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'goals'`));
+export const mainGoalId = () => (hasGoals()
+  ? one(`SELECT id FROM goals WHERE brand_id = ? AND main = 1 AND status = 'approved' ORDER BY id DESC LIMIT 1`, B())?.id ?? null : null);
+// The goal a batch is for: the one named (its id), which must be a goal of the brand that has not ended; none named, the
+// main goal (null when the brand has none yet).
+export function goalFor(v) {
+  if (v === null || v === undefined || v === '') return mainGoalId();
+  const g = hasGoals() ? one(`SELECT id, status FROM goals WHERE id = ? AND brand_id = ?`, Number(v) || 0, B()) : null;
+  if (!g || g.status === 'ended') {
+    const live = hasGoals() ? all(`SELECT id, name FROM goals WHERE brand_id = ? AND status = 'approved' ORDER BY main DESC, id`, B()) : [];
+    throw Object.assign(new Error(`goal: no goal ${String(v).slice(0, 20)} in this brand${g ? ' that is still running' : ''}. ${live.length ? `Its goals: ${live.map(x => `${x.id} (${x.name})`).join(', ')}.` : 'It has no goal yet.'}`), { status: 400 });
+  }
+  return g.id;
+}
+export function fillGoals() {
+  const m = mainGoalId();
+  if (m) run('UPDATE board_batches SET goal_id = ? WHERE brand_id = ? AND goal_id IS NULL', m, B());
+}
+// A batch moved to another goal: its pieces count for that goal from now on.
+export function setGoal(id, goal) {
+  const b = get(id);
+  if (!b) throw Object.assign(new Error(`No batch ${String(id).slice(0, 20)} in this brand.`), { status: 404 });
+  const goalId = goalFor(goal);
+  run('UPDATE board_batches SET goal_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', goalId, b.id, B());
+  return get(b.id);
+}
+export const goalOf = b => (b?.goal_id && hasGoals() ? one('SELECT id, name, status, main FROM goals WHERE id = ? AND brand_id = ?', b.goal_id, B()) || null : null);
+
+// ---------------------------------------------------------------- a batch's name, and its pieces' names
+// A piece is named after its batch: the batch's name and the piece's number, "Ce mâncăm? #2" (the team, 8 Dec 2026: the
+// batch letters, P1 or PB1, were too complicated for the people using it). The batch's name is its subject; an old batch
+// with no subject keeps its code (P4 on the first brand), so its history reads the same; a batch with neither is "Batch 9 Dec",
+// after the day it was made. The level (TOFU, MOFU, BOFU) stays a label of its own. The letter column is kept, unused.
+const NAME_MAX = 60;
+const dayName = s => {
+  const t = Date.parse(String(s || '').includes('T') ? s : `${String(s || '').replace(' ', 'T')}Z`);
+  return Number.isNaN(t) ? '' : new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+};
+export function batchName(b) {
+  const own = line(b?.subject, MAX.subject) || line(b?.code ?? b?.batch_code, MAX.subject);
+  if (own) return own.length > NAME_MAX ? `${own.slice(0, NAME_MAX - 1).trimEnd()}…` : own;
+  const day = dayName(b?.created_at ?? b?.batch_created_at);
+  return day ? `Batch ${day}` : 'Batch';
+}
+export const pieceCode = (b, n) => `${batchName(b)} #${n}`;
+
 // ---------------------------------------------------------------- batches
 // A batch's videos still on it, in their order (P1, P2, P3, P4...).
 function shape(b) {
   if (!b) return null;
   const units = all('SELECT * FROM board_units WHERE batch_id = ? AND brand_id = ? AND removed_at IS NULL ORDER BY n', b.id, B())
-    .map(u => ({ ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: `${b.letter || '?'}${u.n}` }));
+    .map(u => ({ ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: pieceCode(b, u.n) }));
   return { ...b, units };
 }
 export const get = (id, { deleted = false } = {}) => shape(one(`SELECT * FROM board_batches WHERE id = ? AND brand_id = ? ${deleted ? '' : 'AND deleted_at IS NULL'}`, Number(id) || 0, B()));
@@ -209,7 +260,7 @@ export function create(accountId, userId) {
   if (!a || a.archived_at) throw new Error('Pick an account first.');
   const L = LEVELS.TOFU;
   return tx(() => {
-    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, created_by) VALUES (?, ?, ?, ?, ?)', B(), a.id, L.letter, 'TOFU', userId || null).lastInsertRowid);
+    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, created_by, goal_id) VALUES (?, ?, ?, ?, ?, ?)', B(), a.id, L.letter, 'TOFU', userId || null, goalFor(null)).lastInsertRowid);
     UNITS.forEach((n, i) => run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?, ?)', B(), id, n, L.tactics[i], suggested(L.tactics[i]), FIRST_FORMAT));
     return id;
   });
@@ -313,17 +364,18 @@ function cleanPrep(v) {
 
 // A new batch from the board's two steps: its level, subject and angle, and one unit per tactic (1 to UNITS_NEW). A
 // tactic the level does not have joins the list; each unit starts with its tactic's type, as a short video.
-export function createBatch(accountId, { level, subject, angle, tactics: ts } = {}, userId = null) {
+export function createBatch(accountId, { level, subject, angle, tactics: ts, goal = null } = {}, userId = null) {
   const a = social.get(accountId);
   if (!a || a.archived_at) throw new Error('Pick an account first.');
   const lv = LEVELS[level] ? level : 'TOFU';
   const name = line(subject, MAX.subject);
   if (!name) throw new Error('Type the subject first.');
   const list = (Array.isArray(ts) && ts.length ? ts : LEVELS[lv].tactics).slice(0, UNITS_NEW).map(t => line(t, MAX.tactic));
+  const goalId = goalFor(goal);
   return tx(() => {
     const an = angle ? addAngle(angle, userId) : '';
-    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      B(), a.id, LEVELS[lv].letter, lv, name, an, userId).lastInsertRowid);
+    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by, goal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      B(), a.id, LEVELS[lv].letter, lv, name, an, userId, goalId).lastInsertRowid);
     list.forEach((t0, i) => {
       const t = t0 ? addTactic(lv, t0, userId) : LEVELS[lv].tactics[i % 3];
       run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), id, i + 1, t, suggested(t), FIRST_FORMAT, userId);
@@ -339,17 +391,18 @@ export const FROM_STAGE = key => one('SELECT id FROM board_batches WHERE from_st
 const FORMAT_WORDS = [[/carousel|slides?/i, 'carousel'], [/meme/i, 'meme'], [/poster|static|image|picture/i, 'poster'], [/live/i, 'live'],
   [/long|youtube/i, 'long_video'], [/video|reel|tiktok|clip|ugc|short/i, 'short_video']];
 const formatOf = v => { const k = String(v || '').trim().toLowerCase().replace(/\s+/g, '_'); return FORMAT_KEYS.has(k) ? k : FORMAT_WORDS.find(([re]) => re.test(String(v || '')))?.[1] || FIRST_FORMAT; };
-export function fromPlan(accountId, { level, subject, angle = '', units: us = [], from = null, code = null, key }, userId = null) {
+export function fromPlan(accountId, { level, subject, angle = '', units: us = [], from = null, code = null, key, goal = null }, userId = null) {
   const a = social.get(accountId);
   if (!a || a.archived_at) throw new Error('Pick an account first.');
   const lv = LEVELS[level] ? level : 'TOFU';
   const name = line(subject, MAX.subject);
   if (!name) throw new Error('A batch needs its subject.');
   const list = (Array.isArray(us) && us.length ? us : [{}]).slice(0, UNITS_MAX);
+  const goalId = goalFor(goal);
   return tx(() => {
     const an = line(angle, MAX.angle) ? addAngle(angle, userId) : '';
-    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by, code, from_stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      B(), a.id, LEVELS[lv].letter, lv, name, an, userId, code ? String(code).slice(0, 64) : null, String(key)).lastInsertRowid);
+    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by, code, from_stage, goal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      B(), a.id, LEVELS[lv].letter, lv, name, an, userId, code ? String(code).slice(0, 64) : null, String(key), goalId).lastInsertRowid);
     list.forEach((u, i) => {
       const t = LEVELS[lv].tactics[i % 3];
       const script = text([u?.hook, u?.what].map(x => String(x ?? '').trim()).filter(Boolean).join('\n'), MAX.script);
@@ -369,8 +422,8 @@ export function copy(id, toAccountId, userId) {
   if (!b) throw new Error('This batch was deleted.');
   if (!to || to.archived_at) throw new Error('Pick the account to copy it to.');
   return tx(() => {
-    const nid = Number(run(`INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
+    const nid = Number(run(`INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by, goal_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null, b.goal_id ?? goalFor(null)).lastInsertRowid);
     for (const u of b.units) {
       run(`INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status, on_camera, prep, caption, place, prep_items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         B(), nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea', u.on_camera || '', u.prep || '', u.caption || '', u.place || '', u.prep_items ?? null);
@@ -618,7 +671,7 @@ async function countUnit(b, u, { userId, follow, now }) {
   if (there) return { id: there, made: false, added: false };
   const r = await results.addPost({ url: post.url || u.final_link, account: String(b.account_id), day: u.posted_on || '', save: saveOf(u.ref_link)?.id || '' },
     { userId, follow, now });
-  run('UPDATE productions SET title = ? WHERE id = ? AND brand_id = ?', `${u.code} · ${b.subject || r.account?.name || 'Batches'}`, r.productionId, B());
+  run('UPDATE productions SET title = ? WHERE id = ? AND brand_id = ?', b.subject ? u.code : `${u.code} · ${r.account?.name || 'Batches'}`, r.productionId, B());
   return { id: r.productionId, made: true, added: true };
 }
 
@@ -641,11 +694,11 @@ export function countState(u) {
 // to keep only their units.
 export function units({ who = null } = {}) {
   const order = new Map(social.list().map((a, i) => [a.id, i]));
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on,
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.code batch_code, b.created_at batch_created_at, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on,
       u.final_link, u.final_file, u.production_id, u.counted_link, u.post_at, b.film_on
     FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL ORDER BY b.id, u.n`, B())
     .filter(r => order.has(r.account_id) && (!who || String(r.owner_id || '') === String(who)))
-    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }))
+    .map(r => ({ ...r, code: pieceCode(r, r.n) }))
     .sort((a, b) => (a.plan_on || '9999').localeCompare(b.plan_on || '9999') || order.get(a.account_id) - order.get(b.account_id) || a.batch_id - b.batch_id || a.n - b.n);
 }
 // Where a unit is in time: posted; late (its planned day has passed and it is not posted); today; this week (the days
@@ -667,18 +720,18 @@ export const plusDays = (d, n) => { const x = dayDate(d); x.setDate(x.getDate() 
 
 // The units posted on a day (marked Posted, with that day), across the accounts.
 export function postedOn(day) {
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, b.code batch_code, b.created_at batch_created_at, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
     WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status = 'posted' AND u.posted_on = ? ORDER BY b.account_id, b.id, u.n`, B(), day)
-    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
+    .map(r => ({ ...r, code: pieceCode(r, r.n) }));
 }
 // The units planned for a day and not posted yet, on the accounts the board shows (as Status: an archived account's
 // units are not work to do).
 export function plannedOn(day) {
   const shown = new Set(social.list().map(a => a.id));
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, b.code batch_code, b.created_at batch_created_at, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
     WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status != 'posted' AND u.plan_on = ? ORDER BY b.account_id, b.id, u.n`, B(), day)
     .filter(r => shown.has(r.account_id))
-    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
+    .map(r => ({ ...r, code: pieceCode(r, r.n) }));
 }
 // The seven days from `monday`: { day, entries, posted } each. An entry is one account on that day: how many videos, and
 // from which batch (null, or the batch, or { deleted: true } when it was deleted since).

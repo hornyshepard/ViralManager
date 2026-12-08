@@ -60,7 +60,7 @@ test('vetto-studio: a job becomes a piece and moves through its states, with its
   let r = await py(STUDIO, ['new', path.join(dir, 'brief.txt'), '--brief', 'Cafe Bica, first coffee of the day', '--slug', 'bica-first',
     '--brand', 'feedme', '--kind', 'static', '--code', 'R1 · I07 · F01 · C01 · K1']);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /Vetto: saved as piece \w+\d+ \(pc_[0-9a-f]+\)/, r.out);
+  assert.match(r.out, /Vetto: saved as piece .+ #\d+ \(pc_[0-9a-f]+\)/, r.out);
   const j = job();
   const id = jobJson(j).piece;
   assert.match(id, /^pc_/);

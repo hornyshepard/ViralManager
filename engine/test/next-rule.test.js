@@ -250,7 +250,7 @@ test('parity: one brand through goal, stage, decision, piece, numbers and read, 
   assert.deepEqual(s.tool, { name: 'vetto_piece_state', args: { id: made.piece.id, state: 'approved' } });
 
   // piece: approved, to post
-  await api(`/pieces/${made.piece.id}/state`, { method: 'POST', body: { state: 'approved', words: 'Yes, post it' } });
+  await api(`/pieces/${made.piece.id}/state`, { method: 'POST', body: { state: 'approved', words: 'Yes, post it', said_by: 'person' } });
   s = await same('piece', `Post piece ${code}`);
   assert.deepEqual(s.tool, { name: 'vetto_piece_post', args: { id: made.piece.id } });
 

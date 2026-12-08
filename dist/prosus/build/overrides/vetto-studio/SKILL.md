@@ -90,7 +90,7 @@ its cost and its state. `studio.py` calls Vetto itself (`scripts/vetto_piece.py`
 | A paid call Vetto allowed | *sent to generation* | `vetto_piece_state` |
 | A result | its file linked, *generated*; a later round only adds its files | `vetto_piece_files`, `vetto_piece_state` |
 | Its cost | written on the piece (counted under the brand's cap, once) | `vetto_piece_cost` |
-| The person's yes | `pick JOB FILE yes --why "..." --words "their exact words"`: *approved* | `vetto_piece_state` `approved` with `words` |
+| The person's yes | `pick JOB FILE yes --why "..." --words "their exact words"`: *approved* | `vetto_piece_state` `approved` with `words` and `said_by: "person"` (only a person approves; without it Vetto keeps a proposal) |
 
 No brand, or no Vetto: every step prints `NOT SAVED IN VETTO: <why>. To save it: <command>`; say it, never skip it.
 `studio.py piece JOB --brand SLUG` saves a job later and replays where it got to. End every job by saying where the

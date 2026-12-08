@@ -261,6 +261,25 @@ export const NUMBERS_PAGE = '/to-post/tonight';
 // Each step: { branch, label, why, href, button, tool: { name, args }, by, link } — label is the step in a few words, why one
 // plain sentence, href the platform page (link: the full address, in the brand), tool the MCP tool that does it.
 export const NEXT_ORDER = ['kit', 'goal', 'numbers', 'decision', 'stage', 'piece', 'read'];
+// VETTO.md section 7 (Dumitru's decision after the audit of 8 Dec 2026): the next step is what moves the main goal's
+// number most before its deadline, read from the way of working the brand picked (lib/intake.js WAYS). What is missing
+// still comes first (kit, goal, numbers due); after that the way leads, not the fixed order above:
+//   - the decisions that hold pieces back from a post (a piece generated, pictures, drafts) come first: only posts move
+//     the number;
+//   - then the stages of the test file this way needs, in its order, and the pieces, in the order the way puts them:
+//     a way that is won by posting (formats, local) puts the pieces first, the others their stages; when the goal's last
+//     day is LEAD_DAYS away or less, pieces lead whatever the way;
+//   - a stage the way does not need is never the next step (it stays on the test file).
+// A goal already confirmed is decided: a Goals stage proposed again, or still empty, is never the next step either (it
+// told Café Bica and Programo "Approve or veto Goals v2" for a goal they had confirmed). A brand with no way keeps
+// NEXT_ORDER, without that Goals step.
+export const WAY_PLAN = {
+  format_test: { stages: ['content'], lead: 'pieces' },
+  local: { stages: ['sale', 'content'], lead: 'pieces' },
+  campaign_90: { stages: ['channels', 'content'], lead: 'stages' },
+  outreach: { stages: ['profile', 'channels'], lead: 'stages' },
+};
+export const LEAD_DAYS = 14;
 const tool = (name, args = {}) => ({ name, args });
 const testFile = k => `/core/test?open=${k}#s-${k}`;
 
@@ -308,20 +327,43 @@ export function pickNext(x) {
   }
 
   const d = x.decisions || {};
-  if (d.stage) return stamp('decision', { label: `Approve or veto ${d.stage.label} v${d.stage.version}`, why: `Vetto proposed it; the next stage builds on your yes, and a veto with its reason teaches the next version.`,
-    href: testFile(d.stage.stage), button: 'Decide', tool: tool('vetto_decide', { stage: d.stage.stage, version: d.stage.version }) });
-  if (d.pieces?.length) { const p = d.pieces[0];
-    return stamp('decision', { label: `Approve or send back piece ${p.code}`, why: `It is generated and waits for a person's yes before it can be posted.${d.pieces.length > 1 ? ` ${plural(d.pieces.length - 1, 'other piece')} too.` : ''}`,
-      href: `/batches/${p.batch.id}`, button: 'Open the batch', tool: tool('vetto_piece_state', { id: p.id, state: 'approved' }) }); }
-  if (d.pictures?.length) return stamp('decision', { label: `Look at the pictures · ${d.pictures.length}`, why: `${d.pictures[0].label}. The clips are paid only after a yes.`, href: d.pictures[0].href, button: 'Look', by: 'approver' });
-  if (d.drafts?.list?.length) return stamp('decision', { label: `Approve the drafts · ${d.drafts.list.length}`, why: `About ${usd(d.drafts.usd)} in all. Nothing is spent until they are approved; archive the ones you do not want.`,
+  // A goal is confirmed from here on: its Goals stage is decided, never the next step (see WAY_PLAN).
+  const open = s => s && s.stage !== 'goals';
+  const plan = x.way ? WAY_PLAN[x.way.key] || null : null;
+  const days = Number.isFinite(x.goal?.days_left) ? x.goal.days_left : null;
+  const left = days === null ? '' : days < 0 ? ` The goal's last day has passed.` : ` ${plural(days, 'day')} left to the goal's last day.`;
+  const ofPlan = plan ? ` Your way of working, "${x.way.label}", needs it.` : '';
+  const stageDecision = s => open(s) && stamp('decision', { label: `Approve or veto ${s.label} v${s.version}`, why: `Vetto proposed it; the next stage builds on your yes, and a veto with its reason teaches the next version.${ofPlan}`,
+    href: testFile(s.stage), button: 'Decide', tool: tool('vetto_decide', { stage: s.stage, version: s.version }) });
+  const pieceDecision = () => { if (!d.pieces?.length) return null; const p = d.pieces[0];
+    return stamp('decision', { label: `Approve or send back piece ${p.code}`, why: `It is generated and waits for a person's yes before it can be posted.${p.proposal ? ' An agent proposed to approve it.' : ''}${d.pieces.length > 1 ? ` ${plural(d.pieces.length - 1, 'other piece')} too.` : ''}`,
+      href: `/batches/${p.batch.id}`, button: 'Open the batch', tool: tool('vetto_piece_state', { id: p.id, state: 'approved' }) }); };
+  const picturesDecision = () => d.pictures?.length && stamp('decision', { label: `Look at the pictures · ${d.pictures.length}`, why: `${d.pictures[0].label}. The clips are paid only after a yes.`, href: d.pictures[0].href, button: 'Look', by: 'approver' });
+  const draftsDecision = () => d.drafts?.list?.length && stamp('decision', { label: `Approve the drafts · ${d.drafts.list.length}`, why: `About ${usd(d.drafts.usd)} in all. Nothing is spent until they are approved; archive the ones you do not want.`,
     href: '/productions#ready', button: 'Review', by: 'approver' });
-
-  if (x.stage) {
-    const s = x.stage, vetoed = s.status === 'vetoed';
+  const stageStep = s => {
+    if (!open(s)) return null;
+    const vetoed = s.status === 'vetoed';
     return stamp('stage', { label: vetoed ? `Write ${s.label} again` : `Work ${s.label}`,
-      why: vetoed ? `v${s.version} was vetoed${s.reason ? `: "${s.reason}"` : ''}. A new version answers that.` : s.status === 'empty' ? `Stage ${s.n} of the test file has nothing saved yet.` : `It still lacks ${s.missing[0]}.`,
+      why: `${vetoed ? `v${s.version} was vetoed${s.reason ? `: "${s.reason}"` : ''}. A new version answers that.` : s.status === 'empty' ? `Stage ${s.n} of the test file has nothing saved yet.` : `It still lacks ${s.missing[0]}.`}${ofPlan}`,
       href: testFile(s.stage), button: 'Open the stage', tool: tool(vetoed ? 'vetto_recommend' : 'vetto_method', { stage: s.stage }) });
+  };
+  const pieceNext = () => x.piece && stamp('piece', { ...x.piece, why: `${x.piece.why}${plan ? left : ''}`.trim() });
+
+  if (!plan) {
+    const first = stageDecision(d.stage) || pieceDecision() || picturesDecision() || draftsDecision() || stageStep(x.stage);
+    if (first) return first;
+  } else {
+    // the stages this way needs, in its order: a version proposed is decided before the next one is worked
+    const rows = (x.stages || []).filter(s => plan.stages.includes(s.stage)).sort((a, b) => plan.stages.indexOf(a.stage) - plan.stages.indexOf(b.stage));
+    const planStage = () => {
+      const s = rows.find(r => !['approved', 'skipped'].includes(r.status));
+      return s ? (s.status === 'proposed' ? stageDecision(s) : stageStep(s)) : null;
+    };
+    const piecesLead = plan.lead === 'pieces' || (days !== null && days <= LEAD_DAYS);
+    const first = pieceDecision() || picturesDecision() || draftsDecision()
+      || (piecesLead ? pieceNext() || planStage() : planStage() || pieceNext());
+    if (first) return first;
   }
 
   if (x.piece) return stamp('piece', x.piece);
@@ -353,20 +395,28 @@ export async function nextFacts({ now = Date.now(), flow = null } = {}) {
   // (vetto_piece_state measured_24h) and typing the numbers on the page both close it.
   const measured = ['measured_24h', 'measured_48h', 'measured_7d'].flatMap(byState);
   const measuredPost = id => measured.some(p => p.posts.some(q => q.production_id === id));
+  const intake = await import('./intake.js');
   const o = stages.overview();
   const main = goals.main() || goals.list().find(g => g.status === 'approved') || null;
+  // a confirmed goal decides the Goals stage (see WAY_PLAN): it is left out of what waits
+  const left = main ? o.stages.filter(s => s.stage !== 'goals') : o.stages;
+  const picked = safe(() => intake.wayOf(B()), null), wayKey = typeof picked === 'string' ? picked : picked?.key;
+  const today = new Date(now).toISOString().slice(0, 10);
+  const daysLeft = main?.until ? Math.round((Date.parse(`${main.until}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000) : null;
   return {
     kit: promptMissing(brandCtx()),
-    goal: main ? { id: main.id, name: main.name } : null,
+    goal: main ? { id: main.id, name: main.name, until: main.until || null, days_left: daysLeft } : null,
+    way: wayKey && intake.WAYS[wayKey] ? { key: wayKey, label: intake.WAYS[wayKey].label } : null,
+    stages: left,
     // a post in the daily log that a piece made it (its post went into Numbers) names the piece, for the MCP's tool
     numbers: [...f.numbersDue.filter(n => !measuredPost(n.id)).map(n => ({ production: n.id, title: n.title, piece: posted.find(p => p.posts.some(q => q.production_id === n.id))?.id })), ...piecesDue],
     decisions: {
-      stage: o.stages.find(s => s.status === 'proposed') || null,
+      stage: left.find(s => s.status === 'proposed') || null,
       pieces: byState('generated'),
       pictures: f.attention.filter(a => a.yes),
       drafts: f.drafts,
     },
-    stage: o.stages.find(s => !['approved', 'skipped', 'proposed'].includes(s.status)) || null,
+    stage: left.find(s => !['approved', 'skipped', 'proposed'].includes(s.status)) || null,
     piece: pieceStep(f, { toPost: byState('approved'), making: ['script_written', 'reference_found', 'sent_to_generation'].flatMap(byState) }),
     posted: f.posted + posted.length + measured.length,
   };

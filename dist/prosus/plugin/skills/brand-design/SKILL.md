@@ -271,7 +271,7 @@ The Figma frames stay in Figma; Vetto keeps the links.
 | Gate 3/5, material or a reference picked | `vetto_piece_files` (role `reference`), `vetto_piece_state` `reference_found` |
 | Gate 5, a generated picture (paid) | through `vetto-studio`: `studio.py new ... --brand SLUG --piece pc_...`, so the call and its cost land on this piece |
 | Gate 6, the options built | `vetto_piece_files` with each frame's Figma link, then `vetto_piece_state` `generated` |
-| Gate 8, the person's yes | `vetto_piece_state` `approved` with `words`, what they said, quoted |
+| Gate 8, the person's yes | `vetto_piece_state` `approved` with `words`, what they said, quoted, and `said_by: "person"` (only a person approves; without it the approval is only proposed) |
 
 Without a brand in Vetto or without the Vetto MCP, say plainly that the piece is not saved in Vetto and why, and how
 to save it once there is one (the tools above). Never end a job without saying the piece's state or that it is not

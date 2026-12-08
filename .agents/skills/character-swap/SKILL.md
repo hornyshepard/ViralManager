@@ -26,7 +26,7 @@ Talk to the team in plain Romanian, say what happened and what it cost. The team
   `python3 tools/vetto-cost/vetto_piece.py new --brand SLUG --kind video|static --made-with character-swap --subject "..."`
   (MCP: `vetto_new_piece`). Pass it to the scripts as `--piece pc_...` (or `VETTO_PIECE`): the call moves the piece to
   *sent to generation*, the cost is written on the piece, and the output file is linked and the piece moves to
-  *generated* (`_gate.made`). The team's yes on the result: `vetto_piece_state` `approved` with their own words.
+  *generated* (`_gate.made`). The team's yes on the result: `vetto_piece_state` `approved` with their own words and `said_by: "person"` (only a person approves).
   Without `--piece` the script prints `NOT SAVED IN VETTO` with the command that saves it: say it to the team.
 - **A real person is in the source.** The swap removes them, but it uses their performance. If it is not clear
   that the team may use the footage, say so in one line.
