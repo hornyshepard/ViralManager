@@ -65,13 +65,13 @@ except vc.CostError as e:
     print("STOP", e)
 print("called", len(called))`);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /STOP Spend cap reached for this brand/);
+  assert.match(r.stdout, /STOP This call \(~\$5\.00\) is over what is left of the spend cap for this brand: \$1\.00 of \$100\.00 left/);
   assert.match(r.stdout, /called 0/);
   assert.deepEqual(outside('character-swap: over the cap'), [], 'nothing written for a call that never ran');
   // the command line answers the same, with the STOP exit code
   const cli = await python([path.join(COST_PY, 'vetto_cost.py'), 'check', '--brand', 'feedme', '--usd', '5']);
   assert.equal(cli.status, 2);
-  assert.match(cli.stderr, /STOP: Spend cap reached/);
+  assert.match(cli.stderr, /STOP: This call \(~\$5\.00\) is over what is left of the spend cap/);
 });
 
 test('a billed failure is written at its estimate; a refusal before it ran is not', async () => {
@@ -102,7 +102,7 @@ test('the check asks the ads cap when the call is an ad budget', async () => {
   const r = await (await fetch(`${base}/api/v1/spend/check`, { method: 'POST', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({ usd: 25, kind: 'ads' }) })).json();
   assert.equal(r.allowed, false);
-  assert.match(r.why, /Ads cap reached/);
+  assert.match(r.why, /This call \(~\$25\.00\) is over what is left of the ads cap for this brand: \$10\.00 of \$10\.00 left/);
   const ok = await (await fetch(`${base}/api/v1/spend/check`, { method: 'POST', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({ usd: 5, kind: 'ads' }) })).json();
   assert.deepEqual([ok.allowed, ok.kind, ok.cap_usd], [true, 'ads', 10]);

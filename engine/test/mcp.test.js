@@ -402,7 +402,7 @@ test('a brand through the API: an owner outside the team gets it with a $10 cap 
   assert.equal((await api('/costs', { method: 'POST', auth: k, body: { what: 'Pictures', provider: 'replicate', usd: 9.9 } })).status, 200);
   const check = await (await api('/spend/check', { method: 'POST', auth: k, body: { usd: 1 } })).json();
   assert.equal(check.allowed, false);
-  assert.match(check.why, /key's own cap/);
+  assert.match(check.why, /This call \(~\$1\.00\) is over what is left of this key's own cap: \$0\.10 of \$10\.00 left/, 'under the cap it says what is left, not "reached"');
   assert.equal((await api('/costs', { method: 'POST', auth: k, body: { what: 'More', usd: 1 } })).status, 402);
   const rec = await api('/stages/research/recommend', { method: 'POST', auth: k, body: {} });
   assert.equal(rec.status, 402);

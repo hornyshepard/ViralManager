@@ -68,6 +68,18 @@ test('a post made by hand on LinkedIn: the piece shows posted with the link, wit
   assert.deepEqual({ ...one(`SELECT tool, status FROM steps WHERE brand_id = 1 AND action = '/api/v1/pieces/:id/post' ORDER BY id DESC LIMIT 1`) }, { tool: 'vetto_piece_post', status: 'done' }, 'the call is in the step log');
 });
 
+// Proof of phase 4, gap 3: "by hand" and "manual" are the same as "hand", and "hand" is what is kept.
+test('source "by hand" or "manual" is kept as hand', async () => {
+  for (const [word, n] of [['by hand', 1], ['Manual', 2], ['hand', 3]]) {
+    const p = await approvedPiece(`Hand words ${n}`);
+    const r = await api(`/pieces/${p.id}/post`, { method: 'POST', body: { url: `https://www.linkedin.com/posts/cafe-bica_hand-activity-74000000000000001${n}-abcd`, account: 'Café Bica (LinkedIn page)', source: word } });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.post.source, 'hand', `"${word}" is answered as hand`);
+    assert.deepEqual(postsOf(p.id).map(x => x.source), ['hand'], `"${word}" is stored as hand`);
+  }
+  assert.match((await api(`/pieces/${(await approvedPiece('Hand words 4')).id}/post`, { method: 'POST', body: { url: 'https://www.linkedin.com/posts/x-activity-7400000000000000099-ab', account: 'Café Bica', source: 'pigeon' } })).error, /source: one of social-mcp, hand, import/);
+});
+
 test('a TikTok post with no TikTok account in Vetto: refused plainly, nothing changed', async () => {
   const p = await approvedPiece('Rainy bica');
   const r = await api(`/pieces/${p.id}/post`, { method: 'POST', body: { platform: 'tiktok', url: 'https://www.tiktok.com/@cafebica/video/7400000000000000011', job_id: 'job-none' } });

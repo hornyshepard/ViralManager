@@ -48,7 +48,9 @@ export function guard(membershipId, usd = 0) {
   const c = keyCap(membershipId);
   if (!c) return;
   if (c.spent_usd + Number(usd || 0) > c.cap_usd + 1e-9) {
-    throw Object.assign(new Error(`This key's own cap is reached: $${c.spent_usd.toFixed(2)} of $${c.cap_usd.toFixed(2)} this month${usd ? `, and this call is about $${Number(usd).toFixed(2)}` : ''}. Ask the Vetto team to raise it.`),
+    const head = c.spent_usd >= c.cap_usd - 1e-9 ? `This key's own cap is reached: $${c.spent_usd.toFixed(2)} of $${c.cap_usd.toFixed(2)} this month`
+      : `This call (~$${Number(usd).toFixed(2)}) is over what is left of this key's own cap: $${(c.cap_usd - c.spent_usd).toFixed(2)} of $${c.cap_usd.toFixed(2)} left this month`;
+    throw Object.assign(new Error(`${head}. Ask the Vetto team to raise it.`),
       { status: 402, name: 'KeyCapError' });
   }
 }

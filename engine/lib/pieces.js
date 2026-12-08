@@ -305,11 +305,14 @@ export function addCost(uid, { usd, what, provider = '' } = {}, userId = null) {
   return { cost: { id: c.id, usd: round(Number(usd)), month_usd: c.month_usd }, piece: get(r.uid, { history: false }) };
 }
 
-// What the board shows of a unit's piece: its state in words and its cost (null when the unit is no piece yet).
+// What the board shows of a unit's piece: its state in words, its cost and the links to its files (null when the unit is no
+// piece yet). cost is null when no cost was recorded, and 0 when one was recorded at $0: the board shows "$0" for that.
 export function onBoard(u) {
   if (!u?.state) return null;
-  const usd = u.uid ? one(COST_SQL, u.uid, B()).usd : 0;
-  return { state: u.state, label: stateLabel(u.state), cost: round(usd), madeIn: u.made_in || '', madeWith: u.made_with || '', kind: u.kind || '' };
+  const c = u.uid ? one(COST_SQL, u.uid, B()) : { usd: 0, n: 0 };
+  const files = json(u.files, []);
+  return { state: u.state, label: stateLabel(u.state), cost: c.n ? round(c.usd) : null, madeIn: u.made_in || '', madeWith: u.made_with || '', kind: u.kind || '',
+    files: (Array.isArray(files) ? files : []).filter(f => f?.url).map(f => ({ url: String(f.url), name: String(f.name || ''), role: String(f.role || '') })) };
 }
 
 // A piece whose post reached a checkpoint (lib/post-checkpoints.js) moves to measured at that mark: forward only, never
@@ -336,6 +339,8 @@ const ON_ACCOUNTS = ['tiktok', 'instagram'];
 const PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', linkedin: 'LinkedIn', facebook: 'Facebook', google_business: 'Google Business', youtube: 'YouTube', x: 'X', other: 'another channel' };
 // Who recorded it: social-mcp after it posted, a person by hand, or the one-off import of social-mcp's old jobs.
 export const POST_SOURCES = ['social-mcp', 'hand', 'import'];
+// Other words a person or a chat uses for them; the canonical one is what is stored.
+const SOURCE_ALIAS = { 'by hand': 'hand', manual: 'hand', manually: 'hand', 'social mcp': 'social-mcp' };
 const FUTURE_MS = 10 * 60000;   // a post's time may be a little ahead of Vetto's clock, never more
 
 function postsOf(uid) {
@@ -421,7 +426,8 @@ export async function recordPost(uid, body = {}, userId = null, { said_in = 'api
   const typedUrl = str(body.url ?? body.post, MAX.url);
   const platform = lower(body.platform) || platformOfUrl(typedUrl) || '';
   if (!POST_PLATFORMS.includes(platform)) throw bad(`platform: one of ${POST_PLATFORMS.join(', ')}.`);
-  const source = lower(body.source) || (body.job_id ? 'social-mcp' : 'hand');
+  const typedSource = lower(body.source).replace(/[\s_-]+/g, ' ');
+  const source = SOURCE_ALIAS[typedSource] || typedSource || (body.job_id ? 'social-mcp' : 'hand');
   if (!POST_SOURCES.includes(source)) throw bad(`source: one of ${POST_SOURCES.join(', ')}.`);
   const jobId = str(body.job_id, 80) || null;
   let at = new Date();
