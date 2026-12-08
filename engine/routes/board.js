@@ -14,6 +14,7 @@ import { requireUser } from '../lib/auth.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
+import * as pieces from '../lib/pieces.js';
 
 export const boardRouter = Router();
 
@@ -77,7 +78,9 @@ export function clientUnit(b, u) {
   return { uid: b.id * 1000 + u.n, n: u.n, tactic: u.tactic, type: u.type, format: u.format, status: u.status, owner: u.owner_id || 0,
     plan: u.plan_on || '', postAt: u.post_at || '', postedOn: u.posted_on || '', script: u.script || '', caption: u.caption || '',
     ref: u.ref_link || '', refFile: fileOut(u.ref_file), final: u.final_link || '', finalFile: fileOut(u.final_file),
-    prep: board.prepItems(u), place: u.place || '', onCamera: u.on_camera || '', counted: board.countState(u) };
+    prep: board.prepItems(u), place: u.place || '', onCamera: u.on_camera || '', counted: board.countState(u),
+    // its state as a piece (lib/pieces.js), in VETTO.md's words, and what it cost; null for a card that is no piece yet
+    piece: pieces.onBoard(u) };
 }
 export const clientBatch = b => ({ id: b.id, account: b.account_id, letter: b.letter, level: b.level, subject: b.subject, angle: b.angle,
   film: { on: b.film_on || '', at: b.film_at || '', place: b.film_place || '', by: b.film_by || '' },

@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 45);
+    assert.equal(names.length, 50);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -208,6 +208,19 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(cost.cost.id);
     const sp = await t('vetto_spend', {});
     assert.ok(sp.costs.some(c => c.what === 'One picture'));
+
+    // a piece made in this chat (phase 4, part A): saved in a new batch, moved, its files and its cost, then read back
+    const acct = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'MCP pieces', 'tiktok', 'mcppieces')`).lastInsertRowid);
+    const np = await t('vetto_new_piece', { kind: 'carousel', made_in: 'claude', made_with: 'brand-design', subject: 'Pizza night', account: String(acct), script: 'Slide 1: two pizzas', skill: 'vetto-studio' });
+    assert.deepEqual([np.piece.code, np.piece.state], ['P1', 'script_written']);
+    assert.equal((await t('vetto_piece_state', { id: np.piece.id, state: 'generated' })).piece.state_label, 'generated');
+    const ap = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'Yes, that one' });
+    assert.equal(ap.piece.state, 'approved');
+    assert.equal((await t('vetto_piece_files', { id: np.piece.id, files: [{ url: 'https://www.figma.com/design/x/Pizza', role: 'final' }] })).piece.files.length, 1);
+    assert.equal((await t('vetto_piece_cost', { id: np.piece.id, what: 'Three slides', provider: 'cloudflare', usd: 0.12 })).piece.cost_usd, 0.12);
+    const read = await t('vetto_pieces', { id: np.piece.id });
+    assert.equal(read.piece.history.find(h => h.to === 'approved').said_in, 'chat');
+    assert.ok((await t('vetto_pieces', { batch: String(np.piece.batch.id) })).pieces.some(x => x.id === np.piece.id));
 
     // the step log: this conversation's own calls, as one piece of work, each with its tool and the skill it followed
     const mine = await t('vetto_steps', { this_conversation: true, skill: 'vetto-tests' });
