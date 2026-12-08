@@ -53,6 +53,26 @@ const SAY = {
   'POST /api/v1/pieces/:id/files': 'Added links to a piece\'s files',
   'POST /api/v1/pieces/:id/costs': 'Recorded what a piece cost',
   'POST /api/v1/pieces/:id/post': 'Recorded a post of a piece',
+  'GET /api/v1/pieces/:id/measure': 'Read a piece\'s numbers at each checkpoint',
+  // phase 5: the goal, its number, the checkpoints of a post, the talk before a plan
+  'GET /api/v1/goals': 'Read the goals and where each stands',
+  'GET /api/v1/goals/:id': 'Read a goal: its number, the decisions and the next step',
+  'GET /api/v1/goal/number': 'Read the goal\'s number of a day',
+  'POST /api/v1/goal/number': 'Typed the goal\'s number of a day',
+  'GET /api/v1/checkpoints': 'Read the checkpoints that are due',
+  'POST /api/v1/checkpoints': 'Entered a post\'s numbers at a checkpoint',
+  'POST /api/v1/talks': 'Talked a request through with Vetto',
+  'GET /api/v1/talks/:id': 'Read a talk',
+  'POST /api/v1/talks/:id/pick': 'Picked a way, and Vetto drew its plan',
+  // Vetto Design
+  'GET /api/v1/design/questions': 'Read the design questions',
+  'POST /api/v1/design/review': 'Asked Vetto to review a page\'s design',
+  'POST /api/v1/design/plan': 'Asked Vetto for a design plan',
+  'POST /api/v1/design/check': 'Checked a design mock against its plan',
+  // before any key
+  'POST /api/v1/signup/code': 'Asked for a sign-up code',
+  'POST /api/v1/signup/verify': 'Signed up with a code',
+  'GET /api/v1/mcp/:file': 'Downloaded a file of the Vetto MCP',
 };
 // The app's own forms that do the same as an API call (and so as an MCP tool): one action reads the same from either face,
 // and tools/parity.mjs reads this list to say which app actions Claude can do too. Add a pair only when both do the same.
@@ -71,8 +91,15 @@ export const TWINS = {
   'POST /onboarding/proposal': 'POST /api/v1/questions/proposal',
   'POST /radar/trends/terms': 'POST /api/v1/lens/watch',
   'POST /radar/trends/scan': 'POST /api/v1/lens/scan',
+  // phases 4 and 5: a post's numbers at a checkpoint, a post of a piece, the talk before a plan
+  'POST /to-post/checkpoints': 'POST /api/v1/checkpoints',
+  'POST /to-post/:id/posted': 'POST /api/v1/pieces/:id/post',
+  'POST /flows/talk/:id/say': 'POST /api/v1/talks',
+  'POST /flows/talk/:id/pick': 'POST /api/v1/talks/:id/pick',
 };
 for (const [app, api] of Object.entries(TWINS)) SAY[app] = SAY[api];
+// Whether a step has its own sentence in the table (test/step-words.test.js: every API route has one).
+export const hasWords = (method, action) => Object.hasOwn(SAY, `${method} ${action}`);
 Object.assign(SAY, {
   'POST /brand': 'Changed the brand brain',
   'POST /flows/chat': 'Wrote in a flow\'s chat',

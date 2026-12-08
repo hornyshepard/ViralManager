@@ -13,6 +13,9 @@
 //                                         transparency view: baseline, target, last day, the latest number and where it came
 //                                         from, its pieces with state, cost, post and numbers, money against the caps, the
 //                                         decisions with the person's words, the next step (lib/goal-view.js)
+//   GET  /api/v1/goal/number?day=         the goal's number of a day (today by default), who typed it, source "hand"
+//   POST /api/v1/goal/number              { value, day? }: typed by hand, in the same store as Signal (a daily goal's count
+//                                         of the day, or the total so far of a goal of the brand's own; lib/downloads.js)
 //   GET  /api/v1/stages                   every stage's state and what it lacks, the first stage not done (next), the content
 //                                         money, the spend, the goals, and the brand's one next step (next_step, lib/next.js)
 //   GET  /api/v1/stages/:stage/method     Vetto's method: what to ask, the rules, the shape, what it builds on, the notes
@@ -78,8 +81,9 @@
 //                                         it was about, their words, the reason, where it was said, when, the request id
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/questions/proposal       { answers }: the goal, caps and ways of working Vetto proposes, each with why (free)
-//   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way? }: the brand, its onboarding,
-//                                         its own key; the kit filled where empty, the confirmed goal, caps and way
+//   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way?, words? }: the brand, its
+//                                         onboarding, its own key; the kit filled where empty, the confirmed goal, caps and
+//                                         way, each a decision with the person's words (words: required with any of them)
 // The talk before a plan (lib/talk.js, 8 Dec 2026): Vetto reads a request, looks in what it knows, asks only what is
 // missing, then recommends 1 or 2 ways of working; a plan is drawn only after the person picks one.
 //   POST /api/v1/talks                    { text, talk?, confirm?, words? }: one turn (a new talk without talk). Free by plain
@@ -116,6 +120,7 @@ import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
 import * as goals from '../lib/goals.js';
 import * as goalView from '../lib/goal-view.js';
+import * as downloads from '../lib/downloads.js';
 import { brandNext } from '../lib/next.js';
 import * as steps from '../lib/steps.js';
 import * as decisions from '../lib/decisions.js';
@@ -282,6 +287,10 @@ apiRouter.get('/api/v1/goals/:id', wrap(async (req, res) => {
   if (!v) return res.status(404).json({ ok: false, error: `No goal ${String(req.params.id).slice(0, 20)} in this brand. List them with GET /api/v1/goals, or ask for "main".` });
   ok(res, v);
 }));
+
+// The goal's number of a day, by hand (lib/downloads.js): the same store as Signal. day defaults to the brand's today.
+apiRouter.get('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.goalNumber({ day: req.query.day }))));
+apiRouter.post('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.typeGoalNumber(req.body?.value, req.member.user_id, { day: req.body?.day }))));
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
 // next_step is the brand's one next step (lib/next.js brandNext): the same rule, and the same step, as the platform's pages.
@@ -510,12 +519,12 @@ apiRouter.get('/api/v1/questions', (req, res) => ok(res, { questions: keys.quest
 apiRouter.post('/api/v1/questions/proposal', wrap((req, res) => {
   const a = cleanAnswers(req.body?.answers);
   ok(res, { answers: a, ...intake.proposal(a), market: intake.marketOf(a), category: intake.categoryOf(a),
-    note: 'Show the person each value with its why. What they confirm or change goes to POST /api/v1/brands as goal, caps and way (a key of ways).' });
+    note: 'Show the person each value with its why. What they confirm or change goes to POST /api/v1/brands as goal, caps and way (a key of ways), with words: what they said, quoted.' });
 }));
 // The new brand's one next step (lib/next.js), read in the new brand: the same step its Start page shows after the
 // onboarding on the platform.
 apiRouter.post('/api/v1/brands', wrap(async (req, res) => {
-  const r = keys.createBrand(req.member, req.body || {});
+  const r = keys.createBrand(req.member, req.body || {}, { said_in: saidIn(req) });
   const step = await withBrand(r.brand, () => brandNext());
   ok(res, { ...r, next: 'Use the new key for this brand. Then the brand scan (POST /api/v1/scan) and the test file (GET /api/v1/stages).', next_step: step });
 }));

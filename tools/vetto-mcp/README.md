@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.18.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.19.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -59,7 +59,7 @@ Keys stay in your Claude settings and the keys file. The server never puts a key
 You:    Set up a brand for Pizza Nonna, pizzanonna.nl, on Instagram as @pizzanonna.
 Claude: vetto_brand_questions → asks you the first questions, then only the ones your answers bring in (each can be skipped)
         vetto_brand_questions { answers } → Vetto proposes the goal, the two caps and 1-3 ways of working, each with why
-        vetto_create_brand { name, website, accounts, answers, goal, caps, way } → brand "pizza-nonna", you own it, key kept
+        vetto_create_brand { name, website, accounts, answers, goal, caps, way, words } → brand "pizza-nonna", you own it, key kept
         vetto_scan_start { brand: "pizza-nonna" } → Vetto reads the website and the accounts (free)
 You:    Who are the competitors?
 Claude: vetto_insights, vetto_test_file → "Vetto: next is Research, nothing saved yet"
@@ -105,6 +105,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_pieces` | the brand's pieces with their state, files and cost; `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
+| `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as Signal |
 
 ## Pieces
 
@@ -123,6 +124,7 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 | `vetto_piece_numbers` | `GET /api/v1/pieces/:id/measure` | | `piece`, `posts` (each with `checkpoints` and `latest`), `checkpoints` (counts by state), `next`, `says` |
 | `vetto_checkpoints` | `GET /api/v1/checkpoints` | | `due` (they ask for numbers now), `waiting` (for the TikTok pull) |
 | `vetto_checkpoint` | `POST /api/v1/checkpoints` | `post` (or `piece`), `mark` (`24h`, `48h`, `7d`), `views?`, `likes?`, `comments?`, `shares?`, `saves?` | `checkpoint`, `post`, `piece`, `replaced` |
+| `vetto_goal_number` | `GET` / `POST /api/v1/goal/number` | `value?` (leave out to read), `day?` | `goal`, `day`, `typed` (`day` or `total`), `value`, `by`, `source`, `progress` |
 
 - **A piece** answers as `{ id: "pc_…", code: "P1", batch: { id, code, subject, level, account }, kind, made_in,
   made_with, state, state_label, state_at, board_status, script, reference, post, posts, files: [{ url, name, role, at }],

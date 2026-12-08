@@ -426,8 +426,8 @@ export function saveBrand(user, body = {}, session = {}) {
 // 2026): the name (and the address, while it is still a working one), the logo, the answers, the six lines, the needs.
 // Since phase 3, PR E (lib/intake.js): the kit's market and category where empty, so the brand can produce at once, and
 // what the person confirmed of Vetto's proposal: the goal, the two caps, the way of working (body.goal, body.caps,
-// body.way; each only when sent). Returns { name, slug, understood, needs, kit, goal, caps, way, skipped }.
-export function setUpBrand(brandId, slug, body = {}, { userId = null } = {}) {
+// body.way; each only when sent), with the person's words (body.words) for the decision log. Returns { name, slug, understood, needs, kit, goal, caps, way, skipped }.
+export function setUpBrand(brandId, slug, body = {}, { userId = null, said_in = null } = {}) {
   const m = { brand_id: brandId, slug };
   const name = clean(body.name, 60);
   if (!name) throw new Error('The brand needs a name.');
@@ -456,7 +456,7 @@ export function setUpBrand(brandId, slug, body = {}, { userId = null } = {}) {
     db.exec('COMMIT');
   } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
   const kit = intake.fillKit(m.brand_id, a);
-  const set = intake.confirm(m.brand_id, a, { goal: body.goal, caps: body.caps, way: body.way, userId });
+  const set = intake.confirm(m.brand_id, a, { goal: body.goal, caps: body.caps, way: body.way, words: body.words, said_in, userId });
   return { name, slug: one('SELECT slug FROM brands WHERE id = ?', m.brand_id)?.slug, understood: values.understood || [], needs: picked,
     kit, goal: set.goal, caps: set.caps, way: set.way, skipped: set.skipped };
 }

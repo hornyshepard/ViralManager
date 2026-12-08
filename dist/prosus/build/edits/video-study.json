@@ -2,8 +2,8 @@
   { "file": "SKILL.md", "find": "Use whenever Dumitru, Alina or anyone with the Vetto MCP sends", "replace": "Use whenever someone sends" },
   { "file": "SKILL.md", "find": "or before teaching the video engine a new style or remaking a reference in the studio.", "replace": "or before remaking a reference in the studio." },
   { "file": "SKILL.md", "find": "the code is ours, from Alina's video engine (18 Nov 2026).", "replace": "the code is Vetto's own (18 Nov 2026)." },
-  { "file": "SKILL.md", "find": "With the Vetto MCP: `vetto_run` skill `video-study`, script `scripts/study.py`, args `[\"/path/video.mp4\"]`, then\n`vetto_job`. It writes `studies/<name>/` in the folder it runs in (VETTO_HOME or ~/Vetto):", "replace": "`scripts/` is next to this file. It writes `studies/<name>/` in the folder it runs in (run it from your work folder,\n`VETTO_HOME` or `~/Vetto`):" },
+  { "file": "SKILL.md", "find": "Run it in a terminal (or Claude's own shell): the Vetto MCP has no tool that runs a script. It writes `studies/<name>/`\nin the folder it runs in (VETTO_HOME or ~/Vetto):", "replace": "`scripts/` is next to this file. It writes `studies/<name>/` in the folder it runs in (run it from your work folder,\n`VETTO_HOME` or `~/Vetto`):" },
   { "file": "SKILL.md", "find": "## Read it in parts (the team's rule: style, layout, copy, strategy)", "replace": "## Read it in parts (style, layout, copy, strategy)" },
-  { "file": "SKILL.md", "find": "Paid remakes go through `vetto_generate` or the\n`vetto-studio` skill, with the estimate and a yes first.", "replace": "Paid remakes go through the `vetto-studio` skill, on\nyour own provider key, with the estimate and a yes first." },
+  { "file": "SKILL.md", "find": "Paid remakes go through the `vetto-studio` skill,\nwith the estimate and a yes first; with the Vetto MCP, `vetto_spend_check` before the paid call and `vetto_cost` after.", "replace": "Paid remakes go through the `vetto-studio` skill, on\nyour own provider key, with the estimate and a yes first." },
   { "file": "SKILL.md", "regex": true, "find": "\\n## For a whole look \\(the 64 looks\\)\\n[\\s\\S]*$", "replace": "\n" }
 ]

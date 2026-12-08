@@ -35,6 +35,11 @@
   const CAP = (D.brand && D.brand.capabilities) || {}, DL = CAP.downloads !== false, LINKS = CAP.tracked_links !== false;
   // tonight as the engine holds it, what came back this week, the tracked links
   const TN = D.tonight || { day: today, downloads: null, accounts: {}, posted: {} };
+  // what tonight asks for the goal (the audit of 8 Dec 2026): the brand's own goal metric, never downloads by default. A
+  // downloads goal (or, with no goal, a brand that counts downloads) asks the day's downloads; another daily goal asks
+  // its own count of the day; a goal of the brand's own asks its total so far; a goal Vetto reads by itself asks nothing.
+  const ASK = HAS ? (IS_DL ? 'downloads' : OWN ? 'total' : M.goalDaily ? 'daily' : null) : CAP.downloads === true ? 'downloads' : null;
+  const ASKS = { downloads: 'Type the downloads from App Store Connect', daily: `Type the ${UNIT} of today`, total: `Type ${UNIT} so far` };
   TN.accounts ||= {}; TN.posted ||= {};
   const MS = D.measure || { rows: [], red: 0, first: null }, LK = D.links || { count: 0, clicks7: 0, byDay: [], rows: [] };
   const DLD = D.downloadDays || [];
@@ -120,12 +125,12 @@
     } catch (e) { ctx.toast(e.message || 'Not saved. Try again.'); }
   }
   function saveNight(ctx, el) {
-    const accounts = {}; let downloads = null, own = null;
+    const accounts = {}; let downloads = null, own = null, daily = null;
     el.querySelectorAll('[data-sig-in]').forEach((inp) => { const [kind, id] = inp.dataset.sigIn.split(':'), v = val(inp);
-      if (kind === 'downloads') downloads = v; else if (kind === 'goal') own = v; else if (v != null) (accounts[id] ||= {})[kind] = v; });
-    if (downloads == null && own == null && !Object.keys(accounts).length) return ctx.toast('Nothing to save: type at least one number.');
-    send(ctx, { downloads: downloads ?? '', ...(own != null ? { goal: own } : {}), accounts }, () => { if (downloads != null) TN.downloads = downloads; if (own != null) TN.goal = own; for (const [id, v] of Object.entries(accounts)) TN.accounts[id] = { ...(TN.accounts[id] || {}), ...v }; },
-      `Saved in Vetto for ${fmt(TN.day)}: ${Object.keys(accounts).length} ${Object.keys(accounts).length === 1 ? 'account' : 'accounts'}${downloads != null ? `, ${num(downloads)} downloads` : ''}${own != null ? `, ${num(own)} ${UNIT} so far` : ''}.`);
+      if (kind === 'downloads') downloads = v; else if (kind === 'goal') own = v; else if (kind === 'daily') daily = v; else if (v != null) (accounts[id] ||= {})[kind] = v; });
+    if (downloads == null && own == null && daily == null && !Object.keys(accounts).length) return ctx.toast('Nothing to save: type at least one number.');
+    send(ctx, { downloads: downloads ?? '', ...(own != null ? { goal: own } : {}), ...(daily != null ? { daily } : {}), accounts }, () => { if (downloads != null) TN.downloads = downloads; if (own != null) TN.goal = own; if (daily != null) TN.daily = daily; for (const [id, v] of Object.entries(accounts)) TN.accounts[id] = { ...(TN.accounts[id] || {}), ...v }; },
+      `Saved in Vetto for ${fmt(TN.day)}: ${Object.keys(accounts).length} ${Object.keys(accounts).length === 1 ? 'account' : 'accounts'}${downloads != null ? `, ${num(downloads)} downloads` : ''}${daily != null ? `, ${num(daily)} ${UNIT}` : ''}${own != null ? `, ${num(own)} ${UNIT} so far` : ''}.`);
   }
   // the Downloads tab's own place to type: the day's downloads, straight into the engine
   function saveDownloads(ctx, el) {
@@ -163,7 +168,8 @@
       render: (ctx) => { const t = typed(ctx);
         return T.kpis([['Posts measured', measured, posted ? measured / posted : 0, '', measured ? 'Vetto learns from every measured post.' : `0 of ${num(posted)} posted pieces have numbers. Vetto only learns from what is measured.`],
           ['Posted', posted, U.made + posted ? posted / (U.made + posted) : 0],
-          [downloads == null ? 'Downloads · not typed' : 'Downloads', downloads == null ? '—' : downloads, downloads && HAS && IS_DL ? downloads / goal : 0],
+          ASK === 'downloads' ? [downloads == null ? 'Downloads · not typed' : 'Downloads', downloads == null ? '—' : downloads, downloads && HAS && IS_DL ? downloads / goal : 0]
+            : HAS ? [prog == null ? `${M.goalLabel || 'The goal'} · nothing in yet` : M.goalLabel || 'The goal', prog == null ? '—' : prog, prog ? Math.min(1, prog / goal) : 0] : ['Goal', '—', 0, '', 'No goal yet.'],
           ['Daily target', target, 1],
           ['Posted today', t.posted, target ? Math.min(1, t.posted / target) : 0]]); } },
 
@@ -174,18 +180,19 @@
           <td>${num(TN.posted[a.id] || 0)}</td>
           <td><input inputmode="numeric" data-sig-in="followers:${a.id}" value="${esc(v(a.id, 'followers'))}" placeholder="—" aria-label="Followers tonight on ${esc(a.name)}"></td>
           <td><input inputmode="numeric" data-sig-in="vouchers:${a.id}" value="${esc(v(a.id, 'vouchers'))}" placeholder="—" aria-label="Vouchers used today from ${esc(a.name)}"></td></tr>`).join('')}</tbody></table>
-          <form class="sig-dl"><label>Downloads in the ${esc(BN)} app<small>Today, from App Store Connect</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(TN.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${HAS && OWN ? `<label>${esc(M.goalLabel || 'The goal')} so far<small>The total, today</small></label><input inputmode="numeric" data-sig-in="goal" value="${esc(TN.goal ?? '')}" placeholder="—" aria-label="${esc(M.goalLabel || 'The goal')} so far">` : ''}${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
+          <form class="sig-dl">${ASK === 'downloads' ? `<label>Downloads in the ${esc(BN)} app<small>Today, from App Store Connect</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(TN.downloads ?? '')}" placeholder="—" aria-label="Downloads today">` : ''}${ASK === 'daily' ? `<label>${esc(M.goalLabel || 'The goal')} today<small>The day's count</small></label><input inputmode="numeric" data-sig-in="daily" value="${esc(TN.daily ?? '')}" placeholder="—" aria-label="${esc(M.goalLabel || 'The goal')} today">` : ''}${ASK === 'total' ? `<label>${esc(M.goalLabel || 'The goal')} so far<small>The total, today</small></label><input inputmode="numeric" data-sig-in="goal" value="${esc(TN.goal ?? '')}" placeholder="—" aria-label="${esc(M.goalLabel || 'The goal')} so far">` : ''}${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
           <p class="sig-note">Saved in Vetto under ${esc(fmt(TN.day))}. Posted today counts the posts marked as posted; views come from TikTok on their own. Empty keeps what was there.</p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveNight(ctx, el); };
         el.querySelectorAll('[data-sig-in]').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNight(ctx, el); } })); } },
     routine: { title: 'Tonight', shell: 'flush', cls: 'sig-check', w: 5, h: 6,
       render: (ctx) => { const t = typed(), s = st(ctx);
         const allPosted = ACC.length && ACC.every((a) => (TN.posted[a.id] || 0) >= (a.daily_target || 0)), allFollowers = ACC.length && ACC.every((a) => TN.accounts[a.id] && TN.accounts[a.id].followers != null);
-        return T.checklist({ title: 'Before you sleep', line: 'Five steps, so tomorrow Vetto can read what worked.',
-          items: [[`Post on every account (${num(t.posted)} of ${num(target)})`, allPosted], ['Type the followers of each account', allFollowers], ['Type the downloads from App Store Connect', t.downloads != null],
+        const goalTyped = ASK === 'downloads' ? t.downloads != null : ASK === 'daily' ? TN.daily != null : TN.goal != null;
+        return T.checklist({ title: 'Before you sleep', line: `${ASK ? 'Five' : 'Four'} steps, so tomorrow Vetto can read what worked.`,
+          items: [[`Post on every account (${num(t.posted)} of ${num(target)})`, allPosted], ['Type the followers of each account', allFollowers], ...(ASK ? [[ASKS[ASK], goalTyped]] : []),
             ['Link each post to its unit', measured > 0 && measured >= posted], ['Say what worked, if anything did', !!s.worked]] }); },
-      mount: (el, ctx) => { const lis = el.querySelectorAll('li');
-        lis.forEach((li, i) => (li.onclick = () => { if (i < 3) return ctx.go('tonight'); if (i === 3) return ctx.go('funnel');
+      mount: (el, ctx) => { const lis = el.querySelectorAll('li'), typing = ASK ? 3 : 2;
+        lis.forEach((li, i) => (li.onclick = () => { if (i < typing) return ctx.go('tonight'); if (i === typing) return ctx.go('funnel');
           const s = st(ctx); s.worked = !s.worked; ctx.save(); ctx.rerender(); ctx.toast(s.worked ? 'Noted: something worked tonight. Say which in the chat.' : 'Unticked.', [{ label: 'Undo', run: () => { s.worked = !s.worked; ctx.save(); ctx.rerender(); } }]); })); } },
 
     // ---------- Posted ----------
@@ -301,14 +308,15 @@
       ...(PAID ? [{ id: 'paid', title: 'Paid ads', line: 'Money only on winners.', blocks: ['paid'] }] : []),
     ],
     figures: () => [['Posts measured', measured, `of ${num(posted)} posted`], HAS && !IS_DL ? [M.goalLabel || 'The goal', prog == null ? '—' : prog, `${prog == null ? 'nothing in yet · ' : ''}goal ${num(goal)} by ${fmt(goalDay)}`]
-      : ['Downloads', downloads == null ? '—' : downloads, `${downloads == null ? 'not typed yet · ' : ''}${HAS ? `goal ${num(goal)} by ${fmt(goalDay)}` : 'no goal yet'}`],
+      : ASK === 'downloads' ? ['Downloads', downloads == null ? '—' : downloads, `${downloads == null ? 'not typed yet · ' : ''}${HAS ? `goal ${num(goal)} by ${fmt(goalDay)}` : 'no goal yet'}`]
+      : ['Goal', '—', 'no goal yet'],
       ['Daily target', target, `${num(ACC.length)} accounts`], ['Metric snapshots', TB.metric_snapshots || 0, 'in the engine']],
     status: () => { const t = typed();
       return [['idle', MS.first ? `First to fix: ${MS.first.label.toLowerCase()}` : measured ? `${num(measured)} posts measured` : `0 of ${num(posted)} posts measured`],
         ['searching', t.any ? `Tonight: ${num(t.posted)} posted${t.downloads != null ? `, ${num(t.downloads)} downloads` : ''}` : `Waiting for tonight's numbers on ${num(ACC.length)} accounts`],
         ['speaking', !HAS ? `${BN} has no goal yet` : prog == null ? `The ${num(goal)} goal cannot be read without ${IS_DL ? 'downloads' : UNIT}` : `${num(Math.max(0, goal - prog))} ${UNIT} to go`]]; },
     suggest: ['What do I type tonight?', HAS ? `Are we on track for ${num(goal)}?` : 'How do I set the goal?'],
-    ask: [[/tonight|type|number|enter/i, 'Tonight’s numbers', 'Followers and vouchers per account, and the day’s downloads.', { label: 'Type them', block: 'tonight' }],
+    ask: [[/tonight|type|number|enter/i, 'Tonight’s numbers', `Followers and vouchers per account${ASK === 'downloads' ? ', and the day’s downloads' : ASK === 'daily' ? `, and the day’s ${UNIT}` : ASK === 'total' ? `, and ${UNIT} so far` : ''}.`, { label: 'Type them', block: 'tonight' }],
       [/back|missing|loop|measure/i, 'What came back', MS.first ? `Start with ${MS.first.label.toLowerCase()}.` : 'Everything came back this week.', { label: 'Show it', block: 'back' }],
       [/link|tap|click|bio/i, 'Tracked links', LK.count ? `${num(LK.clicks7)} taps this week on ${num(LK.count)} links.` : 'No tracked link yet.', { label: 'Open Links', tab: 'Links' }],
       [/goal|download|track/i, 'The goal', !HAS ? `${BN} has no goal yet: what it counts, a number and a last day.` : prog == null ? (IS_DL ? 'Downloads are not typed yet, so the goal cannot be read.' : `No ${UNIT} have come in yet, so the goal cannot be read.`) : `${num(prog)} of ${num(goal)}.`, HAS ? { label: `Open ${GTAB}`, tab: GTAB } : { label: 'Set it', block: 'goalset' }],

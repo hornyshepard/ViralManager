@@ -133,3 +133,27 @@ test('an app action reads in plain words, the same as its API twin, never as a r
   assert.equal(s('POST', '/batches/api/:id/unit/add'), 'Added to a batch');
   assert.doesNotMatch(s('POST', '/campaigns/:id/name'), /›|:id|\//);
 });
+
+// Phase 2, the audit of 8 Dec 2026: the phase 4 and 5 actions read the same from the app and from Claude.
+test('an app request and its API twin leave steps with identical words: a checkpoint, a post, a talk and its pick', async () => {
+  const { say, TWINS, hasWords } = await import('../lib/step-words.js');
+  const words = s => say({ method: s.method, action: s.action, status: 'done', writes: [] });
+  const pairs = [
+    [['/to-post/checkpoints', { post: 'p999:tiktok', mark: '24h', views: '5' }], ['/checkpoints', { post: 'p999:tiktok', mark: '24h', views: 5 }], 'Entered a post\'s numbers at a checkpoint'],
+    [['/to-post/999/posted', { url: 'https://www.tiktok.com/@x/video/7400000000000000001' }], ['/pieces/pc_000000000000/post', { url: 'https://www.tiktok.com/@x/video/7400000000000000001' }], 'Recorded a post of a piece'],
+    [['/flows/talk/999/say', { text: 'Carousels' }], ['/talks', { talk: 999, text: 'Carousels' }], 'Talked a request through with Vetto'],
+    [['/flows/talk/999/pick', { way: 'a' }], ['/talks/999/pick', { way: 'a' }], 'Picked a way, and Vetto drew its plan'],
+  ];
+  for (const [[appPath, appBody], [apiPath, apiBody], said] of pairs) {
+    const app = await stepOf(await fetch(`${base}${appPath}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(appBody) }));
+    const mcp = await stepOf(await api(apiPath, { method: 'POST', body: apiBody, headers: { 'x-vetto-client': 'mcp', 'x-vetto-tool': 'vetto_any' } }));
+    assert.ok(app && mcp, `${appPath} and ${apiPath} both leave a step`);
+    assert.equal(TWINS[`POST ${app.action}`], `POST ${mcp.action}`, `${app.action} is paired with ${mcp.action}`);
+    assert.equal(words(app), said, appPath);
+    assert.equal(words(mcp), said, apiPath);
+  }
+  // every API route has its own sentence: nothing reads as "Changed checkpoints" or "Changed talks › pick"
+  const routes = [...fs.readFileSync(new URL('../routes/api.js', import.meta.url), 'utf8').matchAll(/apiRouter\.(get|post)\('([^']+)'/g)].map(m => [m[1].toUpperCase(), m[2]]);
+  assert.ok(routes.length > 60);
+  assert.deepEqual(routes.filter(([m, r]) => !hasWords(m, r)).map(x => x.join(' ')), []);
+});

@@ -161,7 +161,7 @@ linksRouter.post('/signal/goal.json', requireUser, (req, res) => {
 });
 
 // ---------------------------------------------------------------- what the Signal dashboard types tonight
-// { day?, downloads?: "52" | "", goal?: "120", accounts?: { <id>: { followers, vouchers } } }. goal is the total so far of a
+// { day?, downloads?: "52" | "", goal?: "120", daily?: "9", accounts?: { <id>: { followers, vouchers } } }. goal is the total so far of a
 // goal of the brand's own (lib/downloads.js saveProgress), saved under today. The fields not sent keep their value:
 // the dashboard has no place for store visits or link clicks, so they are never wiped from here.
 linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
@@ -175,6 +175,8 @@ linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
       saved.downloads = r.downloads;
     }
     if (b.goal !== undefined && String(b.goal).trim() !== '') saved.goal = downloads.saveProgress(b.goal, req.user.id).value;
+    // a daily goal that is not downloads (sign-ups, store visits, vouchers): its count of the day, in the same place
+    if (b.daily !== undefined && String(b.daily).trim() !== '') saved.daily = downloads.typeGoalNumber(b.daily, req.user.id, { day }).value;
     const accs = b.accounts && typeof b.accounts === 'object' ? b.accounts : {};
     saved.accounts = 0;
     for (const [id, v] of Object.entries(accs)) {

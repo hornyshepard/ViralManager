@@ -19,8 +19,8 @@ Free, local: nothing leaves the machine.
 
     python3 scripts/study.py VIDEO [VIDEO ...] [--out DIR]
 
-With the Vetto MCP: `vetto_run` skill `video-study`, script `scripts/study.py`, args `["/path/video.mp4"]`, then
-`vetto_job`. It writes `studies/<name>/` in the folder it runs in (VETTO_HOME or ~/Vetto):
+Run it in a terminal (or Claude's own shell): the Vetto MCP has no tool that runs a script. It writes `studies/<name>/`
+in the folder it runs in (VETTO_HOME or ~/Vetto):
 
 - `study.json`: every measurement
 - `STUDY.md`: the same in plain words, with the numbers to copy into a style (pace, punch_in, lufs)
@@ -34,10 +34,11 @@ With the Vetto MCP: `vetto_run` skill `video-study`, script `scripts/study.py`, 
 4. **Strategy**: why it works for its audience; what to keep and what not to copy one to one.
 
 Then propose 2-3 ways to use it (the `antialgorithm` skill: say the obvious one first, then move away from it with a
-reason). Originality and remix over a copy. One person per video. Paid remakes go through `vetto_generate` or the
-`vetto-studio` skill, with the estimate and a yes first.
+reason). Originality and remix over a copy. One person per video. Paid remakes go through the `vetto-studio` skill,
+with the estimate and a yes first; with the Vetto MCP, `vetto_spend_check` before the paid call and `vetto_cost` after.
 
 ## For a whole look (the 64 looks)
 
-When the reference is a visual style rather than an edit, compare it with `vetto_looks` (64 looks plus the team's own)
-and name the nearest one; a new look of our own needs 1-4 pictures and the team's yes.
+When the reference is a visual style rather than an edit, compare it with the 64 looks plus the team's own (they live in
+the Vetto Video Engine, Alina's local editor; the Vetto MCP has no tool for them) and name the nearest one; a new look
+of our own needs 1-4 pictures and the team's yes.

@@ -452,6 +452,10 @@ const parse = s => { try { return s ? JSON.parse(s) : null; } catch { return nul
 export const standingRow = s => ({ about: 'spend', kind: 'standing_yes', subject: { type: 'standing_yes', id: s.id },
   what: `${Number(s.usd_per_day).toFixed(2)} USD a day for automatic work`, verdict: Number(s.usd_per_day) > 0 ? 'yes' : 'no', words: s.words || null,
   said_in: s.said_in || null, userId: s.given_by, origin: `standing_yes:${s.id}`, at: s.given_at });
+// The caps a person confirmed (the intake) or set (Stage → Spend): the decision, the amounts and their words.
+export const capsRow = ({ brandId, monthly_usd, ads_usd, words = null, userId = null, said_in = null, how = 'confirmed' }) => ({
+  about: 'spend', kind: 'caps', subject: { type: 'caps', id: brandId }, verdict: 'yes', words, userId, brandId, ...(said_in ? { said_in } : {}),
+  what: `caps ${how}: ${monthly_usd} USD a month, ${ads_usd === null || ads_usd === undefined ? 'no cap' : `${ads_usd} USD`} for ads` });
 export const goalRow = g => ({ about: 'goal', kind: 'intake', subject: { type: 'goal', id: g.id }, what: `${g.label || g.name}: ${g.baseline ?? '?'} → ${g.target} by ${g.until_day}`,
   verdict: 'yes', userId: g.made_by, origin: `goals:${g.id}`, at: g.created_at });
 export const wayRow = w => ({ about: 'way', kind: 'way', subject: { type: 'way', id: w.key }, what: w.label || w.key, verdict: 'yes', reason: '',

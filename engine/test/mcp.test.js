@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 57);
+    assert.equal(names.length, 58);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -238,6 +238,11 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.deepEqual(pn.posts[0].checkpoints.map(c => [c.mark, c.state]), [['24h', 'upcoming'], ['48h', 'upcoming'], ['7d', 'upcoming']]);
     assert.ok(Array.isArray((await t('vetto_checkpoints', {})).due));
     await assert.rejects(t('vetto_checkpoint', { piece: np.piece.id, mark: '24h', views: 10 }), /not due yet/);
+    // the goal's number of the day, typed from the chat in the same place as Signal (the audit of 8 Dec 2026)
+    const typedNumber = await t('vetto_goal_number', { value: 120 });
+    assert.deepEqual([typedNumber.typed, typedNumber.value, typedNumber.source, typedNumber.goal.metric], ['day', 120, 'hand', 'downloads']);
+    assert.ok(typedNumber.by, 'the person\'s name');
+    assert.equal((await t('vetto_goal_number', {})).value, 120);
     const read = await t('vetto_pieces', { id: np.piece.id });
     assert.equal(read.piece.history.find(h => h.to === 'approved').said_in, 'chat');
     assert.ok((await t('vetto_pieces', { batch: String(np.piece.batch.id) })).pieces.some(x => x.id === np.piece.id));
@@ -248,6 +253,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const piece = mine.work[0];
     assert.equal(piece.source, 'mcp');
     assert.ok(piece.steps.some(x => x.tool === 'vetto_cost' && x.says.startsWith('Recorded a cost') && x.cost_usd === 0.04));
+    assert.ok(piece.steps.some(x => x.tool === 'vetto_goal_number' && x.says.startsWith('Typed the goal\'s number of a day')), 'its own words, not the route\'s');
     assert.ok(piece.steps.every(x => x.tool), 'every step names its tool');
 
     // a new brand from the chat: the questions, then the brand; its key is kept and never shown
@@ -259,7 +265,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const prop = await t('vetto_brand_questions', { answers: nonna });
     assert.equal(prop.goal.label, 'orders a week');
     assert.ok(prop.why.metric && prop.ways.length >= 1);
-    const raw = await s.raw('vetto_create_brand', { name: 'Pizza Nonna', website: 'pizzanonna.example', answers: nonna, goal: prop.goal, caps: prop.caps, way: prop.ways[0].key });
+    const raw = await s.raw('vetto_create_brand', { name: 'Pizza Nonna', website: 'pizzanonna.example', answers: nonna, goal: prop.goal, caps: prop.caps, way: prop.ways[0].key, words: 'Yes, go with that' });
     used.add('vetto_create_brand');
     assert.ok(!raw.isError, raw.content[0].text);
     const made = JSON.parse(raw.content[0].text);

@@ -105,11 +105,6 @@
     "replace": "Part of the `vetto-studio` entry."
   },
   {
-    "file": "references/page.md",
-    "find": " Read one of\nthem before writing (`vetto_skill` name vetto-studio, file examples/sixteen.html).",
-    "replace": " Read one of\nthem before writing (`examples/sixteen.html` next to the entry's SKILL.md)."
-  },
-  {
     "file": "references/photo.md",
     "find": "3. **Pull what is already built (free).** `studio.py assets` (add `--all` for each character's must_keep/never).\n   - A character in the picture: Frank Mey (realistic) or Fred May (PS2 style), refs from\n     `system/characters/<id>/` (face.jpg first, then waist/full). Only Figma-approved refs\n     (`creative/persona/approved-refs.json`). Copy their `must_keep` and `never` into the prompt.\n   - Props: `creative/props/` (pink jacket, yellow helmet, sunglasses, plaid bag).",
     "replace": "3. **Pull what is already built (free).** `studio.py assets` (add `--all` for each character's must_keep/never).\n   - A brand's own AI character in the picture: refs from `characters/<id>/` in your work folder (face.jpg first,\n     then waist/full), only the refs the brand approved (`characters/approved-refs.json`). Copy their `must_keep`\n     and `never` into the prompt. A character.json holds name, look, refs, must_keep, never.\n   - Props: `props/<name>/` in your work folder."

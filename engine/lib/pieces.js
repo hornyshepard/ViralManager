@@ -228,8 +228,11 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
       const a = accountOf(body.account) || (postedOrLater(state) ? postAccount(null) : null);
       const lv = board.LEVELS[String(body.level || '').toUpperCase()] ? String(body.level).toUpperCase() : 'TOFU';
       const code = str(body.batch_code, MAX.code) || null;
+      // a batch's code names one batch in the brand: a code already taken would make two batches answer to it
+      if (code && one('SELECT id FROM board_batches WHERE code = ? AND brand_id = ? AND deleted_at IS NULL', code, B()))
+        throw bad(`batch_code ${code} is already a batch in this brand: send batch: "${code}" to add the piece to it, or another code for a new batch.`, 409);
       const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, created_by, code) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        B(), a ? a.id : BRAND_LEVEL, board.LEVELS[lv].letter, lv, subject, userId, code).lastInsertRowid);
+        B(), a ? a.id : BRAND_LEVEL, board.freeLetter(board.LEVELS[lv].letter), lv, subject, userId, code).lastInsertRowid);
       b = board.get(id);
     }
     if (postedOrLater(state) && !b.account_id) {

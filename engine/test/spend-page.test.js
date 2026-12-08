@@ -129,3 +129,18 @@ test('non-admin cannot change caps', async () => {
   assert.equal(spend.limits(1).cap, 200);
   assert.equal((await fetch(`${base}/stage/spend`, { headers: { cookie: editor } })).status, 200);
 });
+
+// The audit of 8 Dec 2026: caps set here are a decision in the one log, with the amounts and the owner's words.
+test('the caps saved here are a decision: the amounts and the words, said on the page', async () => {
+  const { listDecisions } = await import('../lib/decisions.js');
+  assert.match(await get('/stage/spend'), /name="words"[^>]*placeholder="Yes, these caps"/, 'the caps form asks for their words');
+  const r = await post('cap=60&warn_percent=80&trend_cap=&ads_cap=25&words=Sixty%20a%20month%2C%20ads%20at%2025');
+  assert.equal(r.status, 302);
+  const d = listDecisions({ brand: 1, about: 'spend' }).find(x => x.kind === 'caps');
+  assert.deepEqual([d.what, d.words, d.said_in, d.verdict], ['caps set: 60 USD a month, 25 USD for ads', 'Sixty a month, ads at 25', 'page', 'yes']);
+  assert.ok(d.who?.id, 'who set them');
+  // a refused value is no decision
+  const n = listDecisions({ brand: 1, about: 'spend' }).filter(x => x.kind === 'caps').length;
+  await post('cap=0&warn_percent=80');
+  assert.equal(listDecisions({ brand: 1, about: 'spend' }).filter(x => x.kind === 'caps').length, n);
+});

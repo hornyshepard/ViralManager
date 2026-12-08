@@ -111,6 +111,7 @@ a placeholder picture, nothing paid).
 ## 5. The script
 
 `scripts/studio.py` runs in the team's Vetto folder (on Dumitru's Mac the main checkout, keys in `engine/.env`;
-elsewhere YOUR keys from `~/.vetto/config.env`; with the Vetto MCP, `vetto_run`). With the MCP alone, the same paid
-steps are `vetto_generate` (image, video, swap, voice) with its plan, estimate and yes.
+elsewhere YOUR keys from `~/.vetto/config.env`). The Vetto MCP does not run it and makes no picture or video: it keeps
+the piece (`vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`) and the money (`vetto_spend_check` before a paid
+call, `vetto_piece_cost` after).
 `python3 <skill dir>/scripts/studio.py --help` lists every command.

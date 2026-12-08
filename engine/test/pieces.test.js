@@ -77,15 +77,19 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
   assert.equal(made.ok, true, made.error);
   const p = made.piece;
   assert.match(p.id, /^pc_[0-9a-f]{12}$/);
-  assert.equal(p.code, 'P1');
+  assert.equal(p.code, 'PB1', 'the brand\'s own batch is P already: a batch letter is unique in the brand, so this one is PB');
   assert.deepEqual([p.batch.subject, p.batch.code, p.batch.account], ['Rainy day pasta', 'rain-1', 'Pieces test']);
   assert.deepEqual([p.kind, p.made_in, p.made_with, p.state, p.state_label, p.board_status], ['video', 'claude', 'vetto-studio', 'script_written', 'script written', 'scripted']);
   assert.equal(p.files[0].name, 'rain.mp4', 'a Mac path is kept as a link');
   assert.equal(p.cost_usd, 0);
 
+  // a batch code names one batch: a new batch with a code already taken is refused
+  const taken = await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'Another', batch_code: 'rain-1', script: 'x' } });
+  assert.equal(taken.status, 409);
+  assert.match(taken.error, /batch_code rain-1 is already a batch/);
   // a second piece in the same batch, by its code
   const two = await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'figma', batch: 'rain-1', reference: 'https://www.tiktok.com/@a/video/1' } });
-  assert.deepEqual([two.piece.code, two.piece.state, two.piece.batch.id], ['P2', 'reference_found', p.batch.id]);
+  assert.deepEqual([two.piece.code, two.piece.state, two.piece.batch.id], ['PB2', 'reference_found', p.batch.id]);
 
   // the states, forward; approved keeps the person's words; a step back keeps the reason
   assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'sent_to_generation' } })).piece.state, 'sent_to_generation');
@@ -109,7 +113,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
   assert.equal(c.piece.cost_usd, 0.72);
   const cost = one('SELECT * FROM outside_costs WHERE id = ? AND brand_id = 1', c.cost.id);
   assert.equal(cost.piece, p.id);
-  assert.match(cost.what, /^P1 · Seedance/);
+  assert.match(cost.what, /^PB1 · Seedance/);
 
   // one piece: the whole history, with who, where and the words
   const one1 = (await api(`/pieces/${p.id}`)).piece;
@@ -122,7 +126,7 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
 
   // the list: by batch and by state
   const listed = await api(`/pieces?batch=rain-1`);
-  assert.deepEqual(listed.pieces.map(x => x.code), ['P1', 'P2']);
+  assert.deepEqual(listed.pieces.map(x => x.code), ['PB1', 'PB2']);
   assert.equal(listed.states.length, 10);
   assert.deepEqual((await api('/pieces?state=reference_found')).pieces.map(x => x.id), [two.piece.id]);
 
@@ -176,7 +180,7 @@ test('the board shows a piece\'s state and its cost; a card that is no piece sho
 
 // Proof of phase 4, gap 1: a cost recorded at $0 shows "$0"; a piece with no cost recorded shows none.
 test('the board tells a $0 cost from no cost at all', async () => {
-  const two = (await api('/pieces?batch=rain-1')).pieces.find(x => x.code === 'P2');
+  const two = (await api('/pieces?batch=rain-1')).pieces.find(x => x.code === 'PB2');
   const unitOf = async () => {
     const data = await (await fetch(`${base}/batches/api`, { headers: { cookie } })).json();
     return data.batches.find(x => x.id === two.batch.id).units.find(x => x.n === 2);

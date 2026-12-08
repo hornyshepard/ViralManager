@@ -164,7 +164,10 @@ const sets = o => Object.keys(o).map(k => `${k} = ?`).join(', ');
 const cleanLetter = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX.letter);
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
 const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(new Date(`${v}T12:00:00`).getTime());
-const users = () => all('SELECT id, name FROM users ORDER BY id');
+// The people of the board: the brand's own members, each once (the audit of 8 Dec 2026: the filter listed every account
+// of every brand, so a person with two accounts showed twice). A member removed, or an account closed, leaves the list.
+const users = () => all(`SELECT DISTINCT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.brand_id = ? AND m.removed_at IS NULL AND u.disabled_at IS NULL ORDER BY u.id`, B());
 
 // ---------------------------------------------------------------- the accounts, as the board shows them
 // The accounts of Posting → Accounts, in their order. Each says what kind it is: a character's account when it carries
@@ -179,6 +182,22 @@ export function accounts() {
   });
 }
 export const people = users;
+
+// ---------------------------------------------------------------- batch letters, one per live batch of a brand
+// A piece's code is its batch's letter and its number (P1), so two live batches with the same letter give two P1s (the
+// audit of 8 Dec 2026, Café Bica). A new batch takes its level's letter when it is free in the brand, else that letter with
+// a second one (PB, PC…; then any free pair). A letter typed by hand that another live batch has is refused.
+const lettersInUse = (except = null) => new Set(all('SELECT letter FROM board_batches WHERE brand_id = ? AND deleted_at IS NULL AND id != ?', B(), Number(except) || 0)
+  .map(r => String(r.letter || '').toUpperCase()));
+export function freeLetter(base, except = null) {
+  const used = lettersInUse(except), b = cleanLetter(base) || 'P';
+  if (!used.has(b)) return b;
+  const second = 'BCDEFGHIJKLMNOPQRSTUVWXYZ23456789';
+  for (const c of second) if (!used.has(`${b[0]}${c}`)) return `${b[0]}${c}`;
+  // a brand with very many live batches: any free pair of letters
+  for (const a of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') for (const c of `A${second}`) if (!used.has(`${a}${c}`)) return `${a}${c}`;
+  throw new Error('This brand has no free batch letter left. Delete an old batch first.');
+}
 
 // ---------------------------------------------------------------- batches
 // A batch's videos still on it, in their order (P1, P2, P3, P4...).
@@ -206,7 +225,7 @@ export function create(accountId, userId) {
   if (!a || a.archived_at) throw new Error('Pick an account first.');
   const L = LEVELS.TOFU;
   return tx(() => {
-    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, created_by) VALUES (?, ?, ?, ?, ?)', B(), a.id, L.letter, 'TOFU', userId || null).lastInsertRowid);
+    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, created_by) VALUES (?, ?, ?, ?, ?)', B(), a.id, freeLetter(L.letter), 'TOFU', userId || null).lastInsertRowid);
     UNITS.forEach((n, i) => run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?, ?)', B(), id, n, L.tactics[i], suggested(L.tactics[i]), FIRST_FORMAT));
     return id;
   });
@@ -239,8 +258,9 @@ export function update(id, body = {}, userId = null) {
     let level = b.level;
     if (has('level') && LEVELS[body.level] && body.level !== b.level) level = set.level = body.level;
     let letter = has('letter') ? cleanLetter(body.letter) : b.letter;
-    if (level !== b.level && (!b.letter || b.letter === LEVELS[b.level].letter) && (!letter || letter === b.letter)) letter = LEVELS[level].letter;
-    if (letter !== b.letter) set.letter = letter || LEVELS[level].letter;
+    if (level !== b.level && (!b.letter || b.letter === LEVELS[b.level].letter || b.letter[0] === LEVELS[b.level].letter) && (!letter || letter === b.letter)) letter = freeLetter(LEVELS[level].letter, b.id);
+    if (letter && letter !== b.letter && lettersInUse(b.id).has(letter)) throw new Error(`Another batch is already ${letter}: its pieces would have the same codes. Pick another letter.`);
+    if (letter !== b.letter) set.letter = letter || freeLetter(LEVELS[level].letter, b.id);
     if (has('subject')) set.subject = line(body.subject, MAX.subject);
     const newAngle = line(body.angle_new, MAX.angle);
     if (newAngle && (!has('angle') || !body.angle || body.angle === '__new')) set.angle = addAngle(newAngle, userId);
@@ -320,7 +340,7 @@ export function createBatch(accountId, { level, subject, angle, tactics: ts } = 
   return tx(() => {
     const an = angle ? addAngle(angle, userId) : '';
     const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      B(), a.id, LEVELS[lv].letter, lv, name, an, userId).lastInsertRowid);
+      B(), a.id, freeLetter(LEVELS[lv].letter), lv, name, an, userId).lastInsertRowid);
     list.forEach((t0, i) => {
       const t = t0 ? addTactic(lv, t0, userId) : LEVELS[lv].tactics[i % 3];
       run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), id, i + 1, t, suggested(t), FIRST_FORMAT, userId);
@@ -346,7 +366,7 @@ export function fromPlan(accountId, { level, subject, angle = '', units: us = []
   return tx(() => {
     const an = line(angle, MAX.angle) ? addAngle(angle, userId) : '';
     const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by, code, from_stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      B(), a.id, LEVELS[lv].letter, lv, name, an, userId, code ? String(code).slice(0, 64) : null, String(key)).lastInsertRowid);
+      B(), a.id, freeLetter(LEVELS[lv].letter), lv, name, an, userId, code ? String(code).slice(0, 64) : null, String(key)).lastInsertRowid);
     list.forEach((u, i) => {
       const t = LEVELS[lv].tactics[i % 3];
       const script = text([u?.hook, u?.what].map(x => String(x ?? '').trim()).filter(Boolean).join('\n'), MAX.script);
@@ -367,7 +387,7 @@ export function copy(id, toAccountId, userId) {
   if (!to || to.archived_at) throw new Error('Pick the account to copy it to.');
   return tx(() => {
     const nid = Number(run(`INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), to.id, freeLetter(b.letter), b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
     for (const u of b.units) {
       run(`INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status, on_camera, prep, caption, place, prep_items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         B(), nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea', u.on_camera || '', u.prep || '', u.caption || '', u.place || '', u.prep_items ?? null);
@@ -386,8 +406,10 @@ export function remove(id) {
 export function restore(id) {
   const b = get(id, { deleted: true });
   if (!b) throw new Error('This batch is gone.');
-  run('UPDATE board_batches SET deleted_at = NULL WHERE id = ? AND brand_id = ?', b.id, B());
-  return b;
+  // a batch brought back takes a free letter when another live batch has taken its own meanwhile
+  const letter = freeLetter(b.letter, b.id);
+  run('UPDATE board_batches SET deleted_at = NULL, letter = ? WHERE id = ? AND brand_id = ?', letter, b.id, B());
+  return { ...b, letter };
 }
 
 // ---------------------------------------------------------------- more videos in a batch (P4...)
