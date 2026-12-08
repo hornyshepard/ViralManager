@@ -10,6 +10,8 @@ The safety checker stays on: never pass disable_safety_checker.
 """
 import argparse, base64, hashlib, io, json, os, re, secrets, shutil, subprocess, sys, time, urllib.request
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _gate  # Vetto's money gate: the brand's cap before the call, the cost after it
 
 # The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
 # Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
@@ -56,6 +58,7 @@ p.add_argument("--mode", default="replace", choices=sorted(MODELS),
                help="replace: people from the photos put into the source scene; animate: ONE photo (ideally a finished frame "
                "of this same scene with him in it) animated with the source motion; the face tends to stay steadier")
 p.add_argument("--dry", action="store_true")
+_gate.add_brand(p)
 a = p.parse_args()
 
 persona = PERSONAS[a.persona]
@@ -105,16 +108,17 @@ req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{en
                              data=json.dumps({"model": MODEL, "input": inp}).encode(),
                              headers={"authorization": f"Bearer {env['CLOUDFLARE_API_TOKEN']}", "content-type": "application/json"})
 t0 = time.time()
-try:
-    body = json.load(urllib.request.urlopen(req, timeout=1200))
-except urllib.error.HTTPError as err:
-    sys.exit(f"FAILED HTTP {err.code}: {err.read().decode()[:700]}")
-finally:
-    os.remove(hosted)
-url = next(urls(body.get("result", body)), None)
-if body.get("success") is False or not url:
-    sys.exit(f"FAILED: {json.dumps(body)[:700]}")
-data = urllib.request.urlopen(url, timeout=300).read()
+
+
+def call():
+    try:
+        url = _gate.cf_run(_gate.vetto_cost(ROOT), req, 1200)
+    finally:
+        os.remove(hosted)
+    return urllib.request.urlopen(url, timeout=300).read()
+
+
+data = _gate.run(a, ROOT, est, f"{os.path.basename(a.source)} video {a.mode} {dur:.1f} s ({MODEL})", call)
 open(a.out, "wb").write(data)
 entry = {"file": os.path.basename(a.out), "kind": f"video {a.mode}", "source": os.path.basename(a.source), "persona": a.persona,
          "provider": "cloudflare-workers-ai", "model": MODEL, "resolution": a.resolution, "refs": [os.path.basename(r) for r in refs],

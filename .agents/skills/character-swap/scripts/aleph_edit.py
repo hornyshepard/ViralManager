@@ -10,6 +10,8 @@ The output gets the source's own sound back for the same span (Aleph returns the
 """
 import argparse, base64, hashlib, io, json, os, re, subprocess, sys, tempfile, time, urllib.request
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _gate  # Vetto's money gate: the brand's cap before the call, the cost after it
 
 # The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
 # Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
@@ -40,6 +42,7 @@ p.add_argument("--anchor", action="append", default=[], help="IMAGE@SECONDS (sou
 p.add_argument("--start", type=float, default=0.0); p.add_argument("--end", type=float)
 p.add_argument("--prompt", required=True); p.add_argument("--seed", type=int)
 p.add_argument("--dry", action="store_true")
+_gate.add_brand(p)
 a = p.parse_args()
 if len(a.prompt) > 1000:
     sys.exit(f"prompt is {len(a.prompt)} characters; Aleph takes at most 1000")
@@ -94,15 +97,10 @@ req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{en
                              data=json.dumps({"model": MODEL, "input": inp}).encode(),
                              headers={"authorization": f"Bearer {env['CLOUDFLARE_API_TOKEN']}", "content-type": "application/json"})
 t0 = time.time()
-try:
-    body = json.load(urllib.request.urlopen(req, timeout=1800))
-except urllib.error.HTTPError as err:
-    sys.exit(f"FAILED HTTP {err.code}: {err.read().decode()[:800]}")
-url = next(urls(body.get("result", body)), None)
-if body.get("success") is False or not url:
-    sys.exit(f"FAILED: {json.dumps(body)[:800]}")
+got = _gate.run(a, ROOT, dur * RATE, f"{os.path.basename(a.source)} aleph edit {dur:.1f} s ({MODEL})",
+                lambda: urllib.request.urlopen(_gate.cf_run(_gate.vetto_cost(ROOT), req, 1800), timeout=300).read())
 raw = f"{tmp}/aleph.mp4"
-open(raw, "wb").write(urllib.request.urlopen(url, timeout=300).read())
+open(raw, "wb").write(got)
 keep_raw = a.out.rsplit(".", 1)[0] + "-raw.mp4"
 subprocess.run(["cp", raw, keep_raw], check=True)
 # Picture from Aleph, sound from the source cut, from t=0.

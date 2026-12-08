@@ -1,13 +1,18 @@
 // Collect the last N posts of one or more Instagram accounts for a trend-jacking study.
-// node study.mjs --out <dir> --cap 1.0 --n 30 --pages 3 --top-pages 8 [--estimate] handle1 handle2 ...
+// node study.mjs --out <dir> --brand SLUG --cap 1.0 --n 30 --pages 3 --top-pages 8 [--estimate] handle1 handle2 ...
+// The comments are paid (treg). Before any of them Vetto is asked whether the brand's cap allows --cap (the most this
+// run may spend); after the run, success or failure, what it spent is written into Vetto (tools/vetto-cost/vetto_cost.py,
+// system/COST-RECORD.md). --brand SLUG, or VETTO_BRAND. VETTO_COST=off runs without the check (the cost waits for flush).
 // Steps: posts grid + reels tab (merged, newest first) -> manifest -> media download (free) -> comments (paid, capped).
 // Then run: python3 -I process.py <dir>/<handle>/posts/*   (frames, cuts, loudness, Whisper, Shazam; free, local)
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { client } from './sc.mjs';
 const a = process.argv.slice(2); const opt = k => { const i = a.indexOf('--' + k); if (i < 0) return null; const v = a[i + 1]; a.splice(i, 2); return v; };
 const flag = k => { const i = a.indexOf('--' + k); if (i < 0) return false; a.splice(i, 1); return true; };
 const out = path.resolve(opt('out') || 'trend-study'), cap = Number(opt('cap') || 1), N = Number(opt('n') || 30);
 const pages = Number(opt('pages') || 3), topPages = Number(opt('top-pages') || 8), estimate = flag('estimate');
+const brand = opt('brand') || process.env.VETTO_BRAND || '';
 const handles = a;
 if (!handles.length) { console.error('usage: node study.mjs --out DIR [--cap 1] [--n 30] [--estimate] handle ...'); process.exit(1); }
 const PER = 0.00188; // USD per treg call that returns data (Nov 2026)
@@ -16,6 +21,23 @@ if (estimate) {
   console.log(`~${calls} calls x ${PER} USD = ~${(calls * PER).toFixed(2)} USD (cap ${cap}). Media, frames, transcript, song ID are free.`); process.exit(0);
 }
 const { sc, spend } = client(out, cap);
+// Vetto's money gate: the one cost record (tools/vetto-cost), from the repo this skill was read from, else the main checkout.
+const here = path.dirname(fileURLToPath(import.meta.url));
+const costPy = [path.join(here, '../../../../../tools/vetto-cost/vetto_cost.py'), '/Users/dumitrubabara/Downloads/ViralManager/tools/vetto-cost/vetto_cost.py'].find(f => fs.existsSync(f));
+const vettoCost = (...args) => execFileSync('python3', ['-I', costPy, ...args], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
+if (!costPy) { console.error('STOP: tools/vetto-cost/vetto_cost.py is missing: update the checkout before a paid study.'); process.exit(2); }
+if (!brand) { console.error('STOP: name the brand that pays (--brand SLUG or VETTO_BRAND).'); process.exit(2); }
+try { vettoCost('check', '--brand', brand, '--usd', String(cap)); } catch { console.error(`STOP, not run: the brand's cap does not allow up to ${cap} USD (see above).`); process.exit(2); }
+const startUsd = spend().usd;
+let failed = false;
+process.on('exit', code => {   // success or failure: what this run spent goes into Vetto (treg bills failed calls too)
+  const usd = Math.round((spend().usd - startUsd) * 1e4) / 1e4;
+  if (usd <= 0) return;
+  try { vettoCost('record', '--brand', brand, '--usd', String(usd), '--provider', 'treg', '--what', `ad-ladder: trend study ${handles.join(', ')}`.slice(0, 180), ...(failed || code ? ['--failed'] : [])); }
+  catch { console.error(`Vetto: ${usd} USD not written: run vetto_cost.py record by hand.`); }
+});
+process.on('uncaughtException', e => { failed = true; console.error(e); process.exit(1); });
+process.on('unhandledRejection', e => { failed = true; console.error(e); process.exit(1); });
 const get = (u, f) => { if (!u || fs.existsSync(f)) return; try { execFileSync('curl', ['-sSL', '--max-time', '120', '-o', f, u]); } catch { console.error('download failed', f); } };
 for (const h of handles) {
   const items = [];

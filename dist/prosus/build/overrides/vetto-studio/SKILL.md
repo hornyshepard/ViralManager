@@ -53,8 +53,8 @@ they say it is right. Read a reference in four parts: style, layout, copy, strat
 - No paid call without a yes in chat for that call: the estimate (what, which model, seconds or pictures, USD), the
   yes, then the call. `studio.py` refuses without `--go`.
 - With a brand in Vetto (`--brand SLUG`): Vetto is asked whether the brand's cap allows it before
-  (`vetto_spend_check`) and the cost is written after (`vetto_cost`). If Vetto says no or cannot be reached, stop and
-  say so. Without a brand, the cost is logged in `studio/spend.jsonl`.
+  (`vetto_spend_check`) and the cost is written after (`vetto_cost`), also when the call failed after the provider
+  took it (it may be billed: counted at its estimate). If Vetto says no or cannot be reached, stop and say so. Without a brand, the cost is logged in `studio/spend.jsonl`.
 - Cheapest proof first: the picture before the video; 2-3 variants per round, different on purpose; with Kling, the
   riskiest 5 s first; a draft at 480p where the route allows it; at most two retries per shot.
 - A standing budget ("up to 11 USD for these 10") is the yes inside that budget; stop when it would be passed. A retry

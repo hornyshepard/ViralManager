@@ -43,7 +43,7 @@ export async function pick(notes, { query, what, slots = null, k = 15, model = M
     method: 'POST', signal: AbortSignal.timeout(timeoutMs),
     headers: or ? openrouter.headers() : { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify(or ? openrouter.body(payload) : payload),
-  });
+    }).catch(trace.onTimeout({ t0, task: 'kb_pick', model, prompt: user }));   // a timed-out call may be billed: written
   let d = await res.json().catch(() => ({}));
   if (or) d = openrouter.reply(d);
   if (!res.ok || (or && d.error)) throw new Error(`Claude (${model}): ${d.error?.message || `HTTP ${res.status}`}`);

@@ -20,7 +20,7 @@
 //                                         otherwise { needs_yes, estimate_usd } and nothing is paid
 //   GET  /api/v1/insights                 what Vetto sees in its own data, worst first (?about=experiments|stages|…); free
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
-//   POST /api/v1/spend/check              { usd }: does the cap allow a paid call?   POST /api/v1/costs  { what, provider, usd, stage? }
+//   POST /api/v1/spend/check              { usd, kind? }: does the cap (generation, or kind 'ads') allow a paid call?   POST /api/v1/costs  { what, provider, usd, stage? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
@@ -301,8 +301,9 @@ apiRouter.get('/api/v1/spend', (req, res) => {
     standing_yes: { usd_per_day: yes?.usd_per_day ?? 0, used_today_usd: standing.spentToday(), given_at: yes?.given_at ?? null } });
 });
 apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
-  const r = stages.canSpend(req.body?.usd);
-  const k = keys.keyCap(req.member.membership_id);
+  const kind = req.body?.kind === undefined ? 'generation' : req.body.kind;
+  const r = stages.canSpend(req.body?.usd, kind);
+  const k = kind === 'ads' ? null : keys.keyCap(req.member.membership_id);   // a key's own cap counts generation only
   if (k && r.allowed && k.spent_usd + Number(req.body.usd) > k.cap_usd + 1e-9) {
     return ok(res, { allowed: false, why: `This key's own cap: $${k.spent_usd.toFixed(2)} of $${k.cap_usd.toFixed(2)} spent this month. Ask the Vetto team to raise it.`, key_cap: k });
   }

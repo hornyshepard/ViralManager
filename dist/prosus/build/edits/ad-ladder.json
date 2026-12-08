@@ -118,5 +118,37 @@
     "file": "references/sources/story-placement.md",
     "find": "`vetto-studio` (characters, scenes), `hypit` (video), the\n  Vetto Video Engine for the cut;",
     "replace": "`vetto-studio` (characters, scenes, video), your own\n  editor for the cut;"
+  },
+  {
+    "file": "scripts/trend-jacking/study.mjs",
+    "regex": true,
+    "find": "// The comments are paid \\(treg\\)\\.[\\s\\S]*?\\(the cost waits for flush\\)\\.\\n",
+    "replace": ""
+  },
+  {
+    "file": "scripts/trend-jacking/study.mjs",
+    "find": "--out <dir> --brand SLUG --cap",
+    "replace": "--out <dir> --cap"
+  },
+  {
+    "file": "scripts/trend-jacking/study.mjs",
+    "find": "const brand = opt('brand') || process.env.VETTO_BRAND || '';\n",
+    "replace": ""
+  },
+  {
+    "file": "scripts/trend-jacking/study.mjs",
+    "find": "import { fileURLToPath } from 'node:url';\n",
+    "replace": ""
+  },
+  {
+    "file": "scripts/trend-jacking/study.mjs",
+    "regex": true,
+    "find": "// Vetto's money gate: the one cost record[\\s\\S]*?process\\.on\\('unhandledRejection'[^\\n]*\\n",
+    "replace": ""
+  },
+  {
+    "file": "references/sources/trend-jacking.md",
+    "find": "wait for a yes, then run it with `--brand SLUG`: the script asks Vetto whether the brand's cap allows `--cap` and\n  writes what it spent into Vetto after, even when it fails; no brand, no run).",
+    "replace": "wait for a yes; with a brand in Vetto, `vetto_spend_check` before and `vetto_cost` after)."
   }
 ]

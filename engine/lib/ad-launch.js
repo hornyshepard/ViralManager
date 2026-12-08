@@ -184,6 +184,11 @@ export async function turnOn(id, userId) {
   const l = get(id);
   if (!l || l.status !== 'paused' && l.status !== 'stopped') throw new Error('Only a paused campaign can be turned on.');
   if (!enabled()) throw new Error('TikTok Ads is not connected.');
+  // the ads cap again, as at the launch: turning on is when spending starts, and the month may have filled since
+  if (spend.adsCap() !== null) {
+    if (String(l.currency || '').toUpperCase() !== 'USD') throw new Error(`The ads cap is in USD and this account pays in ${l.currency}: turn it on in Ads Manager, or ask the owner to lift the ads cap.`);
+    spend.guardAds(Number(l.ceiling) || 0);
+  }
   const a = l.advertiser_id;
   const ads = l.ad_ids.filter(Boolean);
   if (ads.length) await api('POST', '/smart_plus/ad/status/update/', { advertiser_id: a, smart_plus_ad_ids: ads, operation_status: 'ENABLE' });

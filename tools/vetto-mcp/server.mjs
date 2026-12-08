@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.15.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.15.1';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -204,9 +204,10 @@ const TOOLS = [
   // ---------------------------------------------------------------- money
   { name: 'vetto_spend', description: 'This month\'s spend of a brand against its cap, by part (text, media, trend data, what the chat paid), and the chat\'s costs.',
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/spend') },
-  { name: 'vetto_spend_check', description: 'Before any paid call (a picture, a clip, a paid scan, data): does the brand\'s cap allow this much? Then show the estimate to the person and wait for a yes.',
-    inputSchema: { type: 'object', required: ['usd'], properties: { ...brandProp, usd: { type: 'number' } } }, run: ({ brand, usd }) => call(brand, 'POST', '/spend/check', { usd }) },
-  { name: 'vetto_cost', description: 'After a paid call made from the chat: write what it was, who was paid and how much, so Vetto counts it under the brand\'s cap.',
+  { name: 'vetto_spend_check', description: 'Before any paid call (a picture, a clip, a voice, a paid scan, data, an ad budget): does the brand\'s cap allow this much? kind ads asks the ads cap. allowed false stops the call. Then show the estimate to the person and wait for a yes.',
+    inputSchema: { type: 'object', required: ['usd'], properties: { ...brandProp, usd: { type: 'number' }, kind: { type: 'string', enum: ['generation', 'ads'], description: 'Which cap: generation (default) or ads' } } },
+    run: ({ brand, usd, kind }) => call(brand, 'POST', '/spend/check', { usd, ...(kind ? { kind } : {}) }) },
+  { name: 'vetto_cost', description: 'After a paid call made from the chat, success or failure: write what it was, who was paid and how much, so Vetto counts it under the brand\'s cap. A call that failed after the provider took it may still be billed: write it at its estimate and end what with "[failed, may be billed]". A call refused before it ran is not written.',
     inputSchema: { type: 'object', required: ['what', 'usd'], properties: { ...brandProp, what: { type: 'string' }, provider: { type: 'string', description: 'e.g. cloudflare, replicate, treg' }, usd: { type: 'number' }, stage: STAGE } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
 

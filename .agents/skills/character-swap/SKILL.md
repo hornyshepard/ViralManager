@@ -16,6 +16,11 @@ Talk to the team in plain Romanian, say what happened and what it cost. The team
 - **Paid calls need a yes.** Each nano-banana call is about 0.15 USD, Kling about 0.17 USD per second of video.
   Show the estimate and ask before the first call; a retry that fixes your own prompt mistake is part of the same
   request, but report the total.
+- **Every paid call goes through Vetto's money gate.** The scripts (`swap_frame.py`, `replace_video.py`,
+  `grok_edit.py`, `aleph_edit.py`) take `--brand SLUG` (or `VETTO_BRAND`): before the call they ask Vetto whether the
+  brand's cap allows the estimate and stop if not; after it they write the cost into Vetto, a failed call that
+  Cloudflare took at its estimate too (`scripts/_gate.py`, `tools/vetto-cost/vetto_cost.py`). No brand, no paid call.
+  A Kling swap goes through `vetto-studio` (`studio.py swap --brand`), which does the same.
 - **A real person is in the source.** The swap removes them, but it uses their performance. If it is not clear
   that the team may use the footage, say so in one line.
 - **Never work around a provider's safety filter** (blurring or masking the person so a model accepts the video).
@@ -154,7 +159,7 @@ swap_frame.py frame-5.7s.jpg --tag v1 --who "young woman" \
   --light "soft, weak, cool light on the face from the front, deep shadows, the picture dark and underexposed" --dry
 ```
 
-Run with `--dry` first to read the prompt, then without it after the yes. For a second key frame of the same
+Run with `--dry` first to read the prompt, then without it (and with `--brand SLUG`) after the yes. For a second key frame of the same
 video, pass `--scene-ref` with the first finished frame: it replaces the studio photo as the second reference, so
 his light and size match (without it the second frame came out lit like a studio portrait). The persona (refs, look, default
 outfit) comes from `PERSONAS` in `swap_frame.py`; the default outfit is the persona's own (for the pink-buzzcut

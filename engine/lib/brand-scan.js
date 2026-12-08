@@ -207,7 +207,13 @@ export async function start(brandId, { link: input, handles: given, name: givenN
   const work = withBrand(brand, async () => {
     let bundle;
     try { bundle = await runner(url, { handles: accounts, ...(name ? { brandName: name } : {}), maxCredits: usePaid ? maxCredits() : 0, onStage }); }
-    catch (e) { patch({ status: 'error', error: short(e) }); return; }
+    catch (e) {
+      // A paid scan that failed after it started may have been billed: what the runner says it spent, else its planned
+      // most (the treg calls already made are not lost from the brand's month).
+      const billed = usePaid ? (Number.isFinite(Number(e?.credits?.usd)) ? Number(e.credits.usd) : Number.isFinite(Number(e?.costUsd)) ? Number(e.costUsd) : plannedUsd()) : null;
+      patch({ status: 'error', error: short(e), ...(billed ? { cost_usd: billed } : {}) });
+      return;
+    }
     // done, and in the same write "being written", so a page never shows the scan's own words and then swaps them
     const lines = found({ summary: summary(bundle), paid: usePaid }).lines;
     const writing = canWrite() && lines.length > 0;

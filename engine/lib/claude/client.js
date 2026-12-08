@@ -58,6 +58,13 @@ export async function ask(prompt, { model = config.claude.model, maxTokens = 400
   const body = JSON.stringify(or ? openrouter.body(payload) : payload);
   // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors).
   const t0 = Date.now();
+  // A call that failed after Anthropic took it (no answer in time, an answer cut off mid-stream) may have been billed:
+  // it is written to the generation log too, with the tokens known, else the prompt's own size (lib/spend.js counts it
+  // under the brand's cap), and marked failed. A call refused before it ran (an HTTP 4xx, no connection) is not.
+  const billedFailure = (attempt, usage, error) => {
+    trace.billedFailure({ task, model, usage, prompt, images: images.length, ms: Date.now() - t0, attempts: attempt + 1, error: error.message });
+    return error;
+  };
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise(r => setTimeout(r, lastErr?.retryAfter || Number(process.env.CLAUDE_RETRY_MS || 2000) * 3 ** (attempt - 1)));
@@ -68,17 +75,21 @@ export async function ask(prompt, { model = config.claude.model, maxTokens = 400
         headers: or ? openrouter.headers() : { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body, signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? `no answer in ${Math.round(timeoutMs / 60000)} minutes` : e.message}`); continue; }
+    } catch (e) {
+      lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? `no answer in ${Math.round(timeoutMs / 60000)} minutes` : e.message}`);
+      if (e.name === 'TimeoutError') billedFailure(attempt, null, lastErr);
+      continue;
+    }
     let d;
     if (res.ok && /text\/event-stream/.test(res.headers.get('content-type') || '')) {
       try { d = await readStream(res); } catch (e) {
-        // Cut off mid-answer: tokens may already be billed, so it is not sent again.
-        throw new ClaudeError(`Claude: the answer stopped halfway (${e.name === 'TimeoutError' || e.name === 'AbortError' ? `no end in ${Math.round(timeoutMs / 60000)} minutes` : e.message}). Try again.`);
+        // Cut off mid-answer: tokens may already be billed, so it is not sent again, and it is written as billed.
+        throw billedFailure(attempt, null, new ClaudeError(`Claude: the answer stopped halfway (${e.name === 'TimeoutError' || e.name === 'AbortError' ? `no end in ${Math.round(timeoutMs / 60000)} minutes` : e.message}). Try again.`));
       }
       if (d.error) {
         lastErr = new ClaudeError(`Claude: ${d.error.message || d.error.type || 'the answer stopped halfway'}`);
         if (d.error.type === 'overloaded_error' && !d.usage?.output_tokens) continue;
-        throw lastErr;
+        throw billedFailure(attempt, d.usage, lastErr);
       }
     } else d = await res.json().catch(() => ({}));
     if (or) d = openrouter.reply(d);
