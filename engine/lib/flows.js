@@ -26,6 +26,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS flows (
 // A space's rules (Mercury OS: nothing reaches you inside a space unless its rules say so). email: Vetto emails the
 // person when a step waits for them (on by default).
 addColumn('flows', 'rules', "TEXT NOT NULL DEFAULT '{}'");
+// How many pieces a plan makes (8 Dec 2026): set by the way the person picked in the talk (lib/talk.js); an older plan
+// reads it from its ask.
+addColumn('flows', 'count', 'INTEGER');
 export const RULE_DEFAULTS = { email: true };
 
 export const NAME_MAX = 80;
@@ -188,6 +191,17 @@ export function create({ name, ask = '', origin = 'scratch', userId = null, form
   return get(r.lastInsertRowid);
 }
 
+// A plan from the way the person picked in the talk (lib/talk.js pick): its steps were checked there; drawn only now.
+export function createPlan({ name, ask = '', kinds = [], count = null, userId = null }) {
+  const graph = chain(kinds.filter(k => kindOf(k)).slice(0, NODES_MAX));
+  if (!graph.nodes.length) throw new Error('That way has no steps.');
+  const n = Number.isFinite(Number(count)) && Number(count) > 0 ? Math.min(Math.round(Number(count)), 10) : null;
+  const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', B(),
+    String(name || 'New flow').trim().slice(0, NAME_MAX) || 'New flow', String(ask).trim().slice(0, ASK_MAX), 'chat',
+    JSON.stringify(graph.nodes), JSON.stringify(graph.edges), userId, n);
+  return get(r.lastInsertRowid);
+}
+
 // A graph from the canvas, checked: known steps, ids that exist, at most one edge per pair, no loop, no edge into a start.
 export function clean(nodes, edges) {
   if (!Array.isArray(nodes) || !Array.isArray(edges)) throw new Error('The flow did not arrive whole. Reload the page.');
@@ -312,7 +326,7 @@ export function advance(id, { userId = null } = {}) {
         continue;
       } else if (n.kind === 'plan_ideas') n.out = { items: ideas(f, n.id), text: 'Three remixes, drafts to pick from.' };
       else if (k.usd) {
-        const count = k.once ? 1 : readAsk(f.ask).count;
+        const count = k.once ? 1 : f.count || readAsk(f.ask).count;
         n.out = { usd: Math.round(k.usd * count * 100) / 100, count, text: `${count} × about ${k.usd.toFixed(2)} USD.` };
         n.state = 'cost';
         asked.push(n);

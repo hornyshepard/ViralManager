@@ -80,6 +80,13 @@
 //   POST /api/v1/questions/proposal       { answers }: the goal, caps and ways of working Vetto proposes, each with why (free)
 //   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way? }: the brand, its onboarding,
 //                                         its own key; the kit filled where empty, the confirmed goal, caps and way
+// The talk before a plan (lib/talk.js, 8 Dec 2026): Vetto reads a request, looks in what it knows, asks only what is
+// missing, then recommends 1 or 2 ways of working; a plan is drawn only after the person picks one.
+//   POST /api/v1/talks                    { text, talk?, confirm?, words? }: one turn (a new talk without talk). Free by plain
+//                                         words; Vetto's own reasoning is a small Claude call (TALK_USD), on the person's yes
+//                                         (confirm: true) or inside the brand's standing yes
+//   GET  /api/v1/talks/:id                the talk: what was said, Vetto's last turn, its ways
+//   POST /api/v1/talks/:id/pick           { way }: the person's pick: the plan is drawn (a flow on Start), its link back
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
 // Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
@@ -114,13 +121,14 @@ import * as steps from '../lib/steps.js';
 import * as decisions from '../lib/decisions.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
-import { config } from '../lib/config.js';
+import { config, modes } from '../lib/config.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
+import * as talk from '../lib/talk.js';
 
 export const apiRouter = Router();
 
@@ -465,6 +473,34 @@ apiRouter.post('/api/v1/lens/scan', wrap(async (req, res) => {
     keys.guard(req.member.membership_id, lens.scanPlan(b.terms !== undefined || b.accounts !== undefined ? { terms: b.terms || [], accounts: b.accounts || [] } : null).at_most_usd);
   }
   ok(res, await lens.scanNow(ask));
+}));
+
+// ---------------------------------------------------------------- the talk before a plan (lib/talk.js)
+const talkOut = t => ({ talk: talk.view(t), vetto_says: t.status === 'ready' ? 'Show each way with its why, steps, stops and cost; on the person\'s pick, POST /api/v1/talks/:id/pick.'
+  : t.status === 'made' ? 'The plan is drawn: send the person its link.' : 'Ask the person Vetto\'s question (its options as taps), then send their answer as the next turn.' });
+apiRouter.post('/api/v1/talks', wrap(async (req, res) => {
+  const b = req.body || {}, real = modes.claude === 'real';
+  let by = 'words', held = null;
+  if (real && b.confirm === true) {
+    keys.guard(req.member.membership_id, talk.TALK_USD);
+    decisions.record({ about: 'spend', kind: 'talk', subject: { type: 'talk', id: b.talk ?? 'new' }, verdict: 'yes',
+      what: `Vetto thinking through a request, about $${talk.TALK_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
+    by = 'auto';
+  } else if (real) {
+    held = standing.take('talk', talk.TALK_USD);
+    if (!held) by = 'auto';
+  }
+  const t = await talk.say(b.talk ? Number(b.talk) : null, b.text, { userId: req.member.user_id, by });
+  ok(res, { ...talkOut(t), ...(held ? { thinking: 'words', paid_thinking: { estimate_usd: talk.TALK_USD, why: held,
+    says: `This turn was read by plain words (free). Vetto's own reasoning is one small Claude call, about $${talk.TALK_USD.toFixed(2)}: on the person's yes, send the next turn with confirm: true.` } } : {}) });
+}));
+apiRouter.get('/api/v1/talks/:id', (req, res) => {
+  const t = talk.get(req.params.id);
+  return t ? ok(res, talkOut(t)) : res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
+});
+apiRouter.post('/api/v1/talks/:id/pick', wrap((req, res) => {
+  const { talk: t, flow } = talk.pick(req.params.id, String(req.body?.way || ''), { userId: req.member.user_id });
+  ok(res, { ...talkOut(t), flow: { id: flow.id, name: flow.name, steps: flow.nodes.map(n => n.kind), path: `/flows/${flow.id}` } });
 }));
 
 // ---------------------------------------------------------------- a new brand (lib/api-keys.js)

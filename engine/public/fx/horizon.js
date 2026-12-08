@@ -183,7 +183,9 @@ void main() {
   const line = j => {
     if (!j) { read.textContent = ''; return; }
     if (j.known === false) { read.textContent = j.say; return; }
-    read.innerHTML = `<b>${j.steps.length} steps</b> · stops for you ${j.picks} ${j.picks === 1 ? 'time' : 'times'} · ${j.usd ? `about ${money(j.usd)}, only after your yes` : 'nothing to pay'}`;
+    // the plan is drawn only after the talk (lib/talk.js): here only what it reads as, and that Vetto asks first
+    const made = j.steps.find(x => /^make_/.test(x.kind));
+    read.innerHTML = `<b>${made ? made.label : `${j.steps.length} steps`}</b> · Vetto checks what it knows, asks what is missing, then proposes a way`;
   };
   const show = async (ask, { line: withLine = true, format = '' } = {}) => {
     const j = await understand(ask, format);
@@ -232,19 +234,22 @@ void main() {
   });
   form.addEventListener('submit', e => { e.preventDefault(); if (!input.value.trim()) { input.focus(); return; } make(form, input.value.trim()); });
 
-  // Make it: the hill comes up over everything with the plan's name, then the form goes
+  // Make it: the hill comes up over everything with the ask, and stays while Vetto reads it (8 Dec 2026: a talk first,
+  // lib/talk.js; the plan is drawn only after a way is picked). Tips while it thinks (the interview, [15:15]).
+  const TIPS = ['Vetto is reading what it already knows', 'Nothing is posted without your yes', 'Every paid step stops for a yes first', 'You can change every step after'];
   async function make(f, name, format = '') {
     if (busy) return; busy = true;
-    const j = await understand(name, format);
-    // nothing to draw yet: no rising hill; the server sends the page back with Vetto's question and the format buttons
-    if (j?.known === false) { line(j); HTMLFormElement.prototype.submit.call(f); return; }
+    const j = name ? await understand(name, format) : null;
     input.blur(); hz.classList.add('making'); hero.classList.add('away');
-    if (j) paint(paletteFor(j.steps), null, 900);
+    if (j?.steps?.length) paint(paletteFor(j.steps), null, 900);
     await to(S, { top: 1.32, light: LOOK[look].light * 1.1 }, { dur: 1500, ease: 'expoInOut' });
     root.classList.add('hz-up');
-    words(madeH, name); madeP.textContent = j ? `${j.steps.length} steps drawn · opening the plan` : 'Opening the plan';
+    words(madeH, name);
+    const empty = f.action.endsWith('/flows/new');
+    let i = 0; const tip = () => { madeP.textContent = empty ? 'Opening an empty plan' : `${TIPS[i++ % TIPS.length]}…`; };
+    tip(); if (!empty) setInterval(tip, 2600);
     made.classList.add('on');
-    await wait(1100);
+    await wait(empty ? 1100 : 500);
     HTMLFormElement.prototype.submit.call(f);
   }
   // back from the plan with the browser's Back: the page comes from the cache still risen, so put it at rest
