@@ -72,7 +72,13 @@
   const label = (list, k) => list.find(([v]) => v === k)?.[1] || '';
   // A piece's state in Vetto's words (lib/pieces.js) and what it cost, for a card that is a piece; '' for one that is not.
   const MADE = { engine: 'Vetto', claude: 'Claude', figma: 'Figma', hand: 'by hand' };
-  const usd = n => (n > 0 ? `$${n < 1 ? n.toFixed(2) : n.toFixed(n < 10 ? 2 : 0)}` : '');
+  // null (no cost recorded) shows nothing; a cost recorded at 0 shows "$0"
+  const usd = n => (typeof n !== 'number' || !Number.isFinite(n) || n < 0 ? '' : n === 0 ? '$0' : `$${n < 1 ? n.toFixed(2) : n.toFixed(n < 10 ? 2 : 0)}`);
+  // the links to a piece's files (lib/pieces.js files): a web link opens, a path on a Mac or a Figma address shows as words
+  const ROLE = { final: 'Final', reference: 'Reference', source: 'Source', other: 'File' };
+  const fileName = f => f.name || String(f.url).replace(/^https?:\/\/(www\.)?/, '').split(/[?#]/)[0];
+  const pieceFiles = u => (u.piece?.files?.length ? `<div class="fl"><span>Files</span>${u.piece.files.map(f => `<div class="m-link"><span class="m-host">${ICON.link}${esc(ROLE[f.role] || 'File')}</span>${isUrl(f.url)
+    ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(fileName(f))}</a>` : `<a title="${esc(f.url)}">${esc(fileName(f))}</a>`}</div>`).join('')}</div>` : '');
   const pieceLine = u => (u.piece ? [u.piece.label, usd(u.piece.cost)].filter(Boolean).join(' · ') : '');
   const day = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
   const fmt = (d, o = { weekday: 'short', day: 'numeric' }) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', o);
@@ -563,6 +569,7 @@
       <div class="body">
         <div class="stagebar" role="group" aria-label="Stage"><span class="knob" style="transform:translateX(calc(${si} * (100% + 4px)))"></span>${D.statuses.map(([s, l]) => `<button type="button" class="st-${s}" data-s="${s}" aria-pressed="${s === stage}">${l}</button>`).join('')}</div>
         <div class="stagebody ${dir || ''}">${stageBody(b, u, stage)}</div>
+        ${pieceFiles(u)}
         <details class="more"><summary>More: tactic, type, format, owner, day</summary><div class="grid2">
           <label>Tactic${tacticSelect('data-f="tactic"', u.tactic)}</label>
           <label>Type<select data-f="type"><option value="">Choose a type</option>${D.types.map(([k, l]) => `<option value="${k}" ${k === u.type ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>

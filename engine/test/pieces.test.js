@@ -170,4 +170,23 @@ test('the board shows a piece\'s state and its cost; a card that is no piece sho
   assert.deepEqual([u.piece.label, u.piece.cost, u.piece.madeIn], ['generated', 0.72, 'claude']);
   const plain = data.batches.flatMap(x => x.units).find(x => !x.piece);
   assert.ok(!plain || plain.piece === null);
+  // its files, as links for the sheet (proof of phase 4, gap 2)
+  assert.deepEqual(u.piece.files.map(f => [f.url, f.name, f.role]), [['/Users/alina/Movies/rain.mp4', 'rain.mp4', 'source'], ['https://www.figma.com/design/abc/Ad', 'Cover', 'final']]);
+});
+
+// Proof of phase 4, gap 1: a cost recorded at $0 shows "$0"; a piece with no cost recorded shows none.
+test('the board tells a $0 cost from no cost at all', async () => {
+  const two = (await api('/pieces?batch=rain-1')).pieces.find(x => x.code === 'P2');
+  const unitOf = async () => {
+    const data = await (await fetch(`${base}/batches/api`, { headers: { cookie } })).json();
+    return data.batches.find(x => x.id === two.batch.id).units.find(x => x.n === 2);
+  };
+  assert.equal((await unitOf()).piece.cost, null, 'no cost recorded: null');
+  assert.equal((await api(`/pieces/${two.id}/costs`, { method: 'POST', body: { usd: 0, what: 'Free trial picture', provider: 'cloudflare' } })).piece.cost_usd, 0);
+  assert.equal((await unitOf()).piece.cost, 0, 'a cost recorded at $0: 0');
+  // and the page's own words for it
+  const src = fs.readFileSync(new URL('../public/r16/batches-board.js', import.meta.url), 'utf8');
+  const usd = new Function(`${src.match(/^\s*const usd = .*$/m)[0]}; return usd;`)();
+  assert.deepEqual([usd(null), usd(undefined), usd(0), usd(0.72), usd(12)], ['', '', '$0', '$0.72', '$12']);
+  assert.match(src, /\$\{pieceFiles\(u\)\}/, 'the sheet lists the piece\'s files');
 });

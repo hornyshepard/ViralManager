@@ -188,6 +188,19 @@ test('media guard counts the planned cost', () => {
   assert.throws(() => spend.guard('media', 0.2), spend.SpendCapError);
 });
 
+// Proof of phase 4, gap 4: under the cap, a call that would pass it is "over what is left", not "cap reached".
+test('a call over what is left says so; "reached" only at the cap', () => {
+  reset();
+  spend.setLimits(1, { cap: 1 });
+  gen(0.90);
+  assert.throws(() => spend.guard('media', 0.2), e => e instanceof spend.SpendCapError && !e.reached && !/reached/.test(e.message)
+    && /^This call \(~\$0\.20\) is over what is left of the spend cap for this brand: \$0\.10 of \$1\.00 left this month\. Raise it in Stage → Spend\.$/.test(e.message));
+  gen(0.10);
+  assert.throws(() => spend.guard('media', 0.2), e => e.reached && /^Spend cap reached for this brand: \$1\.00 of \$1\.00 this month/.test(e.message));
+  spend.setLimits(1, { adsCap: 10 });
+  assert.throws(() => spend.guardAds(25), e => /This call \(~\$25\.00\) is over what is left of the ads cap for this brand: \$10\.00 of \$10\.00 left/.test(e.message));
+});
+
 test('trend sub-cap blocks trend only', () => {
   reset();
   spend.setLimits(1, { subcaps: { trend: 0.01 } });

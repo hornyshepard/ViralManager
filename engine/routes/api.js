@@ -308,8 +308,12 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   const kind = req.body?.kind === undefined ? 'generation' : req.body.kind;
   const r = stages.canSpend(req.body?.usd, kind);
   const k = kind === 'ads' ? null : keys.keyCap(req.member.membership_id);   // a key's own cap counts generation only
-  if (k && r.allowed && k.spent_usd + Number(req.body.usd) > k.cap_usd + 1e-9) {
-    return ok(res, { allowed: false, why: `This key's own cap: $${k.spent_usd.toFixed(2)} of $${k.cap_usd.toFixed(2)} spent this month. Ask the Vetto team to raise it.`, key_cap: k });
+  if (k && r.allowed) {
+    // the key's own guard says it, so the check and the refusal use the same words ("reached", or over what is left)
+    try { keys.guard(req.member.membership_id, Number(req.body.usd) || 0); } catch (e) {
+      if (e.name !== 'KeyCapError') throw e;
+      return ok(res, { allowed: false, why: e.message, key_cap: k });
+    }
   }
   ok(res, { ...r, ...(k ? { key_cap: k } : {}) });
 }));
