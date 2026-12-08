@@ -96,6 +96,8 @@ export const BRAND_TABLES = [
   'taste_reasons', 'taste_forgotten',
   // lib/ledger.js
   'learning_events',
+  // lib/decisions.js: the one decision log (phase 5, part 3)
+  'decision_log',
   // lib/learning/store.js (the learning jobs)
   'learning_snapshots',
   'learning_proposals',

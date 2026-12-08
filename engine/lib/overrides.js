@@ -5,6 +5,7 @@
 import { db, one, all, run } from './db.js';
 import { B } from './brand-context.js';
 import { localTime } from './html.js';
+import * as decisions from './decisions.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS overrides (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, ref_id INTEGER, user_id INTEGER, note TEXT NOT NULL DEFAULT '',
@@ -14,8 +15,12 @@ db.exec('CREATE INDEX IF NOT EXISTS overrides_ref ON overrides (kind, ref_id)');
 
 export function recordOverride({ kind, refId = null, userId = null, note = '' } = {}) {
   if (!kind) throw new Error('An override needs its kind.');
-  return Number(run('INSERT INTO overrides (brand_id, kind, ref_id, user_id, note) VALUES (?, ?, ?, ?, ?)',
+  const id = Number(run('INSERT INTO overrides (brand_id, kind, ref_id, user_id, note) VALUES (?, ?, ?, ?, ?)',
     B(), String(kind).slice(0, 60), refId === null ? null : Number(refId), userId, String(note || '').slice(0, 2000)).lastInsertRowid);
+  // going past a warning is a yes: the one decision log (lib/decisions.js)
+  const o = one('SELECT * FROM overrides WHERE id = ? AND brand_id = ?', id, B());
+  if (o) decisions.record({ ...decisions.overrideRow(o), at: null });
+  return id;
 }
 
 // The overrides of one thing, the newest first, with the person's name.

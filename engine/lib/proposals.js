@@ -13,7 +13,7 @@ import { db, one, all, run, tx, snapshotBrand, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
-import { teamChoices } from './decisions.js';
+import { teamChoices, record as recordDecision } from './decisions.js';
 import * as taste from './taste.js';
 import * as ledger from './ledger.js';
 
@@ -101,8 +101,11 @@ export function use(id, userId = null) {
     run(`UPDATE brand_proposals SET status = 'used', decided_how = 'use', rule_id = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, ruleId, userId, p.id, B());
     return { ruleId, version: snapshotBrand(userId) };
   });
-  ledger.record({ userId }, { kind: 'decide', action: 'keep', subject: { type: 'proposal', id: Number(id) }, dedupeKey: `brand_proposals:${Number(id)}:use`,
+  const e = ledger.record({ userId }, { kind: 'decide', action: 'keep', subject: { type: 'proposal', id: Number(id) }, dedupeKey: `brand_proposals:${Number(id)}:use`,
     payload: { what: proposalWhat(get(id)), verdict_label: 'used', taste_kind: 'brand_proposal' } });
+  // used is a yes: the one decision log (lib/decisions.js)
+  recordDecision({ about: 'proposal', kind: 'brand_proposal', subject: { type: 'proposal', id: Number(id) }, what: proposalWhat(get(id)), verdict: 'yes', userId,
+    origin: e ? `learning_events:${e}` : `brand_proposals:${Number(id)}:use` });
   return out;
 }
 

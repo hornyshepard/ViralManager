@@ -14,6 +14,7 @@ import { modes } from './config.js';
 import * as skills from './marketing-skills.js';
 import * as taste from './taste.js';
 import * as ledger from './ledger.js';
+import * as decisions from './decisions.js';
 import { storeAudit, STORE_FIELDS } from './prompts/marketing.js';
 
 // The brand's App Store page, from its kit (store group): null when the kit turns analytics off or has no app id.
@@ -139,7 +140,10 @@ export function choose(auditId, field, verdict, userId = null) {
   const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
   // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
   const subject = { type: 'store_cell', id: ref }, kept = ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
-  const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `store_choices:${ref}:keep:${kept}`, dedupeKey: `store_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
+  const undoKeep = () => {
+    const e = ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `store_choices:${ref}:keep:${kept}`, dedupeKey: `store_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
+    decisions.undo({ subjectType: subject.type, subjectId: ref, verdict: 'yes' }, { userId, origin: e ? `learning_events:${e}` : null });
+  };
   if (was === verdict) {
     run('DELETE FROM store_choices WHERE audit_id = ? AND field = ? AND brand_id = ?', a.id, field, B());
     if (was === 'veto') taste.withdraw('store_text', ref);
@@ -152,7 +156,9 @@ export function choose(auditId, field, verdict, userId = null) {
   if (verdict === 'veto') taste.record({ kind: 'store_text', refId: ref, verdict: 'no', userId, what: `${STORE_FIELDS[field]}: ${t.next}` });
   else {
     if (was === 'veto') taste.withdraw('store_text', ref);
-    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `store_choices:${ref}:keep:${kept + 1}`, payload: { what: `${STORE_FIELDS[field]}: ${t.next}`, verdict_label: 'keep', taste_kind: 'store_text' } });
+    const e = ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `store_choices:${ref}:keep:${kept + 1}`, payload: { what: `${STORE_FIELDS[field]}: ${t.next}`, verdict_label: 'keep', taste_kind: 'store_text' } });
+    // a keep is a yes: the one decision log (lib/decisions.js)
+    decisions.record({ about: 'proposal', kind: 'store_text', subject, what: `${STORE_FIELDS[field]}: ${t.next}`, verdict: 'yes', userId, origin: e ? `learning_events:${e}` : null });
   }
   return true;
 }

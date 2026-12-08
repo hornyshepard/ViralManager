@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 54);
+    assert.equal(names.length, 55);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -163,7 +163,10 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     d = await t('vetto_decide', { stage: 'research', verdict: 'approved', version: 2 });
     const stage = await t('vetto_stage', { stage: 'research' });
     assert.equal(stage.approved.version, 2);
-    const part = await t('vetto_stage', { stage: 'research', part: 'findings' });
+    // the decision log: the veto and the yes, the newest first, as said in the chat (lib/decisions.js)
+    const log = (await t('vetto_decisions', { about: ['stage'] })).decisions;
+    assert.deepEqual(log.slice(0, 2).map(x => [x.verdict, x.what, x.said_in]), [['yes', 'Research v2', 'chat'], ['no', 'Research v1', 'chat']]);
+    const part =await t('vetto_stage', { stage: 'research', part: 'findings' });
     assert.equal(part.findings.brand[0].text, 'Sells pizza');
 
     // the scan: start, read, a veto on a finding, written again

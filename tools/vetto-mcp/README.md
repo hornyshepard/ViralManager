@@ -85,6 +85,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_test_file` | the eight stages (research, profile, goals, channels, sale, look, system, content): state, what each lacks, the next one, content money, spend |
 | `vetto_method` | Vetto's method for a stage: what to ask, the rules, the shape to save, what it builds on, past vetoes, the notes |
 | `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes to the version they saw, or veto with the reason, or the owner's "not needed" (skipped), and their words quoted; an approved Look, Profile or Content hands off to the kit, the prompts and the Board |
+| `vetto_decisions` | the decision log: every yes and veto in the brand (stages, pieces, spends, the way of working, goals, proposals, scan findings, warnings gone past), with who, their words, where it was said, when and the step log's request id; filter by `about`, `verdict`, `since`, `until`, one thing (`subject_type`, `subject_id`) |
 | `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, about $0.15, under the cap; `confirm: true` after the person's yes) |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
