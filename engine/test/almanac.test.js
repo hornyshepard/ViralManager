@@ -16,7 +16,7 @@ const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
 const stages = await import('../lib/stages.js');
 const almanac = await import('../lib/almanac.js');
-const { userText } = await import('../lib/prompts/stage.js');
+const { userText, setWriter } = await import('../lib/prompts/stage.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
 
 const KEY = 'almanac-test-key-1';
@@ -116,4 +116,19 @@ test('the Core page: six chapters, the cards, a search; another brand sees only 
   await withTestBrand(async () => {
     assert.ok(!almanac.cards().some(c => /Padaria Rival|plug/.test(JSON.stringify(c))), 'another brand never reads FeedMe\'s research');
   });
+});
+
+test('Vetto writes a stage in the brand\'s language, read from its kit (proof of phase 3: a Lisbon café gets Portuguese)', async () => {
+  const m = stages.method('goals');
+  const base = { brand: { name: 'Café' }, method: m, onboarding: { answers: {}, understood: [] }, scan: null, latest: null };
+  assert.match(userText({ ...base, language: 'Portuguese' }), /in Portuguese, the brand's language/);
+  assert.match(userText(base), /in English, the brand's language/, 'no language yet: English');
+  let seen = null;
+  setWriter(async input => { seen = input.language; return { summary: 'ok', body: {} }; });
+  try {
+    await stages.recommend('goals', {});
+    assert.equal(seen, 'English', 'FeedMe\'s kit speaks English');
+    await withTestBrand(async () => { await stages.recommend('goals', {}); });
+    assert.equal(seen, 'German', 'a Berlin brand (de-DE) gets German');
+  } finally { setWriter(null); }
 });

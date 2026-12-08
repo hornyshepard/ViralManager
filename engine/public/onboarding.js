@@ -285,7 +285,7 @@ function start(DATA, { signal } = {}) {
           t.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); editing = null; paint(); } };
         }
       };
-      fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
+      fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {}, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) })
         .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.rows || []; paint(); }))
         .catch((e) => { list.innerHTML = '<li class="empty"><span>The lines could not be read. Vetto still starts from your answers.</span></li>'; err.textContent = e.message; err.className = 'onb-hint is-error'; });
       $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); go('found'); };
@@ -384,7 +384,7 @@ function start(DATA, { signal } = {}) {
           D.needs = v; keep(); paint(); $(`[data-need="${n.key}"]`, box).focus(); }));
       };
       btn.disabled = true;
-      fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
+      fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {}, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) })
         .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.needs || []; states = j.states || []; paint(); }))
         .catch((e) => { box.innerHTML = ''; err.textContent = e.message; err.className = 'onb-hint is-error'; });
       $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return;
@@ -434,7 +434,7 @@ function start(DATA, { signal } = {}) {
   function proposal() {
     const k = JSON.stringify(D.answers || {});
     if (PROP && PROP.k === k) return PROP.p;
-    const p = fetch('/onboarding/proposal', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {} }) })
+    const p = fetch('/onboarding/proposal', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {}, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) })
       .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); return j; }));
     PROP = { k, p }; p.catch(() => { PROP = null; });
     return p;

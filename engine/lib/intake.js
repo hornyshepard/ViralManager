@@ -143,7 +143,7 @@ function waysOf(a, caps) {
   const g = picked(a, 'goals'), have = picked(a, 'have'), payer = picked(a, 'payer')[0];
   const out = [];
   if (have.includes('shop')) out.push({ key: 'local', why: 'You have a place people come to: what is near counts most.' });
-  if (caps.ads_usd > 0) out.push({ key: 'campaign_90', why: `You said yes to ads: up to ${caps.ads_usd} USD a month makes what works bigger.` });
+  if (caps.ads_usd > 0) out.push({ key: 'campaign_90', why: 'You said yes to ads: a small daily budget, inside the ads cap you confirm, makes what works bigger.' });
   out.push({ key: 'format_test', why: 'Cheapest way to learn what your audience stops for, before any money goes on ads.' });
   if (g.includes('launch') || payer === 'business' || payer === 'both') out.push({ key: 'outreach', why: g.includes('launch') ? 'A launch travels further when a few people tell it for you.' : 'Businesses buy from people they talked to.' });
   return out.slice(0, 3).map(w => ({ ...w, ...WAYS[w.key] }));

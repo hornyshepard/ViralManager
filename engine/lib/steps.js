@@ -22,6 +22,12 @@ db.exec('CREATE INDEX IF NOT EXISTS steps_brand_at ON steps (brand_id, at)');
 const store = new AsyncLocalStorage();
 // The step of the request this code runs for, or null.
 export const current = () => store.getStore() ?? null;
+// A request that works for another brand than the page's (a brand being set up in place, from Add a brand): its step
+// goes to that brand's log, not the page's. Only before anything is saved.
+export function forBrand(id) {
+  const step = store.getStore();
+  if (step && Number(id) > 0 && !step.saved) step.brand_id = Number(id);
+}
 
 // Tables that say nothing about the work: the log itself, sign-in, sessions.
 const QUIET = new Set(['steps', 'sessions', 'login_codes', 'users', 'memberships', 'brands', 'brand_settings', 'user_settings']);

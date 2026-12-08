@@ -132,6 +132,11 @@ test('each test is its own brand: Add a brand opens its onboarding over the page
   assert.ok(one('SELECT onboarded_at FROM brands WHERE id = ?', b.id).onboarded_at);
   assert.equal(one('SELECT brand_id FROM sessions LIMIT 1').brand_id, b.id, 'the last step opens it');
   assert.equal((await json('/onboarding/brand', { brand: 999, name: 'X', needs: {} })).status, 404);
+  // the work of setting it up is in its own step log, not in the log of the page it opened over (proof of phase 3)
+  await new Promise(r => setTimeout(r, 30));
+  const logged = id => one("SELECT COUNT(*) AS n FROM steps WHERE brand_id = ? AND action IN ('/onboarding/new-brand', '/onboarding/scan', '/onboarding/brand')", id).n;
+  assert.ok(logged(b.id) >= 3, 'the new brand\'s log has its making, its scan and its last step');
+  assert.equal(one("SELECT COUNT(*) AS n FROM steps WHERE brand_id = 1 AND action IN ('/onboarding/new-brand', '/onboarding/brand') AND status = 'done'").n, 0, 'the page\'s brand logs none of it');
   const { withBrand } = await import('../lib/brand-context.js');
   // the onboarding is the test's brief: what Vetto understood, and the website its links send to
   withBrand({ id: b.id }, () => {
