@@ -39,7 +39,7 @@ const BY_SPACE = {
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',
     'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'image_calls', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
     'hook_matrices', 'hook_choices', 'cover_drafts', 'judge_runs', 'judge_scores'],
-  signal: ['manual_posts', 'piece_posts', 'publications', 'result_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'goal_days', 'account_days', 'sprints',
+  signal: ['manual_posts', 'piece_posts', 'publications', 'result_checkpoints', 'post_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'goal_days', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads',
     'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'brand_targets', 'experiments', 'experiment_arms', 'experiment_days'],

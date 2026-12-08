@@ -50,6 +50,9 @@ export async function pullAllMetrics(deps = {}) {
   for (const s of sprints) await step(() => pullSprint(s.id));
   await step(() => pullAll());
   await step(async () => capture()); // the 24h/48h/7d checkpoints from the numbers just pulled
+  // every other post's checkpoints: numbers typed since fill the open one, and a taken checkpoint moves its piece to measured
+  const settle = deps.settle || (await import('./post-checkpoints.js')).settle;
+  await step(async () => { settle(); return 0; });
   if (errors.length) throw Object.assign(new Error([...new Set(errors)].join(' · ')), { saved: n });
   return n;
 }
