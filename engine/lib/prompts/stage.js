@@ -29,7 +29,7 @@ function almanacText(cards = []) {
   }
   return out.trim();
 }
-export function userText({ brand, goal = '', method, onboarding, scan, latest, material = '', ask = '' }) {
+export function userText({ brand, language = 'English', goal = '', method, onboarding, scan, latest, material = '', ask = '' }) {
   const before = method.builds_on.length ? method.builds_on.map(s => `## ${s.stage} (approved v${s.version})\n${s.summary}\n${js(s.body, 6000)}`).join('\n\n') : 'Nothing approved yet.';
   const veto = latest?.status === 'vetoed' && latest.reason ? `\nThe team VETOED version ${latest.version}: "${latest.reason}". Your version must answer that reason.` : '';
   return `You are Vetto, the marketing brain of a small team working for one brand. ${goal || 'No goal is set yet: the Goals stage sets it.'} You write one stage of the brand's test file: ${method.label} (stage ${method.n} of 8).
@@ -75,7 +75,8 @@ ${ask ? `THE PERSON ASKS: ${clip(ask, 1000)}\n\n` : ''}WRITE
 - insights: at most 4 short things Vetto noticed that the team may not have (a gap, a contradiction between stages, a pattern in competitor ads, a risk to the money).
 - questions: what Vetto still needs from the person, at most 4.
 - notes: the ADC ids you used.
-- Plain English, short sentences. No praise, no hype, no exclamation marks.
+- Write every text the team reads (summary, the texts in body, recommendations, insights, questions) in ${language}, the brand's language. JSON keys, ids and the shape's fixed values (TOFU, MOFU, a stage name) stay as written.
+- Plain words, short sentences. No praise, no hype, no exclamation marks.
 
 Answer as JSON only: {"summary": "...", "body": {...}, "recommendations": [{"text": "...", "why": "...", "rests_on": "..."}], "insights": ["..."], "questions": ["..."], "notes": ["..."]}`;
 }

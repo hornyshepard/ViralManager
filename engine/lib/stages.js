@@ -28,6 +28,8 @@ import * as writer from './prompts/stage.js';
 import * as goals from './goals.js';
 import * as handoff from './stage-handoff.js';
 import * as almanac from './almanac.js';
+import { getBrandContext } from './brand-kit-store.js';
+import { languageName } from './market.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_stages (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), stage TEXT NOT NULL, version INTEGER NOT NULL,
@@ -409,11 +411,17 @@ function scanSaid() {
 // scan, the last veto, and what the chat brought (material), and saves a new version as Vetto's, with its
 // recommendations, insights and questions. The Claude call is counted in the brand's spend like every other.
 export const canRecommend = () => writer.canWrite();
+// The language the brand speaks (its kit's market): Vetto writes the stage in it, for the team that reads it. A brand
+// with no language yet gets English.
+function brandLanguage() {
+  try { const tag = getBrandContext(B()).market?.language; return tag ? languageName(tag) : 'English'; } catch { return 'English'; }
+}
+
 export async function recommend(stage, { ask = '', material = '' } = {}, userId = null) {
   const k = stageOf(stage);
   if (!writer.canWrite()) throw Object.assign(new Error('Vetto has no Claude key here, so it cannot write a proposal.'), { status: 503 });
   const brand = one('SELECT name FROM brands WHERE id = ?', B()) || { name: 'the brand' };
-  const out = await writer.write({ brand, goal: goals.sentence(), method: method(k), onboarding: onboarding(), scan: scanSaid(), latest: latest(k),
+  const out = await writer.write({ brand, language: brandLanguage(), goal: goals.sentence(), method: method(k), onboarding: onboarding(), scan: scanSaid(), latest: latest(k),
     material: typeof material === 'string' ? material : JSON.stringify(material ?? ''), ask: String(ask || '') });
   const vetto = { recommendations: out.recommendations, insights: out.insights, questions: out.questions, model: out.model || null, asked: String(ask || '').slice(0, 500) };
   const saved = save(k, { summary: out.summary, body: out.body, notes: out.notes, cost_usd: out.cost_usd ?? null }, userId, { author: 'vetto', vetto });

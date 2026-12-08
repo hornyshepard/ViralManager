@@ -24,6 +24,7 @@ import { run } from '../lib/db.js';
 import { addOwnBrand } from '../lib/invitations.js';
 import * as scans from '../lib/brand-scan.js';
 import * as intake from '../lib/intake.js';
+import * as steps from '../lib/steps.js';
 
 export const onboardingRouter = Router();
 
@@ -73,6 +74,13 @@ const openBrand = (req, id) => {
   run('UPDATE users SET last_brand_id = ? WHERE id = ?', id, req.user.id);
 };
 const wantsJson = req => /application\/json/.test(req.get('accept') || '');
+// Each call that names the brand being set up (?brand=, body.brand) is that brand's work: its step goes to its own log
+// (lib/steps.js forBrand), not to the log of the page the card opened over.
+onboardingRouter.use('/onboarding', (req, res, next) => {
+  const named = req.body?.brand ?? req.query?.brand;
+  if (named && req.user) { const u = unfinishedOf(req.user, named); if (u) steps.forBrand(u.brand_id); }
+  next();
+});
 
 const isPreview = req => req.query.preview === '1' && onb.canPreview(req.user, req.session);
 const answer = (res, f) => {
@@ -122,6 +130,7 @@ onboardingRouter.post('/onboarding/new-brand', requireUser, (req, res) => {
   if (!name) return res.status(400).json({ error: 'The brand needs a name.' });
   try {
     const b = addOwnBrand(req.user, { named: { name, slug: onb.slugFor(name, 0) }, open: false });
+    steps.forBrand(b.id);
     res.json({ id: b.id, name: b.name });
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
