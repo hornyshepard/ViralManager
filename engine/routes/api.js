@@ -9,6 +9,10 @@
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
 //   POST /api/v1/days                     one arm (id or link code), one day: spend, impressions, clicks, outcomes, revenue
 // The test file (lib/stages.js, 26 Nov 2026): the eight stages from research to content, worked in Claude, kept here.
+//   GET  /api/v1/goals                    the brand's running goals, short;  GET /api/v1/goals/:id (or main)  one goal's
+//                                         transparency view: baseline, target, last day, the latest number and where it came
+//                                         from, its pieces with state, cost, post and numbers, money against the caps, the
+//                                         decisions with the person's words, the next step (lib/goal-view.js)
 //   GET  /api/v1/stages                   every stage's state and what it lacks, the next one, the content money, the spend, the goals
 //   GET  /api/v1/stages/:stage/method     Vetto's method: what to ask, the rules, the shape, what it builds on, the notes
 //   GET  /api/v1/stages/:stage            the latest version, the approved one, the history
@@ -93,6 +97,7 @@ import * as intake from '../lib/intake.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
 import * as goals from '../lib/goals.js';
+import * as goalView from '../lib/goal-view.js';
 import * as steps from '../lib/steps.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
@@ -246,6 +251,14 @@ apiRouter.post('/api/v1/days', wrap((req, res) => {
   const pick = Object.fromEntries(['day', 'spend', 'impressions', 'clicks', 'outcomes', 'revenue'].filter(k => k in b).map(k => [k, b[k]]));
   const d = ex.saveDay(a.id, pick, { userId: req.member.user_id, source: 'api' });
   ok(res, { saved: d, experiment: reportOut(ex.report(a.experiment_id)), vetto_says: says('experiments') });
+}));
+
+// The transparency view of a goal (lib/goal-view.js, phase 5): the same answer as the page Core → Test file → the goal.
+apiRouter.get('/api/v1/goals', (req, res) => ok(res, { goals: goalView.list() }));
+apiRouter.get('/api/v1/goals/:id', wrap((req, res) => {
+  const v = goalView.view(req.params.id);
+  if (!v) return res.status(404).json({ ok: false, error: `No goal ${String(req.params.id).slice(0, 20)} in this brand. List them with GET /api/v1/goals, or ask for "main".` });
+  ok(res, v);
 }));
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
