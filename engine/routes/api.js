@@ -302,7 +302,17 @@ apiRouter.post('/api/v1/goal/number', wrap((req, res) => ok(res, downloads.typeG
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
 // next_step is the brand's one next step (lib/next.js brandNext): the same rule, and the same step, as the platform's pages.
-apiRouter.get('/api/v1/stages', wrap(async (req, res) => ok(res, { ...stages.overview(), goals: goals.withProgress(), next_step: await brandNext() })));
+// A confirmed goal decides the Goals stage, as the test file page and the next rule read it: its stage, still "proposed" or
+// empty, shows as approved here too, and the first stage not done moves on (the page and the API show the same).
+function stagesView() {
+  const o = stages.overview();
+  const confirmed = Boolean(goals.main() || goals.list().find(g => g.status === 'approved'));
+  if (!confirmed) return o;
+  const list = o.stages.map(s => (s.stage === 'goals' && s.status !== 'skipped' && s.status !== 'approved' ? { ...s, status: 'approved', decided_by: 'the confirmed goal' } : s));
+  const next = list.find(s => s.status !== 'approved' && s.status !== 'skipped') || null;
+  return { ...o, stages: list, next: next ? { stage: next.stage, label: next.label, status: next.status } : null };
+}
+apiRouter.get('/api/v1/stages', wrap(async (req, res) => ok(res, { ...stagesView(), goals: goals.withProgress(), next_step: await brandNext() })));
 apiRouter.get('/api/v1/stages/:stage/method', wrap((req, res) => ok(res, { method: stages.method(req.params.stage) })));
 apiRouter.get('/api/v1/stages/:stage', wrap((req, res) => {
   const latest = stages.latest(req.params.stage);

@@ -187,6 +187,8 @@ linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
       accountNumbers.save(id, day, { followers: typed.followers ?? old.followers ?? null, link_clicks: old.link_clicks ?? null, vouchers: typed.vouchers ?? old.vouchers ?? null }, req.user.id);
       saved.accounts++;
     }
+    // the goal's number answers from the same function as POST /api/v1/goal/number, so the step reads the same tables
+    if (saved.goal !== undefined || saved.daily !== undefined) downloads.goalNumber({ day });
     res.json({ ok: true, day, saved });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });

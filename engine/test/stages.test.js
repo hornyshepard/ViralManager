@@ -41,7 +41,8 @@ test('an empty file: eight stages, each empty, research next', async () => {
   const r = await api('/stages');
   assert.equal(r.ok, true);
   assert.deepEqual(r.stages.map(s => s.stage), ['research', 'profile', 'goals', 'channels', 'sale', 'look', 'system', 'content']);
-  assert.ok(r.stages.every(s => s.status === 'empty'));
+  // the brand's confirmed goal already decides the Goals stage (as the test file page counts it); the rest are empty
+  assert.ok(r.stages.every(s => s.status === (s.stage === 'goals' ? 'approved' : 'empty')));
   assert.equal(r.next.stage, 'research');
   assert.equal(r.content_money.planned_usd, 0);
   assert.equal(typeof r.spend_this_month.cap_usd, 'number');

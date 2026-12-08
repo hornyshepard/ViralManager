@@ -153,7 +153,10 @@ function latestOf(g, p) {
   if (value === null) return { ...base, at: null, by: null };
   if (g.metric === 'custom') {
     const r = one('SELECT day, note, entered_by, entered_at FROM goal_days WHERE brand_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC LIMIT 1', B(), g.from, to);
-    return { ...base, at: r?.day || null, by: nameOf(r?.entered_by), note: r?.note || null, from: 'the total so far, typed on Signal' };
+    // what the number moved: from the total typed on the day before it, else from where the goal started
+    const before = r?.day ? one('SELECT day, value FROM goal_days WHERE brand_id = ? AND day < ? AND day >= ? ORDER BY day DESC LIMIT 1', B(), r.day, g.from) : null;
+    const previous = before ? { value: before.value, at: before.day } : g.baseline === null || g.baseline === undefined ? null : { value: g.baseline, at: null };
+    return { ...base, at: r?.day || null, by: nameOf(r?.entered_by), note: r?.note || null, previous, from: 'the total so far, typed on Signal' };
   }
   const col = METRICS[g.metric]?.col;
   if (col) {
@@ -183,9 +186,12 @@ export function why(g, latest, goalPieces) {
   const who = latest.by ? ` by ${latest.by}` : '';
   const noted = latest.note ? ` (note: ${latest.note})` : '';
   const when = latest.at ? ` for ${short(dayOf(latest.at))}` : '';
-  const head = (g.metric === 'custom' ? `${nf(latest.value)} ${g.label} is the total typed${who} on Signal${when}`
+  // what the latest number moved, plainly: "up 2 from 20 (the start)"
+  const pv = latest.previous, diff = pv ? Math.round((latest.value - pv.value) * 100) / 100 : null;
+  const moved = !pv ? '' : `, ${diff === 0 ? 'unchanged from' : `${diff > 0 ? 'up' : 'down'} ${nf(Math.abs(diff))} from`} ${nf(pv.value)} (${pv.at ? short(dayOf(pv.at)) : 'the start'})`;
+  const head = (g.metric === 'custom' ? `${nf(latest.value)} ${g.label} is the total typed${who} on Signal${when}${moved}`
     : `${nf(latest.value)} ${g.label} is ${latest.from}${latest.at ? `, up to ${short(dayOf(latest.at))}` : ''}${who ? `, typed${who}` : ''}`) + noted;
-  const base = g.baseline === null ? '' : ` (it started at ${nf(g.baseline)})`;
+  const base = g.baseline === null || (latest.previous && !latest.previous.at) ? '' : ` (it started at ${nf(g.baseline)})`;
   const cutoff = latest.at ? dayOf(latest.at) : latest.as_of;
   const before = goalPieces.filter(p => p.posts.some(x => dayOf(x.posted_at) <= cutoff));
   if (!before.length) return `${head}${base}; no piece of this goal was posted before it, so it does not come from Vetto's pieces.`;
