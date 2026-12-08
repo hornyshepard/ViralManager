@@ -10,6 +10,7 @@ import { Router } from 'express';
 import { html, raw, page, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as flows from '../lib/flows.js';
+import { brandNext } from '../lib/next.js';
 
 export const flowsRouter = Router();
 
@@ -58,8 +59,10 @@ const whereLine = f => {
 // hill over the screen with the plan's name, then the plan opens. Without JavaScript it is the same form and the same
 // list, standing still.
 const START_WORDS = [['From a feeling', BLUEPRINTS[0][0]], ['Campaign', BLUEPRINTS[1][0]], ['Every week', BLUEPRINTS[2][0]]];
-flowsRouter.get('/light', requireUser, (req, res) => {
+flowsRouter.get('/light', requireUser, async (req, res) => {
   const list = flows.list();
+  // The brand's one next step (lib/next.js): the same as Now's, the test file's and the MCP's. Where the onboarding ends.
+  const step = await brandNext();
   const waiting = list.filter(f => f.status === 'waiting').length;
   res.send(lightPage(req, 'Start', html`
     <script>(() => { const q = new URLSearchParams(location.search).get('light'), h = new Date().getHours();
@@ -81,6 +84,7 @@ flowsRouter.get('/light', requireUser, (req, res) => {
           ${START_WORDS.map(([label, ask]) => html`<li><form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button type="submit" data-ask="${ask}" title="${ask}">${label}</button></form></li>`)}
           <li><form method="post" action="/flows/new"><button type="submit" data-ask="" title="An empty plan, your own steps">From scratch</button></form></li>
         </ul>
+        <p class="hz-next" id="hz-next">Next: <a href="${step.href}">${step.label}</a>. ${step.why}</p>
       </div>
       ${list.length ? html`<button type="button" class="hz-door" id="hz-door" aria-expanded="false" aria-controls="hz-plans">${waiting ? html`<i class="hz-wait"></i>` : ''}<span>Your plans · ${list.length}${waiting ? ` · ${waiting === 1 ? 'one waits' : `${waiting} wait`} for you` : ''}</span>
         <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 7.5 6 4.5 9 7.5"/></svg></button>` : ''}

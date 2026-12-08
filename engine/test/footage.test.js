@@ -107,8 +107,10 @@ test('Home: Dumitru\'s next step is to edit them, for no account named in advanc
   assert.equal(line.why, '“dorm lunch, 3 takes”');
   assert.match(line.href, /^\/footage#send-[0-9a-f]+$/);
   assert.equal(next.attentionKind('footage'), 'Footage');
-  assert.deepEqual(next.flowNext(f, true), { label: 'Edit the footage · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit' });
-  assert.doesNotMatch(next.flowNext(f, false).label, /Edit the footage|attention/);
+  assert.deepEqual(next.pieceStep(f), { label: 'Edit the footage · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit', tool: null });
+  // Now shows the brand's one next step: with the test file's stages done, it is this piece to make.
+  const stages = await import('../lib/stages.js');
+  for (const k of stages.ORDER) stages.decide(k, { verdict: 'skipped', reason: 'test: the content flow only', role: 'owner' }, 1);
   const home = await (await get('/now')).text();
   assert.match(home, /Edit the footage · 3 clips/);
   assert.match(home, /<b class="fb-clip" title="Edit the footage">Edit the footage<\/b>[\s\S]*?3 clips from Alina\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');

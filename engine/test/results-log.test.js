@@ -199,13 +199,15 @@ test('Now: the posts due at about 24 h are the next step, and the evening row do
   const r = await log.addPost({ url: link, hook: 'Do you like egssz?' });
   const f = await next.contentFlow();
   assert.deepEqual(f.numbersDue.map(x => x.id), [r.productionId]);
-  assert.deepEqual(next.flowNext(f), { label: 'Type the numbers of 1 post', why: 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', href: '/to-post/tonight', button: 'Add numbers' });
+  const step = await next.brandNext();
+  assert.deepEqual([step.branch, step.label, step.why, step.href, step.button], ['numbers', 'Type the numbers of 1 post', 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', '/to-post/tonight', 'Add numbers'],
+    'numbers due come before a stage not done: they expire');
   const home = await get('/now');
   assert.match(home, /<h2 id="h-next">Type the numbers of 1 post<\/h2>/);
   assert.match(home, /<a class="button primary" href="\/to-post\/tonight">Add numbers<\/a>/);
   assert.doesNotMatch(home, /<b class="fb-clip" title="Tonight's numbers">/, 'one way to the same page');
   posted.typeNumbers(r.productionId, 'tiktok', { views: '79' });
   assert.equal((await next.contentFlow()).numbersDue.length, 0);
-  assert.notEqual(next.flowNext(await next.contentFlow()).href, '/to-post/tonight');
+  assert.notEqual((await next.brandNext()).href, '/to-post/tonight');
   assert.match(await get('/to-post/tonight'), /<p class="small muted n-none">No post is due now/, 'every post has its 24 h numbers, or is not a day old');
 });

@@ -125,7 +125,10 @@ test('a new save gets its 3 remixes by itself once it is read, not a plan; the c
   assert.equal(row?.label, '3 remixes', 'on Ideas, with its chip');
   const f = await next.contentFlow();
   assert.deepEqual(f.toPick.map(x => x.id), [id]);
-  assert.deepEqual(next.flowNext(f), { label: 'Pick a remix · 1 save', why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${id}?tab=plan#remix`, button: 'See the remixes' });
+  assert.deepEqual(next.pieceStep(f), { label: 'Pick a remix · 1 save', why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${id}?tab=plan#remix`, button: 'See the remixes', tool: null });
+  // Now shows the brand's one next step: with the test file's stages done, it is this piece to make.
+  const stages = await import('../lib/stages.js');
+  for (const k of stages.ORDER) stages.decide(k, { verdict: 'skipped', reason: 'test: the content flow only', role: 'owner' }, 1);
   assert.match(await get('/now'), /<h2 id="h-next">Pick a remix · 1 save<\/h2>/);
 
   // Use: now, and only now, the plan is written (one chat call), and it saves itself.

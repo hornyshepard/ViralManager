@@ -13,7 +13,8 @@
 //                                         transparency view: baseline, target, last day, the latest number and where it came
 //                                         from, its pieces with state, cost, post and numbers, money against the caps, the
 //                                         decisions with the person's words, the next step (lib/goal-view.js)
-//   GET  /api/v1/stages                   every stage's state and what it lacks, the next one, the content money, the spend, the goals
+//   GET  /api/v1/stages                   every stage's state and what it lacks, the first stage not done (next), the content
+//                                         money, the spend, the goals, and the brand's one next step (next_step, lib/next.js)
 //   GET  /api/v1/stages/:stage/method     Vetto's method: what to ask, the rules, the shape, what it builds on, the notes
 //   GET  /api/v1/stages/:stage            the latest version, the approved one, the history
 //   POST /api/v1/stages/:stage            a new version { summary, body, sources, notes, cost_usd }: proposed
@@ -81,7 +82,7 @@
 // Cloudflare Access must let /api/v1/* through (system/CLOUDFLARE.md, the public paths): the key is the lock.
 import { Router } from 'express';
 import { one, today } from '../lib/db.js';
-import { B } from '../lib/brand-context.js';
+import { B, withBrand } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
@@ -98,6 +99,7 @@ import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
 import * as goals from '../lib/goals.js';
 import * as goalView from '../lib/goal-view.js';
+import { brandNext } from '../lib/next.js';
 import * as steps from '../lib/steps.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
@@ -262,7 +264,8 @@ apiRouter.get('/api/v1/goals/:id', wrap((req, res) => {
 }));
 
 // ---------------------------------------------------------------- the test file (lib/stages.js)
-apiRouter.get('/api/v1/stages', (req, res) => ok(res, { ...stages.overview(), goals: goals.withProgress() }));
+// next_step is the brand's one next step (lib/next.js brandNext): the same rule, and the same step, as the platform's pages.
+apiRouter.get('/api/v1/stages', wrap(async (req, res) => ok(res, { ...stages.overview(), goals: goals.withProgress(), next_step: await brandNext() })));
 apiRouter.get('/api/v1/stages/:stage/method', wrap((req, res) => ok(res, { method: stages.method(req.params.stage) })));
 apiRouter.get('/api/v1/stages/:stage', wrap((req, res) => {
   const latest = stages.latest(req.params.stage);
@@ -299,10 +302,13 @@ apiRouter.get('/api/v1/almanac', (req, res) => {
   const chapters = almanac.chapters().filter(c => !chapter || c.key === chapter);
   ok(res, { chapters, cards: chapters.reduce((t, c) => t + c.cards.length, 0), rule: 'Read here first; ask the person only what the almanac does not hold. Cite a card by its id.' });
 });
-apiRouter.get('/api/v1/insights', (req, res) => {
-  const items = insights.list({ about: req.query.about ? String(req.query.about) : null });
-  ok(res, { headline: insights.headline(items), insights: items });
-});
+// The brand's one next step comes first among the insights (and as next_step): the same step the platform shows.
+apiRouter.get('/api/v1/insights', wrap(async (req, res) => {
+  const about = req.query.about ? String(req.query.about) : null;
+  const step = await brandNext();
+  const items = [...(!about || about === 'next' ? [insights.fromNext(step)] : []), ...insights.list({ about })];
+  ok(res, { headline: insights.headline(items), next_step: step, insights: items });
+}));
 apiRouter.post('/api/v1/stages/:stage/decide', wrap((req, res) => {
   const b = req.body || {};
   const chat = req.get('x-vetto-client') === 'mcp' || Boolean(req.get('x-vetto-conversation'));
@@ -437,9 +443,12 @@ apiRouter.post('/api/v1/questions/proposal', wrap((req, res) => {
   ok(res, { answers: a, ...intake.proposal(a), market: intake.marketOf(a), category: intake.categoryOf(a),
     note: 'Show the person each value with its why. What they confirm or change goes to POST /api/v1/brands as goal, caps and way (a key of ways).' });
 }));
-apiRouter.post('/api/v1/brands', wrap((req, res) => {
+// The new brand's one next step (lib/next.js), read in the new brand: the same step its Start page shows after the
+// onboarding on the platform.
+apiRouter.post('/api/v1/brands', wrap(async (req, res) => {
   const r = keys.createBrand(req.member, req.body || {});
-  ok(res, { ...r, next: 'Use the new key for this brand. Then the brand scan (POST /api/v1/scan) and the test file (GET /api/v1/stages).' });
+  const step = await withBrand(r.brand, () => brandNext());
+  ok(res, { ...r, next: 'Use the new key for this brand. Then the brand scan (POST /api/v1/scan) and the test file (GET /api/v1/stages).', next_step: step });
 }));
 
 apiRouter.use('/api/v1', (req, res) => res.status(404).json({ ok: false, error: `No call ${req.method} ${req.originalUrl}.` }));
