@@ -9,6 +9,10 @@
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
 //   POST /api/v1/days                     one arm (id or link code), one day: spend, impressions, clicks, outcomes, revenue
 // The test file (lib/stages.js, 26 Nov 2026): the eight stages from research to content, worked in Claude, kept here.
+//   GET  /api/v1/goals                    the brand's running goals, short;  GET /api/v1/goals/:id (or main)  one goal's
+//                                         transparency view: baseline, target, last day, the latest number and where it came
+//                                         from, its pieces with state, cost, post and numbers, money against the caps, the
+//                                         decisions with the person's words, the next step (lib/goal-view.js)
 //   GET  /api/v1/stages                   every stage's state and what it lacks, the next one, the content money, the spend, the goals
 //   GET  /api/v1/stages/:stage/method     Vetto's method: what to ask, the rules, the shape, what it builds on, the notes
 //   GET  /api/v1/stages/:stage            the latest version, the approved one, the history
@@ -57,7 +61,13 @@
 //   POST /api/v1/pieces/:id/post          { platform, account, url | post_id, posted_at?, job_id?, source? }: a post of the
 //                                         piece (phase 4 part C): from social-mcp after it posted, or by hand on any channel;
 //                                         moves it to posted, puts a TikTok/Instagram post into Numbers and, on a connected
-//                                         TikTok account, starts the 24 h / 48 h / 7 days checkpoints; a job recorded twice is kept once
+//                                         TikTok account, has its numbers pulled; a job recorded twice is kept once
+// Measurement per piece (lib/post-checkpoints.js, phase 5 part 4, 8 Dec 2026): every post gets 24 h, 48 h and 7 days
+// checkpoints; where Vetto cannot fetch the numbers (a post made by hand, Instagram, a test account) the checkpoint asks.
+//   GET  /api/v1/pieces/:id/measure       the piece's posts, each with its three checkpoints (state, due time, numbers, source)
+//   GET  /api/v1/checkpoints              the checkpoints that ask for numbers now (due), and those waiting for the TikTok pull
+//   POST /api/v1/checkpoints              { post | piece, mark: 24h|48h|7d, views?, likes?, comments?, shares?, saves? }: numbers
+//                                         entered by hand at a due checkpoint (source "hand"; again replaces them)
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
 // The step log (lib/steps.js, 4 Dec 2026): what was done in the brand, from the app and through this API.
 //   GET  /api/v1/steps                    the work, newest first: one Claude conversation's calls together (?limit, ?conversation, ?source)
@@ -97,6 +107,7 @@ import * as intake from '../lib/intake.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
 import * as goals from '../lib/goals.js';
+import * as goalView from '../lib/goal-view.js';
 import * as steps from '../lib/steps.js';
 import * as decisions from '../lib/decisions.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
@@ -107,6 +118,7 @@ import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
+import * as postCheckpoints from '../lib/post-checkpoints.js';
 
 export const apiRouter = Router();
 
@@ -253,6 +265,14 @@ apiRouter.post('/api/v1/days', wrap((req, res) => {
   ok(res, { saved: d, experiment: reportOut(ex.report(a.experiment_id)), vetto_says: says('experiments') });
 }));
 
+// The transparency view of a goal (lib/goal-view.js, phase 5): the same answer as the page Core → Test file → the goal.
+apiRouter.get('/api/v1/goals', (req, res) => ok(res, { goals: goalView.list() }));
+apiRouter.get('/api/v1/goals/:id', wrap((req, res) => {
+  const v = goalView.view(req.params.id);
+  if (!v) return res.status(404).json({ ok: false, error: `No goal ${String(req.params.id).slice(0, 20)} in this brand. List them with GET /api/v1/goals, or ask for "main".` });
+  ok(res, v);
+}));
+
 // ---------------------------------------------------------------- the test file (lib/stages.js)
 apiRouter.get('/api/v1/stages', (req, res) => ok(res, { ...stages.overview(), goals: goals.withProgress() }));
 apiRouter.get('/api/v1/stages/:stage/method', wrap((req, res) => ok(res, { method: stages.method(req.params.stage) })));
@@ -316,8 +336,12 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   const kind = req.body?.kind === undefined ? 'generation' : req.body.kind;
   const r = stages.canSpend(req.body?.usd, kind);
   const k = kind === 'ads' ? null : keys.keyCap(req.member.membership_id);   // a key's own cap counts generation only
-  if (k && r.allowed && k.spent_usd + Number(req.body.usd) > k.cap_usd + 1e-9) {
-    return ok(res, { allowed: false, why: `This key's own cap: $${k.spent_usd.toFixed(2)} of $${k.cap_usd.toFixed(2)} spent this month. Ask the Vetto team to raise it.`, key_cap: k });
+  if (k && r.allowed) {
+    // the key's own guard says it, so the check and the refusal use the same words ("reached", or over what is left)
+    try { keys.guard(req.member.membership_id, Number(req.body.usd) || 0); } catch (e) {
+      if (e.name !== 'KeyCapError') throw e;
+      return ok(res, { allowed: false, why: e.message, key_cap: k });
+    }
   }
   ok(res, { ...r, ...(k ? { key_cap: k } : {}) });
 }));
@@ -344,6 +368,9 @@ apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
 apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
   ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));
 }));
+apiRouter.get('/api/v1/pieces/:id/measure', wrap((req, res) => ok(res, postCheckpoints.forPiece(req.params.id))));
+apiRouter.get('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.due())));
+apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.enter(req.body || {}, req.member.user_id, { said_in: saidIn(req) }))));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);

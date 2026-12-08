@@ -98,10 +98,11 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
-| `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment |
+| `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment. `vetto_scoreboard` with `goal` (an id or "main"): that goal's transparency view, the same as its page in Vetto (the latest number and where it came from, its pieces with their numbers, money against the caps, decisions with the person's words, the next step) |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
 | `vetto_pieces` | the brand's pieces with their state, files and cost; `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
+| `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
 
 ## Pieces
 
@@ -117,6 +118,9 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
 | `vetto_piece_post` | `POST /api/v1/pieces/:id/post` | `platform`, `account`, `url` (or `post_id`), `posted_at?`, `job_id?`, `source?` | `piece`, `post`, `moved`, `measurement`, and `numbers` for a TikTok/Instagram post (`already: true` when the job or link was recorded before) |
+| `vetto_piece_numbers` | `GET /api/v1/pieces/:id/measure` | | `piece`, `posts` (each with `checkpoints` and `latest`), `checkpoints` (counts by state), `next`, `says` |
+| `vetto_checkpoints` | `GET /api/v1/checkpoints` | | `due` (they ask for numbers now), `waiting` (for the TikTok pull) |
+| `vetto_checkpoint` | `POST /api/v1/checkpoints` | `post` (or `piece`), `mark` (`24h`, `48h`, `7d`), `views?`, `likes?`, `comments?`, `shares?`, `saves?` | `checkpoint`, `post`, `piece`, `replaced` |
 
 - **A piece** answers as `{ id: "pc_…", code: "P1", batch: { id, code, subject, level, account }, kind, made_in,
   made_with, state, state_label, state_at, board_status, script, reference, post, posts, files: [{ url, name, role, at }],
@@ -149,8 +153,16 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
   to `posted` (a piece already boosted or measured keeps its state). On TikTok and Instagram the account is one of the
   brand's accounts in Vetto (named, read from the link's @handle, the batch's, or the brand's only one on that platform);
   with none, HTTP 409 and nothing changes. The first TikTok or Instagram post goes on the piece and into Posting →
-  Numbers; on a TikTok account connected through the API it is linked, so the 24 h / 48 h / 7 days checkpoints run. The
-  answer's `measurement` says which marks apply and how. The same job, or the same link, sent twice is kept once.
+  Numbers; on a TikTok account connected through the API it is linked, so its numbers are pulled. The answer's
+  `measurement` says when its checkpoints are due and where their numbers come from. The same job, or the same link,
+  sent twice is kept once.
+- **Checkpoints** (phase 5 part 4). Every post gets three, at 24 h, 48 h and 7 days after it went out, however it went
+  out. A TikTok video on a connected account is pulled every 6 hours. Every other post (by hand, Instagram, a test
+  account, another channel) asks: its checkpoint is `due` from its mark until the next one (the 7 days one for a week
+  more), then `missed`. Numbers for a due checkpoint come from the person (Posting → Numbers, `vetto_checkpoint`) and are
+  kept with the source `hand`; numbers typed on Numbers while a checkpoint is open count for it too. A post is named by
+  its key: `p<production>:<platform>` for a post in Numbers, `pp<id>` for one that is not. A taken checkpoint moves the
+  piece to `measured_24h`, `measured_48h`, `measured_7d` (forward only, in the decision log).
 - Every call is in the step log (`vetto_steps`), with its plain sentence, what it saved and what it cost.
 
 ## Design

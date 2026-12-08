@@ -127,7 +127,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
-    assert.equal(names.length, 52);
+    assert.equal(names.length, 55);
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -224,6 +224,11 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     // its post, as social-mcp records it after it went out (phase 4, part C)
     const pp = await t('vetto_piece_post', { id: np.piece.id, platform: 'tiktok', account: '@mcppieces', url: 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', job_id: 'mcpjob1' });
     assert.deepEqual([pp.piece.state, pp.piece.post, pp.post.job_id, pp.post.source], ['posted', 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', 'mcpjob1', 'social-mcp']);
+    // its checkpoints (phase 5, part 4): a post on an account posted by hand asks for its numbers at 24 h, 48 h and 7 days
+    const pn = await t('vetto_piece_numbers', { id: np.piece.id });
+    assert.deepEqual(pn.posts[0].checkpoints.map(c => [c.mark, c.state]), [['24h', 'upcoming'], ['48h', 'upcoming'], ['7d', 'upcoming']]);
+    assert.ok(Array.isArray((await t('vetto_checkpoints', {})).due));
+    await assert.rejects(t('vetto_checkpoint', { piece: np.piece.id, mark: '24h', views: 10 }), /not due yet/);
     const read = await t('vetto_pieces', { id: np.piece.id });
     assert.equal(read.piece.history.find(h => h.to === 'approved').said_in, 'chat');
     assert.ok((await t('vetto_pieces', { batch: String(np.piece.batch.id) })).pieces.some(x => x.id === np.piece.id));
@@ -400,7 +405,7 @@ test('a brand through the API: an owner outside the team gets it with a $10 cap 
   assert.equal((await api('/costs', { method: 'POST', auth: k, body: { what: 'Pictures', provider: 'replicate', usd: 9.9 } })).status, 200);
   const check = await (await api('/spend/check', { method: 'POST', auth: k, body: { usd: 1 } })).json();
   assert.equal(check.allowed, false);
-  assert.match(check.why, /key's own cap/);
+  assert.match(check.why, /This call \(~\$1\.00\) is over what is left of this key's own cap: \$0\.10 of \$10\.00 left/, 'under the cap it says what is left, not "reached"');
   assert.equal((await api('/costs', { method: 'POST', auth: k, body: { what: 'More', usd: 1 } })).status, 402);
   const rec = await api('/stages/research/recommend', { method: 'POST', auth: k, body: {} });
   assert.equal(rec.status, 402);

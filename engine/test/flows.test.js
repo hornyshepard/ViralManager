@@ -36,6 +36,51 @@ test('an ask is read by plain words: how many, which format, a campaign, ads', (
   for (const k of steps) assert.ok(flows.CATALOG[k], k);
 });
 
+test('an ask with no known format is not drawn: Vetto asks which pieces, or says what it does not make (T36, 8 Dec 2026)', async () => {
+  // the case from staging: "make me a logo" drew a plan for 3 videos
+  const logo = flows.readAsk('make me a logo');
+  assert.equal(logo.format, null);
+  assert.equal(logo.notMade, 'a logo');
+  assert.deepEqual(flows.stepsFor('make me a logo'), []);
+  assert.match(flows.question('make me a logo'), /does not make a logo yet/);
+  const p = flows.preview('make me a logo');
+  assert.equal(p.known, false);
+  assert.equal(p.usd, 0);
+  assert.throws(() => flows.create({ ask: 'make me a logo', origin: 'chat' }), /does not make a logo/);
+  // nothing that says what to make: a question, not videos
+  assert.equal(flows.readAsk('something nice for friday').format, null);
+  assert.match(flows.question('something nice for friday'), /What should Vetto make/);
+  // a format word wins over a "not made" word: a carousel about the logo is fine
+  assert.equal(flows.readAsk('3 carousels about our new logo').format, 'make_carousel');
+  // content asks with no format word stay videos (the ready starts keep working)
+  assert.equal(flows.readAsk('A campaign from the post that worked, with ads').format, 'make_video');
+  assert.equal(flows.readAsk('3 TikToks from what our audience feels').format, 'make_video');
+  assert.equal(flows.readAsk('a reel about our brunch').format, 'make_video');
+  // the format picked under the question wins
+  assert.equal(flows.readAsk('something nice for friday', 'make_static').format, 'make_static');
+  assert.equal(flows.preview('something nice for friday', 'make_static').known, true);
+  assert.equal(flows.readAsk('something nice for friday', 'make_nonsense').format, null);
+
+  // the pages: POST /flows/chat sends the ask back to /light with the question and the buttons; no flow is made
+  const before = flows.list().length;
+  const post = (body) => fetch(`${base}/flows/chat`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body });
+  const r = await post('ask=make+me+a+logo');
+  assert.equal(r.status, 302);
+  assert.match(r.headers.get('location'), /^\/light\?ask=make%20me%20a%20logo$/);
+  assert.equal(flows.list().length, before, 'no plan drawn');
+  const page = await (await fetch(`${base}${r.headers.get('location')}`, { headers: { cookie } })).text();
+  assert.match(page, /does not make a logo yet/);
+  assert.match(page, /name="format" value="make_static"/);
+  const read = await (await fetch(`${base}/flows/api/read?ask=make+me+a+logo`, { headers: { cookie } })).json();
+  assert.equal(read.known, false);
+  // a picked format makes the plan
+  const r2 = await post('ask=something+nice+for+friday&format=make_static');
+  assert.match(r2.headers.get('location'), /^\/flows\/\d+$/);
+  const made = flows.get(r2.headers.get('location').split('/').pop());
+  assert.ok(made.nodes.some(n => n.kind === 'make_static'));
+  assert.ok(!made.nodes.some(n => n.kind === 'make_video'));
+});
+
 test('a saved graph is checked: unknown steps, loops, joins into a start and repeats are dropped', () => {
   const nodes = [{ id: 'a', kind: 'start_chat' }, { id: 'b', kind: 'research_feelings' }, { id: 'c', kind: 'pick_pain' }, { id: 'x', kind: 'nope' }];
   const g = flows.clean(nodes, [

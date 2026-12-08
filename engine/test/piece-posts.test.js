@@ -57,7 +57,7 @@ test('a post made by hand on LinkedIn: the piece shows posted with the link, wit
   assert.equal(r.piece.state_label, 'posted');
   assert.equal(r.piece.post, url, 'the piece shows its post\'s link');
   assert.equal(r.piece.posts.length, 1);
-  assert.deepEqual(r.measurement.checkpoints, []);
+  assert.deepEqual([r.measurement.checkpoints, r.measurement.numbers_from], [['24h', '48h', '7d'], 'hand'], 'every post has its checkpoints; these ask for numbers');
   assert.match(r.measurement.how, /does not read numbers from LinkedIn/);
   assert.equal(r.numbers, undefined, 'a LinkedIn post is not a line in Numbers');
   assert.equal(one('SELECT account_id FROM board_batches WHERE id = ? AND brand_id = 1', p.batch.id).account_id, 0, 'the batch stays the brand\'s own');
@@ -66,6 +66,18 @@ test('a post made by hand on LinkedIn: the piece shows posted with the link, wit
   assert.deepEqual([last.from, last.to, last.post, last.said_in], ['approved', 'posted', url, 'chat'], 'the move is in the decision log with the post');
   assert.ok(one(`SELECT id FROM learning_events WHERE brand_id = 1 AND action = 'piece_post' AND subject_id = ?`, p.id), 'and the post itself');
   assert.deepEqual({ ...one(`SELECT tool, status FROM steps WHERE brand_id = 1 AND action = '/api/v1/pieces/:id/post' ORDER BY id DESC LIMIT 1`) }, { tool: 'vetto_piece_post', status: 'done' }, 'the call is in the step log');
+});
+
+// Proof of phase 4, gap 3: "by hand" and "manual" are the same as "hand", and "hand" is what is kept.
+test('source "by hand" or "manual" is kept as hand', async () => {
+  for (const [word, n] of [['by hand', 1], ['Manual', 2], ['hand', 3]]) {
+    const p = await approvedPiece(`Hand words ${n}`);
+    const r = await api(`/pieces/${p.id}/post`, { method: 'POST', body: { url: `https://www.linkedin.com/posts/cafe-bica_hand-activity-74000000000000001${n}-abcd`, account: 'Café Bica (LinkedIn page)', source: word } });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.post.source, 'hand', `"${word}" is answered as hand`);
+    assert.deepEqual(postsOf(p.id).map(x => x.source), ['hand'], `"${word}" is stored as hand`);
+  }
+  assert.match((await api(`/pieces/${(await approvedPiece('Hand words 4')).id}/post`, { method: 'POST', body: { url: 'https://www.linkedin.com/posts/x-activity-7400000000000000099-ab', account: 'Café Bica', source: 'pigeon' } })).error, /source: one of social-mcp, hand, import/);
 });
 
 test('a TikTok post with no TikTok account in Vetto: refused plainly, nothing changed', async () => {
@@ -92,7 +104,7 @@ test('social-mcp records its post: posted, the link on the piece, into Numbers; 
   assert.ok(r.numbers?.production_id, `into Numbers: ${JSON.stringify(r.numbers)}`);
   assert.equal(one('SELECT url FROM manual_posts WHERE production_id = ? AND brand_id = 1', r.numbers.production_id).url, url);
   assert.equal(postsOf(p.id)[0].production_id, r.numbers.production_id);
-  assert.deepEqual(r.measurement.checkpoints, [], 'an account posted by hand has no automatic marks');
+  assert.deepEqual([r.measurement.checkpoints, r.measurement.numbers_from], [['24h', '48h', '7d'], 'hand'], 'an account posted by hand: its checkpoints ask for the numbers');
   assert.match(r.measurement.how, /@cafebica is posted by hand in Vetto/);
   assert.equal(one('SELECT account_id FROM board_batches WHERE id = ? AND brand_id = 1', p.batch.id).account_id, acct);
 

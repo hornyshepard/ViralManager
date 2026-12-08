@@ -140,7 +140,7 @@ export function guardAds(usd, brandId = currentBrand()?.id) {
   const cap = adsCap(brandId);
   if (cap === null) return;
   const spent = adsMonth(brandId).total;
-  if (spent + Number(usd || 0) > cap + 1e-9) throw new SpendCapError('ads', spent, cap);
+  if (spent + Number(usd || 0) > cap + 1e-9) throw new SpendCapError('ads', spent, cap, Number(usd || 0));
 }
 
 const setting = (brandId, key) => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', brandId, key)?.value;
@@ -201,13 +201,18 @@ export function status(brandId = B()) {
   };
 }
 
-// kind: the cap that was reached, 'brand' or 'trend'. spent and cap in USD.
+// kind: the cap that stops the call, 'brand', 'ads' or 'trend'. spent, cap and usd (the call's estimate) in USD. At the
+// cap it says the cap is reached; under it, that this call is over what is left (proof of phase 4, 8 Dec 2026).
 export class SpendCapError extends Error {
-  constructor(kind, spent, cap) {
-    const what = kind === 'trend' ? 'Trend data cap reached' : kind === 'ads' ? 'Ads cap reached for this brand' : 'Spend cap reached for this brand';
-    super(`${what}: $${spent.toFixed(2)} of $${cap.toFixed(2)} this month. Raise it in Stage → Spend.`);
+  constructor(kind, spent, cap, usd = 0) {
+    const name = kind === 'trend' ? 'Trend data cap' : kind === 'ads' ? 'Ads cap' : 'Spend cap';
+    const whose = kind === 'trend' ? '' : ' for this brand';
+    const reached = spent >= cap - 1e-9;
+    const head = reached ? `${name} reached${whose}: $${spent.toFixed(2)} of $${cap.toFixed(2)} this month`
+      : `This call (~$${Number(usd).toFixed(2)}) is over what is left of the ${name.toLowerCase()}${whose}: $${(cap - spent).toFixed(2)} of $${cap.toFixed(2)} left this month`;
+    super(`${head}. Raise it in Stage → Spend.`);
     this.name = 'SpendCapError';
-    Object.assign(this, { kind, spent, cap });
+    Object.assign(this, { kind, spent, cap, usd: Number(usd) || 0, reached });
   }
 }
 
@@ -225,11 +230,11 @@ export function guard(kind, usd = 0, brandId = currentBrand()?.id) {
     const over = kind === 'text' ? m.total >= l.cap - eps
       : kind === 'media' ? m.total + usd > l.cap + eps
         : m.total >= l.cap - eps || m.total + usd > l.cap + eps;
-    if (over) throw new SpendCapError('brand', m.total, l.cap);
+    if (over) throw new SpendCapError('brand', m.total, l.cap, usd);
   }
   const sub = l.subcaps.trend;
   if (kind === 'trend' && sub !== null && (m.parts.trend >= sub - eps || m.parts.trend + usd > sub + eps)) {
-    throw new SpendCapError('trend', m.parts.trend, sub);
+    throw new SpendCapError('trend', m.parts.trend, sub, usd);
   }
 }
 

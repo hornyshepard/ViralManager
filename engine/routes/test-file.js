@@ -5,15 +5,20 @@
 //   GET  /core/test                  one row per stage (status as a dot and a word, version, summary, what is missing, the
 //                                    last update, who saved it); a row opens to the latest version, readable, and its history
 //                                    with every veto's reason (?open=<stage> opens one)
+//   GET  /core/test/goals/:id        one goal, in the open (lib/goal-view.js, phase 5): baseline, target, last day, the
+//                                    latest number and where it came from, its pieces with their numbers, the money against
+//                                    the caps, the decisions with the person's words, the next step. The same answer as
+//                                    GET /api/v1/goals/:id and the MCP's vetto_scoreboard { goal }.
 //   POST /core/test/:stage/decide    { verdict: approved|vetoed, reason, version }: the team's word, through the same
 //                                    stages.decide the API uses, so a veto goes to the taste log. Owner, editor or staff.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { requireUser } from '../lib/auth.js';
-import { html, raw, page, pageHead, tabs, BRAND_TABS, flash, chip, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, tabs, BRAND_TABS, flash, chip, localTime, nextBar } from '../lib/html.js';
 import { one } from '../lib/db.js';
 import * as goals from '../lib/goals.js';
+import * as goalView from '../lib/goal-view.js';
 import * as stages from '../lib/stages.js';
 import * as ex from '../lib/experiments.js';
 
@@ -178,7 +183,7 @@ function goalsTable() {
   const gs = goals.withProgress();
   if (!gs.length) return html`<p class="small muted">No goal yet. Approving the Goals stage sets the main one, with where it starts and its target.</p>`;
   return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Goal</th><th>Counts</th><th class="num">Started at</th><th class="num">Now</th><th class="num">Target</th><th>By</th></tr></thead><tbody>
-    ${gs.map(g => html`<tr><td>${g.main ? html`<b>${g.name}</b> <span class="small muted">main</span>` : g.name}</td><td>${g.label}</td>
+    ${gs.map(g => html`<tr><td><a href="/core/test/goals/${g.id}">${g.main ? html`<b>${g.name}</b>` : g.name}</a>${g.main ? html` <span class="small muted">main</span>` : ''}</td><td>${g.label}</td>
       <td class="num">${g.baseline === null ? 'unknown' : nf(g.baseline)}</td><td class="num">${nf(g.progress?.value)}</td><td class="num">${nf(g.target)}</td>
       <td>${g.until}${g.progress ? html` <span class="small muted">· ${g.progress.days_left} days left</span>` : ''}</td></tr>`)}
   </tbody></table></div>`;
@@ -200,6 +205,63 @@ testFileRouter.get('/core/test', requireUser, (req, res) => {
     <ol class="card tf-rows">${o.stages.map(s => stageRow(req, s, open === s.stage))}${measureRow()}</ol>
     <p class="small muted">Stages are written from Claude with the Vetto MCP (<code>vetto_save_stage</code>). ${canDecide(req) ? 'A decision here is the same as one in the chat: a veto goes to the taste log, so the next version starts from it.' : 'You can read the file; an owner or an editor decides.'}</p>`;
   res.send(page(req, 'Test file', body));
+});
+
+// ---------------------------------------------------------------- one goal, in the open
+const usd = n => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+const CAP_TONE = { ok: 'ok', near: 'warn', over: 'bad', 'no cap': '' };
+const VERDICT_TONE = { yes: 'ok', veto: 'bad', 'not needed': '' };
+const day = s => (s ? String(s).slice(0, 10) : '–');
+const dateWords = s => (s ? new Date(`${String(s).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '–');
+const NUMBER_WORDS = [['views', 'views'], ['likes', 'likes'], ['comments', 'comments'], ['shares', 'shares'], ['saves', 'saves']];
+function pieceNumbers(n) {
+  if (!n?.measured) return html`<span class="muted">not measured yet</span>`;
+  const line = NUMBER_WORDS.filter(([k]) => n.latest[k] !== undefined).map(([k, w]) => `${nf(n.latest[k])} ${w}`).join(', ');
+  return html`${line}<small class="muted">${n.from}, ${day(n.at)}${n.checkpoints.length ? ` · ${n.checkpoints.map(c => `${c.mark}: ${nf(c.views)} views${c.against_usual ? ` (${nf(c.against_usual)}× usual)` : ''}`).join(' · ')}` : ''}</small>`;
+}
+function capCell(c) {
+  return html`${usd(c.spent_usd)} of ${c.cap_usd === null ? 'no cap' : usd(c.cap_usd)} <span class="tf-status">${chip(CAP_TONE[c.state], c.state === 'no cap' ? 'No cap' : c.state === 'ok' ? 'Within' : c.state === 'near' ? 'Near the cap' : 'Over the cap')}</span>`;
+}
+
+testFileRouter.get('/core/test/goals/:id', requireUser, (req, res) => {
+  const v = goalView.view(req.params.id);
+  if (!v) return res.status(404).send(page(req, 'Goal', html`${css()}${pageHead({ back: ['/core/test', 'Test file'], title: 'No such goal', lead: 'This goal is not in this brand. The brand\'s goals are on the test file.' })}`));
+  const g = v.goal, l = v.latest;
+  const body = html`${css()}${pageHead({ back: ['/core/test', 'Test file'], title: g.name,
+    lead: `${g.main ? 'The main goal. ' : ''}${g.counts[0].toUpperCase()}${g.counts.slice(1)}: ${g.baseline === null ? 'starting point unknown' : `from ${nf(g.baseline)}`} to ${nf(g.target)} by ${dateWords(g.until)}.` })}
+    <p class="lead">${v.why}</p>
+    <div class="stats">
+      <div class="stat"><b>${g.baseline === null ? 'Unknown' : nf(g.baseline)}</b><span>baseline</span></div>
+      <div class="stat"><b>${l.value === null ? 'Not known yet' : nf(l.value)}</b><span>latest${l.at ? `, ${dateWords(l.at)}` : ''}</span></div>
+      <div class="stat"><b>${nf(g.target)}</b><span>target</span></div>
+      <div class="stat"><b>${dateWords(g.until)}</b><span>${g.days_left === null ? 'last day' : `last day, ${g.days_left} ${g.days_left === 1 ? 'day' : 'days'} left`}</span></div>
+    </div>
+    ${v.next ? nextBar({ label: v.next.what, why: `From ${v.next.from}.`, href: v.next.where }, req.path) : ''}
+
+    <h2>Pieces</h2>
+    <p class="small muted">${v.pieces_rule}</p>
+    ${v.pieces.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Piece</th><th>State</th><th class="num">Cost</th><th>Post</th><th>Numbers</th></tr></thead><tbody>
+      ${v.pieces.map(p => html`<tr><td><b>${p.code}</b> <span class="small muted">${p.kind || ''}${p.made_with ? ` · ${p.made_with}` : ''} · ${p.made_on}</span></td>
+        <td>${p.state_label || '–'}</td><td class="num">${usd(p.cost_usd)}</td>
+        <td>${p.posts.length ? p.posts.map(x => html`<div>${x.url ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer">${x.channel} ↗</a>` : x.channel} <span class="small muted">${x.account}, ${day(x.posted_at)}</span></div>`) : html`<span class="muted">not posted</span>`}</td>
+        <td class="tf-sum">${pieceNumbers(p.numbers)}</td></tr>`)}
+    </tbody></table></div>` : html`<p class="small muted">No piece made for this goal yet.</p>`}
+
+    <h2>Money</h2>
+    <div class="table-wrap"><table class="tbl"><tbody>
+      <tr><td>What this goal's pieces cost</td><td class="num">${usd(v.money.pieces_usd)}</td></tr>
+      <tr><td>Content, this month (${v.money.month})</td><td>${capCell(v.money.content)}</td></tr>
+      <tr><td>Ads, this month</td><td>${capCell(v.money.ads)}</td></tr>
+    </tbody></table></div>
+
+    <h2>Decisions</h2>
+    ${v.decisions.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Word</th><th>Their words</th></tr></thead><tbody>
+      ${v.decisions.map(d => html`<tr><td>${localTime(d.at)}</td><td>${d.what}${d.made_this_goal ? html` <span class="small muted">made this goal</span>` : ''}</td>
+        <td><span class="tf-status">${chip(VERDICT_TONE[d.verdict], d.verdict === 'yes' ? 'Yes' : d.verdict === 'veto' ? 'Veto' : 'Not needed')}</span></td>
+        <td class="tf-sum">${d.words ? `“${d.words}”` : html`<span class="muted">no words kept</span>`}<small class="muted">${[d.by, d.said_in ? `in the ${d.said_in}` : ''].filter(Boolean).join(', ')}</small></td></tr>`)}
+    </tbody></table></div>` : html`<p class="small muted">No decision yet.</p>`}
+    <p class="small muted">The same view is in the API (<code>GET /api/v1/goals/${g.id}</code>) and in Claude (<code>vetto_scoreboard</code> with goal ${g.id}).</p>`;
+  res.send(page(req, g.name, body));
 });
 
 // What an approval handed off (lib/stage-handoff.js), in one sentence after "Approved".

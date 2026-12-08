@@ -132,6 +132,8 @@ export const BRAND_TABLES = [
   'brand_stages', 'outside_costs',
   // lib/pieces.js (a piece's posts: from social-mcp, by hand on any channel, or imported, 8 Dec 2026)
   'piece_posts',
+  // lib/post-checkpoints.js (every post's 24 h, 48 h and 7 days checkpoints, typed by hand where not pulled, 8 Dec 2026)
+  'post_checkpoints',
 ];
 
 export const PERSON_BRAND_TABLES = [
