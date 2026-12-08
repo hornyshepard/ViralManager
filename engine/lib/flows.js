@@ -68,14 +68,38 @@ export const kindOf = k => CATALOG[k] || null;
 // What a person asks, read by plain words (no paid call): how many pieces, which format, a campaign or not. The flow it
 // draws is a starting point: the person sees it, changes it on the canvas, then starts it.
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, unu: 1, una: 1, doua: 2, două: 2, trei: 3, patru: 4, cinci: 5 };
-export function readAsk(text) {
+// Unsure means ask, never generate (VETTO.md §3.4). Until 8 Dec 2026 any ask with no format word became videos, so
+// "make me a logo" drew a plan for 3 videos (research/evals/tasks.md, T36). Now an ask becomes videos only when it says
+// so or plainly asks for content (posts, a campaign, a link, a trend…); anything else is not drawn: Vetto asks which
+// pieces, and says so when the ask is something it does not make (a logo, a website, an app…).
+const FORMAT_WORDS = [
+  ['make_carousel', /carous|carus|slide/],
+  ['make_static', /static|banner|poster|imag|poz/],
+  ['make_character', /fred|frank|charact|personaj/],
+  ['make_video', /video|tiktok|reel|\bclips?\b|\bshorts?\b|\bfilm|\bugc\b|\bstor(y|ies)\b/],
+];
+const CONTENT_WORDS = /\bposts?\b|postăr|postar|content|conținut|continut|campaign|campanie|\bads?\b|reclam|boost|promo|feeling|trend|every week|weekly|săptămân|saptaman|https?:\/\//;
+const NOT_MADE = [
+  ['a logo', /\blogo/],
+  ['a visual identity', /identit|brand ?book|brandbook/],
+  ['a website', /website|\bsite\b|web ?page|landing/],
+  ['an app', /\bapps?\b|aplicați|aplicati/],
+  ['merch', /merch|t-?shirt|tricou|hoodie|\bmugs?\b/],
+  ['packaging', /packag|ambalaj/],
+];
+export const FORMAT_LABELS = { make_video: 'Videos', make_carousel: 'Carousels', make_static: 'Statics', make_character: 'Character clips' };
+
+// A format the person picked (the buttons under Vetto's question) wins over the words.
+export function readAsk(text, picked = null) {
   const t = String(text || '').toLowerCase();
   const n = Number(t.match(/\b(\d{1,2})\b/)?.[1]) || Object.entries(NUMBER_WORDS).find(([w]) => new RegExp(`\\b${w}\\b`).test(t))?.[1] || 3;
-  const format = /carous|carus|slide/.test(t) ? 'make_carousel' : /static|banner|poster|imag|poz/.test(t) ? 'make_static'
-    : /fred|frank|charact|personaj/.test(t) ? 'make_character' : 'make_video';
+  const named = (FORMAT_LABELS[picked] ? picked : null) || FORMAT_WORDS.find(([, re]) => re.test(t))?.[0] || null;
+  const notMade = named ? null : NOT_MADE.find(([, re]) => re.test(t))?.[0] || null;
+  const format = named || (!notMade && CONTENT_WORDS.test(t) ? 'make_video' : null);
   return {
     count: Math.min(Math.max(n, 1), 10),
     format,
+    ...(format ? {} : { notMade }),
     campaign: /campaign|campanie/.test(t),
     ads: /\bads?\b|reclam|boost|promo/.test(t),
     fromSave: /https?:\/\//.test(t),
@@ -84,8 +108,10 @@ export function readAsk(text) {
 }
 
 // The steps of a flow made from an ask, top to bottom.
-export function stepsFor(ask) {
-  const a = readAsk(ask);
+// Nothing when Vetto does not know what to make yet: it asks first (question below).
+export function stepsFor(ask, picked = null) {
+  const a = readAsk(ask, picked);
+  if (!a.format) return [];
   return [
     a.fromSave ? 'start_save' : a.weekly ? 'start_week' : 'start_chat',
     a.fromSave ? 'research_saves' : 'research_feelings',
@@ -110,8 +136,17 @@ export function chain(kinds, { x = 0, gap = 120 } = {}) {
   return { nodes, edges };
 }
 
-export function nameFor(ask) {
-  const a = readAsk(ask);
+// What Vetto says when it does not know what to make: which pieces, or plainly that it does not make the thing asked.
+export function question(ask, picked = null) {
+  const a = readAsk(ask, picked);
+  if (a.format) return null;
+  return a.notMade
+    ? `Vetto does not make ${a.notMade} yet. It makes videos, carousels, statics and character clips. Do you want some of those, about it?`
+    : 'What should Vetto make for this: videos, carousels, statics or character clips?';
+}
+
+export function nameFor(ask, picked = null) {
+  const a = readAsk(ask, picked);
   const what = { make_video: 'videos', make_carousel: 'carousels', make_static: 'statics', make_character: 'character clips' }[a.format];
   const first = String(ask || '').trim().replace(/\s+/g, ' ');
   return (first.length > 3 ? first : `${a.count} ${what}`).slice(0, NAME_MAX);
@@ -124,12 +159,13 @@ export const list = () => all('SELECT * FROM flows WHERE brand_id = ? AND delete
 
 // What Vetto understood from an ask, before anything is made: the steps it would draw, how many times it would stop
 // for a pick, and what the paid steps would cost. Plain words only, nothing is called.
-export function preview(ask) {
-  const a = readAsk(ask);
-  const kinds = stepsFor(ask);
+export function preview(ask, picked = null) {
+  const a = readAsk(ask, picked);
+  if (!a.format) return { name: nameFor(ask), count: a.count, known: false, say: question(ask), notMade: a.notMade, steps: [], picks: 0, usd: 0 };
+  const kinds = stepsFor(ask, picked);
   const usd = kinds.reduce((s, k) => s + (CATALOG[k].usd ? CATALOG[k].usd * (CATALOG[k].once ? 1 : a.count) : 0), 0);
   return { name: nameFor(ask), count: a.count, steps: kinds.map(k => ({ kind: k, label: CATALOG[k].label, space: CATALOG[k].space })),
-    picks: kinds.filter(k => CATALOG[k].pick).length, usd: Math.round(usd * 100) / 100 };
+    picks: kinds.filter(k => CATALOG[k].pick).length, usd: Math.round(usd * 100) / 100, known: true };
 }
 
 export function setRules(id, rules) {
@@ -140,10 +176,12 @@ export function setRules(id, rules) {
   return get(f.id);
 }
 
-export function create({ name, ask = '', origin = 'scratch', userId = null }) {
+export function create({ name, ask = '', origin = 'scratch', userId = null, format = null }) {
   // From scratch is an empty plan (25 Nov 2026, his note: a first step "You ask in chat" made no sense when nobody
   // asked anything); the person adds the first step on the Plan.
-  const graph = origin === 'chat' ? chain(stepsFor(ask)) : { nodes: [], edges: [] };
+  // From chat, only once Vetto knows what to make (the route asks first, see question()).
+  if (origin === 'chat' && !readAsk(ask, format).format) throw new Error(question(ask, format));
+  const graph = origin === 'chat' ? chain(stepsFor(ask, format)) : { nodes: [], edges: [] };
   const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)', B(),
     String(name || (origin === 'chat' ? nameFor(ask) : 'New flow')).trim().slice(0, NAME_MAX) || 'New flow',
     String(ask).trim().slice(0, ASK_MAX), origin === 'chat' ? 'chat' : 'scratch', JSON.stringify(graph.nodes), JSON.stringify(graph.edges), userId);
