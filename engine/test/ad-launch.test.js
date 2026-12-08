@@ -152,7 +152,7 @@ test('turning on asks the ads cap again: past it nothing is turned on (phase 4, 
     run("UPDATE ad_launches SET currency = 'USD' WHERE id = ?", l.id);
     // the month already spent 90 of 100 USD: a 120 USD ceiling does not fit
     run(`INSERT INTO paid_ad_days (brand_id, platform, ad_id, day, objective, spend, source) VALUES (1, 'tiktok', 'gate-test', date('now'), 'traffic', 90, 'import')`);
-    assert.match((await post(`/units/${itemId}/ad-plan/launches/${l.id}/on`, { approve: 120 })).location, /err=Ads cap reached/);
+    assert.match((await post(`/units/${itemId}/ad-plan/launches/${l.id}/on`, { approve: 120 })).location, /err=This call \(~\$120\.00\) is over what is left of the ads cap/);
     assert.equal(calls.length, n, 'TikTok was not asked to turn anything on');
     assert.equal(launch.get(l.id).status, 'stopped');
   } finally {
