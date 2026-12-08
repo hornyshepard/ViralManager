@@ -227,8 +227,8 @@ function capCell(c) {
   return html`${usd(c.spent_usd)} of ${c.cap_usd === null ? 'no cap' : usd(c.cap_usd)} <span class="tf-status">${chip(CAP_TONE[c.state], c.state === 'no cap' ? 'No cap' : c.state === 'ok' ? 'Within' : c.state === 'near' ? 'Near the cap' : 'Over the cap')}</span>`;
 }
 
-testFileRouter.get('/core/test/goals/:id', requireUser, (req, res) => {
-  const v = goalView.view(req.params.id);
+testFileRouter.get('/core/test/goals/:id', requireUser, async (req, res) => {
+  const v = await goalView.view(req.params.id);
   if (!v) return res.status(404).send(page(req, 'Goal', html`${css()}${pageHead({ back: ['/core/test', 'Test file'], title: 'No such goal', lead: 'This goal is not in this brand. The brand\'s goals are on the test file.' })}`));
   const g = v.goal, l = v.latest;
   const body = html`${css()}${pageHead({ back: ['/core/test', 'Test file'], title: g.name,
@@ -240,7 +240,7 @@ testFileRouter.get('/core/test/goals/:id', requireUser, (req, res) => {
       <div class="stat"><b>${nf(g.target)}</b><span>target</span></div>
       <div class="stat"><b>${dateWords(g.until)}</b><span>${g.days_left === null ? 'last day' : `last day, ${g.days_left} ${g.days_left === 1 ? 'day' : 'days'} left`}</span></div>
     </div>
-    ${v.next ? nextBar({ label: v.next.what, why: `From ${v.next.from}.`, href: v.next.where }, req.path) : ''}
+    ${v.next ? nextBar({ label: v.next.what, why: v.next.why, href: v.next.where }, req.path) : ''}
 
     <h2>Pieces</h2>
     <p class="small muted">${v.pieces_rule}</p>

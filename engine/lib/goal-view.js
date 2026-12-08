@@ -10,8 +10,8 @@
 // Read-only: it writes nothing and pays for nothing.
 //
 // Three parts are read through one function each (`sources`), because other parts of phase 5 are making them one thing:
-// the "next" rule, the decision log, and the measurement per piece. Today they read what exists; later each is swapped
-// for the new one by replacing its function here, and the page, the API and the MCP follow.
+// the "next" rule, the decision log, and the measurement per piece. Each is swapped for the new one by replacing its
+// function here, and the page, the API and the MCP follow. The next step is the brand's one rule (lib/next.js).
 import { one, all } from './db.js';
 import { B } from './brand-context.js';
 import * as goals from './goals.js';
@@ -19,7 +19,7 @@ import { METRICS } from './goal-metrics.js';
 import * as pieces from './pieces.js';
 import * as stages from './stages.js';
 import * as spend from './spend.js';
-import * as measure from './measure.js';
+import { brandNext } from './next.js';
 import { forProduction } from './checkpoints.js';
 import { NUMBERS } from './posted.js';
 
@@ -92,21 +92,15 @@ function decisionsToday(g, goalPieces) {
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
-// The next step, today: the first stage of the test file not yet approved (lib/stages.js overview, what vetto_test_file
-// answers); with every stage done, the first measurement that did not come back this week (lib/measure.js, worst first);
-// then the goal's own number when none came in yet.
-function nextToday(g, latest) {
-  const o = stages.overview();
-  if (o.next) return { what: `${o.next.label}: ${o.next.status === 'empty' ? 'write it in the chat' : o.next.status === 'proposed' ? 'approve or veto it' : 'write a new version'}.`,
-    where: `/core/test?open=${o.next.stage}#s-${o.next.stage}`, from: 'the test file' };
-  const w = safe(() => measure.week(), null);
-  if (w?.first) return { what: `${w.first.label}: ${w.first.line}`, where: w.first.href, from: 'what came back this week' };
-  if (latest.value === null) return { what: `Type the first number of ${g.label}.`, where: g.metric === 'custom' ? '/signal' : '/downloads', from: 'the goal' };
-  return null;
+// The next step: the brand's one rule (lib/next.js brandNext, phase 5 part 2), the same step Now, Start, the test file,
+// vetto_test_file and vetto_insights name. what is the step, why its one sentence, where the page, tool the MCP's tool.
+async function nextNow() {
+  const s = await brandNext();
+  return { what: s.label, why: s.why, where: s.href, link: s.link, tool: s.tool, by: s.by, branch: s.branch };
 }
 
 // The swap points. Each takes the same arguments and gives the same shape; replace one to change the view everywhere.
-export const sources = { numbers: numbersToday, decisions: decisionsToday, next: nextToday };
+export const sources = { numbers: numbersToday, decisions: decisionsToday, next: nextNow };
 
 // ---------------------------------------------------------------- the latest number and where it came from
 // { value, at, from, by, days } for the goal, read the way lib/goals.js progress reads it.
@@ -173,8 +167,8 @@ const pieceOut = p => ({ id: p.id, code: p.code, kind: p.kind, made_in: p.made_i
   state: p.state, state_label: p.state_label, cost_usd: p.cost_usd, post: p.post,
   posts: p.posts.map(x => ({ channel: x.channel, account: x.account, url: x.url, posted_at: x.posted_at, source: x.source })), numbers: p.numbers });
 
-// One goal of the brand, or the main goal with id "main". null when there is no such goal.
-export function view(id, { now = new Date() } = {}) {
+// One goal of the brand, or the main goal with id "main". null when there is no such goal. Async: the next step is.
+export async function view(id, { now = new Date() } = {}) {
   const g = String(id) === 'main' ? goals.main() : goals.get(id);
   if (!g) return null;
   const progress = goals.progress(g, { now });
@@ -190,7 +184,7 @@ export function view(id, { now = new Date() } = {}) {
     pieces_rule: PIECES_RULE,
     money: moneyOf(goalPieces),
     decisions: sources.decisions(g, goalPieces),
-    next: sources.next(g, latest),
+    next: await sources.next(g, latest),
   };
 }
 
