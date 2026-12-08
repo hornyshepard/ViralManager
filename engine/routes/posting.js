@@ -21,6 +21,7 @@ import * as accountNumbers from '../lib/account-numbers.js';
 import * as plans from '../lib/account-plans.js';
 import { howItPosts } from './account-plans.js';
 import * as log from '../lib/results-log.js';
+import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as statsImport from '../lib/stats-import.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 
@@ -851,6 +852,23 @@ function postCard(x, field) {
     ${Object.entries(POST_FIELDS).map(([k, label]) => field(`${postKey(x)}${k}`, label, fmt(known?.[k])))}</fieldset>`;
 }
 
+// The checkpoints that ask for numbers (lib/post-checkpoints.js): every post Vetto cannot read by itself asks at 24 h,
+// 48 h and 7 days. Each has its own small form, so one is saved at a time; numbers typed in a post's card below, while a
+// checkpoint is open, count for it too.
+function checkpointsCard() {
+  const { due } = postCheckpoints.due();
+  if (!due.length) return '';
+  return html`<section class="n-form" id="checkpoints"><h3 class="n-sub">Checkpoints due · ${due.length} <small>numbers Vetto cannot read by itself, kept as typed by hand</small></h3>
+    ${due.map(c => html`<form method="post" action="/to-post/checkpoints" id="cp-${c.post}-${c.mark}">
+      <input type="hidden" name="post" value="${c.post}"><input type="hidden" name="mark" value="${c.mark}">
+      <fieldset class="card n-card n-post"><legend class="sr-only">${c.label} of ${c.piece?.code || c.post}</legend>
+        <span class="n-who"><span class="av" aria-hidden="true">${c.label.split(' ')[0]}</span><span><b>${c.label} · ${c.piece ? `${c.piece.code}` : c.production_id ? `#${c.production_id}` : c.post}</b>
+        <span class="n-meta">${[c.channel, c.account, `posted ${localTime(c.posted_at)}`, `open until ${localTime(c.closes_at)}`].filter(Boolean).join(' · ')}${c.url ? html` · <a href="${c.url}" target="_blank" rel="noopener">the post</a>` : ''}</span></span></span>
+        ${Object.entries(postCheckpoints.NUMBERS).map(([k, label]) => html`<label class="n-field"><span>${label}</span><input name="${k}" inputmode="numeric" maxlength="12" placeholder="–"></label>`)}</fieldset>
+      <div class="n-foot"><span class="small muted">Only what the app shows; empty means not known.</span><button>Save the ${c.label} numbers</button></div>
+    </form>`)}</section>`;
+}
+
 function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {}) {
   const ctx = brandCtx();
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(values.day || '')) ? values.day : todayIs();
@@ -864,6 +882,7 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
   const dlBefore = downloadsBefore(day);
   return postingPage(req, '/to-post/tonight', html`${error ? html`<div class="flash bad" role="alert">${error}</div>` : ''}
     ${addCard({ ...add, open: add.open || req.query.add === '1' })}
+    ${checkpointsCard()}
     <form method="post" action="/to-post/tonight" class="n-form">
       <div class="n-head"><h2>${day === todayIs() ? 'Tonight · ' : ''}${weekday(day)}</h2>
         <label class="n-day">Day <input type="date" name="day" value="${day}" max="${todayIs()}"></label></div>
@@ -901,6 +920,14 @@ posting.post('/to-post/tonight/post', requireUser, async (req, res) => {
     const then = !r.postedAt ? ' Its numbers come from TikTok.' : log.stateOf({ posted_at: r.postedAt }) === 'early' ? ' Its numbers are due at about 24 h.' : ' Type its numbers below.';
     back(res, `/to-post/tonight?open=${key}#post-${key}`, `#${r.productionId} is in, on ${where}${r.postedAt ? `, posted ${localTime(r.postedAt)}` : ''}.${r.note ? ` ${r.note}` : ''}${then}`);
   } catch (e) { res.status(400).send(tonightPage(req, { add: { values: req.body || {}, error: e.message } })); }
+});
+
+// Numbers entered at one due checkpoint (lib/post-checkpoints.js enter): source "hand". Back on Numbers.
+posting.post('/to-post/checkpoints', requireUser, (req, res) => {
+  try {
+    const r = postCheckpoints.enter(req.body || {}, req.user.id, { said_in: 'page' });
+    back(res, '/to-post/tonight#checkpoints', `Saved: the ${r.checkpoint.label} numbers of ${r.piece?.code || r.post.key}${r.replaced ? ', in place of the earlier ones' : ''}.`);
+  } catch (e) { back(res, '/to-post/tonight#checkpoints', `${e.message}`, true); }
 });
 
 // Tonight's numbers have one place: this form, all accounts in one go, one Save (Dumitru, 2 Nov 2026, Q8).

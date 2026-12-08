@@ -45,6 +45,7 @@ const SAY = {
   'POST /api/v1/questions/proposal': 'Read what Vetto proposes for a new brand',
   'POST /api/v1/brands': 'Made a new brand',
   'GET /api/v1/steps': 'Read what Vetto did',
+  'GET /api/v1/decisions': 'Read the decision log',
   'GET /api/v1/pieces': 'Read the pieces and their states',
   'GET /api/v1/pieces/:id': 'Read one piece and its states',
   'POST /api/v1/pieces': 'Saved a new piece in a batch',

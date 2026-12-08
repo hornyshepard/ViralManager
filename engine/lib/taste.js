@@ -28,6 +28,7 @@
 import { db, one, all, run } from './db.js';
 import { B } from './brand-context.js';
 import * as ledger from './ledger.js';
+import * as decisions from './decisions.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS taste_reasons (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, ref_id INTEGER, verdict TEXT NOT NULL DEFAULT 'no',
@@ -119,7 +120,9 @@ const liveOf = r => { try { return db.prepare(`SELECT id, dedupe_key FROM learni
 const keyOf = r => { const e = liveOf(r); return { parent: e?.id ?? null, key: e?.dedupe_key || `taste_reasons:${r.id}:${gen()}` }; };
 export const subjectOf = r => ({ type: SUBJECT[r.kind] || r.kind, id: r.ref_id ?? `taste_reasons:${r.id}` });
 
-export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '' } = {}) {
+// Every row also goes to the one decision log (lib/decisions.js), with what it was about (about: 'stage' for a stage of the
+// test file, else 'proposal'), the person's words (words), where they said it (said_in) and the step log's request id.
+export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '', about = null, words = null, said_in = null, request = null } = {}) {
   const k = slug(kind);
   if (!k) throw new Error('A taste reason needs its kind.');
   if (!VERDICTS.includes(verdict)) throw new Error(`A verdict is ${VERDICTS.join(', ')}.`);
@@ -132,6 +135,8 @@ export function record({ kind, refId = null, verdict = 'no', reason = '', userId
   ledger.record({ userId }, verdict === 'edit'
     ? { kind: 'change', action: 'edit', subject, dedupeKey: key, payload: { what: w, changes: [{ field: 'text', before: null, after: w }], taste_kind: k, ...(why && { reason: why }) } }
     : { kind: 'decide', action: verdict === 'yes' ? 'keep' : 'veto', subject, dedupeKey: key, payload: { what: w, taste_kind: k, ...(why && { reason: why }) } });
+  decisions.record({ about: about || decisions.aboutOfTaste(k), kind: k, subject: k === 'brand_stage' ? { type: 'brand_stage', id: refId } : subject, what: w, verdict,
+    reason: why, words, said_in, request, userId, origin: decisions.tasteOrigin(id), tasteId: id });
   return id;
 }
 
@@ -144,7 +149,7 @@ export function explain(id, reason, { userId = null } = {}) {
   if (!r || !why || r.reason) return false;
   if (r.user_id !== null && userId !== r.user_id) return false;
   const saved = run(`UPDATE taste_reasons SET reason = ?, reason_at = ? WHERE id = ? AND brand_id = ? AND reason = ''`, why, new Date().toISOString(), r.id, B()).changes > 0;
-  if (saved) { const s = subjectOf(r), { parent, key } = keyOf(r); ledger.record({ userId }, { kind: 'decide', action: 'why', subject: s, parent, dedupeKey: `${key}:why:1`, payload: { reason: why } }); }
+  if (saved) { const s = subjectOf(r), { parent, key } = keyOf(r); ledger.record({ userId }, { kind: 'decide', action: 'why', subject: s, parent, dedupeKey: `${key}:why:1`, payload: { reason: why } }); decisions.why({ tasteId: r.id }, why, { userId }); }
   return saved;
 }
 
@@ -152,7 +157,7 @@ export function explain(id, reason, { userId = null } = {}) {
 export function withdraw(kind, refId) {
   const r = one(`SELECT * FROM taste_reasons WHERE brand_id = ? AND kind = ? AND ref_id = ? AND verdict = 'no' ORDER BY id DESC LIMIT 1`, B(), slug(kind), Number(refId));
   const gone = r ? run('DELETE FROM taste_reasons WHERE id = ? AND brand_id = ?', r.id, B()).changes > 0 : false;
-  if (gone) { const s = subjectOf(r), { parent, key } = keyOf(r); ledger.record({}, { kind: 'decide', action: 'undo', subject: s, parent, dedupeKey: `${key}:undo`, payload: { undid: 'veto' } }); }
+  if (gone) { const s = subjectOf(r), { parent, key } = keyOf(r); ledger.record({}, { kind: 'decide', action: 'undo', subject: s, parent, dedupeKey: `${key}:undo`, payload: { undid: 'veto' } }); decisions.undo({ tasteId: r.id }); }
   return gone;
 }
 

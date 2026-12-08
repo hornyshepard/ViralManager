@@ -11,6 +11,7 @@ import { itemCard } from './skilltests.js';
 import * as swaptest from '../lib/swaptest.js';
 import * as conceptProduction from '../lib/concept-production.js';
 import * as ledger from '../lib/ledger.js';
+import * as decisions from '../lib/decisions.js';
 import { canApprove } from '../lib/brand-request.js';
 
 export const gates = Router();
@@ -87,7 +88,10 @@ gates.post('/gates/1/:id', requireUser, requireApprover, (req, res, next) => {
   if (vote === null) return back(res, '/gates', 'Choose yes or no', true);
   if (vote === 0 && !reason) return back(res, '/gates', 'For a "no", write the reason', true);
   tx(() => {
-    run('INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, score, reason) VALUES (?, ?, 1, ?, ?, ?, ?)', B(), c.id, req.user.id, vote, score, reason);
+    const voteId = Number(run('INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, score, reason) VALUES (?, ?, 1, ?, ?, ?, ?)', B(), c.id, req.user.id, vote, score, reason).lastInsertRowid);
+    // the one decision log (lib/decisions.js), as migrate() reads a Gate 1 vote
+    decisions.record({ about: 'proposal', kind: 'gate1', subject: { type: 'gate1', id: c.id }, what: c.hook || '', verdict: vote ? 'yes' : 'no',
+      reason: reason || '', words: reason || null, userId: req.user.id, origin: `gate_votes:${voteId}` });
     run('UPDATE concepts SET status = ? WHERE id = ? AND brand_id = ?', vote ? 'brand_ok' : 'brand_no', c.id, B());
     // Demo text never goes into the rulebook: it would reach every prompt.
     if (req.body.as_example && !c.hook.includes('[demo]')) {

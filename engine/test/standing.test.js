@@ -85,7 +85,7 @@ test('the ads cap: set by the owner, ad spend counted in the month apart from ge
     assert.equal(st.ads.spent, 60, 'only the ad arms');
     assert.equal(st.month.total < 60, true, 'ads are not in the generation cap');
     assert.doesNotThrow(() => spend.guardAds(40));
-    assert.throws(() => spend.guardAds(41), /Ads cap reached for this brand: \$60\.00 of \$100\.00/);
+    assert.throws(() => spend.guardAds(41), /This call \(~\$41\.00\) is over what is left of the ads cap for this brand: \$40\.00 of \$100\.00 left/);
   });
   assert.match((await get('owner', '/stage/spend')).text, /Ads, the second cap/);
   assert.equal((await post('owner', '/stage/spend', { cap: '', warn_percent: '80', trend_cap: '', ads_cap: '' })).status, 302);

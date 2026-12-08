@@ -62,10 +62,20 @@
 //   POST /api/v1/pieces/:id/post          { platform, account, url | post_id, posted_at?, job_id?, source? }: a post of the
 //                                         piece (phase 4 part C): from social-mcp after it posted, or by hand on any channel;
 //                                         moves it to posted, puts a TikTok/Instagram post into Numbers and, on a connected
-//                                         TikTok account, starts the 24 h / 48 h / 7 days checkpoints; a job recorded twice is kept once
+//                                         TikTok account, has its numbers pulled; a job recorded twice is kept once
+// Measurement per piece (lib/post-checkpoints.js, phase 5 part 4, 8 Dec 2026): every post gets 24 h, 48 h and 7 days
+// checkpoints; where Vetto cannot fetch the numbers (a post made by hand, Instagram, a test account) the checkpoint asks.
+//   GET  /api/v1/pieces/:id/measure       the piece's posts, each with its three checkpoints (state, due time, numbers, source)
+//   GET  /api/v1/checkpoints              the checkpoints that ask for numbers now (due), and those waiting for the TikTok pull
+//   POST /api/v1/checkpoints              { post | piece, mark: 24h|48h|7d, views?, likes?, comments?, shares?, saves? }: numbers
+//                                         entered by hand at a due checkpoint (source "hand"; again replaces them)
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
 // The step log (lib/steps.js, 4 Dec 2026): what was done in the brand, from the app and through this API.
 //   GET  /api/v1/steps                    the work, newest first: one Claude conversation's calls together (?limit, ?conversation, ?source)
+// The decision log (lib/decisions.js, phase 5 part 3, 8 Dec 2026): every yes and veto a person gave, in one place.
+//   GET  /api/v1/decisions                newest first (?about=stage,piece,spend,way,goal,proposal,finding,warning, ?since,
+//                                         ?until, ?verdict=yes,no,edit,skip, ?subject_type, ?subject_id, ?limit): who, what
+//                                         it was about, their words, the reason, where it was said, when, the request id
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/questions/proposal       { answers }: the goal, caps and ways of working Vetto proposes, each with why (free)
 //   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way? }: the brand, its onboarding,
@@ -101,6 +111,7 @@ import * as goals from '../lib/goals.js';
 import * as goalView from '../lib/goal-view.js';
 import { brandNext } from '../lib/next.js';
 import * as steps from '../lib/steps.js';
+import * as decisions from '../lib/decisions.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import { config } from '../lib/config.js';
@@ -109,6 +120,7 @@ import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
+import * as postCheckpoints from '../lib/post-checkpoints.js';
 
 export const apiRouter = Router();
 
@@ -291,6 +303,9 @@ apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
     if (held) return ok(res, { needs_yes: true, estimate_usd: RECOMMEND_USD, why: held,
       says: `Vetto's recommendation is one Claude call, about $${RECOMMEND_USD.toFixed(2)}, counted under the brand's cap. Ask the person; on their yes, call again with confirm: true.` });
   }
+  // the person's yes to this paid call, given in the chat: the one decision log (lib/decisions.js)
+  if (b.confirm === true) decisions.record({ about: 'spend', kind: 'recommend', subject: { type: 'brand_stage', id: String(req.params.stage).slice(0, 40) }, verdict: 'yes',
+    what: `Vetto's recommendation for ${String(req.params.stage).slice(0, 40)}, about $${RECOMMEND_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
   const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
   ok(res, { ...r, vetto_says: says('stages') });
 }));
@@ -327,8 +342,12 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   const kind = req.body?.kind === undefined ? 'generation' : req.body.kind;
   const r = stages.canSpend(req.body?.usd, kind);
   const k = kind === 'ads' ? null : keys.keyCap(req.member.membership_id);   // a key's own cap counts generation only
-  if (k && r.allowed && k.spent_usd + Number(req.body.usd) > k.cap_usd + 1e-9) {
-    return ok(res, { allowed: false, why: `This key's own cap: $${k.spent_usd.toFixed(2)} of $${k.cap_usd.toFixed(2)} spent this month. Ask the Vetto team to raise it.`, key_cap: k });
+  if (k && r.allowed) {
+    // the key's own guard says it, so the check and the refusal use the same words ("reached", or over what is left)
+    try { keys.guard(req.member.membership_id, Number(req.body.usd) || 0); } catch (e) {
+      if (e.name !== 'KeyCapError') throw e;
+      return ok(res, { allowed: false, why: e.message, key_cap: k });
+    }
   }
   ok(res, { ...r, ...(k ? { key_cap: k } : {}) });
 }));
@@ -355,6 +374,9 @@ apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
 apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
   ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));
 }));
+apiRouter.get('/api/v1/pieces/:id/measure', wrap((req, res) => ok(res, postCheckpoints.forPiece(req.params.id))));
+apiRouter.get('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.due())));
+apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.enter(req.body || {}, req.member.user_id, { said_in: saidIn(req) }))));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
@@ -368,6 +390,14 @@ apiRouter.get('/api/v1/steps', wrap((req, res) => {
   ok(res, { work: steps.work(B(), { limit: q.limit, conversation: q.conversation ? String(q.conversation).slice(0, 120) : null, source }) });
 }));
 
+// ---------------------------------------------------------------- the decision log (lib/decisions.js): read only
+const listOf = v => (v === undefined || v === null || v === '' ? null : String(v).split(',').map(x => x.trim()).filter(Boolean));
+apiRouter.get('/api/v1/decisions', wrap((req, res) => {
+  const q = req.query || {};
+  ok(res, { decisions: decisions.listDecisions({ brand: B(), about: listOf(q.about), since: q.since ? String(q.since) : null, until: q.until ? String(q.until) : null,
+    verdict: listOf(q.verdict), subject: q.subject_type ? { type: String(q.subject_type), id: q.subject_id ?? null } : null, limit: q.limit }) });
+}));
+
 // ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)
 const scanOut = s => s && ({ ...s, found: scans.found(s) });
 apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
@@ -375,6 +405,9 @@ apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   const paid = b.paid === true;
   if (paid && !approverKey(req.member)) return res.status(403).json({ ok: false, error: 'Only the brand\'s owner, or an approver the owner named, turns on the paid part of a scan.' });
   if (paid) keys.guard(req.member.membership_id, PAID_SCAN_USD);
+  // the owner's yes to the paid part, given in the chat: the one decision log (lib/decisions.js)
+  if (paid) decisions.record({ about: 'spend', kind: 'paid_scan', subject: { type: 'scan', id: '' }, verdict: 'yes', what: `the paid part of a brand scan, about $${PAID_SCAN_USD.toFixed(2)}`,
+    words: b.words || null, userId: req.member.user_id });
   // the accounts given at the onboarding when none come here: a brand with only an Instagram is scanned from it (phase 3, PR E)
   const given = parsed('answers', {})?.have || {};
   const handles = b.handles || ((given.pick || []).includes('social') && given.accounts) || null;

@@ -165,21 +165,31 @@ void main() {
     say.k = setTimeout(() => { ghost.textContent = text; ghost.classList.remove('out'); }, still ? 0 : 160);
   };
   ghost.textContent = PLACEHOLDER;
+  // back from Vetto's question (/light?ask=…): the person's words are already in the field
+  form.classList.toggle('typed', !!input.value);
 
   // what Vetto understood: one line, and the band takes the plan's colours
   const money = n => `${Number(n).toFixed(2).replace(/\.00$/, '')} USD`;
   const reads = new Map();
-  const understand = async ask => {
+  // format: one the person picked under Vetto's question (data-format), which wins over the words
+  const understand = async (ask, format = '') => {
     if (!ask || ask.length < 4) return null;
-    if (reads.has(ask)) return reads.get(ask);
-    try { const j = await (await fetch(`/flows/api/read?ask=${encodeURIComponent(ask)}`, { credentials: 'same-origin' })).json(); if (j.ok) { reads.set(ask, j); return j; } } catch {}
+    const key = `${ask}|${format}`;
+    if (reads.has(key)) return reads.get(key);
+    try { const j = await (await fetch(`/flows/api/read?ask=${encodeURIComponent(ask)}${format ? `&format=${encodeURIComponent(format)}` : ''}`, { credentials: 'same-origin' })).json(); if (j.ok) { reads.set(key, j); return j; } } catch {}
     return null;
   };
-  const show = async (ask, { line = true } = {}) => {
-    const j = await understand(ask);
+  // Vetto does not know what to make yet (8 Dec 2026, "make me a logo" drew 3 videos): its question, not a plan
+  const line = j => {
+    if (!j) { read.textContent = ''; return; }
+    if (j.known === false) { read.textContent = j.say; return; }
+    read.innerHTML = `<b>${j.steps.length} steps</b> · stops for you ${j.picks} ${j.picks === 1 ? 'time' : 'times'} · ${j.usd ? `about ${money(j.usd)}, only after your yes` : 'nothing to pay'}`;
+  };
+  const show = async (ask, { line: withLine = true, format = '' } = {}) => {
+    const j = await understand(ask, format);
     if (ask !== (input.value.trim() || pointing)) return;
     steps = j?.steps || [];
-    if (line) read.innerHTML = j ? `<b>${j.steps.length} steps</b> · stops for you ${j.picks} ${j.picks === 1 ? 'time' : 'times'} · ${j.usd ? `about ${money(j.usd)}, only after your yes` : 'nothing to pay'}` : '';
+    if (withLine) line(j);
     paint(paletteFor(steps), null, 1200);
   };
 
@@ -213,20 +223,22 @@ void main() {
 
   // the starts: pointing shows the ask and its colours; a click makes it
   hero.querySelectorAll('.hz-starts button').forEach(b => {
-    const ask = b.dataset.ask;
-    const on = () => { if (input.value || busy) return; pointing = ask; say(ask || 'An empty plan, your own steps'); if (ask) show(ask, { line: false });
+    const ask = b.dataset.ask, format = b.dataset.format || '';
+    const on = () => { if (input.value || busy) return; pointing = ask; say(ask || 'An empty plan, your own steps'); if (ask) show(ask, { line: false, format });
       to(S, { gs: .5, gx: (b.getBoundingClientRect().left + b.offsetWidth / 2) / innerWidth }, { dur: 900, ease: 'expoOut' }); };
     const off = () => { if (input.value || busy) return; pointing = ''; say(PLACEHOLDER); paint(MOTHER, null, 1200); to(S, { gs: 0 }, { dur: 1200, ease: 'sineInOut' }); };
     b.addEventListener('pointerenter', on); b.addEventListener('focus', on); b.addEventListener('pointerleave', off); b.addEventListener('blur', off);
-    b.form.addEventListener('submit', e => { e.preventDefault(); make(b.form, ask || 'An empty plan'); });
+    b.form.addEventListener('submit', e => { e.preventDefault(); make(b.form, ask || 'An empty plan', format); });
   });
   form.addEventListener('submit', e => { e.preventDefault(); if (!input.value.trim()) { input.focus(); return; } make(form, input.value.trim()); });
 
   // Make it: the hill comes up over everything with the plan's name, then the form goes
-  async function make(f, name) {
+  async function make(f, name, format = '') {
     if (busy) return; busy = true;
+    const j = await understand(name, format);
+    // nothing to draw yet: no rising hill; the server sends the page back with Vetto's question and the format buttons
+    if (j?.known === false) { line(j); HTMLFormElement.prototype.submit.call(f); return; }
     input.blur(); hz.classList.add('making'); hero.classList.add('away');
-    const j = await understand(name);
     if (j) paint(paletteFor(j.steps), null, 900);
     await to(S, { top: 1.32, light: LOOK[look].light * 1.1 }, { dur: 1500, ease: 'expoInOut' });
     root.classList.add('hz-up');

@@ -21,6 +21,7 @@ import { B } from './brand-context.js';
 import * as spend from './spend.js';
 import * as ledger from './ledger.js';
 import * as taste from './taste.js';
+import * as decisions from './decisions.js';
 import * as knowledge from './knowledge.js';
 import * as ex from './experiments.js';
 import * as scans from './brand-scan.js';
@@ -350,7 +351,8 @@ export function decide(stage, { verdict, reason = '', version = null, said_in = 
   run(`UPDATE brand_stages SET status = ?, reason = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP, said_in = ?, words = ?, decided_request = ? WHERE id = ? AND brand_id = ?`,
     verdict, why, userId, where, quoted, request ? String(request).slice(0, 64) : null, row.id, B());
   // the taste log keeps the yes or the no with its reason, and writes it to the learning ledger
-  taste.record({ kind: 'brand_stage', refId: row.id, verdict: verdict === 'approved' ? 'yes' : 'no', reason: why, userId, what: `${STAGES[k].label} v${row.version}` });
+  taste.record({ kind: 'brand_stage', refId: row.id, verdict: verdict === 'approved' ? 'yes' : 'no', reason: why, userId, what: `${STAGES[k].label} v${row.version}`,
+    about: 'stage', words: quoted, said_in: where, request });
   const missingNow = missing(k, parse(row.body, {}));
   // an approved Goals stage becomes the brand's goals (lib/goals.js): its primary goal is the main one
   const made = verdict === 'approved' && k === 'goals' ? goals.fromStage(parse(row.body, {}), { version: row.version, userId }) : null;
@@ -371,6 +373,8 @@ function skip(k, { why, where, quoted, request, role }, userId) {
   const id = Number(run(`INSERT INTO brand_stages (brand_id, stage, version, summary, body, status, reason, made_by, decided_by, decided_at, said_in, words, decided_request)
     VALUES (?, ?, ?, ?, ?, 'skipped', ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?)`, B(), k, v, `Not needed: ${why}`.slice(0, 2000), JSON.stringify({ not_needed: true, why }),
     why, userId, userId, where, quoted, request ? String(request).slice(0, 64) : null).lastInsertRowid);
+  decisions.record({ about: 'stage', kind: 'brand_stage', subject: { type: 'brand_stage', id }, what: `${STAGES[k].label} v${v}`, verdict: 'skip',
+    reason: why, words: quoted, said_in: where, request, userId, origin: `brand_stages:${id}` });
   return { decided: shape(one('SELECT * FROM brand_stages WHERE id = ? AND brand_id = ?', id, B())) };
 }
 

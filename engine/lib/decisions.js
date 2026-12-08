@@ -12,7 +12,8 @@
 //   format when they are known. The posts with numbers, ranked by share rate, are the results.
 // teamChoices() is the short text the prompts get, as preference and never as a rule; learning() is the Brand brain's
 // "What we're learning"; proposals.suggest() turns it into rule changes a person can use or dismiss.
-import { one, all, json } from './db.js';
+import { db as logDb, one, all, run, json } from './db.js';
+import * as steps from './steps.js';
 import { B } from './brand-context.js';
 import { postFormatStats, FORMAT_KIND } from './learnings.js';
 import * as taste from './taste.js';
@@ -188,3 +189,274 @@ export function learning({ limit = 6 } = {}) {
   }
   return out;
 }
+
+// ================================================================ the decision log (phase 5, part 3, 8 Dec 2026)
+// One place for every yes and veto a person gives, whatever it was about and wherever it was said: the app, Claude
+// through the Vetto MCP, or the API by hand. Each row says who gave it, the brand, what it was about (a stage, a piece,
+// a spend, a way of working, a goal, a proposal, a scan finding, a warning gone past), the person's own words, the time
+// and the request id of the step log (lib/steps.js). record() is the one writer: the old places (the taste log, a
+// stage's yes, a piece's approval, the standing yes, the onboarding, Gate 1, the scan marks, the hook and store keeps,
+// a Brand brain proposal used, the overrides) call it, and their own tables stay as they were for their own pages.
+// listDecisions() is the one reader (the goal view, GET /api/v1/decisions, the MCP's vetto_decisions).
+// Rows are never changed or deleted: a why given later and a decision taken back are new rows that point at it
+// (parent_id), folded in when read. Every row the old places held before this log is copied in once (migrate()), with
+// its own time, and marked source 'migrated'; origin names the old row, so nothing is copied twice.
+logDb.exec(`
+CREATE TABLE IF NOT EXISTS decision_log (
+  id INTEGER PRIMARY KEY,
+  brand_id INTEGER NOT NULL REFERENCES brands(id),   -- no DEFAULT, as learning_events
+  about TEXT NOT NULL DEFAULT 'proposal',              -- ABOUT below
+  kind TEXT NOT NULL DEFAULT '',                       -- what exactly: a taste kind (radar_save, hook…), gate1, standing_yes, caps…
+  subject_type TEXT NOT NULL DEFAULT '',
+  subject_id TEXT NOT NULL DEFAULT '',
+  what TEXT NOT NULL DEFAULT '',                       -- the thing, in a few words, as the team sees it
+  verdict TEXT NOT NULL DEFAULT 'no',                  -- yes | no | edit | skip; why and undo point at one (parent_id)
+  words TEXT,                                          -- the person's own words, quoted, when they gave any
+  reason TEXT NOT NULL DEFAULT '',                     -- why, for a no (their words or the reasons they tapped)
+  user_id INTEGER,
+  said_in TEXT,                                        -- page | chat | api
+  request TEXT,                                        -- the step log's request id
+  parent_id INTEGER,
+  taste_id INTEGER,                                    -- its taste_reasons row, for a no's later why or its undo
+  origin TEXT,                                         -- the old row it came from or stands for (taste_reasons:12…)
+  source TEXT NOT NULL DEFAULT 'live',                 -- live | migrated
+  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS decision_log_at ON decision_log (brand_id, at);
+CREATE INDEX IF NOT EXISTS decision_log_about ON decision_log (brand_id, about, at);
+CREATE INDEX IF NOT EXISTS decision_log_subject ON decision_log (brand_id, subject_type, subject_id);
+CREATE INDEX IF NOT EXISTS decision_log_taste ON decision_log (brand_id, taste_id);
+CREATE INDEX IF NOT EXISTS decision_log_parent ON decision_log (brand_id, parent_id);
+CREATE UNIQUE INDEX IF NOT EXISTS decision_log_origin ON decision_log (brand_id, origin) WHERE origin IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS decision_log_no_update BEFORE UPDATE ON decision_log
+  BEGIN SELECT RAISE(ABORT, 'decision_log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS decision_log_no_delete BEFORE DELETE ON decision_log
+  BEGIN SELECT RAISE(ABORT, 'decision_log is append-only'); END;
+`);
+
+export const ABOUT = ['stage', 'piece', 'spend', 'way', 'goal', 'proposal', 'finding', 'warning'];
+export const DECISION_VERDICTS = ['yes', 'no', 'edit', 'skip'];
+export const SAID_IN = ['page', 'chat', 'api'];
+const NOTE_VERDICTS = ['why', 'undo'];
+const SAID_OF_SOURCE = { app: 'page', mcp: 'chat', api: 'api' };
+const WORDS_MAX = 500, WHAT_MAX = 200;
+const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
+// SQLite's CURRENT_TIMESTAMP ("2026-12-08 10:00:00", UTC) as the log writes time: ISO with Z.
+export const isoAt = s => {
+  const t = String(s ?? '').trim();
+  if (!t) return null;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(t)) return `${t.replace(' ', 'T')}${t.includes('.') ? '' : '.000'}Z`;
+  return t;
+};
+const warned = new Set();
+const warnOnce = msg => { if (!warned.has(msg)) { warned.add(msg); console.warn(`[decisions] ${msg}`); } };
+const brandOf = brandId => (Number(brandId) > 0 ? Number(brandId) : B());
+
+// What a taste kind is about: a stage of the test file, or something the platform proposed.
+export const aboutOfTaste = kind => (kind === 'brand_stage' ? 'stage' : 'proposal');
+// The origin of a taste row's decision. Its id comes back after a withdraw (no AUTOINCREMENT), so a reused id is numbered:
+// taste_reasons:12, then taste_reasons:12:1… The first is what migrate() writes for a row held before this log.
+export function tasteOrigin(id, brandId = null) {
+  const n = one(`SELECT COUNT(*) AS c FROM decision_log WHERE brand_id = ? AND taste_id = ? AND verdict IN ('yes','no','edit','skip')`, brandOf(brandId), Number(id)).c;
+  return n ? `taste_reasons:${Number(id)}:${n}` : `taste_reasons:${Number(id)}`;
+}
+
+// One decision: { about, kind, subject: { type, id }, what, verdict, words, reason, userId, said_in, request, origin,
+// tasteId, at, brandId }. said_in and request default to the request's own (the step log). Returns the row's id; the
+// same origin twice gives the first row's id. Never throws: a problem in the log never breaks the person's action.
+export function record({ about, kind = '', subject = null, what = '', verdict, words = null, reason = '', userId = null, said_in = null,
+  request = null, origin = null, tasteId = null, parentId = null, at = null, brandId = null, source = 'live' } = {}) {
+  try {
+    if (![...DECISION_VERDICTS, ...NOTE_VERDICTS].includes(verdict)) throw new Error(`verdict: one of ${DECISION_VERDICTS.join(', ')}`);
+    if (!NOTE_VERDICTS.includes(verdict) && !ABOUT.includes(about)) throw new Error(`about: one of ${ABOUT.join(', ')}`);
+    const brand = brandOf(brandId);
+    // the rows held before this log come in first, so a why or an undo given now finds its decision
+    // (all but the row being written now: its old table may already hold it, and it is written here as live)
+    if (source !== 'migrated') migrate({ brandId: brand, skip: origin });
+    const step = steps.current();
+    const where = SAID_IN.includes(said_in) ? said_in : (step && Number(step.brand_id) === brand ? SAID_OF_SOURCE[step.source] || null : null);
+    const req = request ? String(request).slice(0, 64) : (step && Number(step.brand_id) === brand ? step.request : null);
+    const w = clip(words, WORDS_MAX) || null;
+    const r = run(`INSERT OR IGNORE INTO decision_log (brand_id, about, kind, subject_type, subject_id, what, verdict, words, reason, user_id, said_in, request,
+      parent_id, taste_id, origin, source, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
+      brand, about || 'proposal', clip(kind, 60), clip(subject?.type, 60), subject?.id === null || subject?.id === undefined ? '' : String(subject.id).slice(0, 120),
+      clip(what, WHAT_MAX), verdict, w, clip(reason, WORDS_MAX), userId === null || userId === undefined ? null : Number(userId), where, req,
+      parentId === null || parentId === undefined ? null : Number(parentId), tasteId === null || tasteId === undefined ? null : Number(tasteId),
+      origin ? String(origin).slice(0, 160) : null, source === 'migrated' ? 'migrated' : 'live', at ? isoAt(at) : null);
+    if (r.changes) return Number(r.lastInsertRowid);
+    return origin ? one('SELECT id FROM decision_log WHERE brand_id = ? AND origin = ?', brand, String(origin).slice(0, 160))?.id ?? null : null;
+  } catch (e) {
+    warnOnce(e.message);
+    return null;
+  }
+}
+
+// The decision a later why or undo points at: by its taste row, by its origin, or the newest live one on a subject.
+function target({ tasteId = null, origin = null, subjectType = null, subjectId = null, verdict = null } = {}, brand, skip = null) {
+  migrate({ brandId: brand, skip });
+  if (tasteId) return one(`SELECT * FROM decision_log WHERE brand_id = ? AND taste_id = ? AND verdict IN ('yes','no','edit','skip') ORDER BY id DESC LIMIT 1`, brand, Number(tasteId));
+  if (origin) return one('SELECT * FROM decision_log WHERE brand_id = ? AND origin = ?', brand, String(origin));
+  if (!subjectType) return null;
+  return one(`SELECT d.* FROM decision_log d WHERE d.brand_id = ? AND d.subject_type = ? AND d.subject_id = ? AND d.verdict ${verdict ? '= ?' : "IN ('yes','no','edit','skip')"}
+    AND NOT EXISTS (SELECT 1 FROM decision_log u WHERE u.brand_id = d.brand_id AND u.parent_id = d.id AND u.verdict = 'undo') ORDER BY d.id DESC LIMIT 1`,
+  brand, String(subjectType), String(subjectId ?? ''), ...(verdict ? [verdict] : []));
+}
+// The why given after a no (the taste log's "Why? (optional)"): a new row on that decision.
+export function why(ref, reason, { userId = null, brandId = null } = {}) {
+  try {
+    const brand = brandOf(brandId), d = target(ref, brand), r = clip(reason, WORDS_MAX);
+    if (!d || !r) return null;
+    return record({ about: d.about, kind: d.kind, subject: { type: d.subject_type, id: d.subject_id }, what: d.what, verdict: 'why', reason: r, words: r, userId, parentId: d.id, brandId: brand });
+  } catch (e) { warnOnce(e.message); return null; }
+}
+// A decision taken back (Restore, the same choice again, a mark cleared): a new row; the decision reads as undone.
+export function undo(ref, { userId = null, brandId = null, origin = null } = {}) {
+  try {
+    const brand = brandOf(brandId), d = target(ref, brand, origin);
+    if (!d) return null;
+    return record({ about: d.about, kind: d.kind, subject: { type: d.subject_type, id: d.subject_id }, what: d.what, verdict: 'undo', userId, parentId: d.id, brandId: brand, origin });
+  } catch (e) { warnOnce(e.message); return null; }
+}
+
+// ---------------------------------------------------------------- the one reader
+// The decisions of a brand, newest first: { brand, about (one or a list), since / until (a day or a time), verdict,
+// subject: { type, id }, limit }. Each: { id, at, brand_id, who: { id, name }, about, kind, subject, what, verdict, words,
+// reason, said_in, request, undone_at, source, origin }. A why given later is its reason; an undo sets undone_at.
+export function listDecisions({ brand = null, about = null, since = null, until = null, verdict = null, subject = null, limit = 100 } = {}) {
+  const b = brandOf(brand);
+  migrate({ brandId: b });
+  const abouts = [].concat(about ?? []).map(String).filter(a => ABOUT.includes(a));
+  const verdicts = [].concat(verdict ?? []).map(String).filter(v => DECISION_VERDICTS.includes(v));
+  const where = [`d.verdict IN ('yes','no','edit','skip')`], args = [b];
+  if (abouts.length) { where.push(`d.about IN (${abouts.map(() => '?').join(',')})`); args.push(...abouts); }
+  if (verdicts.length) { where.push(`d.verdict IN (${verdicts.map(() => '?').join(',')})`); args.push(...verdicts); }
+  if (since) { where.push('d.at >= ?'); args.push(isoAt(since)); }
+  if (until) { where.push('d.at < ?'); args.push(isoAt(until)); }
+  if (subject?.type) { where.push('d.subject_type = ?'); args.push(String(subject.type)); }
+  if (subject?.type && subject.id !== undefined && subject.id !== null) { where.push('d.subject_id = ?'); args.push(String(subject.id)); }
+  const n = Math.max(1, Math.min(1000, Number(limit) || 100));
+  const rows = all(`SELECT d.*, u.name AS who_name FROM decision_log d LEFT JOIN users u ON u.id = d.user_id
+    WHERE d.brand_id = ? AND ${where.join(' AND ')} ORDER BY d.at DESC, d.id DESC LIMIT ?`, ...args, n);
+  const notes = new Map();
+  if (rows.length) {
+    for (const x of all(`SELECT id, parent_id, verdict, reason, at FROM decision_log WHERE brand_id = ? AND verdict IN ('why','undo')
+      AND parent_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`, b, ...rows.map(r => r.id))) {
+      const e = notes.get(x.parent_id) || notes.set(x.parent_id, {}).get(x.parent_id);
+      if (x.verdict === 'why') e.why = x.reason;
+      else e.undone_at = x.at;
+    }
+  }
+  return rows.map(r => ({
+    id: r.id, at: r.at, brand_id: r.brand_id, who: r.user_id ? { id: r.user_id, name: r.who_name || null } : null,
+    about: r.about, kind: r.kind, subject: { type: r.subject_type, id: r.subject_id }, what: r.what, verdict: r.verdict,
+    words: r.words || null, reason: notes.get(r.id)?.why || r.reason || '', said_in: r.said_in || null, request: r.request || null,
+    undone_at: notes.get(r.id)?.undone_at || null, source: r.source, origin: r.origin || null,
+  }));
+}
+
+// ---------------------------------------------------------------- the rows held before this log, copied in once
+// Each source: the old table, and how one of its rows reads as a decision. A table not made yet is skipped. Run on the
+// first read of a brand (listDecisions) and by the tests; idempotent by origin.
+const hasLogTable = name => Boolean(one(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, name));
+const migrated = new Set();
+const TASTE_SUBJECT = { hook: 'hook_cell', store_text: 'store_cell', radar_save: 'radar_item', brand_proposal: 'proposal' };
+const tasteSubject = r => ({ type: TASTE_SUBJECT[r.kind] || r.kind, id: r.ref_id ?? `taste_reasons:${r.id}` });
+const PIECE_ORDER = ['script_written', 'reference_found', 'sent_to_generation', 'generated', 'approved', 'posted', 'boosted', 'measured_24h', 'measured_48h', 'measured_7d'];
+
+export function migrate({ brandId = null, force = false, skip = null } = {}) {
+  const brands = brandId ? [Number(brandId)] : all('SELECT id FROM brands ORDER BY id').map(r => r.id);
+  let n = 0;
+  const put = (brand, row) => {
+    if ((skip && row.origin === skip) || (row.origin && one('SELECT 1 AS x FROM decision_log WHERE brand_id = ? AND origin = ?', brand, row.origin))) return;
+    if (record({ ...row, brandId: brand, source: 'migrated' })) n += 1;
+  };
+  for (const brand of brands) {
+    if (migrated.has(brand) && !force) continue;
+    migrated.add(brand);
+    try {
+      // the taste log: every no (and the stages' yes), with its why; a stage's yes or veto keeps where it was said
+      if (hasLogTable('taste_reasons')) {
+        const stageRow = hasLogTable('brand_stages') ? id => one('SELECT * FROM brand_stages WHERE id = ? AND brand_id = ?', id, brand) : () => null;
+        const newestOnStage = new Map();
+        for (const r of all(`SELECT id, ref_id FROM taste_reasons WHERE brand_id = ? AND kind = 'brand_stage' ORDER BY id`, brand)) newestOnStage.set(r.ref_id, r.id);
+        for (const r of all('SELECT * FROM taste_reasons WHERE brand_id = ? ORDER BY id', brand)) {
+          const s = r.kind === 'brand_stage' && newestOnStage.get(r.ref_id) === r.id ? stageRow(r.ref_id) : null;
+          put(brand, { about: aboutOfTaste(r.kind), kind: r.kind, subject: r.kind === 'brand_stage' ? { type: 'brand_stage', id: r.ref_id } : tasteSubject(r),
+            what: r.what, verdict: ['no', 'edit', 'yes'].includes(r.verdict) ? r.verdict : 'no', reason: r.reason, userId: r.user_id,
+            words: s?.words || null, said_in: s?.said_in || null, request: s?.decided_request || null,
+            origin: `taste_reasons:${r.id}`, tasteId: r.id, at: r.created_at });
+        }
+      }
+      // a stage marked not needed (the taste log has no row for it)
+      if (hasLogTable('brand_stages')) {
+        for (const s of all(`SELECT * FROM brand_stages WHERE brand_id = ? AND status = 'skipped' ORDER BY id`, brand)) {
+          put(brand, { about: 'stage', kind: 'brand_stage', subject: { type: 'brand_stage', id: s.id }, what: `${s.stage[0].toUpperCase()}${s.stage.slice(1)} v${s.version}`, verdict: 'skip',
+            reason: s.reason, words: s.words, said_in: s.said_in, request: s.decided_request, userId: s.decided_by, origin: `brand_stages:${s.id}`, at: s.decided_at || s.created_at });
+        }
+      }
+      if (hasLogTable('learning_events')) {
+        // a piece approved (the person's words) or sent back (the reason): the state history in the ledger
+        for (const e of all(`SELECT * FROM learning_events WHERE brand_id = ? AND action = 'piece_state' ORDER BY id`, brand)) {
+          const p = json(e.payload, {});
+          const back = p.from && PIECE_ORDER.indexOf(p.to) >= 0 && PIECE_ORDER.indexOf(p.to) < PIECE_ORDER.indexOf(p.from);
+          if (p.to !== 'approved' && !back) continue;
+          put(brand, { about: 'piece', kind: 'piece_state', subject: { type: 'piece', id: e.subject_id }, what: `${p.code || e.subject_id}: ${p.from || 'new'} → ${p.to}`,
+            verdict: p.to === 'approved' ? 'yes' : 'no', words: p.words, reason: p.reason || '', said_in: p.said_in, request: p.request, userId: e.actor_id,
+            origin: `learning_events:${e.id}`, at: e.at });
+        }
+        // a keep in the hook matrix or the store texts, a Brand brain proposal used; and their undos
+        for (const e of all(`SELECT * FROM learning_events WHERE brand_id = ? AND kind = 'decide' AND action = 'keep' AND actor_type = 'person'
+          AND subject_type IN ('hook_cell', 'store_cell', 'proposal') ORDER BY id`, brand)) {
+          const p = json(e.payload, {});
+          put(brand, { about: 'proposal', kind: p.taste_kind || e.subject_type, subject: { type: e.subject_type, id: e.subject_id }, what: p.what || '', verdict: 'yes',
+            userId: e.actor_id, origin: `learning_events:${e.id}`, at: e.at });
+        }
+        for (const e of all(`SELECT * FROM learning_events WHERE brand_id = ? AND kind = 'decide' AND action = 'undo' AND parent_id IS NOT NULL ORDER BY id`, brand)) {
+          const d = one('SELECT * FROM decision_log WHERE brand_id = ? AND origin = ?', brand, `learning_events:${e.parent_id}`);
+          if (d) put(brand, { about: d.about, kind: d.kind, subject: { type: d.subject_type, id: d.subject_id }, what: d.what, verdict: 'undo', parentId: d.id, userId: e.actor_id, origin: `learning_events:${e.id}`, at: e.at });
+        }
+      }
+      // Gate 1: yes or no on a concept, with the reason of a no
+      if (hasLogTable('gate_votes') && hasLogTable('concepts')) {
+        for (const g of all(`SELECT g.*, c.hook FROM gate_votes g LEFT JOIN concepts c ON c.id = g.concept_id AND c.brand_id = g.brand_id WHERE g.brand_id = ? AND g.user_id IS NOT NULL ORDER BY g.id`, brand)) {
+          put(brand, { about: 'proposal', kind: `gate${g.gate}`, subject: { type: `gate${g.gate}`, id: g.concept_id }, what: g.hook || '', verdict: g.vote ? 'yes' : 'no',
+            reason: g.reason || '', words: g.reason || null, userId: g.user_id, origin: `gate_votes:${g.id}`, at: g.created_at });
+        }
+      }
+      // the standing yes: a sum a day for automatic work (0 ends it)
+      if (hasLogTable('standing_yes')) {
+        for (const s of all('SELECT * FROM standing_yes WHERE brand_id = ? ORDER BY id', brand)) put(brand, standingRow(s));
+      }
+      // the onboarding: the goal confirmed and the way of working picked
+      if (hasLogTable('goals')) {
+        for (const g of all(`SELECT * FROM goals WHERE brand_id = ? AND source = 'intake' ORDER BY id`, brand)) put(brand, goalRow(g));
+      }
+      const way = parse(one(`SELECT value FROM brand_settings WHERE brand_id = ? AND key = 'way'`, brand)?.value);
+      if (way?.key) put(brand, wayRow(way));
+      // the scan's findings marked yes or veto
+      if (hasLogTable('brand_scan_marks')) {
+        for (const m of all('SELECT * FROM brand_scan_marks WHERE brand_id = ? ORDER BY id', brand)) put(brand, markRow(m));
+      }
+      // the warnings a person went past
+      if (hasLogTable('overrides')) {
+        for (const o of all('SELECT * FROM overrides WHERE brand_id = ? ORDER BY id', brand)) put(brand, overrideRow(o));
+      }
+    } catch (e) { warnOnce(`migrate brand ${brand}: ${e.message}`); }
+  }
+  return n;
+}
+const parse = s => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
+
+// How the old rows read as decisions: the live writers use the same, so a row written now and one copied later match.
+export const standingRow = s => ({ about: 'spend', kind: 'standing_yes', subject: { type: 'standing_yes', id: s.id },
+  what: `${Number(s.usd_per_day).toFixed(2)} USD a day for automatic work`, verdict: Number(s.usd_per_day) > 0 ? 'yes' : 'no', words: s.words || null,
+  said_in: s.said_in || null, userId: s.given_by, origin: `standing_yes:${s.id}`, at: s.given_at });
+export const goalRow = g => ({ about: 'goal', kind: 'intake', subject: { type: 'goal', id: g.id }, what: `${g.label || g.name}: ${g.baseline ?? '?'} → ${g.target} by ${g.until_day}`,
+  verdict: 'yes', userId: g.made_by, origin: `goals:${g.id}`, at: g.created_at });
+export const wayRow = w => ({ about: 'way', kind: 'way', subject: { type: 'way', id: w.key }, what: w.label || w.key, verdict: 'yes', reason: '',
+  userId: w.by ?? null, origin: `way:${w.key}:${w.at || ''}`, at: w.at || null });
+export const markRow = m => ({ about: 'finding', kind: `scan_${m.kind}`, subject: { type: `scan_${m.kind}`, id: m.key }, what: m.label || m.key,
+  verdict: m.mark === 'yes' ? 'yes' : 'no', userId: m.user_id, origin: `brand_scan_marks:${m.id}`, at: m.at });
+export const overrideRow = o => ({ about: 'warning', kind: o.kind, subject: { type: o.kind, id: o.ref_id ?? '' }, what: `went past the "${String(o.kind).replace(/_/g, ' ')}" warning`,
+  verdict: 'yes', reason: o.note || '', userId: o.user_id, origin: `overrides:${o.id}`, at: o.created_at });
