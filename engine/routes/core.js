@@ -15,7 +15,7 @@ import { instagramSection } from './instagram.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard, limit } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
-import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
+import { contentFlow, brandNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
 import { METRICS } from '../lib/goal-metrics.js';
 import * as posted from '../lib/posted.js';
 import * as numbers from '../lib/account-numbers.js';
@@ -399,7 +399,7 @@ core.get('/now', requireUser, async (req, res) => {
   const admin = canApprove(req);
   const now = new Date();
   const f = await contentFlow();
-  const step = flowNext(f, admin);
+  const step = await brandNext({ flow: f });
   const goal = await goalOf({ now });
   const st = scheduler.status();
   // The day on each account (posts today against its pace), the person's own account first.
@@ -426,7 +426,7 @@ core.get('/now', requireUser, async (req, res) => {
       <div class="fb-main">
         <section class="card fb-now-next" aria-labelledby="h-next">
           <div class="row">
-            <div style="min-width:0"><p class="fb-eyebrow">Next</p><h2 id="h-next">${step.label}</h2><p class="why">${step.why}</p></div>
+            <div style="min-width:0"><p class="fb-eyebrow">Next</p><h2 id="h-next">${step.label}</h2><p class="why">${step.why}${step.by === 'approver' && !admin ? ' An approver does this.' : ''}</p></div>
             <a class="button primary" href="${step.href}">${step.button}</a>
           </div>
           ${f.ready.length && step.href === POST_QUEUE ? html`<div class="fb-strip" aria-label="The ready pieces, first ${strip.length} of ${f.ready.length}">

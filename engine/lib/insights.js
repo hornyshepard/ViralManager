@@ -1,7 +1,7 @@
 // What Vetto sees (26 Nov 2026): Vetto speaking first in the Claude chat, from its own data, before anyone asks. Free:
 // no model call, only what the brand's experiments, test file, scan, spend and taste log hold. Each insight is one
 // thing to know or do, with the numbers behind it and the tool that acts on it:
-//   { key, level: act | watch | good, about: experiments | stages | content | scan | spend | taste, text, numbers, do, tool }
+//   { key, level: act | watch | good, about: next | experiments | stages | content | scan | spend | taste, text, numbers, do, tool }
 // act: something to do today (a loser to stop, numbers missing, money going in before the sale is checked);
 // watch: a trend or a gap to keep an eye on; good: something that worked. Read worst first.
 // The chat says them as Vetto's ("Vetto: …"); the team decides what to do with them.
@@ -63,15 +63,11 @@ function experiments(now) {
   return out;
 }
 
-// The test file: the next stage and its biggest gap, money going in before the sale is checked, the last veto.
+// The test file: money going in before the sale is checked, the last veto. The next step is not here: it is the brand's
+// one rule (lib/next.js brandNext), put first by fromNext.
 function file(o) {
   const out = [];
   const by = Object.fromEntries(o.stages.map(s => [s.stage, s]));
-  if (o.next) {
-    const s = by[o.next.stage];
-    out.push({ key: `next:${s.stage}`, level: 'watch', about: 'stages', text: `Next in the test file: ${s.label} (${s.status === 'empty' ? 'nothing saved yet' : `${s.status}, ${s.missing.length} things missing`}).${s.missing.length && s.status !== 'empty' ? ` First: ${s.missing[0]}.` : ''}`,
-      do: `Work ${s.label} with Vetto's method.`, tool: 'vetto_method' });
-  }
   const paid = o.content_money.batches.filter(b => b.mode && b.mode !== 'organic');
   if (paid.length && by.sale.status !== 'approved') out.push({ key: 'sale-before-money', level: 'act', about: 'stages',
     text: `${paid.length} paid batch${paid.length === 1 ? '' : 'es'} planned, but the point of sale is not approved yet: money would go to a page nobody checked end to end.`, do: 'Check the sale end to end first.', tool: 'vetto_method' });
@@ -125,6 +121,10 @@ function said() {
   const rows = safe(() => all(`SELECT reason, COUNT(*) AS n FROM taste_reasons WHERE brand_id = ? AND verdict = 'no' AND reason != '' GROUP BY lower(reason) HAVING n >= 3 ORDER BY n DESC LIMIT 3`, B()));
   return rows.map(r => ({ key: `taste:${r.reason.toLowerCase()}`, level: 'watch', about: 'taste', text: `The team said no ${r.n} times for "${r.reason}". Vetto keeps it out of what it proposes.`, numbers: { times: r.n } }));
 }
+
+// The brand's one next step (lib/next.js brandNext) as an insight: always something to act on, with its tool and link.
+export const fromNext = step => ({ key: `next:${step.branch}`, level: 'act', about: 'next', text: `Next: ${step.label}. ${step.why}`,
+  do: step.label, tool: step.tool?.name || null, ...(step.tool && Object.keys(step.tool.args || {}).length ? { args: step.tool.args } : {}), where: step.link || step.href });
 
 export function list({ now = today(), about = null } = {}) {
   const o = stages.overview();

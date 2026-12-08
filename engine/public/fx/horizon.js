@@ -154,7 +154,7 @@ void main() {
 
   // the entrance: the hill rises, the light comes up, then the words
   words(title, title.textContent.trim()); title.classList.add('enter');
-  [form, read, hero.querySelector('.hz-starts'), door].filter(Boolean).forEach((el, i) => { el.style.setProperty('--d', `${700 + i * 90}ms`); el.classList.add('hz-rise'); });
+  [form, read, hero.querySelector('.hz-starts'), hero.querySelector('.hz-next'), door].filter(Boolean).forEach((el, i) => { el.style.setProperty('--d', `${700 + i * 90}ms`); el.classList.add('hz-rise'); });
   to(S, { top: REST }, { dur: 2200, ease: 'expoOut' });
   to(S, { light: L0.light }, { dur: 1600, ease: 'sineInOut', delay: 300 });
 

@@ -16,6 +16,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import { requireUser } from '../lib/auth.js';
 import { html, raw, page, pageHead, tabs, BRAND_TABS, flash, chip, localTime, nextBar } from '../lib/html.js';
+import { brandNext } from '../lib/next.js';
 import { one } from '../lib/db.js';
 import * as goals from '../lib/goals.js';
 import * as goalView from '../lib/goal-view.js';
@@ -189,17 +190,20 @@ function goalsTable() {
   </tbody></table></div>`;
 }
 
-testFileRouter.get('/core/test', requireUser, (req, res) => {
+testFileRouter.get('/core/test', requireUser, async (req, res) => {
   const o = stages.overview();
+  // The brand's one next step (lib/next.js brandNext): the same as Now's and the MCP's, not only the next stage.
+  const step = await brandNext();
   const open = String(req.query.open || '');
   const count = st => o.stages.filter(s => s.status === st).length;
   const body = html`${css()}${tabs(BRAND_TABS, req.path)}
     ${pageHead({ title: 'Test file', lead: 'The brand\'s way from research to content, in eight stages. Claude writes each stage in the chat; here the team reads the latest version and approves or vetoes it. A veto always says why.' })}
     ${flash(req)}
+    ${nextBar(step, req.path)}
     <div class="stats">
       <div class="stat"><b>${count('approved')} of ${o.stages.length - count('skipped')}</b><span>stages approved${count('skipped') ? `, ${count('skipped')} not needed` : ''}</span></div>
       <div class="stat"><b>${count('proposed')}</b><span>waiting for a decision</span></div>
-      <div class="stat"><b>${o.next ? o.next.label : 'None'}</b><span>${o.next ? 'next to work on' : 'every stage approved'}</span></div>
+      <div class="stat"><b>${o.next ? o.next.label : 'None'}</b><span>${o.next ? 'first stage not approved' : 'every stage approved'}</span></div>
     </div>
     ${goalsTable()}
     <ol class="card tf-rows">${o.stages.map(s => stageRow(req, s, open === s.stage))}${measureRow()}</ol>

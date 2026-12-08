@@ -41,6 +41,9 @@ html body.app main .hz h1, html.hz-night body.app main .hz h1 { margin: 0 0 var(
 .hz-read:empty { opacity: 0; }
 .hz-read b { font-weight: 500; color: var(--hz-fg); }
 
+/* the brand's one next step (lib/next.js brandNext), one quiet line under the starts */
+.hz-next { margin: 0; font: var(--t-14); color: var(--hz-fg-2); text-align: center; }
+.hz-next a { color: var(--hz-fg); text-underline-offset: 4px; }
 .hz-starts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--g4); margin: 0; padding: 0; list-style: none; }
 .hz-starts form { margin: 0; }
 .hz-starts button { position: relative; min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: var(--t-14); font-weight: 400; color: var(--hz-fg-2);
@@ -117,6 +120,7 @@ html:is(.hz-night, .hz-up) .veil-top .r16-tb { border-color: color-mix(in oklch,
   .hz-hero.away { transform: translate(-50%, calc(-1 * var(--g4))); }
   html body.app main .hz h1, html.hz-night body.app main .hz h1 { margin: 0; font: var(--t-40); }
   .hz-read:empty { display: none; }   /* its room, kept for a line that is not there, pushed the starts onto the hill */
+  .hz-next { display: none; }          /* no room above the hill: the next step stays on Now and in the test file */
 }
 @media (prefers-reduced-motion: reduce) {
   .hz h1.enter .w, .hz-rise, .hz-made.on h2 .w { animation: none; opacity: 1; transform: none; filter: none; }

@@ -1,6 +1,7 @@
 // The next step, read from the data: what the person in front of the screen should do now.
+// - The one next step for a brand (phase 5, part 2): brandNext, the only rule; every page and the API read it.
 // - The content flow (Home, 6 Oct 2026): a Radar save becomes a plan, the plan a piece, the piece a post. contentFlow
-//   counts what waits at each step and what needs attention; flowNext picks the one step for Dumitru or Alina.
+//   counts what waits at each step and what needs attention; pieceStep is the rule's "piece to make or post".
 // - The sprint loop (the tests): sprintNext and currentSprint, on the sprint pages and in their menu. Off Home's main path.
 import { one, all, json } from './db.js';
 import { B } from './brand-context.js';
@@ -242,41 +243,142 @@ export async function contentFlow({ now = Date.now() } = {}) {
 
 // Where the day's results are typed (the daily log, routes/posting.js).
 export const NUMBERS_PAGE = '/to-post/tonight';
-// The one step for the person looking. First the numbers of the posts that are about 24 h old: two minutes, and without
-// them nothing Vetto proposes knows what worked (the day starts with yesterday's numbers, §7 of the 19 Oct analysis).
-// Then closest to a post first. Approving a spend is Dumitru's (admin).
-// Each step carries its button's words (verb + object, vetto-brand text.md §2.5).
-export function flowNext(f, admin = true) {
-  const due = f.numbersDue || [];
-  if (due.length) return { label: `Type the numbers of ${plural(due.length, 'post')}`, why: 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', href: NUMBERS_PAGE, button: 'Add numbers' };
-  if (f.ready.length) return { label: `Post ${plural(f.ready.length, 'ready piece')}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE, button: 'Open the queue' };
-  // Pictures that wait for a yes: the closest a generated video gets to done without Dumitru. The clips cost money.
-  const yes = f.attention.filter(x => x.yes);
-  if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href, button: 'Look' };
+// ---------------------------------------------------------------- the one next step (phase 5, part 2, 8 Dec 2026)
+// Vetto names one next step for a brand, worked out here and nowhere else: Now, Start, the test file, the onboarding's
+// end, GET /api/v1/stages and /api/v1/insights (the MCP's vetto_test_file and vetto_insights) all read brandNext(), so
+// the platform and the MCP say the same step for the same brand. The order (VETTO.md section 15, phase 5):
+//   kit       the kit lacks what Vetto cannot write without (name, category, market): nothing else works until then
+//   goal      no goal: nothing Vetto proposes or measures has a number to move
+//   numbers   a post whose numbers are due (about 24 h old, none typed): they come before the decisions and the stages
+//             because they expire (a 24 h number typed two days later is another number), take two minutes, and are
+//             what the phase is proved on; the content flow already put them first (19 Oct analysis, section 7)
+//   decision  an open decision waiting on a person: a stage version proposed, a piece generated, AI pictures before
+//             their clips are paid, drafts to approve (the last two are an approver's)
+//   stage     a stage of the test file not done (empty or vetoed)
+//   piece     a piece to make or post (the content flow: ready pieces, a paid video to fetch, footage, plans, remixes)
+//   read      everything is made, posted and measured: read the number against the goal
+// The step is the same for everyone in the brand; when only an approver can take it, by says so ('approver').
+// Each step: { branch, label, why, href, button, tool: { name, args }, by, link } — label is the step in a few words, why one
+// plain sentence, href the platform page (link: the full address, in the brand), tool the MCP tool that does it.
+export const NEXT_ORDER = ['kit', 'goal', 'numbers', 'decision', 'stage', 'piece', 'read'];
+const tool = (name, args = {}) => ({ name, args });
+const testFile = k => `/core/test?open=${k}#s-${k}`;
+
+// A piece to make or post, from the content flow (contentFlow) and the pieces made anywhere (lib/pieces.js): closest to a
+// post first, then what is half made, then a new piece. Null when nothing is in flight.
+export function pieceStep(f, p = {}) {
+  const toPost = p.toPost || [];
+  if (f.ready.length) return { label: `Post ${plural(f.ready.length, 'ready piece')}`, why: 'They are made and checked. Numbers, and the goal, come only from posts.', href: POST_QUEUE, button: 'Open the queue', tool: tool('vetto_piece_post') };
+  if (toPost.length) return { label: `Post piece ${toPost[0].code}${toPost.length > 1 ? ` and ${toPost.length - 1} more` : ''}`, why: 'It is approved. Numbers, and the goal, come only from posts.', href: `/batches/${toPost[0].batch.id}`, button: 'Open the batch', tool: tool('vetto_piece_post', { id: toPost[0].id }) };
   const pick = f.attention.find(x => x.kind === 'pickup');
-  if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href, button: 'Fetch' };
-  // Alina films, Dumitru edits (PLAN-CONTURI): the clips are his next step, not the sender's.
-  if (admin && f.footage?.clips) {
+  if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href, button: 'Fetch', tool: null };
+  if (f.footage?.clips) {
     const from = [...new Set(f.footage.sends.map(s => s.sender))].join(' and ');
-    return { label: `Edit the footage · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting', button: 'Edit' };
+    return { label: `Edit the footage · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting', button: 'Edit', tool: null };
   }
-  if (admin && f.drafts.list.length) {
-    return { label: `Approve the drafts · ${f.drafts.list.length}`, why: `About ${usd(f.drafts.usd)} in all. Nothing is spent until you approve; archive the ones you do not want.`, href: '/productions#ready', button: 'Review' };
-  }
-  if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href, button: 'Open the plan' };
-  if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href, button: 'Upload' };
-  // The footage is Dumitru's to edit, and the yes on pictures his to give: for the others they are not things to fix.
-  const fix = f.attention.filter(x => admin || (x.kind !== 'footage' && !x.yes));
-  if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention', button: 'See them' };
-  // Remixes first (lib/remix.js): nothing is adapted 1:1. A new save gets its 3 by itself; the plan comes with Use. The
-  // parts stay one tab away, on the idea's Plan tab.
+  const making = p.making || [];
+  if (making.length) return { label: `Finish piece ${making[0].code}`, why: `It is at "${making[0].state_label}".${making.length > 1 ? ` ${plural(making.length - 1, 'other piece')} too.` : ''}`, href: `/batches/${making[0].batch.id}`, button: 'Open the batch', tool: tool('vetto_piece_state', { id: making[0].id }) };
+  if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href, button: 'Open the plan', tool: null };
+  if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href, button: 'Upload', tool: null };
+  const fix = f.attention.filter(x => !x.yes);
+  if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/now#attention', button: 'See them', tool: null };
+  // Remixes first (lib/remix.js): nothing is adapted 1:1. A new save gets its 3 by itself; the plan comes with Use.
   const toPick = f.toPick || [];
-  if (toPick.length) return { label: `Pick a remix · ${plural(toPick.length, 'save')}`, why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${toPick[0].id}?tab=plan#remix`, button: 'See the remixes' };
+  if (toPick.length) return { label: `Pick a remix · ${plural(toPick.length, 'save')}`, why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${toPick[0].id}?tab=plan#remix`, button: 'See the remixes', tool: null };
   const busy = new Set((f.remixing || []).map(x => x.id));
   const toRemix = f.toAdapt.filter(x => !busy.has(x.id));
-  if (toRemix.length) return { label: `Remix a save · ${toRemix.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/ideas/${toRemix[0].id}?tab=plan#remix`, button: 'Remix it' };
-  if (busy.size) return { label: `Vetto is writing remixes · ${busy.size}`, why: 'About a minute. Then pick one: its plan comes when you Use it.', href: `/ideas/${f.remixing[0].id}?tab=plan#remix`, button: 'Open it' };
-  return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1', button: 'Save a video' };
+  if (toRemix.length) return { label: `Remix a save · ${toRemix.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/ideas/${toRemix[0].id}?tab=plan#remix`, button: 'Remix it', tool: null };
+  if (busy.size) return { label: `Vetto is writing remixes · ${busy.size}`, why: 'About a minute. Then pick one: its plan comes when you Use it.', href: `/ideas/${f.remixing[0].id}?tab=plan#remix`, button: 'Open it', tool: null };
+  return null;
+}
+
+// The rule itself, on facts already read (nextFacts): no database, so every branch is tested on its own.
+export function pickNext(x) {
+  const stamp = (branch, s) => ({ branch, by: null, tool: null, ...s });
+  if (x.kit?.length) return stamp('kit', { label: 'Finish the brand kit', why: `Vetto cannot write anything for the brand without its ${x.kit.map(k => k.split('.').pop()).join(', ')}.`,
+    href: '/onboarding/brand', button: 'Answer the questions', tool: tool('vetto_brand_questions') });
+  if (!x.goal) return stamp('goal', { label: 'Set the goal', why: 'The goal is the number Vetto works to move; without it nothing can be measured.',
+    href: testFile('goals'), button: 'Open Goals', tool: tool('vetto_method', { stage: 'goals' }) });
+
+  const due = x.numbers || [];
+  if (due.length) {
+    const first = due[0];
+    return stamp('numbers', { label: `Type the numbers of ${plural(due.length, 'post')}`, why: 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.',
+      href: NUMBERS_PAGE, button: 'Add numbers', tool: first.piece ? tool('vetto_piece_state', { id: first.piece, state: 'measured_24h' }) : null });
+  }
+
+  const d = x.decisions || {};
+  if (d.stage) return stamp('decision', { label: `Approve or veto ${d.stage.label} v${d.stage.version}`, why: `Vetto proposed it; the next stage builds on your yes, and a veto with its reason teaches the next version.`,
+    href: testFile(d.stage.stage), button: 'Decide', tool: tool('vetto_decide', { stage: d.stage.stage, version: d.stage.version }) });
+  if (d.pieces?.length) { const p = d.pieces[0];
+    return stamp('decision', { label: `Approve or send back piece ${p.code}`, why: `It is generated and waits for a person's yes before it can be posted.${d.pieces.length > 1 ? ` ${plural(d.pieces.length - 1, 'other piece')} too.` : ''}`,
+      href: `/batches/${p.batch.id}`, button: 'Open the batch', tool: tool('vetto_piece_state', { id: p.id, state: 'approved' }) }); }
+  if (d.pictures?.length) return stamp('decision', { label: `Look at the pictures · ${d.pictures.length}`, why: `${d.pictures[0].label}. The clips are paid only after a yes.`, href: d.pictures[0].href, button: 'Look', by: 'approver' });
+  if (d.drafts?.list?.length) return stamp('decision', { label: `Approve the drafts · ${d.drafts.list.length}`, why: `About ${usd(d.drafts.usd)} in all. Nothing is spent until they are approved; archive the ones you do not want.`,
+    href: '/productions#ready', button: 'Review', by: 'approver' });
+
+  if (x.stage) {
+    const s = x.stage, vetoed = s.status === 'vetoed';
+    return stamp('stage', { label: vetoed ? `Write ${s.label} again` : `Work ${s.label}`,
+      why: vetoed ? `v${s.version} was vetoed${s.reason ? `: "${s.reason}"` : ''}. A new version answers that.` : s.status === 'empty' ? `Stage ${s.n} of the test file has nothing saved yet.` : `It still lacks ${s.missing[0]}.`,
+      href: testFile(s.stage), button: 'Open the stage', tool: tool(vetoed ? 'vetto_recommend' : 'vetto_method', { stage: s.stage }) });
+  }
+
+  if (x.piece) return stamp('piece', x.piece);
+  if (!x.posted) return stamp('piece', { label: 'Save a video to the Radar', why: 'Nothing is posted yet, and every piece starts from a save.', href: '/radar?add=1', button: 'Save a video', tool: null });
+  return stamp('read', { label: `Read the number: ${x.goal.name}`, why: 'Everything made is posted and measured. Read where the goal stands, then decide the next batch.',
+    href: x.goal.id ? `/core/test/goals/${x.goal.id}` : '/core/test', button: 'Read it', tool: tool('vetto_scoreboard') });
+}
+
+// What the rule reads, for the brand of the request. Async: like contentFlow, its modules are loaded when asked.
+const PIECE_LIMIT = 200;
+// flow: the content flow when the caller has already read it (Now), so it is not read twice.
+export async function nextFacts({ now = Date.now(), flow = null } = {}) {
+  const { promptMissing } = await import('./brand-kit.js');
+  const goals = await import('./goals.js');
+  const stages = await import('./stages.js');
+  const pieces = await import('./pieces.js');
+  const log = await import('./results-log.js');
+  const f = flow || await contentFlow({ now });
+  const safe = (fn, d) => { try { return fn(); } catch { return d; } };
+  const byState = st => safe(() => pieces.list({ state: st, limit: PIECE_LIMIT }).pieces, []);
+  // A piece posted by hand or from Claude has no TikTok pull: its numbers are due once its first post is about 24 h old
+  // (lib/results-log.js DUE_AFTER_H) and no measured state came. Oldest first, like the posts of the daily log.
+  const posted = [...byState('posted'), ...byState('boosted')];
+  const dueAfter = log.DUE_AFTER_H * 60 * 60 * 1000;
+  const piecesDue = posted.map(p => ({ p, at: at(p.posts[0]?.posted_at || p.state_at) }))
+    .filter(x => x.at && now - x.at >= dueAfter && !f.numbersDue.some(n => x.p.posts.some(q => q.production_id === n.id)))
+    .sort((a, b) => a.at - b.at).map(x => ({ piece: x.p.id, title: x.p.code }));
+  // A post whose piece is already at a measured state counts as measured here too, so following the MCP's tool
+  // (vetto_piece_state measured_24h) and typing the numbers on the page both close it.
+  const measured = ['measured_24h', 'measured_48h', 'measured_7d'].flatMap(byState);
+  const measuredPost = id => measured.some(p => p.posts.some(q => q.production_id === id));
+  const o = stages.overview();
+  const main = goals.main() || goals.list().find(g => g.status === 'approved') || null;
+  return {
+    kit: promptMissing(brandCtx()),
+    goal: main ? { id: main.id, name: main.name } : null,
+    // a post in the daily log that a piece made it (its post went into Numbers) names the piece, for the MCP's tool
+    numbers: [...f.numbersDue.filter(n => !measuredPost(n.id)).map(n => ({ production: n.id, title: n.title, piece: posted.find(p => p.posts.some(q => q.production_id === n.id))?.id })), ...piecesDue],
+    decisions: {
+      stage: o.stages.find(s => s.status === 'proposed') || null,
+      pieces: byState('generated'),
+      pictures: f.attention.filter(a => a.yes),
+      drafts: f.drafts,
+    },
+    stage: o.stages.find(s => !['approved', 'skipped', 'proposed'].includes(s.status)) || null,
+    piece: pieceStep(f, { toPost: byState('approved'), making: ['script_written', 'reference_found', 'sent_to_generation'].flatMap(byState) }),
+    posted: f.posted + posted.length + measured.length,
+  };
+}
+
+// The one next step for the brand of the request (see the top of this section).
+export async function brandNext({ now = Date.now(), flow = null } = {}) {
+  const facts = await nextFacts({ now, flow });
+  const step = pickNext(facts);
+  const slug = one('SELECT slug FROM brands WHERE id = ?', B())?.slug;
+  const { config } = await import('./config.js');
+  return { ...step, link: `${config.baseUrl}${slug ? `/b/${slug}` : ''}${step.href}` };
 }
 
 // ---------------------------------------------------------------- Now: the month's target

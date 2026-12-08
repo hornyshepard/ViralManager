@@ -36,9 +36,11 @@ const keys = r => r.insights.map(i => i.key);
 test('a new brand: Vetto says there is no scan yet and the next stage is research, for free', async () => {
   const r = await api('/insights');
   assert.ok(keys(r).includes('scan:none'));
-  assert.ok(keys(r).includes('next:research'));
+  // The brand's one next step comes first (lib/next.js brandNext): the first stage, research, with its method.
+  assert.equal(r.insights[0].key, 'next:stage');
   assert.match(r.headline, /to act on/);
-  assert.equal(r.insights.find(i => i.key === 'next:research').tool, 'vetto_method');
+  assert.equal(r.insights[0].tool, 'vetto_method');
+  assert.deepEqual(r.next_step.tool, { name: 'vetto_method', args: { stage: 'research' } });
 });
 
 test('the experiments: a winner says to stop the loser, a dry arm and a missing evening are things to act on', async () => {

@@ -51,7 +51,9 @@ test('an empty platform: nothing waits, and the next step is a save', async () =
   const f = await next.contentFlow();
   assert.deepEqual([f.saves, f.toAdapt.length, f.waiting.length, f.toMake.length, f.drafts.list.length, f.ready.length, f.posted, f.attention.length],
     [0, 0, 0, 0, 0, 0, 0, 0]);
-  for (const admin of [true, false]) assert.deepEqual(next.flowNext(f, admin).href, '/radar?add=1');
+  assert.equal(next.pieceStep(f), null, 'no piece to make or post');
+  // With nothing posted, the rule's last word is a new piece: a save (lib/next.js pickNext).
+  assert.equal(next.pickNext({ kit: [], goal: { id: 1, name: 'g' }, piece: next.pieceStep(f), posted: f.posted }).href, '/radar?add=1');
 });
 
 let fresh;
@@ -62,7 +64,7 @@ test('an analysed save with nothing adapted is a save to adapt; an account study
   const f = await next.contentFlow();
   assert.equal(f.saves, 1, 'the study is not counted');
   assert.deepEqual(f.toAdapt.map(i => i.id), [fresh], 'the same list as "Adapt several" on the Radar');
-  const n = next.flowNext(f, true);
+  const n = next.pieceStep(f);
   assert.equal(n.label, 'Remix a save · 1 waiting');
   assert.equal(n.href, `/ideas/${fresh}?tab=plan#remix`, 'remixes first; the parts are one link away');
 });
@@ -89,7 +91,7 @@ test('plans: footage or photos to send wait for material, an AI plan is ready to
   ], 'a "confirm" is a decision, not material');
   assert.deepEqual(f.toMake.map(x => [x.title, x.href]), [['AI makes it', `/radar/${s}#adaptation-${ai + 1}`]]);
   assert.ok(!f.toAdapt.some(i => i.id === s || i.id === chatSave), 'a save with a plan or a chat is not "to adapt"');
-  for (const admin of [true, false]) assert.equal(next.flowNext(f, admin).label, 'Make “AI makes it”');
+  assert.equal(next.pieceStep(f).label, 'Make “AI makes it”');
 
   // A piece made from the AI plan: that plan is made, and the older film plan of the same save is passed over.
   piece({ radar_item_id: s, adaptation: ai, status: 'draft', outputs: '[]' });
@@ -97,11 +99,11 @@ test('plans: footage or photos to send wait for material, an AI plan is ready to
   assert.deepEqual(g.toMake, []);
   assert.deepEqual(g.waiting.map(x => x.title), ['Our photo, their words'], 'the film plan stays on its save, not on Home');
   assert.equal(adapt.deepOf(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', s).analysis)).length, 2, 'nothing is deleted');
-  assert.equal(next.flowNext(g, false).label, 'Film or send for “Our photo, their words”');
+  assert.equal(next.pieceStep(g).label, 'Film or send for “Our photo, their words”');
 });
 
 let draft;
-test('a draft waits for Dumitru\'s approval with its estimate; Alina is not asked to approve', async () => {
+test('a draft waits for an approver with its estimate: a decision, marked as an approver\'s', async () => {
   const s = save();
   await jobs.analyzeRadar(s);
   run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', s).analysis),
@@ -112,11 +114,13 @@ test('a draft waits for Dumitru\'s approval with its estimate; Alina is not aske
   const f = await next.contentFlow();
   const usd = batch.costOf(production.get(draft));
   assert.deepEqual(f.drafts, { list: [{ id: draft, title: production.get(draft).title, usd }], usd });
-  const n = next.flowNext(f, true);
+  const n = next.pickNext({ kit: [], goal: { id: 1, name: 'g' }, decisions: { drafts: f.drafts }, posted: 0 });
+  assert.equal(n.branch, 'decision');
   assert.equal(n.label, 'Approve the drafts · 1');
   assert.equal(n.href, '/productions#ready');
   assert.match(n.why, new RegExp(`About \\$${usd.toFixed(2).replace('.', '\\.')} in all`));
-  assert.notEqual(next.flowNext(f, false).href, '/productions#ready', 'approving a spend is Dumitru\'s');
+  assert.equal(n.by, 'approver', 'approving a spend is an approver\'s');
+  assert.notEqual(next.pieceStep(f)?.href, '/productions#ready', 'a draft is not a piece to make: it is a decision');
 });
 
 let ready;
@@ -126,12 +130,10 @@ test('ready pieces come first for both, the same list as "To post today"; a link
   let f = await next.contentFlow();
   assert.deepEqual(f.ready.map(x => x.id), posted.toPost().map(x => x.p.id), 'the same pieces, in the same order, as /to-post');
   assert.deepEqual(f.ready.map(x => x.id).sort(), [ready, slides].sort());
-  for (const admin of [true, false]) {
-    const n = next.flowNext(f, admin);
-    assert.equal(n.label, 'Post 2 ready pieces');
-    assert.equal(n.button, 'Open the queue');
-    assert.equal(n.href, '/to-post', 'the queue to post from, not /productions');
-  }
+  const n = next.pieceStep(f);
+  assert.equal(n.label, 'Post 2 ready pieces');
+  assert.equal(n.button, 'Open the queue');
+  assert.equal(n.href, '/to-post', 'the queue to post from, not /productions');
   run(`UPDATE productions SET publish_id = 'v_inbox_1' WHERE id = ?`, ready);
   assert.equal((await next.contentFlow()).ready.find(x => x.id === ready).inDrafts, true, 'in the TikTok drafts is not posted yet');
   run(`UPDATE productions SET tiktok_video_id = '7550000000000000001' WHERE id = ?`, ready);
@@ -174,7 +176,7 @@ test('needs attention: a free pick-up first, errors in plain words, a replaced e
   assert.equal(by(`/productions/${ready}#tiktok`).why, 'The TikTok token expired.');
   assert.equal(f.attention.some(x => x.kind === 'cap'), false, 'the drafts fit under the cap');
 
-  const n = next.flowNext({ ...f, ready: [] }, false);
+  const n = next.pieceStep({ ...f, ready: [] });
   assert.equal(n.label, 'Pick up a paid video');
   assert.equal(n.href, `/productions/${pick}`);
 });
@@ -196,7 +198,8 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
   const d = await home(1);
   const nextCard = nextOf(d);
   assert.equal((nextCard.match(/class="button primary"/g) || []).length, 1, 'one primary button');
-  assert.doesNotMatch(nextCard, /Lock the test rules|Sprint|Gate/, 'the next step is the content flow');
+  assert.doesNotMatch(nextCard, /Lock the test rules|Sprint|Gate/, 'the next step is the brand\'s one rule, not a sprint');
+  assert.ok(nextCard.includes(`<h2 id="h-next">${(await next.brandNext()).label}</h2>`), 'Now shows lib/next.js brandNext');
   assert.match(d, /<h1>Hi, Dumitru\.<\/h1>/);
   assert.match(d, /id="attention"/);
   const list = /<ul class="card fb-list">([\s\S]*?)<\/ul>/.exec(d)?.[1] || '';
