@@ -112,7 +112,7 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 |---|---|---|---|
 | `vetto_pieces` | `GET /api/v1/pieces` (`?batch`, `?state`, `?made_in`, `?limit`); `GET /api/v1/pieces/:id` | | `pieces` (or `piece` with `history` and `cost_rows`), `states` |
 | `vetto_new_piece` | `POST /api/v1/pieces` | `kind`, `made_in`, `made_with?`, `batch?` or `subject` (+ `account?`, `level?`, `batch_code?`), `script?`, `reference?`, `files?`, `state?`, `words?` | `piece` |
-| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `post?` | `piece`, and `numbers` when a post link was given |
+| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `post?`, `account?` | `piece`, and `numbers` when a post link was given |
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
 
@@ -135,8 +135,12 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 - **Cost** is a row of the brand's outside costs that names the piece: it counts under the cap (and the key's own cap)
   the same as `vetto_cost`, so never send the same cost to both. Before the paid call: `vetto_spend_check`, the estimate,
   the person's yes.
-- **A batch** is named by its id or its code. Without one, `subject` starts a new batch on the brand's account (name the
-  `account` when the brand posts on more than one; a brand with no account adds one on Posting → Accounts first).
+- **A batch** is named by its id or its code. Without one, `subject` starts a new batch, on `account` if one is named.
+- **The account matters only at posted.** A piece needs no account to be saved and moved up to approved: a batch with
+  none is the brand's own (on the board, a tab named "<brand> · no account yet"). When a piece of it moves to `posted`
+  (or later), the batch takes the account it went out on: the one sent as `account`, or the brand's only account. If
+  the brand has no account, or has several and none is named, the answer is HTTP 409 with what to do, and nothing
+  changes: ask the person to add the account on Posting → Accounts (or to name it).
 - Every call is in the step log (`vetto_steps`), with its plain sentence, what it saved and what it cost.
 
 ## Design

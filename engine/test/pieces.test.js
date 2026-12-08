@@ -24,7 +24,6 @@ before(async () => {
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Vera', 'member', ?, CURRENT_TIMESTAMP)`, token()).lastInsertRowid);
   viewer = token();
   run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'viewer', ?)`, uid, viewer);
-  account = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'Pieces test', 'tiktok', 'piecestest')`).lastInsertRowid);
   const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
@@ -37,7 +36,41 @@ const api = async (p, { method = 'GET', body, auth = key, chat = false } = {}) =
   return { status: r.status, request: r.headers.get('x-vetto-request'), ...(await r.json()) };
 };
 
+test('a brand with no account: a piece is saved and approved; posted asks for the account, then takes it', async () => {
+  assert.equal(one('SELECT COUNT(*) n FROM social_accounts WHERE brand_id = 1').n, 0, 'the brand starts with no account');
+  const made = await api('/pieces', { method: 'POST', chat: true, body: { kind: 'video', made_in: 'claude', subject: 'First coffee', script: 'Hook: the first bica of the day' } });
+  assert.equal(made.ok, true, made.error);
+  const p = made.piece;
+  assert.equal(p.batch.account, null, 'the brand\'s own batch: no account invented');
+  assert.equal(one('SELECT account_id FROM board_batches WHERE id = ? AND brand_id = 1', p.batch.id).account_id, 0);
+  for (const state of ['sent_to_generation', 'generated']) assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state } })).piece.state, state);
+  assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', chat: true, body: { state: 'approved', words: 'Yes, post it tomorrow' } })).piece.state, 'approved');
+
+  // posting needs the account it went out on: with none, Vetto says so and nothing changes
+  const refused = await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'posted', post: 'https://www.tiktok.com/@cafebica/video/7400000000000000009' } });
+  assert.equal(refused.status, 409);
+  assert.match(refused.error, /no account yet\. Add it on Posting → Accounts/);
+  assert.equal((await api(`/pieces/${p.id}`)).piece.state, 'approved', 'nothing changed');
+  assert.equal((await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'hand', batch: String(p.batch.id), state: 'posted' } })).status, 409, 'a new piece saved as posted asks too');
+  assert.equal(one(`SELECT status FROM steps WHERE brand_id = 1 AND action = '/api/v1/pieces/:id/state' ORDER BY id DESC LIMIT 1`).status, 'stopped', 'a gate: the step says it stopped and why');
+
+  // the board shows the brand's own batch on a tab of its own
+  const data = await (await fetch(`${base}/batches/api`, { headers: { cookie } })).json();
+  const own = data.accounts.find(a => a.brand);
+  assert.ok(own && own.id === -1 && /no account yet/.test(own.name), JSON.stringify(data.accounts));
+  assert.equal(data.batches.find(b => b.id === p.batch.id).account, -1);
+  assert.match(await (await fetch(`${base}/batches`, { headers: { cookie } })).text(), /id="vb-board"/, 'the board opens, not "No account yet"');
+
+  // with the account added, posted takes it: the batch moves onto it
+  account = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'Pieces test', 'tiktok', 'piecestest')`).lastInsertRowid);
+  const posted = await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'posted', account: '@piecestest' } });
+  assert.equal(posted.ok, true, posted.error);
+  assert.equal(posted.piece.batch.account, 'Pieces test');
+  assert.equal(one('SELECT account_id FROM board_batches WHERE id = ? AND brand_id = 1', p.batch.id).account_id, account);
+});
+
 test('a piece made in Claude: a new batch, its state, its files, its cost, every move kept', async () => {
+  assert.ok(account, 'the brand has its account by now');
   // a new batch from its subject, on the account named
   const made = await api('/pieces', { method: 'POST', chat: true, body: { kind: 'video', made_in: 'claude', made_with: 'vetto-studio', subject: 'Rainy day pasta',
     account: '@piecestest', batch_code: 'rain-1', script: 'Hook: it rains, you cook.', files: [{ url: '/Users/alina/Movies/rain.mp4', role: 'source' }] } });
@@ -120,7 +153,11 @@ test('the rules: viewers read, a batch must exist, a brand with several accounts
   assert.equal((await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', batch: 'nope', script: 'x' } })).status, 404);
   assert.match((await api('/pieces', { method: 'POST', body: { kind: 'gif', made_in: 'claude', subject: 'x' } })).error, /kind/);
   run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'Second', 'instagram', 'second')`);
-  assert.match((await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'x', script: 'y' } })).error, /account: name the account/, 'a brand on several accounts names one');
+  const loose = (await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'x', script: 'y', state: 'approved', words: 'ok' } })).piece;
+  const which = await api(`/pieces/${loose.id}/state`, { method: 'POST', body: { state: 'posted' } });
+  assert.equal(which.status, 409);
+  assert.match(which.error, /send account, one of @piecestest, @second/, 'a brand on several accounts names the one it posted on');
+  assert.match((await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'x', script: 'y', account: '@nobody' } })).error, /no account "@nobody"/);
   assert.equal((await api('/pieces/pc_000000000000')).status, 404);
 });
 

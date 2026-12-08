@@ -277,7 +277,7 @@
       || `<span class="meta">No batch yet${S.acc ? ` on ${esc(account(S.acc).name)}. Start one with New batch.` : '.'}</span>`;
     const fb = S.focus && findB(S.focus);
     const film = fb && [fb.film.on && fmt(fb.film.on, { weekday: 'short', day: 'numeric', month: 'short' }), fb.film.at, fb.film.place].filter(Boolean).join(' · ');
-    const others = fb ? D.accounts.filter(a => a.id !== fb.account) : [];
+    const others = fb ? D.accounts.filter(a => a.id !== fb.account && !a.brand) : [];
     $('focus').innerHTML = fb ? `<div class="focusbar"><span class="w">Only <b>${esc(fb.subject || 'Untitled')}</b> · ${fb.units.length} ${fb.units.length === 1 ? 'video' : 'videos'}</span>
       <button class="btn small" data-fa="film">${film ? `Filming · ${esc(film)}` : 'Set the filming'}</button>
       <button class="btn small" data-fa="add" ${fb.units.length >= D.unitsMax ? 'disabled' : ''}>+ Add a video</button><button class="btn small" data-fa="posted">Add posted links</button>

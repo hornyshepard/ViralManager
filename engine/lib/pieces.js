@@ -120,19 +120,31 @@ function batchOf(v) {
   return board.get(r.id);
 }
 
-// The account a new batch goes on: by id or handle, or the brand's only account.
+// The account a piece goes out on matters only when it is posted (VETTO.md section 5: Brand → Batch → Piece → Post). A
+// batch made here without an account is the brand's own (account_id 0, BRAND_LEVEL): its pieces are made, moved and
+// approved like any other, and the batch takes its account when its first piece is posted.
+export const BRAND_LEVEL = 0;
+const accountsText = accounts => accounts.map(x => (x.handle ? `@${x.handle}` : x.name)).join(', ');
+// A named account, by id, handle or name; null when none is named.
 function accountOf(v) {
-  const accounts = social.list();
   const s = String(v ?? '').trim().replace(/^@/, '').toLowerCase();
-  if (s) {
-    const a = accounts.find(x => String(x.id) === s || String(x.handle || '').toLowerCase() === s || String(x.name || '').toLowerCase() === s);
-    if (!a) throw bad(`account: no account "${str(v, 60)}". The brand's accounts: ${accounts.map(x => (x.handle ? `@${x.handle}` : x.name)).join(', ') || 'none yet'}.`);
-    return a;
-  }
-  if (accounts.length === 1) return accounts[0];
-  if (!accounts.length) throw bad('A batch belongs to an account the brand posts on, and this brand has none yet. Add one on Posting → Accounts, then save the piece.');
-  throw bad(`account: name the account the batch posts on: ${accounts.map(x => (x.handle ? `@${x.handle}` : x.name)).join(', ')}.`);
+  if (!s) return null;
+  const accounts = social.list();
+  const a = accounts.find(x => String(x.id) === s || String(x.handle || '').toLowerCase() === s || String(x.name || '').toLowerCase() === s);
+  if (!a) throw bad(`account: no account "${str(v, 60)}". The brand's accounts: ${accountsText(accounts) || 'none yet (add one on Posting → Accounts)'}.`);
+  return a;
 }
+// The account a post went out on, asked for when a piece of a brand-level batch reaches posted: the one named, else the
+// brand's only account; with none, or several and none named, Vetto asks (409: nothing changed).
+function postAccount(v) {
+  const named = accountOf(v);
+  if (named) return named;
+  const accounts = social.list();
+  if (accounts.length === 1) return accounts[0];
+  if (!accounts.length) throw bad('Posted needs the account the piece went out on, and this brand has no account yet. Add it on Posting → Accounts, then move the piece to posted with account (its @handle). Nothing was changed.', 409);
+  throw bad(`Posted needs the account the piece went out on: send account, one of ${accountsText(accounts)}. Nothing was changed.`, 409);
+}
+const postedOrLater = state => rank(state) >= rank('posted');
 
 function cleanFiles(list, userId) {
   if (list === undefined || list === null) return [];
@@ -193,12 +205,16 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
     else {
       const subject = str(body.subject, MAX.subject);
       if (!subject) throw bad('batch: the batch the piece belongs to (its id or code), or subject (and account) to start a new one.');
-      const a = accountOf(body.account);
+      const a = accountOf(body.account) || (postedOrLater(state) ? postAccount(null) : null);
       const lv = board.LEVELS[String(body.level || '').toUpperCase()] ? String(body.level).toUpperCase() : 'TOFU';
       const code = str(body.batch_code, MAX.code) || null;
       const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, created_by, code) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        B(), a.id, board.LEVELS[lv].letter, lv, subject, userId, code).lastInsertRowid);
+        B(), a ? a.id : BRAND_LEVEL, board.LEVELS[lv].letter, lv, subject, userId, code).lastInsertRowid);
       b = board.get(id);
+    }
+    if (postedOrLater(state) && !b.account_id) {
+      const a = postAccount(body.account);
+      run('UPDATE board_batches SET account_id = ? WHERE id = ? AND brand_id = ?', a.id, b.id, B());
     }
     if (b.units.length >= board.UNITS_MAX) throw bad(`Batch ${b.letter} already holds ${board.UNITS_MAX} pieces, the most a batch holds. Start a new batch (subject) for more.`);
     const n = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ? AND brand_id = ?', b.id, B())?.n || 0) + 1;
@@ -216,7 +232,7 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
 }
 
 // Moves a piece to a state. A post link (post) with posted puts the post on the unit; the board then counts it in Numbers.
-export async function move(uid, { state, words, reason, post, said_in = 'api', request = null } = {}, userId = null, { follow } = {}) {
+export async function move(uid, { state, words, reason, post, account, said_in = 'api', request = null } = {}, userId = null, { follow } = {}) {
   ensureUids();
   const r = row(uid);
   if (!r) throw bad(`No piece ${str(uid, 40)} in this brand.`, 404);
@@ -227,7 +243,10 @@ export async function move(uid, { state, words, reason, post, said_in = 'api', r
   if (link && !board.isPostLink(link)) throw bad('post: the link of the TikTok or Instagram post.');
   if (link && rank(to) < rank('posted')) throw bad('post: a post link goes with posted (or a later state).');
   const code = `${r.letter || '?'}${r.n}`;
+  // a brand-level batch takes the account its first post went out on (asked for here, never invented)
+  const goesOut = postedOrLater(to) && !r.account_id ? postAccount(account) : null;
   tx(() => {
+    if (goesOut) run('UPDATE board_batches SET account_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', goesOut.id, r.batch_id, B());
     const up = { state: to };
     const step = boardStep(r.status, to);
     if (step) up.status = step;
