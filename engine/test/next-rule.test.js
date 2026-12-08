@@ -1,7 +1,7 @@
 // The one next step (phase 5, part 2; lib/next.js brandNext): one rule for a brand, in a fixed order, the same step on
 // every page and in every answer of the API and the MCP. Each branch of the rule on its own (pickNext, no database), then
 // one brand walked through the branches with real data, and at each point the platform's pages, the API and the MCP
-// (vetto_test_file, vetto_insights, over stdio) name the same step. Nothing is paid; no model is called.
+// (vetto_test_file, vetto_insights, vetto_scoreboard { goal }, over stdio) and the goal's own view name the same step. Nothing is paid; no model is called.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -192,7 +192,12 @@ async function everywhere() {
   const insights = await api('/insights');
   const testFile = (await mcp.tool('vetto_test_file')).next_step;
   const said = await mcp.tool('vetto_insights');
-  return { now, file, start, stages, insights, testFile, said };
+  // the goal view (phase 5, part 1): its page, GET /api/v1/goals/main and vetto_scoreboard { goal: "main" }, while a goal runs
+  const hasGoal = Boolean(goals.main());
+  const goalPage = hasGoal ? unhtml(/<div class="next-bar[^"]*"><div><span>Next<\/span><b>([\s\S]*?)<\/b>/.exec(await page('/core/test/goals/main'))?.[1] || '') : null;
+  const goalApi = hasGoal ? (await api('/goals/main')).next : null;
+  const goalMcp = hasGoal ? (await mcp.tool('vetto_scoreboard', { goal: 'main' })).next : null;
+  return { now, file, start, stages, insights, testFile, said, hasGoal, goalPage, goalApi, goalMcp };
 }
 async function same(branch, label) {
   const e = await everywhere();
@@ -205,6 +210,12 @@ async function same(branch, label) {
   assert.equal(e.said.insights[0].key, `next:${branch}`, 'Vetto says it first in the chat');
   assert.equal(e.said.insights[0].tool, e.stages.tool?.name || null);
   assert.ok(e.stages.link.endsWith(`/b/feedme${e.stages.href}`), 'the link opens the step in the brand');
+  if (e.hasGoal) {
+    assert.equal(e.goalPage, e.stages.label, 'the goal\'s page names the same step');
+    const asView = { what: e.stages.label, why: e.stages.why, where: e.stages.href, link: e.stages.link, tool: e.stages.tool, by: e.stages.by, branch: e.stages.branch };
+    assert.deepEqual(e.goalApi, asView, 'GET /api/v1/goals/main gives the same step');
+    assert.deepEqual(e.goalMcp, asView, 'the MCP\'s vetto_scoreboard { goal } gives the same step');
+  }
   return e.stages;
 }
 

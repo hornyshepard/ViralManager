@@ -42,15 +42,15 @@ const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return 
 
 test('a goal with nothing yet: the view says the number is not known and where it will come from', async () => {
   goal = goals.add({ name: 'More orders on weekdays', metric: 'orders a week', baseline: 20, target: 30, from: daysAgo(3), by: '2030-03-07' }, { isMain: true, source: 'intake' });
-  const v = goalView.view(goal.id);
+  const v = await goalView.view(goal.id);
   assert.equal(v.goal.counts, 'orders a week');
   assert.deepEqual([v.goal.baseline, v.goal.target, v.goal.until], [20, 30, '2030-03-07']);
   assert.equal(v.latest.value, null, 'not known yet, never 0');
   assert.match(v.why, /No number has come in yet for orders a week/);
   assert.deepEqual(v.pieces, []);
   assert.ok(v.next, 'there is always a next step while the test file is not done');
-  assert.equal(goalView.view(99999), null);
-  assert.equal(goalView.view('main').goal.id, goal.id, '"main" is the main goal');
+  assert.equal(await goalView.view(99999), null);
+  assert.equal((await goalView.view('main')).goal.id, goal.id, '"main" is the main goal');
 });
 
 test('pieces, numbers, money, decisions: the view explains the latest number', async () => {
@@ -68,7 +68,7 @@ test('pieces, numbers, money, decisions: the view explains the latest number', a
   run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, likes) VALUES (1, ?, 'typed:instagram', 340, 21)`, prod);
   downloads.saveProgress(26, 1);
 
-  const v = goalView.view(goal.id);
+  const v = await goalView.view(goal.id);
   assert.equal(v.latest.value, 26);
   assert.match(v.latest.from, /typed on Signal/);
   assert.equal(v.pieces.length, 1);
@@ -92,14 +92,14 @@ test('a stage veto is in the decisions with its words', async () => {
   assert.equal(saved.ok, true, saved.error);
   const veto = await api('/stages/research/decide', { method: 'POST', body: { verdict: 'vetoed', reason: 'Prea general, vreau cartierul' } });
   assert.equal(veto.ok, true, veto.error);
-  const d = goalView.view(goal.id).decisions.find(x => x.about === 'stage');
+  const d = (await goalView.view(goal.id)).decisions.find(x => x.about === 'stage');
   assert.deepEqual([d.what, d.verdict, d.words], ['Research v1', 'veto', 'Prea general, vreau cartierul']);
 });
 
 test('a piece made before the goal started is not one of its pieces', async () => {
   const later = goals.add({ name: 'Reviews', metric: 'Google reviews', baseline: 5, target: 30, from: '2030-01-01', by: '2030-03-07' });
-  assert.deepEqual(goalView.view(later.id).pieces, []);
-  assert.match(goalView.view(later.id).why, /only the main goal's own number is typed on Signal/);
+  assert.deepEqual((await goalView.view(later.id)).pieces, []);
+  assert.match((await goalView.view(later.id)).why, /only the main goal's own number is typed on Signal/);
   goals.end(later.id);
 });
 
@@ -109,7 +109,7 @@ test('the API and the page give the same view; a goal that is not there is a 404
   const a = await api(`/goals/${goal.id}`);
   assert.equal(a.ok, true, a.error);
   const { ok, status, ...fromApi } = a;
-  assert.deepEqual(fromApi, JSON.parse(JSON.stringify(goalView.view(goal.id))));
+  assert.deepEqual(fromApi, JSON.parse(JSON.stringify(await goalView.view(goal.id))));
   assert.equal((await api('/goals/main')).goal.id, goal.id);
   assert.equal((await api('/goals/99999')).status, 404);
 
@@ -150,4 +150,42 @@ test('the MCP: vetto_scoreboard with goal answers the same view', async () => {
     const none = await ask(4, 'tools/call', { name: 'vetto_scoreboard', arguments: { goal: 99999 } });
     assert.equal(none.result.isError, true);
   } finally { child.kill(); }
+});
+
+// Phase 5 closed: the view reads the one reader per piece and the one decision log.
+test('a post kept by hand shows its three checkpoints, and the numbers typed at one measure it', async () => {
+  const made = await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'claude', made_with: 'vetto-studio', subject: 'Pastel de nata', script: 'Hook: two for one' } });
+  assert.equal(made.ok, true, made.error);
+  const pc = made.piece;
+  const post = await api(`/pieces/${pc.id}/post`, { method: 'POST', body: { url: 'https://www.instagram.com/p/DBicaHand2/', source: 'hand' } });
+  assert.equal(post.ok, true, post.error);
+  run('UPDATE piece_posts SET posted_at = ? WHERE brand_id = 1 AND piece = ?', new Date(Date.now() - 25 * 3600e3).toISOString(), pc.id);
+
+  let p = (await goalView.view(goal.id)).pieces.find(x => x.id === pc.id);
+  assert.deepEqual(p.numbers.checkpoints.map(c => [c.mark, c.state]), [['24h', 'due'], ['48h', 'upcoming'], ['7d', 'upcoming']]);
+  assert.equal(p.numbers.measured, false);
+  assert.match(p.numbers.says, /asks for numbers now/);
+  const page = await (await fetch(`${base}/core/test/goals/${goal.id}`, { headers: { cookie } })).text();
+  assert.match(page, /24 h due now/, 'the page shows the checkpoint that asks for numbers');
+
+  const typed = await api('/checkpoints', { method: 'POST', body: { piece: pc.id, mark: '24h', views: '1.2K', likes: 40 } });
+  assert.equal(typed.ok, true, typed.error);
+  p = (await goalView.view(goal.id)).pieces.find(x => x.id === pc.id);
+  const c24 = p.numbers.checkpoints.find(c => c.mark === '24h');
+  assert.deepEqual([c24.state, c24.views, c24.likes], ['taken', 1200, 40]);
+  assert.equal(p.numbers.measured, true);
+  assert.equal(p.numbers.latest.views, 1200);
+});
+
+test('the decisions come from the one decision log: a goal set at intake is marked as made this goal', async () => {
+  const decisions = await import('../lib/decisions.js');
+  decisions.record({ about: 'goal', kind: 'intake', subject: { type: 'goal', id: goal.id }, what: 'orders a week: 20 → 30', verdict: 'yes',
+    words: 'Da, 30 pe săptămână', userId: 1, said_in: 'page' });
+  decisions.record({ about: 'way', kind: 'way', subject: { type: 'way', id: 'local_4w' }, what: '4 weeks local', verdict: 'yes', words: 'Pe ăsta', userId: 1, said_in: 'page' });
+  const v = await goalView.view(goal.id);
+  const g = v.decisions.find(d => d.about === 'goal');
+  assert.deepEqual([g.verdict, g.words, g.made_this_goal], ['yes', 'Da, 30 pe săptămână', true]);
+  assert.ok(v.decisions.find(d => d.about === 'way' && d.what === '4 weeks local'), 'the way picked is there too');
+  const fromLog = (await api('/decisions')).decisions.length;
+  assert.ok(v.decisions.length <= fromLog && v.decisions.length >= 3, 'the same log the API reads');
 });

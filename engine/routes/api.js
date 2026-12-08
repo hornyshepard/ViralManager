@@ -277,8 +277,8 @@ apiRouter.post('/api/v1/days', wrap((req, res) => {
 
 // The transparency view of a goal (lib/goal-view.js, phase 5): the same answer as the page Core → Test file → the goal.
 apiRouter.get('/api/v1/goals', (req, res) => ok(res, { goals: goalView.list() }));
-apiRouter.get('/api/v1/goals/:id', wrap((req, res) => {
-  const v = goalView.view(req.params.id);
+apiRouter.get('/api/v1/goals/:id', wrap(async (req, res) => {
+  const v = await goalView.view(req.params.id);
   if (!v) return res.status(404).json({ ok: false, error: `No goal ${String(req.params.id).slice(0, 20)} in this brand. List them with GET /api/v1/goals, or ask for "main".` });
   ok(res, v);
 }));

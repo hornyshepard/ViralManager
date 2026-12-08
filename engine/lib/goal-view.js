@@ -7,11 +7,11 @@
 //   decisions  the yes and the vetoes, with the person's words
 //   next       the one next step
 //   why        one plain sentence: where the latest number came from
-// Read-only: it writes nothing and pays for nothing.
+// Pays for nothing. It writes only what forPiece settles: numbers already typed on Numbers become their checkpoint's.
 //
 // Three parts are read through one function each (`sources`), because other parts of phase 5 are making them one thing:
-// the "next" rule, the decision log, and the measurement per piece. Today they read what exists; later each is swapped
-// for the new one by replacing its function here, and the page, the API and the MCP follow.
+// the "next" rule, the decision log, and the measurement per piece. Each is swapped for the new one by replacing its
+// function here, and the page, the API and the MCP follow. The next step is the brand's one rule (lib/next.js).
 import { one, all } from './db.js';
 import { B } from './brand-context.js';
 import * as goals from './goals.js';
@@ -19,8 +19,10 @@ import { METRICS } from './goal-metrics.js';
 import * as pieces from './pieces.js';
 import * as stages from './stages.js';
 import * as spend from './spend.js';
-import * as measure from './measure.js';
+import { brandNext } from './next.js';
 import { forProduction } from './checkpoints.js';
+import * as postCheckpoints from './post-checkpoints.js';
+import { listDecisions } from './decisions.js';
 import { NUMBERS } from './posted.js';
 
 const round = (n, d = 2) => (n === null || n === undefined ? null : Math.round(Number(n) * 10 ** d) / 10 ** d);
@@ -92,21 +94,55 @@ function decisionsToday(g, goalPieces) {
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
-// The next step, today: the first stage of the test file not yet approved (lib/stages.js overview, what vetto_test_file
-// answers); with every stage done, the first measurement that did not come back this week (lib/measure.js, worst first);
-// then the goal's own number when none came in yet.
-function nextToday(g, latest) {
-  const o = stages.overview();
-  if (o.next) return { what: `${o.next.label}: ${o.next.status === 'empty' ? 'write it in the chat' : o.next.status === 'proposed' ? 'approve or veto it' : 'write a new version'}.`,
-    where: `/core/test?open=${o.next.stage}#s-${o.next.stage}`, from: 'the test file' };
-  const w = safe(() => measure.week(), null);
-  if (w?.first) return { what: `${w.first.label}: ${w.first.line}`, where: w.first.href, from: 'what came back this week' };
-  if (latest.value === null) return { what: `Type the first number of ${g.label}.`, where: g.metric === 'custom' ? '/signal' : '/downloads', from: 'the goal' };
-  return null;
+// The next step: the brand's one rule (lib/next.js brandNext, phase 5 part 2), the same step Now, Start, the test file,
+// vetto_test_file and vetto_insights name. what is the step, why its one sentence, where the page, tool the MCP's tool.
+async function nextNow() {
+  const s = await brandNext();
+  return { what: s.label, why: s.why, where: s.href, link: s.link, tool: s.tool, by: s.by, branch: s.branch };
+}
+
+// The numbers of a piece, from the one reader per piece (lib/post-checkpoints.js forPiece, phase 5 part 4): every post
+// has its 24 h, 48 h and 7 days checkpoints, whether it was pulled from TikTok, posted by hand or on Instagram, each with
+// its state (upcoming, due, waiting, taken, missed). The latest numbers stay the newest snapshot in Numbers; with none,
+// the newest taken checkpoint. forPiece first fills a checkpoint from numbers already typed on Numbers (settle).
+const CP_NUMBERS = ['views', 'likes', 'comments', 'shares', 'saves'];
+function numbersNow(piece) {
+  const old = numbersToday(piece);
+  let m = null;
+  try { m = postCheckpoints.forPiece(piece.id); } catch { m = null; }
+  const checkpoints = (m?.posts || []).flatMap(x => x.checkpoints.map(c => ({ post: x.key, channel: x.channel, mark: c.mark, label: c.label,
+    state: c.state, due_at: c.due_at, closes_at: c.closes_at, source: c.source || null, taken_at: c.taken_at || null, late: Boolean(c.late),
+    ...Object.fromEntries(CP_NUMBERS.map(k => [k, c.numbers?.[k] ?? null])),
+    usual_views: c.median_views ?? null, against_usual: c.ratio === null || c.ratio === undefined ? null : round(c.ratio) })));
+  let { latest, at, from } = old;
+  const taken = checkpoints.filter(c => c.state === 'taken' && CP_NUMBERS.some(k => c[k] !== null)).sort((a, b) => String(a.taken_at).localeCompare(String(b.taken_at)));
+  if (!latest && taken.length) {
+    const t = taken[taken.length - 1];
+    latest = Object.fromEntries(CP_NUMBERS.filter(k => t[k] !== null).map(k => [k, t[k]]));
+    at = t.taken_at;
+    from = t.source === 'tiktok' ? `pulled from TikTok at the ${t.label} checkpoint` : `typed at the ${t.label} checkpoint`;
+  }
+  return { measured: Boolean(latest), latest: latest || null, at: at || null, from: from || null, checkpoints,
+    next: m?.next || null, says: m?.says || null };
+}
+
+// The decisions, from the one decision log (lib/decisions.js listDecisions, phase 5 part 3): every yes, no, edit and
+// skip of the brand, with the words, who and where. A piece's decision shows only for this goal's pieces.
+const VERDICT_OF = { yes: 'yes', no: 'veto', skip: 'not needed', edit: 'edit' };
+function decisionsNow(g, goalPieces) {
+  const mine = new Set(goalPieces.map(p => String(p.id)));
+  // the version of the goals stage that made this goal: its yes is marked "made this goal"
+  const made = g.stage_version ? String(one(`SELECT id FROM brand_stages WHERE brand_id = ? AND stage = 'goals' AND version = ?`, B(), g.stage_version)?.id ?? '') || null : null;
+  return listDecisions({ limit: 200 }).filter(d => d.about !== 'piece' || d.subject?.type !== 'piece' || mine.has(String(d.subject.id)))
+    .map(d => ({ at: d.at, about: d.about, what: d.what, ...(d.subject?.type === 'piece' ? { piece: d.subject.id } : {}),
+      verdict: VERDICT_OF[d.verdict] || d.verdict, words: d.words || d.reason || null, by: d.who?.name || null, said_in: d.said_in || null,
+      ...(d.undone_at ? { undone_at: d.undone_at } : {}),
+      ...((d.about === 'goal' && String(d.subject?.id) === String(g.id)) || (made && d.subject?.type === 'brand_stage' && String(d.subject.id) === made) ? { made_this_goal: true } : {}) }));
 }
 
 // The swap points. Each takes the same arguments and gives the same shape; replace one to change the view everywhere.
-export const sources = { numbers: numbersToday, decisions: decisionsToday, next: nextToday };
+// Since phase 5 closed, all three read the one thing: the one rule, the one log, the one reader per piece.
+export const sources = { numbers: numbersNow, decisions: decisionsNow, next: nextNow };
 
 // ---------------------------------------------------------------- the latest number and where it came from
 // { value, at, from, by, days } for the goal, read the way lib/goals.js progress reads it.
@@ -152,7 +188,11 @@ export function why(g, latest, goalPieces) {
   const before = goalPieces.filter(p => p.posts.some(x => dayOf(x.posted_at) <= cutoff));
   if (!before.length) return `${head}${base}; no piece of this goal was posted before it, so it does not come from Vetto's pieces.`;
   const best = before.filter(p => p.numbers?.latest?.views).sort((a, b) => b.numbers.latest.views - a.numbers.latest.views)[0];
-  const top = best ? `, the most viewed ${best.code} with ${nf(best.numbers.latest.views)} views` : ', none of them measured yet';
+  // none measured: when the first numbers are due (the earliest open checkpoint of these pieces)
+  const soon = before.flatMap(p => (p.numbers?.checkpoints || []).filter(c => c.state === 'due' || c.state === 'upcoming').map(c => ({ ...c, code: p.code })))
+    .sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)))[0];
+  const first = soon ? ` (the first numbers, the ${soon.label} checkpoint of ${soon.code}, ${soon.state === 'due' ? 'are due now' : `are due ${short(dayOf(soon.due_at))}`})` : '';
+  const top = best ? `, the most viewed ${best.code} with ${nf(best.numbers.latest.views)} views` : `, none of them measured yet${first}`;
   return `${head}${base}; before it ${plural(before.length, 'piece was', 'pieces were')} posted${top}, and Vetto does not tie the number to one of them.`;
 }
 
@@ -173,8 +213,8 @@ const pieceOut = p => ({ id: p.id, code: p.code, kind: p.kind, made_in: p.made_i
   state: p.state, state_label: p.state_label, cost_usd: p.cost_usd, post: p.post,
   posts: p.posts.map(x => ({ channel: x.channel, account: x.account, url: x.url, posted_at: x.posted_at, source: x.source })), numbers: p.numbers });
 
-// One goal of the brand, or the main goal with id "main". null when there is no such goal.
-export function view(id, { now = new Date() } = {}) {
+// One goal of the brand, or the main goal with id "main". null when there is no such goal. Async: the next step is.
+export async function view(id, { now = new Date() } = {}) {
   const g = String(id) === 'main' ? goals.main() : goals.get(id);
   if (!g) return null;
   const progress = goals.progress(g, { now });
@@ -190,7 +230,7 @@ export function view(id, { now = new Date() } = {}) {
     pieces_rule: PIECES_RULE,
     money: moneyOf(goalPieces),
     decisions: sources.decisions(g, goalPieces),
-    next: sources.next(g, latest),
+    next: await sources.next(g, latest),
   };
 }
 
