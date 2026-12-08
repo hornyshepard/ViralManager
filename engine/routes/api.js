@@ -61,6 +61,10 @@
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
 // The step log (lib/steps.js, 4 Dec 2026): what was done in the brand, from the app and through this API.
 //   GET  /api/v1/steps                    the work, newest first: one Claude conversation's calls together (?limit, ?conversation, ?source)
+// The decision log (lib/decisions.js, phase 5 part 3, 8 Dec 2026): every yes and veto a person gave, in one place.
+//   GET  /api/v1/decisions                newest first (?about=stage,piece,spend,way,goal,proposal,finding,warning, ?since,
+//                                         ?until, ?verdict=yes,no,edit,skip, ?subject_type, ?subject_id, ?limit): who, what
+//                                         it was about, their words, the reason, where it was said, when, the request id
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/questions/proposal       { answers }: the goal, caps and ways of working Vetto proposes, each with why (free)
 //   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way? }: the brand, its onboarding,
@@ -94,6 +98,7 @@ import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
 import * as goals from '../lib/goals.js';
 import * as steps from '../lib/steps.js';
+import * as decisions from '../lib/decisions.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import { config } from '../lib/config.js';
@@ -275,6 +280,9 @@ apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
     if (held) return ok(res, { needs_yes: true, estimate_usd: RECOMMEND_USD, why: held,
       says: `Vetto's recommendation is one Claude call, about $${RECOMMEND_USD.toFixed(2)}, counted under the brand's cap. Ask the person; on their yes, call again with confirm: true.` });
   }
+  // the person's yes to this paid call, given in the chat: the one decision log (lib/decisions.js)
+  if (b.confirm === true) decisions.record({ about: 'spend', kind: 'recommend', subject: { type: 'brand_stage', id: String(req.params.stage).slice(0, 40) }, verdict: 'yes',
+    what: `Vetto's recommendation for ${String(req.params.stage).slice(0, 40)}, about $${RECOMMEND_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
   const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
   ok(res, { ...r, vetto_says: says('stages') });
 }));
@@ -349,6 +357,14 @@ apiRouter.get('/api/v1/steps', wrap((req, res) => {
   ok(res, { work: steps.work(B(), { limit: q.limit, conversation: q.conversation ? String(q.conversation).slice(0, 120) : null, source }) });
 }));
 
+// ---------------------------------------------------------------- the decision log (lib/decisions.js): read only
+const listOf = v => (v === undefined || v === null || v === '' ? null : String(v).split(',').map(x => x.trim()).filter(Boolean));
+apiRouter.get('/api/v1/decisions', wrap((req, res) => {
+  const q = req.query || {};
+  ok(res, { decisions: decisions.listDecisions({ brand: B(), about: listOf(q.about), since: q.since ? String(q.since) : null, until: q.until ? String(q.until) : null,
+    verdict: listOf(q.verdict), subject: q.subject_type ? { type: String(q.subject_type), id: q.subject_id ?? null } : null, limit: q.limit }) });
+}));
+
 // ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)
 const scanOut = s => s && ({ ...s, found: scans.found(s) });
 apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
@@ -356,6 +372,9 @@ apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   const paid = b.paid === true;
   if (paid && !approverKey(req.member)) return res.status(403).json({ ok: false, error: 'Only the brand\'s owner, or an approver the owner named, turns on the paid part of a scan.' });
   if (paid) keys.guard(req.member.membership_id, PAID_SCAN_USD);
+  // the owner's yes to the paid part, given in the chat: the one decision log (lib/decisions.js)
+  if (paid) decisions.record({ about: 'spend', kind: 'paid_scan', subject: { type: 'scan', id: '' }, verdict: 'yes', what: `the paid part of a brand scan, about $${PAID_SCAN_USD.toFixed(2)}`,
+    words: b.words || null, userId: req.member.user_id });
   // the accounts given at the onboarding when none come here: a brand with only an Instagram is scanned from it (phase 3, PR E)
   const given = parsed('answers', {})?.have || {};
   const handles = b.handles || ((given.pick || []).includes('social') && given.accounts) || null;

@@ -29,6 +29,7 @@ import * as scanPrompt from './prompts/scan.js';
 // spend.js imports this file for the table: the cycle is safe, neither calls the other while loading
 import * as spend from './spend.js';
 import * as ledger from './ledger.js';
+import * as decisions from './decisions.js';
 
 const VENDOR = path.join(ROOT, 'vendor', 'rem');
 // REM reads these when its bundle loads: its analysis rules sit next to the bundle, and the responses it keeps for a
@@ -311,11 +312,15 @@ export function mark(scanId, brandId, { kind, key, mark: value = '', label = '',
   const was = one(`SELECT id, mark FROM brand_scan_marks WHERE brand_id = ? AND kind = ? AND key = ?${own} ORDER BY id DESC LIMIT 1`, ...where);
   if ((was?.mark || '') === v) return { kind, key: k, mark: v, changed: Number(s.marks_changed) || 0 };
   const what = String(label || k).replace(/\s+/g, ' ').trim().slice(0, 200);
+  let markId = null;
   tx(() => {
     run(`DELETE FROM brand_scan_marks WHERE brand_id = ? AND kind = ? AND key = ?${own}`, ...where);
-    if (v) run('INSERT INTO brand_scan_marks (brand_id, scan_id, kind, key, label, mark, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)', brand, s.id, kind, k, what, v, userId);
+    if (v) markId = Number(run('INSERT INTO brand_scan_marks (brand_id, scan_id, kind, key, label, mark, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)', brand, s.id, kind, k, what, v, userId).lastInsertRowid);
     run('UPDATE brand_scans SET marks_changed = COALESCE(marks_changed, 0) + 1 WHERE id = ? AND brand_id = ?', s.id, brand);
   });
+  // the one decision log (lib/decisions.js): the mark before is taken back, the new one is a yes or a veto
+  if (was?.mark) decisions.undo({ subjectType: `scan_${kind}`, subjectId: k }, { userId, brandId: brand });
+  if (markId) decisions.record({ ...decisions.markRow({ id: markId, kind, key: k, label: what, mark: v, user_id: userId }), at: null, brandId: brand });
   const subject = { type: 'scan_finding', id: `${kind}:${k}`.slice(0, 300) };
   ledger.record({ userId }, v ? { kind: 'decide', action: v === 'yes' ? 'keep' : 'veto', subject, payload: { what, kind, scan: s.id } }
     : { kind: 'decide', action: 'undo', subject, payload: { undid: was?.mark || '', what, kind, scan: s.id } });

@@ -19,6 +19,7 @@ import * as board from './board.js';
 import * as social from './social-accounts.js';
 import * as stages from './stages.js';
 import * as ledger from './ledger.js';
+import * as decisions from './decisions.js';
 import * as posted from './posted.js';
 import { detect } from './platforms.js';
 import { MARKS } from './checkpoints.js';
@@ -183,6 +184,11 @@ function record(uid, code, { from, to, words, reason, said_in, request, post }, 
   const id = ledger.record({ userId }, { kind: 'change', action: 'piece_state', subject: { type: 'piece', id: uid },
     payload: { code, from: from || null, to, words: words || null, reason: reason || null, said_in, request: request || null, ...(post ? { post } : {}) } });
   if (!id) throw bad('The change of state could not be written in the decision log, so nothing was changed. Try again.', 500);
+  // the person's yes (approved, their words) or no (a step back, their reason): the one decision log (lib/decisions.js)
+  if (to === 'approved' || (from && rank(to) < rank(from))) {
+    decisions.record({ about: 'piece', kind: 'piece_state', subject: { type: 'piece', id: uid }, what: `${code}: ${from || 'new'} → ${to}`,
+      verdict: to === 'approved' ? 'yes' : 'no', words: words || null, reason: reason || '', said_in, request, userId, origin: `learning_events:${id}` });
+  }
   return id;
 }
 

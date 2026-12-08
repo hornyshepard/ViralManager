@@ -15,6 +15,7 @@ import { getBrandContext, saveKitGroup } from './brand-kit-store.js';
 import { todayIn } from './market.js';
 import * as goals from './goals.js';
 import * as spend from './spend.js';
+import * as decisions from './decisions.js';
 
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 const picked = (a, k) => (a?.[k]?.pick || []);
@@ -191,6 +192,8 @@ export function confirm(brandId, a, { goal, caps, way, userId = null } = {}) {
     try {
       const hasMain = Boolean(goals.main(brandId));
       out.goal = goals.add({ ...goal, by: goal.until ?? goal.by }, { brandId, source: 'intake', userId, isMain: !hasMain });
+      const g = out.goal?.id ? one('SELECT * FROM goals WHERE id = ? AND brand_id = ?', out.goal.id, brandId) : null;
+      if (g) decisions.record({ ...decisions.goalRow(g), at: null, brandId });   // the one decision log (lib/decisions.js)
     } catch (e) { out.skipped.push(`goal: ${e.message}`); }
   }
   if (caps && typeof caps === 'object') {
@@ -199,13 +202,16 @@ export function confirm(brandId, a, { goal, caps, way, userId = null } = {}) {
     try {
       spend.setLimits(brandId, { ...(monthly !== undefined ? { cap: monthly } : {}), ...(ads !== undefined ? { adsCap: ads } : {}) });
       out.caps = { monthly_usd: spend.limits(brandId).cap, ads_usd: spend.adsCap(brandId) };
+      decisions.record({ about: 'spend', kind: 'caps', subject: { type: 'caps', id: brandId }, verdict: 'yes', userId, brandId,
+        what: `caps confirmed: ${out.caps.monthly_usd} USD a month, ${out.caps.ads_usd} USD for ads` });
     } catch (e) { out.skipped.push(`caps: ${e.message}`); }
   }
   if (way) {
     const p = proposal(a), w = p.ways.find(x => x.key === way);
     if (!w) out.skipped.push(`way: not one of ${p.ways.map(x => x.key).join(', ')}`);
     else {
-      const value = JSON.stringify({ key: w.key, label: w.label, why: w.why, by: userId, at: new Date().toISOString() });
+      const chosen = { key: w.key, label: w.label, why: w.why, by: userId, at: new Date().toISOString() }, value = JSON.stringify(chosen);
+      decisions.record({ ...decisions.wayRow(chosen), brandId });   // the one decision log (lib/decisions.js)
       run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'way', ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value`, brandId, value);
       out.way = { key: w.key, label: w.label };
     }

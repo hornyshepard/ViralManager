@@ -8,6 +8,7 @@
 import { db, one, all, run, tx } from './db.js';
 import { B } from './brand-context.js';
 import { modes } from './config.js';
+import * as decisions from './decisions.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS standing_yes (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), usd_per_day REAL NOT NULL,
@@ -43,7 +44,9 @@ export function give(usd, { userId = null, words = '', saidIn = 'page' } = {}, b
     run('UPDATE standing_yes SET ended_at = CURRENT_TIMESTAMP WHERE brand_id = ? AND ended_at IS NULL', brandId);
     const id = Number(run('INSERT INTO standing_yes (brand_id, usd_per_day, given_by, words, said_in) VALUES (?, ?, ?, ?, ?)',
       brandId, Math.round(n * 100) / 100, userId, String(words || '').trim().slice(0, 300) || null, saidIn).lastInsertRowid);
-    return one('SELECT * FROM standing_yes WHERE id = ? AND brand_id = ?', id, brandId);
+    const row = one('SELECT * FROM standing_yes WHERE id = ? AND brand_id = ?', id, brandId);
+    decisions.record({ ...decisions.standingRow(row), at: null, brandId });   // the one decision log (lib/decisions.js)
+    return row;
   });
 }
 

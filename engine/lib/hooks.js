@@ -13,6 +13,7 @@ import * as skills from './marketing-skills.js';
 import * as audience from './audience.js';
 import * as taste from './taste.js';
 import * as ledger from './ledger.js';
+import * as decisions from './decisions.js';
 import { hookMatrix } from './prompts/marketing.js';
 
 export const HOOKS_USD = 0.15;
@@ -83,7 +84,10 @@ export function choose(id, cell, verdict, userId = null) {
   const ref = m.id * 100 + c.segment * 10 + c.format, was = m.choices[cell];
   // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
   const subject = { type: 'hook_cell', id: ref }, kept = ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
-  const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `hook_choices:${ref}:keep:${kept}`, dedupeKey: `hook_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
+  const undoKeep = () => {
+    const e = ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `hook_choices:${ref}:keep:${kept}`, dedupeKey: `hook_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
+    decisions.undo({ subjectType: subject.type, subjectId: ref, verdict: 'yes' }, { userId, origin: e ? `learning_events:${e}` : null });
+  };
   if (was === verdict) {
     run('DELETE FROM hook_choices WHERE matrix_id = ? AND cell = ? AND brand_id = ?', m.id, cell, B());
     if (was === 'veto') taste.withdraw('hook', ref);
@@ -96,7 +100,9 @@ export function choose(id, cell, verdict, userId = null) {
   if (verdict === 'veto') taste.record({ kind: 'hook', refId: ref, verdict: 'no', userId, what: c.hear || c.read });
   else {
     if (was === 'veto') taste.withdraw('hook', ref);
-    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `hook_choices:${ref}:keep:${kept + 1}`, payload: { what: c.hear || c.read, verdict_label: 'keep', taste_kind: 'hook' } });
+    const e = ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `hook_choices:${ref}:keep:${kept + 1}`, payload: { what: c.hear || c.read, verdict_label: 'keep', taste_kind: 'hook' } });
+    // a keep is a yes: the one decision log (lib/decisions.js)
+    decisions.record({ about: 'proposal', kind: 'hook', subject, what: c.hear || c.read, verdict: 'yes', userId, origin: e ? `learning_events:${e}` : null });
   }
   return true;
 }
