@@ -87,6 +87,8 @@
 //                                         it was about, their words, the reason, where it was said, when, the request id
 //   GET  /api/v1/questions                the onboarding questions, their options and what may be written
 //   POST /api/v1/questions/proposal       { answers }: the goal, caps and ways of working Vetto proposes, each with why (free)
+//   POST /api/v1/decisions/confirm        { about: goal|caps|way, words, said_by? }: a yes, in the person's words, to the brand's current
+//                                         goal, caps or way, in the decision log; no value changes
 //   POST /api/v1/brands                   { name, answers, website?, accounts?, goal?, caps?, way?, words? }: the brand, its
 //                                         onboarding, its own key; the kit filled where empty, the confirmed goal, caps and
 //                                         way, each a decision with the person's words (words: required with any of them)
@@ -425,6 +427,14 @@ apiRouter.get('/api/v1/decisions', wrap((req, res) => {
   const q = req.query || {};
   ok(res, { decisions: decisions.listDecisions({ brand: B(), about: listOf(q.about), since: q.since ? String(q.since) : null, until: q.until ? String(q.until) : null,
     verdict: listOf(q.verdict), subject: q.subject_type ? { type: String(q.subject_type), id: q.subject_id ?? null } : null, limit: q.limit }) });
+}));
+
+// A yes, in the person's words, to the brand's current goal, caps or way: one row in the log, no value changed.
+// { about: "goal"|"caps"|"way", words, said_by?: "person" }. An agent passing on a person's own words says said_by "person".
+apiRouter.post('/api/v1/decisions/confirm', wrap(async (req, res) => {
+  const intake = await import('../lib/intake.js');
+  const b = req.body || {};
+  ok(res, intake.confirmCurrent(B(), { about: b.about, words: b.words, said_by: b.said_by, said_in: saidIn(req), userId: req.member.user_id }));
 }));
 
 // ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)

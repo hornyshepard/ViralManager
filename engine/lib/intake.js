@@ -225,5 +225,35 @@ export function confirm(brandId, a, { goal, caps, way, words = null, said_in = n
   }
   return out;
 }
+// A yes, in the person's words, to what a brand already has: its current main goal, its caps or its way (confirm above does
+// it only when they are set, at creation). It changes no value: it records one yes in the one decision log, with the
+// values as they stand now, the quoted words, and who wrote it (a person on the page; an agent with a key from the API or
+// the chat, whose words are a person's only when said_by is 'person'). about: goal, caps or way.
+export function confirmCurrent(brandId, { about, words = null, said_in = null, said_by = null, userId = null } = {}) {
+  const fail = (m, status = 400) => { throw Object.assign(new Error(m), { status }); };
+  if (!['goal', 'caps', 'way'].includes(about)) fail('about: goal, caps or way.');
+  const quoted = wordsFor(words, about);
+  if (!quoted) fail('words: what the person said when they confirmed it, quoted. A yes needs their words.');
+  if (said_by !== undefined && said_by !== null && !['person', 'agent'].includes(said_by)) fail('said_by: person or agent.');
+  const base = { words: quoted, userId, brandId, ...(said_in ? { said_in } : {}), ...(said_by ? { wordsBy: said_by } : {}), origin: null, at: null };
+  let row, value;
+  if (about === 'goal') {
+    const g = goals.main(brandId);
+    if (!g) fail('This brand has no main goal to confirm.', 404);
+    const r = one('SELECT * FROM goals WHERE id = ? AND brand_id = ?', g.id, brandId);
+    row = { ...decisions.goalRow(r), kind: 'confirmed', ...base };
+    value = { goal: g.name, target: g.target, until: g.until };
+  } else if (about === 'caps') {
+    value = { monthly_usd: spend.limits(brandId).cap, ads_usd: spend.adsCap(brandId) };
+    row = { ...decisions.capsRow({ brandId, ...value, how: 'confirmed' }), ...base };
+  } else {
+    const w = wayOf(brandId);
+    if (!w?.key) fail('This brand has no way of working picked yet.', 404);
+    row = { ...decisions.wayRow(w), kind: 'way_confirmed', ...base };
+    value = { key: w.key, label: w.label };
+  }
+  const id = decisions.record(row);
+  return { about, confirmed: value, decision_id: id, words: quoted };
+}
 // The way of working the brand picked, or null.
 export const wayOf = brandId => parse(one(`SELECT value FROM brand_settings WHERE brand_id = ? AND key = 'way'`, brandId)?.value, null);

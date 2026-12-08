@@ -98,3 +98,31 @@ test('4. a confirmed goal counts the Goals stage as decided on the test file', a
   assert.match(text, /<b>1 of 8<\/b><span>stages approved/, 'the decided Goals stage counts as approved');
   assert.doesNotMatch(text, /<b>Goals<\/b><span>first stage not approved/);
 });
+
+test('5. a yes to the brand\'s current goal, caps and way, in the person\'s words, through the one decision log', async () => {
+  run(`INSERT OR REPLACE INTO brand_settings (brand_id, key, value) VALUES (1, 'way', ?)`, JSON.stringify({ key: 'local', label: '4 weeks local', why: 'x' }));
+  const before = (await goalView.view('main')).goal.target;
+  const noWords = await api('/decisions/confirm', { method: 'POST', body: { about: 'goal' } });
+  assert.equal(noWords.status, 400);
+  assert.equal((await api('/decisions/confirm', { method: 'POST', body: { about: 'sale', words: 'x' } })).status, 400);
+  for (const about of ['goal', 'caps', 'way']) {
+    const r = await api('/decisions/confirm', { method: 'POST', body: { about, words: `Da, ${about} e bun`, said_by: 'person' } });
+    assert.equal(r.status, 200, r.error);
+    assert.ok(r.decision_id);
+  }
+  const log = (await api('/decisions')).decisions.filter(d => /^Da, (goal|caps|way) e bun$/.test(d.words || ''));
+  assert.deepEqual(log.map(d => d.about).sort(), ['goal', 'spend', 'way']);
+  for (const d of log) { assert.equal(d.verdict, 'yes'); assert.equal(d.written_by, 'agent'); assert.equal(d.words_by, 'person'); assert.equal(d.words_note, null); }
+  assert.match(log.find(d => d.about === 'spend').what, /caps confirmed: .* USD a month/);
+  assert.match(log.find(d => d.about === 'way').what, /4 weeks local/);
+  // an agent's own words are said not to be a person's
+  const own = await api('/decisions/confirm', { method: 'POST', body: { about: 'goal', words: 'checked by the proof checker' } });
+  assert.equal(own.status, 200);
+  assert.match((await api('/decisions')).decisions.find(d => d.words === 'checked by the proof checker').words_note, /^words: not a person's/);
+  // the goal view shows them, and no value changed
+  const inView = (await goalView.view('main')).decisions.filter(d => /^Da, goal e bun$/.test(d.words || ''));
+  assert.equal(inView.length, 1);
+  assert.equal((await goalView.view('main')).goal.target, before);
+  const mcp = fs.readFileSync(new URL('../../tools/vetto-mcp/server.mjs', import.meta.url), 'utf8');
+  assert.match(mcp, /name: 'vetto_confirm'/);
+});
