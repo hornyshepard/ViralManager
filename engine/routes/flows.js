@@ -143,7 +143,13 @@ const talkBody = (req, t) => {
       ${r.have?.length ? html`<div class="tk-line"><b>What I already know</b><ul class="tk-have">${r.have.map(h => html`<li>${h.text} <small>${h.source}</small></li>`)}</ul></div>`
         : html`<p class="tk-line"><b>What I already know</b> Nothing about this yet.</p>`}
       ${r.missing?.length ? html`<p class="tk-line"><b>Still missing</b> ${r.missing.join(', ')}</p>` : ''}
-      ${r.note ? html`<p class="tk-note">${r.note}</p>` : ''}
+      ${r.note ? html`<p class="tk-note">${r.note}${r.kit?.href ? html` <a href="${r.kit.href}">Fill in the brand kit</a>` : ''}</p>` : ''}
+      ${r.research ? html`<section class="tk-way" aria-label="The research stage">
+        <h2>The research stage</h2>
+        <ul class="tk-have">${r.research.directions.map(d => html`<li><b>${d.label}</b>: ${d.looks}</li>`)}</ul>
+        <p>${r.research.next}</p>
+        <p><a class="button primary" href="${r.research.href}">Open the research stage</a></p>
+      </section>` : ''}
       ${r.options?.length ? html`<ul class="tk-options" aria-label="Answers">${r.options.map(o => html`<li>${sayForm(t, o, o)}</li>`)}</ul>` : ''}
       ${r.ways?.length ? html`<ul class="tk-ways" aria-label="Ways of working">${r.ways.map((w, i) => html`<li class="tk-way">
         <h2>${w.name}${i === 0 ? html` <span class="fl-chip tint">Recommended</span>` : ''}</h2>

@@ -128,3 +128,69 @@ test('after three questions Vetto stops asking and recommends, saying what it as
   assert.equal(t.reply.kind, 'ways');
   assert.match(t.reply.say, /I assumed videos/);
 });
+
+// A research ask (toqi on staging, 8 Dec 2026: "analyse our product, market, culture of our market and ICPs." got
+// "What should Vetto make: videos, carousels, statics or character clips?"). It is the research stage of the test file.
+test('a research ask by plain words: what Vetto will look at, what it has, the research stage; never "what to make"', async () => {
+  const n = flows.list().length;
+  const t = await talk.say(null, 'analyse our product, market, culture of our market and ICPs.');
+  assert.equal(t.reply.kind, 'research');
+  assert.equal(t.reply.by, 'words');
+  assert.equal(t.status, 'talking');
+  assert.equal(t.reply.note, undefined, 'no note without a reason');
+  assert.deepEqual(t.reply.research.directions.map(d => d.key), ['market_brand', 'culture_audience']);
+  assert.deepEqual(t.reply.research.in_claude.skills, ['research-market-brand', 'research-culture-audience']);
+  assert.equal(t.reply.research.href, '/core/test?open=research');
+  assert.equal(t.reply.understood, 'You want research on the market and the brand, and on the culture and the audience.');
+  assert.match(t.reply.say, /research, the first stage of the brand's test file/);
+  assert.match(t.reply.say, /competitors/);
+  assert.match(t.reply.say, /segments/);
+  assert.equal(t.reply.question, null);
+  assert.deepEqual(t.reply.options, []);
+  assert.deepEqual(t.reply.ways, []);
+  assert.doesNotMatch(JSON.stringify(t.reply), /What should Vetto make|carousels, statics/);
+  assert.equal(t.reply.have[0].source, 'Test file', 'what Vetto has of the research stage, first');
+  assert.match(t.reply.have[0].text, /research stage/);
+  assert.equal(flows.list().length, n, 'no plan');
+
+  // Romanian, one direction each
+  assert.deepEqual((await talk.say(null, 'analizează piața și concurenții')).reply.research.directions.map(d => d.key), ['market_brand']);
+  assert.deepEqual((await talk.say(null, 'cercetare: cine e publicul nostru?')).reply.research.directions.map(d => d.key), ['culture_audience']);
+
+  // the page: the research stage, linked; no "what to make"
+  const page = await fetch(`${base}/flows/talk/${t.id}`, { headers: { cookie } }).then(r => r.text());
+  assert.match(page, /The research stage/);
+  assert.match(page, /href="\/core\/test\?open=research"/);
+  assert.match(page, /Open the research stage/);
+  assert.doesNotMatch(page, /What should Vetto make/);
+
+  // after it, pieces named are a plan of pieces again
+  const next = await talk.say(t.id, 'ok, now 3 carousels');
+  assert.equal(next.reply.kind, 'ways');
+});
+
+test('a research ask from the API (and so the MCP): the same answer, the stage link, what to call next', async () => {
+  const j = await api('/talks', { text: 'analyse our product, market, culture of our market and ICPs.' });
+  assert.equal(j.ok, true);
+  assert.equal(j.talk.kind, 'research');
+  assert.equal(j.talk.research.href, '/core/test?open=research');
+  assert.deepEqual(j.talk.research.directions.map(d => d.key), ['market_brand', 'culture_audience']);
+  assert.equal(j.talk.question, null);
+  assert.equal(j.talk.kit, null);
+  assert.match(j.vetto_says, /research\.href/);
+  assert.match(j.vetto_says, /vetto_method \{ stage: "research" \}/);
+  assert.match(j.vetto_says, /research-market-brand and research-culture-audience/);
+  assert.doesNotMatch(j.vetto_says, /Ask the person Vetto's question/);
+  const lib = talk.view(await talk.say(null, 'analyse our product, market, culture of our market and ICPs.'));
+  assert.deepEqual({ ...j.talk, id: 0, messages: [] }, { ...lib, id: 0, messages: [] }, 'page, API and MCP read the same turn');
+});
+
+test('a make ask still works as before: pieces named, no research', async () => {
+  for (const ask of ['3 videos about our competitors', '2 carousels for our audience', 'posts about our product']) {
+    const t = await talk.say(null, ask);
+    assert.equal(t.reply.kind, 'ways', ask);
+    assert.equal(t.reply.research, undefined, ask);
+  }
+  assert.equal((await talk.say(null, 'make me a logo')).reply.kind, 'cannot');
+  assert.equal((await talk.say(null, 'something nice for friday')).reply.kind, 'ask');
+});

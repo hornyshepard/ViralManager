@@ -90,6 +90,8 @@ const NOT_MADE = [
   ['merch', /merch|t-?shirt|tricou|hoodie|\bmugs?\b/],
   ['packaging', /packag|ambalaj/],
 ];
+// The format the words name themselves (videos, carousels…), not one read from "posts" or "a campaign".
+export const namedFormat = text => FORMAT_WORDS.find(([, re]) => re.test(String(text || '').toLowerCase()))?.[0] || null;
 export const FORMAT_LABELS = { make_video: 'Videos', make_carousel: 'Carousels', make_static: 'Statics', make_character: 'Character clips' };
 
 // A format the person picked (the buttons under Vetto's question) wins over the words.

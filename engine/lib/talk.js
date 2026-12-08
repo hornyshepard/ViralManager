@@ -11,6 +11,12 @@
 // Two ways to think: Claude (one small call each turn, under the brand's cap, when Vetto has a key) or plain words (no
 // model, free: the format words of lib/flows.js and two fixed ways). The answer says which ("by"). The same talk runs
 // from the page (/flows/talk/:id) and from the API and the MCP (POST /api/v1/talks, vetto_talk, vetto_pick_way).
+// A research ask ("analyse our product, market, culture of our market and ICPs", toqi on staging, 8 Dec 2026) is not a
+// plan of posts: it is the research stage of the brand's test file (lib/stages.js), in its two directions (the skills
+// research-market-brand and research-culture-audience). Vetto says what it will look at, what it already has, and
+// points there (kind "research"); it never asks which pieces to make for it.
+// When the brand kit lacks what a Claude prompt needs (lib/brand-kit.js promptMissing), Vetto says which fields in plain
+// words, with where to fill them, and answers by plain words: never the raw error.
 import { db, one, run, json } from './db.js';
 import { B } from './brand-context.js';
 import { modes } from './config.js';
@@ -20,6 +26,9 @@ import * as intake from './intake.js';
 import * as flows from './flows.js';
 import { ask as claude } from './claude/client.js';
 import * as decisions from './decisions.js';
+import * as stages from './stages.js';
+import { brandCtx } from './brand-kit-store.js';
+import { promptMissing } from './brand-kit.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS talks (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), user_id INTEGER,
@@ -31,8 +40,8 @@ export const TURNS_MAX = 12;        // messages from the person in one talk
 export const QUESTIONS_MAX = 3;     // after three questions Vetto recommends, saying what it assumed
 export const STEPS_MAX = 16;
 export const TALK_USD = 0.03;       // one turn with Claude: a short prompt, a short answer (about; the log has the exact)
-const KINDS = ['ask', 'cannot', 'ways'];
-const STATUS = { ask: 'talking', cannot: 'talking', ways: 'ready' };
+const KINDS = ['ask', 'cannot', 'ways', 'research'];
+const STATUS = { ask: 'talking', cannot: 'talking', ways: 'ready', research: 'talking' };
 
 const clip = (v, n) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const arr = v => (Array.isArray(v) ? v : []);
@@ -84,15 +93,77 @@ export function wayOut(w, i, count) {
     picks: steps.filter(k => flows.kindOf(k).pick).length, usd: r2(usd) };
 }
 
+// ---------------------------------------------------------------- a research ask
+// Research is the first stage of the test file, in two directions. Read by plain words, English and Romanian. A verb
+// ("analyse", "research", "cercetează") makes an ask research anywhere in the talk; a topic alone ("our market", "the
+// competitors", "ICPs") only in the first ask, and only when it names no pieces and nothing Vetto does not make.
+// A format named in the words ("3 videos about our competitors") is a plan of pieces, not research.
+const RESEARCH_VERBS = /analy[sz]|research|\bstudy\b|\baudit|investigat|deep ?dive|analiz|cerceta|cercetez|studi[ae]z|studiu/;
+const RESEARCH_TOPICS = /\bmarkets?\b|competit|cultur|audien|\bicps?\b|ideal customer|segment|positioning|pia[țţt][aăe]|concuren|publicul|poziționare|pozitionare/;
+const MARKET_BRAND = /\bmarkets?\b|competit|rival|pric|positioning|\bproducts?\b|\bbrand\b|\bniche|demand|\bads\b|pia[țţt][aăe]|concuren|produs|pre[țţt]|poziționare|pozitionare|ni[șş][aă]|nisa/;
+const CULTURE_AUDIENCE = /cultur|audien|\bicps?\b|ideal customer|segment|persona|customers?|\busers?\b|who buys|\bpeople\b|publicul|clien[tț]i|avatar|consumator/;
+export const DIRECTIONS = {
+  market_brand: { label: 'Market and brand', about: 'the market and the brand', skill: 'research-market-brand',
+    looks: 'how the brand gets customers, its competitors (their prices, messages and longest-running ads), what people say about the category, and the openings nobody covers' },
+  culture_audience: { label: 'Culture and audience', about: 'the culture and the audience', skill: 'research-culture-audience',
+    looks: 'who the people are, read from their own posts, comments and reviews: the segments, what they care about, how they talk and what makes them laugh' },
+};
+export const RESEARCH_HREF = '/core/test?open=research';
+export const RECOMMEND_USD = 0.15;   // Vetto writing the stage itself (routes/api.js, POST /api/v1/stages/:stage/recommend)
+// Which directions an ask names: market and brand, culture and audience, or both (also when it names neither).
+export function researchOf(messages) {
+  const said = saidOf(messages).toLowerCase(), first = String(messages.find(m => m.who === 'person')?.text || '').toLowerCase();
+  if (flows.namedFormat(said)) return null;
+  const read = flows.readAsk(first);
+  if (!RESEARCH_VERBS.test(said) && !(RESEARCH_TOPICS.test(first) && !read.format && !read.notMade)) return null;
+  const mb = MARKET_BRAND.test(said), ca = CULTURE_AUDIENCE.test(said);
+  return Object.keys(DIRECTIONS).filter(d => (d === 'market_brand' ? mb : ca) || (!mb && !ca));
+}
+const andList = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const STAGE_WORD = { proposed: 'proposed, waiting for the team\'s word', approved: 'approved', vetoed: 'vetoed', skipped: 'marked not needed' };
+// The answer to a research ask, the same from the words and from Claude (whose understood and say it keeps, if any).
+function researchReply(directions, k, have, { understood = '', say = '' } = {}) {
+  const dirs = directions.filter(d => DIRECTIONS[d]);
+  const ds = (dirs.length ? dirs : Object.keys(DIRECTIONS)).map(d => ({ key: d, ...DIRECTIONS[d] }));
+  const latest = (() => { try { return stages.latest('research'); } catch { return null; } })();
+  const stageLine = latest
+    ? { text: clip(`The research stage has version ${latest.version}, ${STAGE_WORD[latest.status] || latest.status}${latest.summary ? `: ${latest.summary}` : ''}`, 220), source: 'Test file' }
+    : { text: 'The research stage of the test file is still empty.', source: 'Test file' };
+  const start = latest?.status === 'approved'
+    ? 'Read the approved research there. For a new version, ask Claude with the Vetto tools to research the brand again.'
+    : `To start it, ask Claude with the Vetto tools to research the brand: it follows Vetto's method for this stage and saves its findings there, each with its source, for your yes or veto. In Claude, Vetto can also write a first version itself (about $${RECOMMEND_USD.toFixed(2)}, only after your yes).`;
+  return { kind: 'research', understood: clip(understood, 300) || `You want research on ${ds.map(d => d.about).join(', and on ')}.`,
+    have: [stageLine, ...have].slice(0, 6), missing: [],
+    say: clip(say, 500) || `That is research, the first stage of the brand's test file, not a plan of posts. Vetto will look at ${ds.map(d => d.looks).join('; and at ')}. Every finding comes with its source.`,
+    question: null, options: [], ways: [],
+    research: { directions: ds.map(d => ({ key: d.key, label: d.label, looks: d.looks, skill: d.skill })), stage: latest ? { version: latest.version, status: latest.status } : null,
+      href: RESEARCH_HREF, next: start,
+      in_claude: { skills: ds.map(d => d.skill), tools: ['vetto_method', 'vetto_save_stage'], stage: 'research' },
+      vetto_writes: { tool: 'vetto_recommend', api: 'POST /api/v1/stages/research/recommend', usd: RECOMMEND_USD, needs_yes: true } } };
+}
+
+// ---------------------------------------------------------------- the brand kit, said plainly
+const KIT_WORDS = { 'core.name': 'name', 'words.category': 'category', 'market.country': 'country', 'market.currency': 'currency', 'market.language': 'language' };
+export const KIT_HREF = '/onboarding/brand?again=1';
+export const kitMissing = () => { try { return promptMissing(brandCtx()); } catch { return []; } };
+export function kitNote(miss) {
+  const words = miss.map(m => KIT_WORDS[m] || m.split('.').pop());
+  return { note: `Vetto's own reasoning needs the brand kit first: the brand's ${andList(words)} ${words.length === 1 ? 'is' : 'are'} not filled in yet. Until then Vetto reads by plain words.`,
+    kit: { missing: words, href: KIT_HREF } };
+}
+
 // ---------------------------------------------------------------- thinking by plain words (no model, free)
 const FORMAT_OPTIONS = Object.values(flows.FORMAT_LABELS);
 const CANNOT_QUESTION = 'Do you want posts about it instead: videos, carousels, statics or character clips?';
 function byWords(messages, k) {
   const said = saidOf(messages);
+  const have0 = [...(k.goal ? [{ text: k.goal, source: 'Goals' }] : []), ...k.cards.slice(0, 4).map(cardLine)];
+  const research = researchOf(messages);
+  if (research) return researchReply(research, k, have0);
   // after QUESTIONS_MAX questions Vetto stops asking: it recommends videos and says it assumed so (eval T40)
   const tired = questionsAsked(messages) >= QUESTIONS_MAX;
   const read = flows.readAsk(said), a = !read.format && !read.notMade && tired ? { ...read, format: 'make_video', assumed: true } : read;
-  const have = [...(k.goal ? [{ text: k.goal, source: 'Goals' }] : []), ...k.cards.slice(0, 4).map(cardLine)];
+  const have = have0;
   if (!a.format) {
     return a.notMade
       ? { kind: 'cannot', understood: `You want ${a.notMade}.`, have, missing: [],
@@ -117,13 +188,15 @@ function byWords(messages, k) {
 }
 
 // ---------------------------------------------------------------- thinking with Claude
+const stageNow = () => { try { const v = stages.latest('research'); return v ? `research stage: version ${v.version}, ${v.status}` : 'research stage: empty'; } catch { return 'research stage: unknown'; } };
 const catalogText = () => Object.entries(flows.CATALOG).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [costs ~${c.usd} USD${c.once ? '' : ' each'}]` : ''}`).join('\n');
 export function prompt(messages, k) {
   const talk = messages.map(m => `${m.who === 'person' ? 'PERSON' : 'VETTO'}: ${m.text}`).join('\n');
   const cards = k.cards.map(c => `[${c.id}] ${cardLine(c).text} (source: ${sourceOf(c)})`).join('\n') || '(no cards yet)';
   return `You are Vetto, talking with a person on the brand's Start page before anything is made. Your job in this turn:
 read what they ask, check what Vetto already knows, and either ask the ONE thing still missing, say plainly what Vetto
-does not make, or recommend 1 or 2 ways of working. You never draw or make anything in this turn.
+does not make, point a research ask to the research stage, or recommend 1 or 2 ways of working. You never draw or make
+anything in this turn.
 
 What Vetto already knows about the brand (never ask what this answers; cite the card ids you use):
 ${cards}
@@ -135,6 +208,8 @@ Plans made before: ${k.plans.join('; ') || 'none'}
 What Vetto makes, as steps of a plan (use only these keys, in the order they run):
 ${catalogText()}
 Vetto does not make logos, visual identities, websites, apps, merch or packaging.
+Research is not a plan of pieces: it is the first stage of the brand's test file (${stageNow()}), in two directions:
+market_brand (${DIRECTIONS.market_brand.looks}) and culture_audience (${DIRECTIONS.culture_audience.looks}).
 
 The conversation so far:
 ${talk}
@@ -146,13 +221,17 @@ Rules:
 - For something Vetto does not make (kind "cannot"): one short sentence naming only the thing they asked for (not the
   whole list), then ask whether they want pieces Vetto makes ABOUT that same thing (e.g. a logo: posts or a reel that
   show the brand's look). The question and 2 to 5 options are required. Never offer work unrelated to what they asked.
+- A research or analysis ask (the market, the product, competitors, prices, positioning, the culture, the audience,
+  ICPs, segments; in any language, e.g. "analizează piața"): kind "research", with "directions" naming what it asks
+  for (market_brand, culture_audience, or both). Say in plain words what Vetto will look at and what it already has.
+  Never ask which pieces to make for it, and no ways.
 - A way of working: a name, why it fits THIS brand (its goal, its cards), the steps (catalog keys, one start step first,
   pick_approve before post_queue), and how many pieces. The best way first. Two ways only when they really differ.
 - Speak to the person as "you", in the language they write in, short and plain, no marketing words. "understood" too:
   "You want …", never "They want …".
 
 Answer only JSON:
-{"kind":"ask|cannot|ways","understood":"what they want, one sentence","have":[{"text":"what Vetto knows that matters here","card":"card id or null"}],
+{"kind":"ask|cannot|research|ways","directions":["market_brand","culture_audience"],"understood":"what they want, one sentence","have":[{"text":"what Vetto knows that matters here","card":"card id or null"}],
 "missing":["what is still unknown"],"say":"what Vetto says, 1-2 sentences","question":"the one question, or null","options":["short answers"],
 "ways":[{"key":"short_key","name":"…","why":"…","count":3,"steps":["start_chat","…"]}]}`;
 }
@@ -167,6 +246,10 @@ function cleanClaude(raw, messages, k) {
   }).filter(h => h.text);
   const ways = kind === 'ways' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut(w, i, count)).filter(w => makes(w.steps).length) : [];
   if (kind === 'ways' && !ways.length) return null;
+  if (kind === 'research') {
+    const named = arr(raw.directions).map(String).filter(d => DIRECTIONS[d]);
+    return researchReply(named.length ? named : researchOf(messages) || Object.keys(DIRECTIONS), k, have, { understood: clip(raw.understood, 300).replace(/^(they|the (person|user|client)) wants?\b/i, 'You want'), say: raw.say });
+  }
   // a "cannot" or an ask is never a dead end (8 Dec 2026, staging: "make me a logo" got no question and no taps):
   // without its own question and taps, a "cannot" gets the plain one
   let question = kind === 'ways' ? null : clip(raw.question, 300) || null;
@@ -181,13 +264,24 @@ function cleanClaude(raw, messages, k) {
 export async function think(messages, { by = 'auto' } = {}) {
   const k = known(saidOf(messages));
   if (by !== 'words' && modes.claude === 'real') {
+    // an incomplete kit: Claude cannot be asked (lib/claude/client.js needKit); said in words, never as the raw error
+    const miss = kitMissing();
+    if (miss.length) return { ...byWords(messages, k), by: 'words', ...kitNote(miss) };
     try {
       const r = cleanClaude(await claude(prompt(messages, k), { task: 'talk', effort: 'low', maxTokens: 2000, timeoutMs: 90000 }), messages, k);
+      // a research ask the words see is never turned into "what should Vetto make?"
+      if (r?.kind === 'ask' && researchOf(messages)) return { ...byWords(messages, k), by: 'words' };
       if (r && !(r.kind === 'ask' && questionsAsked(messages) >= QUESTIONS_MAX)) return { ...r, by: 'claude' };
       if (r) return { ...byWords(messages, k), by: 'words', note: `After ${QUESTIONS_MAX} questions Vetto recommends instead of asking again.` };
       return { ...byWords(messages, k), by: 'words', note: 'Claude\'s answer could not be used, so Vetto read this by plain words.' };
     } catch (e) {
-      return { ...byWords(messages, k), by: 'words', note: `Vetto read this by plain words: ${clip(e.message, 200)}` };
+      if (e?.name === 'KitError') {
+        const m = kitMissing();
+        return { ...byWords(messages, k), by: 'words', ...(m.length ? kitNote(m)
+          : { note: 'Vetto\'s own reasoning needs a part of the brand kit that is not filled in yet. Until then Vetto reads by plain words.', kit: { missing: [], href: KIT_HREF } }) };
+      }
+      console.warn('talk: Claude failed, read by plain words:', e?.message);
+      return { ...byWords(messages, k), by: 'words', note: 'Vetto\'s own reasoning did not answer just now, so Vetto read this by plain words.' };
     }
   }
   return { ...byWords(messages, k), by: 'words' };
@@ -235,6 +329,7 @@ export function pick(id, key, { userId = null } = {}) {
 
 // What the API and the MCP answer: the talk in plain fields.
 export const view = t => t && { id: t.id, status: t.status, flow_id: t.flow_id || null, by: t.reply?.by || null, note: t.reply?.note || null,
+  kit: t.reply?.kit || null, research: t.reply?.research || null,
   kind: t.reply?.kind || null, understood: t.reply?.understood || '', have: t.reply?.have || [], missing: t.reply?.missing || [],
   says: t.reply?.say || '', question: t.reply?.question || null, options: t.reply?.options || [],
   ways: (t.reply?.ways || []).map(w => ({ key: w.key, name: w.name, why: w.why, pieces: w.count, steps: w.labels, stops_for_you: w.picks, usd: w.usd })),

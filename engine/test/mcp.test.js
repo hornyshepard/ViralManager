@@ -151,6 +151,12 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const picked = await t('vetto_pick_way', { talk: talked.talk.id, way: talked.talk.ways[0].key });
     assert.equal(picked.talk.status, 'made');
     assert.match(picked.flow.path, /^\/flows\/\d+$/);
+    // a research ask: the research stage, never "what to make" (toqi on staging, 8 Dec 2026)
+    const researched = await t('vetto_talk', { text: 'analyse our product, market, culture of our market and ICPs.' });
+    assert.equal(researched.talk.kind, 'research');
+    assert.equal(researched.talk.research.href, '/core/test?open=research');
+    assert.equal(researched.talk.question, null);
+    assert.match(researched.vetto_says, /vetto_method \{ stage: "research" \}/);
 
     // the test file: method, a version, the person's veto, Vetto's own version, the person's yes
     const method = await t('vetto_method', { stage: 'research' });
