@@ -120,6 +120,7 @@ def call():
 
 data = _gate.run(a, ROOT, est, f"{os.path.basename(a.source)} video {a.mode} {dur:.1f} s ({MODEL})", call)
 open(a.out, "wb").write(data)
+_gate.made(a, ROOT, a.out)   # the piece in Vetto: its file, generated
 entry = {"file": os.path.basename(a.out), "kind": f"video {a.mode}", "source": os.path.basename(a.source), "persona": a.persona,
          "provider": "cloudflare-workers-ai", "model": MODEL, "resolution": a.resolution, "refs": [os.path.basename(r) for r in refs],
          "instruction": instruction, "estimate_usd": round(est, 2), "output_sha256": hashlib.sha256(data).hexdigest(),

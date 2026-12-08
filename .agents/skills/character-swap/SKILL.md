@@ -21,6 +21,13 @@ Talk to the team in plain Romanian, say what happened and what it cost. The team
   brand's cap allows the estimate and stop if not; after it they write the cost into Vetto, a failed call that
   Cloudflare took at its estimate too (`scripts/_gate.py`, `tools/vetto-cost/vetto_cost.py`). No brand, no paid call.
   A Kling swap goes through `vetto-studio` (`studio.py swap --brand`), which does the same.
+- **Every output is saved into Vetto as part of a piece.** A swap belongs to a piece: usually the `vetto-studio`
+  job's (`studio.py new ... --brand`, its id is `piece` in the job's `job.json`), else one made with
+  `python3 tools/vetto-cost/vetto_piece.py new --brand SLUG --kind video|static --made-with character-swap --subject "..."`
+  (MCP: `vetto_new_piece`). Pass it to the scripts as `--piece pc_...` (or `VETTO_PIECE`): the call moves the piece to
+  *sent to generation*, the cost is written on the piece, and the output file is linked and the piece moves to
+  *generated* (`_gate.made`). The team's yes on the result: `vetto_piece_state` `approved` with their own words.
+  Without `--piece` the script prints `NOT SAVED IN VETTO` with the command that saves it: say it to the team.
 - **A real person is in the source.** The swap removes them, but it uses their performance. If it is not clear
   that the team may use the footage, say so in one line.
 - **Never work around a provider's safety filter** (blurring or masking the person so a model accepts the video).

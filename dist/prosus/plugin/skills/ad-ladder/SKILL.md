@@ -75,6 +75,14 @@ the rung's kit). Put the code on every batch item, brief and tracked link, so re
    (`vetto_make_link`) with the code in its name.
 9. **The team decides.** Show the plan (code, rung, hook, format, open facts), wait for a yes or a veto, record it
    (`vetto_decide` in Vetto). Nothing paid without the cost shown and a yes.
+10. **Save the batch in Vetto.** Each idea the team kept is a piece, *script written*, in one batch: the first with
+   `vetto_new_piece` (`subject` = the batch's name, `level` = TOFU for R0-R1, MOFU for R2-R3, BOFU for R4-R5, `batch_code`
+   = a short name for the run, `made_in: claude`, `made_with: ad-ladder`, `script` = the code on its first line, then
+   the brief's copy), the rest with `batch` = that code. `kind`: F02 carousel, F03 story, a video format (F04-F08,
+   F10, F11) video, the rest static. Without the MCP, the same with
+   `python3 <vetto-studio skill dir>/scripts/vetto_piece.py new --brand SLUG --kind static --made-with ad-ladder --subject "..." --batch-code CODE --level TOFU --script @brief.md --state script_written`.
+   Production (`vetto-studio --batch CODE`, `brand-design`) then moves those pieces on. No brand in Vetto, or no
+   way to reach it: say plainly that the batch is not saved in Vetto, and give that command.
 
 ## A batch plan looks like this
 

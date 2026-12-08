@@ -16,6 +16,7 @@ Settings, from the environment first, then from engine/.env of the main checkout
 
   vetto_cost.py check  --brand SLUG --usd 0.45 [--kind ads]
   vetto_cost.py record --brand SLUG --usd 0.45 --provider cloudflare --what "studio: JOB image (MODEL)" [--failed]
+                       [--piece pc_...]
   vetto_cost.py flush  send what waited in the pending file
 
 --kind ads asks the brand's ads cap instead of its generation cap. --failed: the call failed after the provider took it;
@@ -101,16 +102,35 @@ def _pend(row, why):
         f.write(json.dumps({**row, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "why": why}, ensure_ascii=False) + "\n")
 
 
-def record(brand, what, provider, usd, stage=None):
-    """After a paid call. Never raises: what Vetto did not take waits in the pending file for flush()."""
+def _send(row):
+    """One cost row to Vetto: on its piece (POST /pieces/:id/costs, phase 4 B) when it names one, else on the brand."""
+    if row.get("piece"):
+        try:
+            return _call(row["brand"], "POST", f"/pieces/{row['piece']}/costs",
+                         {k: row[k] for k in ("what", "provider", "usd") if k in row})
+        except CostError as e:
+            if "answered 404" not in str(e):
+                raise
+            # no such piece in this brand: the money still counts, on the brand, and says which piece it was for
+            row = {**row, "what": f"{row['what']} (piece {row['piece']} not found)"[:200]}
+    return _call(row["brand"], "POST", "/costs", {k: row[k] for k in ("what", "provider", "usd", "stage") if k in row})
+
+
+def record(brand, what, provider, usd, stage=None, piece=None):
+    """After a paid call. Never raises: what Vetto did not take waits in the pending file for flush().
+    piece: the piece (pc_...) the call was paid for (default VETTO_PIECE); its cost then shows on the piece and still
+    counts under the brand's cap, once."""
     row = {"brand": brand, "what": str(what)[:200], "provider": provider or "", "usd": round(float(usd), 4)}
     if stage:
         row["stage"] = stage
+    piece = piece or os.environ.get("VETTO_PIECE")
+    if piece:
+        row["piece"] = re.sub(r"[^\w-]", "", str(piece))[:40]
     if off():
         _pend(row, "VETTO_COST=off")
         return {"pending": True}
     try:
-        return _call(brand, "POST", "/costs", {k: v for k, v in row.items() if k != "brand"})
+        return _send(row)
     except CostError as e:
         _pend(row, str(e))
         return {"pending": True, "why": str(e)}
@@ -136,16 +156,16 @@ def may_be_billed(err):
     return True
 
 
-def after(brand, what, provider, usd, ok=True, started=True):
+def after(brand, what, provider, usd, ok=True, started=True, piece=None):
     """After a paid call, success or failure (system/COST-RECORD.md). ok: it gave a result, usd counts. Failed but
     started (the provider took the call): it may have been billed, so it counts at its estimate, marked FAILED.
     Refused before it ran: nothing is written. Never raises."""
     if not ok and not started:
         return {"skipped": "refused before it ran: not billed"}
-    return record(brand, str(what) + ("" if ok else FAILED), provider, usd)
+    return record(brand, str(what) + ("" if ok else FAILED), provider, usd, piece=piece)
 
 
-def paid(brand, usd, what, provider, run, kind="generation", say=print):
+def paid(brand, usd, what, provider, run, kind="generation", say=print, piece=None):
     """The one gate for a paid call from a script: the brand's cap is asked first (CostError stops it: run() is never
     called), then run() makes the provider call, then the cost is written, success or failure. run() returns the
     result or raises; a failure is written when it may have been billed (may_be_billed()) and raised again. Returns
@@ -156,10 +176,10 @@ def paid(brand, usd, what, provider, run, kind="generation", say=print):
     try:
         result = run()
     except BaseException as err:
-        rec = after(brand, what, provider, usd, ok=False, started=may_be_billed(err))
+        rec = after(brand, what, provider, usd, ok=False, started=may_be_billed(err), piece=piece)
         say("Vetto: " + (rec["skipped"] if rec.get("skipped") else "the failed call counts at its estimate (it may have been billed)"))
         raise
-    rec = after(brand, what, provider, usd, ok=True)
+    rec = after(brand, what, provider, usd, ok=True, piece=piece)
     say("Vetto: cost waits in ~/.vetto/cost-pending.jsonl (run vetto_cost.py flush)" if rec.get("pending")
         else f"Vetto: counted, this month {(rec.get('cost') or {}).get('month_usd', '?')} USD for the brand")
     return result, rec
@@ -173,7 +193,7 @@ def flush():
     left, sent = [], 0
     for r in rows:
         try:
-            _call(r["brand"], "POST", "/costs", {k: r[k] for k in ("what", "provider", "usd", "stage") if k in r})
+            _send(r)
             sent += 1
         except CostError as e:
             left.append({**r, "why": str(e)})
@@ -192,13 +212,14 @@ def main():
     x = s.add_parser("record"); x.add_argument("--brand", required=True); x.add_argument("--usd", type=float, required=True)
     x.add_argument("--what", required=True); x.add_argument("--provider", default=""); x.add_argument("--stage")
     x.add_argument("--failed", action="store_true", help="the call failed after the provider took it: counted at its estimate")
+    x.add_argument("--piece", help="the piece (pc_...) it was paid for (default VETTO_PIECE)")
     s.add_parser("flush")
     a = p.parse_args()
     try:
         if a.cmd == "check":
             print(json.dumps(check(a.brand, a.usd, a.kind)))
         elif a.cmd == "record":
-            ans = record(a.brand, a.what + (FAILED if a.failed else ""), a.provider, a.usd, a.stage)
+            ans = record(a.brand, a.what + (FAILED if a.failed else ""), a.provider, a.usd, a.stage, a.piece)
             print(json.dumps(ans))
             if ans.get("pending"):
                 print(f"Not in Vetto yet: waits in {PENDING} (run flush later).", file=sys.stderr)

@@ -150,5 +150,11 @@
     "file": "references/sources/trend-jacking.md",
     "find": "wait for a yes, then run it with `--brand SLUG`: the script asks Vetto whether the brand's cap allows `--cap` and\n  writes what it spent into Vetto after, even when it fails; no brand, no run).",
     "replace": "wait for a yes; with a brand in Vetto, `vetto_spend_check` before and `vetto_cost` after)."
+  },
+  {
+    "file": "SKILL.md",
+    "find": "`python3 tools/vetto-cost/vetto_piece.py new",
+    "replace": "`python3 <vetto-studio skill dir>/scripts/vetto_piece.py new",
+    "count": 1
   }
 ]

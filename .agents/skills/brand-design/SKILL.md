@@ -273,6 +273,24 @@ Worked example: the Naaf job's `diversity.py`.
 - If a reason turns out to be a lasting preference, tell the team and propose saving it to memory; do not save it on
   your own.
 
+## Save the piece in Vetto (every gate that changes it)
+
+What is not saved in Vetto does not exist. Each piece asked for (one static, one carousel, one landing design) is one
+piece in Vetto; its three options are its files. The Figma frames stay in Figma; Vetto keeps the links.
+
+| When | MCP tool | Or the script (`python3 tools/vetto-cost/vetto_piece.py`) |
+|---|---|---|
+| Gate 1, the brief written | `vetto_new_piece`: `kind` static, carousel, story or page (a landing design); `made_in: figma`, `made_with: brand-design`; the batch (from `ad-ladder`) or a `subject`; the brief and the idea's code as `script` | `new --brand SLUG --kind static --made-in figma --made-with brand-design --batch ID\|CODE --script @brief.md` |
+| Gate 3/5, the brand's own material or a reference picked | `vetto_piece_files` (role `reference`) and `vetto_piece_state` `reference_found` | `state --piece pc_... --to reference_found --file URL` |
+| Gate 5, a generated picture (paid) | through `vetto-studio`: `studio.py new ... --brand SLUG --piece pc_...` works on this piece, so the call, the picture and its cost land on it | the same |
+| Gate 6, the options built in Figma | `vetto_piece_files` with each frame's Figma link, then `vetto_piece_state` `generated` | `state --piece pc_... --to generated --file "https://www.figma.com/design/...?node-id=..."` |
+| Gate 8, the team's yes | `vetto_piece_state` `approved` with `words`, what they said, quoted (and the option in `picks.json`) | `state --piece pc_... --to approved --words "..."` |
+
+A "no" leaves the piece where it is; its reason goes to `picks.json`. With no brand in Vetto or no Vetto MCP, say
+plainly: "Piesa nu e salvată în Vetto" and why, and give the command above that saves it once the brand exists; the
+script prints the same line (`NOT SAVED IN VETTO ...`). Never end a job without saying the piece's state or that it
+is not saved.
+
 ## What this skill never does
 
 - Pay, sign up, log in or download from an unknown source without a yes (21st.dev login is the user's own step).

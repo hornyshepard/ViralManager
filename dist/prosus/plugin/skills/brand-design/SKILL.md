@@ -260,6 +260,23 @@ choose what the new pieces must vary, and after, to show the change; the gaps be
   - Show the list and stop. Write only what the person approves, where it belongs (the brand's `brand.md`, the job).
 - If a reason turns out to be a lasting preference, say so and propose where to keep it; do not save it on your own.
 
+## Save the piece in Vetto (with a brand in Vetto)
+
+Each piece asked for (one static, one carousel, one landing design) is one piece in Vetto; its options are its files.
+The Figma frames stay in Figma; Vetto keeps the links.
+
+| When | Vetto MCP tool |
+|---|---|
+| Gate 1, the brief written | `vetto_new_piece`: `kind` static, carousel, story or page; `made_in: figma`, `made_with: brand-design`; the batch or a `subject`; the brief as `script` |
+| Gate 3/5, material or a reference picked | `vetto_piece_files` (role `reference`), `vetto_piece_state` `reference_found` |
+| Gate 5, a generated picture (paid) | through `vetto-studio`: `studio.py new ... --brand SLUG --piece pc_...`, so the call and its cost land on this piece |
+| Gate 6, the options built | `vetto_piece_files` with each frame's Figma link, then `vetto_piece_state` `generated` |
+| Gate 8, the person's yes | `vetto_piece_state` `approved` with `words`, what they said, quoted |
+
+Without a brand in Vetto or without the Vetto MCP, say plainly that the piece is not saved in Vetto and why, and how
+to save it once there is one (the tools above). Never end a job without saying the piece's state or that it is not
+saved.
+
 ## What this skill never does
 
 - Pay, sign up, log in or download from an unknown source without a yes (21st.dev login is the user's own step).
