@@ -214,14 +214,20 @@ testFileRouter.get('/core/test', requireUser, async (req, res) => {
 // ---------------------------------------------------------------- one goal, in the open
 const usd = n => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
 const CAP_TONE = { ok: 'ok', near: 'warn', over: 'bad', 'no cap': '' };
-const VERDICT_TONE = { yes: 'ok', veto: 'bad', 'not needed': '' };
+const VERDICT_TONE = { yes: 'ok', veto: 'bad', 'not needed': '', edit: '' };
+const VERDICT_WORD = { yes: 'Yes', veto: 'Veto', 'not needed': 'Not needed', edit: 'Edited' };
 const day = s => (s ? String(s).slice(0, 10) : '–');
 const dateWords = s => (s ? new Date(`${String(s).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '–');
 const NUMBER_WORDS = [['views', 'views'], ['likes', 'likes'], ['comments', 'comments'], ['shares', 'shares'], ['saves', 'saves']];
+// A piece's checkpoints, in words: "24 h: 340 views (1.2× usual)" once taken, else its state ("24 h due now", "48 h at 10 Dec").
+const CP_STATE = { due: 'due now', waiting: 'waiting for TikTok', missed: 'missed' };
+const cpWords = c => (c.state === 'taken' ? `${c.label}: ${c.views === null ? 'in' : `${nf(c.views)} views`}${c.against_usual ? ` (${nf(c.against_usual)}× usual)` : ''}`
+  : `${c.label} ${CP_STATE[c.state] || `at ${dateWords(c.due_at)}`}`);
 function pieceNumbers(n) {
-  if (!n?.measured) return html`<span class="muted">not measured yet</span>`;
+  const cps = n?.checkpoints?.length ? n.checkpoints.map(cpWords).join(' · ') : '';
+  if (!n?.measured) return cps ? html`<span class="muted">not measured yet</span><small class="muted">${cps}</small>` : html`<span class="muted">not measured yet</span>`;
   const line = NUMBER_WORDS.filter(([k]) => n.latest[k] !== undefined).map(([k, w]) => `${nf(n.latest[k])} ${w}`).join(', ');
-  return html`${line}<small class="muted">${n.from}, ${day(n.at)}${n.checkpoints.length ? ` · ${n.checkpoints.map(c => `${c.mark}: ${nf(c.views)} views${c.against_usual ? ` (${nf(c.against_usual)}× usual)` : ''}`).join(' · ')}` : ''}</small>`;
+  return html`${line}<small class="muted">${n.from}, ${day(n.at)}${cps ? ` · ${cps}` : ''}</small>`;
 }
 function capCell(c) {
   return html`${usd(c.spent_usd)} of ${c.cap_usd === null ? 'no cap' : usd(c.cap_usd)} <span class="tf-status">${chip(CAP_TONE[c.state], c.state === 'no cap' ? 'No cap' : c.state === 'ok' ? 'Within' : c.state === 'near' ? 'Near the cap' : 'Over the cap')}</span>`;
@@ -261,7 +267,7 @@ testFileRouter.get('/core/test/goals/:id', requireUser, async (req, res) => {
     <h2>Decisions</h2>
     ${v.decisions.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Word</th><th>Their words</th></tr></thead><tbody>
       ${v.decisions.map(d => html`<tr><td>${localTime(d.at)}</td><td>${d.what}${d.made_this_goal ? html` <span class="small muted">made this goal</span>` : ''}</td>
-        <td><span class="tf-status">${chip(VERDICT_TONE[d.verdict], d.verdict === 'yes' ? 'Yes' : d.verdict === 'veto' ? 'Veto' : 'Not needed')}</span></td>
+        <td><span class="tf-status">${chip(VERDICT_TONE[d.verdict], VERDICT_WORD[d.verdict] || d.verdict)}</span></td>
         <td class="tf-sum">${d.words ? `“${d.words}”` : html`<span class="muted">no words kept</span>`}<small class="muted">${[d.by, d.said_in ? `in the ${d.said_in}` : ''].filter(Boolean).join(', ')}</small></td></tr>`)}
     </tbody></table></div>` : html`<p class="small muted">No decision yet.</p>`}
     <p class="small muted">The same view is in the API (<code>GET /api/v1/goals/${g.id}</code>) and in Claude (<code>vetto_scoreboard</code> with goal ${g.id}).</p>`;
