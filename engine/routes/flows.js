@@ -31,6 +31,16 @@ const lightPage = (req, title, body, { script = false, horizon = false } = {}) =
 
 const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; return html`<span class="fl-chip ${tone}">${label}</span>`; };
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
+// Vetto's question when it did not know what to make (POST /flows/chat sends the ask back): which pieces, as buttons
+// that make the plan with that format; or, for something Vetto does not make, only the plain answer.
+const asked = req => {
+  const ask = String(req.query.ask || '').trim().slice(0, flows.ASK_MAX);
+  const say = ask && flows.question(ask);
+  if (!say) return '';
+  return html`<p class="fl-flash" role="status" id="hz-asked">${say}</p>
+    <ul class="hz-starts" aria-label="Make it as">${Object.entries(flows.FORMAT_LABELS).map(([format, label]) => html`<li><form method="post" action="/flows/chat">
+      <input type="hidden" name="ask" value="${ask}"><input type="hidden" name="format" value="${format}"><button type="submit" data-ask="${ask}" data-format="${format}">${label}</button></form></li>`)}</ul>`;
+};
 
 // ---------------------------------------------------------------- /light
 // Mercury OS (Jason Yuan, 2019) as the model (13 Nov 2026): one line to say what you want (the Locus), and the
@@ -71,12 +81,12 @@ flowsRouter.get('/light', requireUser, (req, res) => {
         <form method="post" action="/flows/chat" class="hz-locus" id="fl-locus" role="search">
           <label class="sr-only" for="fl-ask">What you want</label>
           <span class="hz-ghost" id="hz-ghost" aria-hidden="true"></span>
-          <input id="fl-ask" name="ask" maxlength="${flows.ASK_MAX}" required autocomplete="off" spellcheck="false"
+          <input id="fl-ask" name="ask" maxlength="${flows.ASK_MAX}" required autocomplete="off" spellcheck="false" value="${String(req.query.ask || '').slice(0, flows.ASK_MAX)}"
             placeholder="3 TikToks about ordering food with friends" aria-describedby="fl-read">
           <button class="primary">Make it</button>
         </form>
         <p class="hz-read" id="fl-read" aria-live="polite"></p>
-        ${msg(req)}
+        ${msg(req)}${asked(req)}
         <ul class="hz-starts" aria-label="Start from">
           ${START_WORDS.map(([label, ask]) => html`<li><form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button type="submit" data-ask="${ask}" title="${ask}">${label}</button></form></li>`)}
           <li><form method="post" action="/flows/new"><button type="submit" data-ask="" title="An empty plan, your own steps">From scratch</button></form></li>
@@ -96,14 +106,17 @@ flowsRouter.get('/light', requireUser, (req, res) => {
 });
 
 // What Vetto understood, while the person types (no paid call: plain words, lib/flows.js preview).
-flowsRouter.get('/flows/api/read', requireUser, (req, res) => res.json({ ok: true, ...flows.preview(String(req.query.ask || '').slice(0, flows.ASK_MAX)) }));
+flowsRouter.get('/flows/api/read', requireUser, (req, res) => res.json({ ok: true, ...flows.preview(String(req.query.ask || '').slice(0, flows.ASK_MAX), String(req.query.format || '') || null) }));
 
 flowsRouter.get('/flows', requireUser, (req, res) => res.redirect('/light'));
 
 flowsRouter.post('/flows/chat', requireUser, (req, res) => {
   const ask = String(req.body?.ask || '').trim();
   if (!ask) return res.redirect(`/light?err=${encodeURIComponent('Write what you want first.')}`);
-  const f = flows.create({ ask, origin: 'chat', userId: req.user.id });
+  const format = flows.FORMAT_LABELS[req.body?.format] ? req.body.format : null;
+  // Unsure means ask (VETTO.md §3.4): no plan is drawn until Vetto knows what to make; /light shows its question.
+  if (flows.question(ask, format)) return res.redirect(`/light?ask=${encodeURIComponent(ask.slice(0, flows.ASK_MAX))}`);
+  const f = flows.create({ ask, origin: 'chat', userId: req.user.id, format });
   res.redirect(`/flows/${f.id}`);
 });
 
