@@ -19,10 +19,22 @@ import * as board from './board.js';
 import * as social from './social-accounts.js';
 import * as stages from './stages.js';
 import * as ledger from './ledger.js';
+import * as posted from './posted.js';
+import { detect } from './platforms.js';
+import { MARKS } from './checkpoints.js';
 
 for (const c of ['uid', 'kind', 'made_in', 'made_with', 'files', 'state', 'state_at']) addColumn('board_units', c, 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS board_units_uid ON board_units (uid)');
 addColumn('outside_costs', 'piece', 'TEXT');   // the piece a cost was paid for (its uid), or null
+// A piece's posts (phase 4, part C, 8 Dec 2026): one row per post, wherever it went out. social-mcp records its own posts
+// here after they went out (job_id: its plan id, so the same job is never recorded twice); a post made by hand on any
+// channel (LinkedIn, Facebook, Google Business…) is recorded the same way, and old social-mcp jobs come in as "import".
+db.exec(`CREATE TABLE IF NOT EXISTS piece_posts (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), piece TEXT NOT NULL, platform TEXT NOT NULL,
+  account_id INTEGER, account TEXT NOT NULL, url TEXT, post_id TEXT, posted_at TEXT NOT NULL, job_id TEXT, source TEXT NOT NULL,
+  production_id INTEGER, recorded_by INTEGER, recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`);
+db.exec('CREATE INDEX IF NOT EXISTS piece_posts_piece ON piece_posts (brand_id, piece)');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS piece_posts_job ON piece_posts (brand_id, source, job_id) WHERE job_id IS NOT NULL');
 
 // The states, in order, in VETTO.md's words (section 8). Measured is three states: at 24 h, 48 h and 7 days.
 export const STATES = [
@@ -68,12 +80,14 @@ const round = n => Math.round(n * 10000) / 10000;
 function out(row, { history = false } = {}) {
   const c = one(COST_SQL, row.uid, B());
   const files = json(row.files, []);
+  const posts = postsOf(row.uid);
   const piece = {
     id: row.uid, code: `${row.letter || '?'}${row.n}`,
     batch: { id: row.batch_id, code: row.batch_code || null, subject: row.subject || '', level: row.level, account: row.account_name || null },
     kind: row.kind || null, made_in: row.made_in || null, made_with: row.made_with || null,
     state: row.state || null, state_label: stateLabel(row.state), state_at: row.state_at || null,
-    board_status: row.status, script: row.script || '', reference: row.ref_link || '', post: board.isPostLink(row.final_link) ? row.final_link : null,
+    board_status: row.status, script: row.script || '', reference: row.ref_link || '',
+    post: board.isPostLink(row.final_link) ? row.final_link : posts.find(x => x.url)?.url || null, posts,
     files: Array.isArray(files) ? files : [], cost_usd: round(c.usd), costs: c.n,
   };
   if (history) {
@@ -296,4 +310,185 @@ export function onBoard(u) {
   if (!u?.state) return null;
   const usd = u.uid ? one(COST_SQL, u.uid, B()).usd : 0;
   return { state: u.state, label: stateLabel(u.state), cost: round(usd), madeIn: u.made_in || '', madeWith: u.made_with || '', kind: u.kind || '' };
+}
+
+// ---------------------------------------------------------------- a piece's posts (phase 4, part C)
+// Where a post can go out. TikTok and Instagram are the brand's accounts in Vetto (Posting → Accounts) and go into
+// Numbers; on any other channel the account is the page or profile's name, as the person says it.
+export const POST_PLATFORMS = ['tiktok', 'instagram', 'linkedin', 'facebook', 'google_business', 'youtube', 'x', 'other'];
+const ON_ACCOUNTS = ['tiktok', 'instagram'];
+const PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', linkedin: 'LinkedIn', facebook: 'Facebook', google_business: 'Google Business', youtube: 'YouTube', x: 'X', other: 'another channel' };
+// Who recorded it: social-mcp after it posted, a person by hand, or the one-off import of social-mcp's old jobs.
+export const POST_SOURCES = ['social-mcp', 'hand', 'import'];
+const FUTURE_MS = 10 * 60000;   // a post's time may be a little ahead of Vetto's clock, never more
+
+function postsOf(uid) {
+  return all('SELECT id, platform, account, url, post_id, posted_at, job_id, source, production_id, recorded_at FROM piece_posts WHERE brand_id = ? AND piece = ? ORDER BY posted_at, id', B(), String(uid))
+    .map(r => ({ ...r, channel: PLATFORM_NAME[r.platform] || r.platform }));
+}
+
+// The channel of a link, when none is named.
+function platformOfUrl(url) {
+  const u = String(url || '').toLowerCase();
+  if (/(^|\/\/|\.)tiktok\.com\//.test(u)) return 'tiktok';
+  if (/(^|\/\/|\.)instagram\.com\//.test(u)) return 'instagram';
+  if (/(^|\/\/|\.)linkedin\.com\//.test(u)) return 'linkedin';
+  if (/(^|\/\/|\.)(facebook\.com|fb\.watch)\//.test(u)) return 'facebook';
+  if (/(^|\/\/|\.)(g\.page|business\.google\.com|maps\.app\.goo\.gl)\//.test(u) || /google\.[a-z.]+\/maps/.test(u)) return 'google_business';
+  if (/(^|\/\/|\.)(youtube\.com|youtu\.be)\//.test(u)) return 'youtube';
+  if (/(^|\/\/|\.)(x\.com|twitter\.com)\//.test(u)) return 'x';
+  return null;
+}
+
+// The post's link and id, from what was sent: a link, an id, or both.
+function postLink(platform, { url, post_id }, handle) {
+  const full = /^(www\.|m\.)?(tiktok|instagram)\.com\//i.test(url) ? `https://${url}` : url;
+  if (platform === 'tiktok') {
+    if (full) {
+      if (!board.isPostLink(full) || !/tiktok\.com\//i.test(full)) throw bad('url: the link of the TikTok post (https://www.tiktok.com/@account/video/…).');
+      const id = /\/(?:video|photo)\/(\d+)/.exec(full)?.[1] || post_id || null;
+      return { url: full.split(/[?#]/)[0], post_id: id };
+    }
+    if (/^\d{15,25}$/.test(post_id) && handle) return { url: `https://www.tiktok.com/@${handle}/video/${post_id}`, post_id };
+    throw bad('url: the link of the TikTok post. A video id alone is enough only with the account\'s @handle.');
+  }
+  if (platform === 'instagram') {
+    const ig = full && detect(full);
+    if (!ig || ig.platform !== 'instagram') throw bad('url: the link of the Instagram post (https://www.instagram.com/reel/… or /p/…).');
+    return { url: ig.url, post_id: post_id || ig.shortcode };
+  }
+  if (!/^https?:\/\/\S+$/i.test(full)) throw bad(`url: the link of the post on ${PLATFORM_NAME[platform]} (https://…).`);
+  return { url: full, post_id: post_id || null };
+}
+
+// The brand's account a TikTok or Instagram post went out on: the one named, else the one in the link, else the batch's,
+// else the brand's only account on that platform. With none, Vetto says so and nothing changes (409).
+function socialAccount(platform, named, url, batchAccountId) {
+  const accounts = social.list().filter(a => a.platform === platform);
+  const others = social.list().filter(a => a.platform !== platform);
+  if (named) {
+    const a = accountOf(named);
+    if (a.platform !== platform) throw bad(`account: ${a.handle ? `@${a.handle}` : a.name} is ${PLATFORM_NAME[a.platform]}, and this post is on ${PLATFORM_NAME[platform]}. Nothing was changed.`);
+    return a;
+  }
+  const inLink = social.handleOf(url);
+  const byLink = inLink && accounts.find(a => a.handle === inLink);
+  if (byLink) return byLink;
+  const ofBatch = accounts.find(a => a.id === batchAccountId);
+  if (ofBatch) return ofBatch;
+  if (accounts.length === 1) return accounts[0];
+  if (!accounts.length) {
+    throw bad(`This post is on ${PLATFORM_NAME[platform]}, and the brand has no ${PLATFORM_NAME[platform]} account in Vetto yet${others.length ? ` (it has ${accountsText(others)})` : ''}. Add it on Posting → Accounts, then record the post again. Nothing was changed.`, 409);
+  }
+  throw bad(`Which ${PLATFORM_NAME[platform]} account did it go out on? Send account, one of ${accountsText(accounts)}. Nothing was changed.`, 409);
+}
+
+// How the post will be measured, said plainly: the 24 h, 48 h and 7 days marks exist only for a TikTok video on an
+// account connected through the API (lib/checkpoints.js); everything else is a post made by hand, with typed numbers.
+function measurementOf(platform, account, linked, postedAt) {
+  if (linked) {
+    const at = Date.parse(postedAt);
+    return { checkpoints: Object.keys(MARKS), due: Object.fromEntries(Object.entries(MARKS).map(([m, h]) => [m, new Date(at + h * 3600000).toISOString()])),
+      how: 'Vetto pulls this post\'s numbers from TikTok every 6 hours and keeps them at 24 h, 48 h and 7 days against the account\'s usual.' };
+  }
+  if (ON_ACCOUNTS.includes(platform)) {
+    return { checkpoints: [], how: `${account} is posted by hand in Vetto (not connected through the TikTok API), so nothing is pulled on its own: type the post's numbers on Posting → Numbers, or import a stats file. The 24 h / 48 h / 7 days marks start only on a connected TikTok account.` };
+  }
+  return { checkpoints: [], how: `Vetto keeps the post and its link. It does not read numbers from ${PLATFORM_NAME[platform]}, so nothing is measured on its own yet.` };
+}
+
+// Records a post of a piece: platform, account, the post's link (or id), when it went out and, from a tool that posted
+// it, the job id. The piece moves to posted (never back: a piece already boosted or measured keeps its state). A TikTok
+// or Instagram post goes on the piece and into Numbers the board's way; a TikTok video on a connected account is linked so
+// its 24 h / 48 h / 7 days checkpoints run. The same job, or the same link, recorded twice is not added twice.
+export async function recordPost(uid, body = {}, userId = null, { said_in = 'api', request = null, follow } = {}) {
+  ensureUids();
+  const r = row(uid);
+  if (!r) throw bad(`No piece ${str(uid, 40)} in this brand. List them with GET /api/v1/pieces.`, 404);
+  const typedUrl = str(body.url ?? body.post, MAX.url);
+  const platform = lower(body.platform) || platformOfUrl(typedUrl) || '';
+  if (!POST_PLATFORMS.includes(platform)) throw bad(`platform: one of ${POST_PLATFORMS.join(', ')}.`);
+  const source = lower(body.source) || (body.job_id ? 'social-mcp' : 'hand');
+  if (!POST_SOURCES.includes(source)) throw bad(`source: one of ${POST_SOURCES.join(', ')}.`);
+  const jobId = str(body.job_id, 80) || null;
+  let at = new Date();
+  if (body.posted_at !== undefined && body.posted_at !== null && body.posted_at !== '') {
+    const t = Date.parse(String(body.posted_at));
+    if (!Number.isFinite(t)) throw bad('posted_at: when it went out, as an ISO time (2026-12-08T14:30:00Z).');
+    if (t > Date.now() + FUTURE_MS) throw bad('posted_at is in the future: record a post after it went out.');
+    at = new Date(t);
+  }
+  const postedAt = at.toISOString();
+  const named = str(body.account, 120);
+  const onAccounts = ON_ACCOUNTS.includes(platform);
+  if (!onAccounts && !named) throw bad(`account: the page or profile it went out on, as the person says it (e.g. "${r.subject || 'the brand'} on ${PLATFORM_NAME[platform]}").`);
+  const acct = onAccounts ? socialAccount(platform, named, typedUrl, r.account_id) : null;
+  const link = postLink(platform, { url: typedUrl, post_id: str(body.post_id, 100) }, acct?.handle || null);
+  const accountName = acct ? (acct.handle ? `@${acct.handle}` : acct.name) : named;
+
+  // the same job, or the same link, recorded twice: the first record stands
+  const same = (jobId && one('SELECT * FROM piece_posts WHERE brand_id = ? AND source = ? AND job_id = ?', B(), source, jobId))
+    || one('SELECT * FROM piece_posts WHERE brand_id = ? AND platform = ? AND url = ?', B(), platform, link.url);
+  if (same) {
+    if (same.piece !== r.uid) throw bad(`This post is already recorded on another piece (${same.piece}). Nothing was changed.`, 409);
+    return { piece: get(r.uid), post: postsOf(r.uid).find(x => x.id === same.id), already: true,
+      measurement: measurementOf(platform, accountName, Boolean(same.production_id && one('SELECT tiktok_video_id FROM productions WHERE id = ? AND brand_id = ?', same.production_id, B())?.tiktok_video_id), same.posted_at) };
+  }
+
+  const to = rank(r.state) < rank('posted') ? 'posted' : r.state;
+  const moves = to !== r.state;
+  const hasLink = board.isPostLink(r.final_link);
+  const setLink = onAccounts && !hasLink;   // the piece's own post (and its line in Numbers) is its first TikTok or Instagram post
+  const code = `${r.letter || '?'}${r.n}`;
+  const where = SAID_IN.includes(said_in) ? said_in : 'api';
+  const postId = tx(() => {
+    if (acct && !r.account_id) run('UPDATE board_batches SET account_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', acct.id, r.batch_id, B());
+    const up = {};
+    if (moves) {
+      up.state = to;
+      const step = boardStep(r.status, to);
+      if (step) up.status = step;
+    }
+    if ((up.status || r.status) === 'posted' && !r.posted_on) up.posted_on = postedAt.slice(0, 10);
+    if (setLink) up.final_link = link.url;
+    if (Object.keys(up).length) {
+      const cols = [...Object.keys(up).map(k => `${k} = ?`), ...(moves ? ["state_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')"] : [])].join(', ');
+      run(`UPDATE board_units SET ${cols} WHERE uid = ? AND brand_id = ?`, ...Object.values(up), r.uid, B());
+    }
+    const id = Number(run(`INSERT INTO piece_posts (brand_id, piece, platform, account_id, account, url, post_id, posted_at, job_id, source, recorded_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), r.uid, platform, acct?.id ?? null, accountName, link.url, link.post_id, postedAt, jobId, source, userId).lastInsertRowid);
+    const post = { url: link.url, platform, account: accountName, posted_at: postedAt, ...(jobId ? { job_id: jobId } : {}), source };
+    if (moves) record(r.uid, code, { from: r.state, to, said_in: where, request, post: link.url }, userId);
+    if (!ledger.record({ userId }, { kind: 'outcome', action: 'piece_post', subject: { type: 'piece', id: r.uid }, dedupeKey: `piece_posts:${B()}:${id}`,
+      payload: { code, ...post, said_in: where, request } })) throw bad('The post could not be written in the decision log, so nothing was changed. Try again.', 500);
+    return id;
+  });
+
+  // into Numbers the board's way (lib/board.js toNumbers), then, for a TikTok video on a connected account, linked so the
+  // 6-hour run pulls it and keeps its checkpoints (lib/posted.js addLink: the row kept by hand becomes the linked post)
+  let numbers = null, linked = false;
+  if (setLink) {
+    try {
+      const c = (await board.toNumbers(r.batch_id, { userId, follow })).find(x => x.n === r.n) || null;
+      if (c?.error) numbers = { error: c.error };
+      else if (c) {
+        numbers = { production_id: c.productionId, added: c.added };
+        run('UPDATE piece_posts SET production_id = ? WHERE id = ? AND brand_id = ?', c.productionId, postId, B());
+        if (platform === 'tiktok' && social.isLinked(acct)) {
+          const p = one('SELECT tiktok_video_id FROM productions WHERE id = ? AND brand_id = ?', c.productionId, B());
+          if (p?.tiktok_video_id) linked = true;
+          else {
+            // posted.link() checks the post is on the connected account (TikTok's Display API, free); if it is not, the
+            // post stays kept by hand and the answer says why
+            await posted.link(c.productionId, link.url, { follow, accountId: acct.id, userId });
+            const m = one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND url = ? AND brand_id = ?', c.productionId, 'tiktok', link.url, B());
+            if (m) run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());   // as posted.addLink: the row kept by hand became the linked post
+            linked = true;
+          }
+        }
+      }
+    } catch (e) { numbers = { ...(numbers || {}), error: e.message }; }
+  }
+  return { piece: get(r.uid), post: postsOf(r.uid).find(x => x.id === postId), moved: moves ? { from: r.state, to } : null,
+    measurement: measurementOf(platform, accountName, linked, postedAt), ...(numbers ? { numbers } : {}) };
 }
