@@ -9,7 +9,7 @@ Decided 4 Dec 2026 by Dumitru (verdict page: https://claude.ai/artifact/MLn8kAcY
 | Package | Folder | Skills | Audience | Where it is published |
 |---|---|---|---|---|
 | Open source | `dist/open-source/` | `video-study`, `reverse-brand-identity`, `ad-ladder` (method only), `antialgorithm`: **one plugin per skill**, in the marketplace `vetto-open` | anyone | each skill in its own private repository `hornyshepard/<skill>`; public waits for Prosus's approval and Dumitru's yes |
-| Prosus | `dist/prosus/plugin/` | the plugin `vetto` with 14 skills: the 4 above, `research-market-brand`, `research-culture-audience`, `brand-design`, `design-doomscroll`, `vetto-studio`, `vetto-tests`, `audience-profile`, and the MIT `ab-testing`, `ad-creative`, `aso`; plus the Vetto MCP | Prosus colleagues | each of the 7 in its own private repository `hornyshepard/<skill>`; the whole plugin and the org plugin library wait for Dumitru's yes |
+| Prosus | `dist/prosus/plugin/` | the plugin `vetto` with 14 skills: the 4 above, `research-market-brand`, `research-culture-audience`, `brand-design`, `design-doomscroll`, `vetto-studio`, `vetto-tests`, `audience-profile`, and the MIT `ab-testing`, `ad-creative`, `aso`; plus the Vetto MCP | Prosus colleagues | each of the 7 in its own private repository `hornyshepard/<skill>`; the whole plugin in the private repository `hornyshepard/vetto` since 8 Dec 2026 (Dumitru's yes; `node dist/export.mjs prosus <clone>`, first user Alina); the org plugin library waits for Dumitru's yes |
 
 Never shared, in any package: `character-swap`, `new-person-remake`, `rea-video`.
 
