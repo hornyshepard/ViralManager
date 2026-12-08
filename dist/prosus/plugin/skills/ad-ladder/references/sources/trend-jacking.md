@@ -48,7 +48,7 @@ median (aim 3x+), several rounds by different people, or a sound/format the comm
   this); TikTok Creative Center's public trend lists; Vetto Radar and the Meme Engine plan if they are running;
   comments asking "what's the song".
 - **Paid, cheap**: study 1-3 accounts that jack well in a niche next to ours, or the creators of a trend, with
-  `scripts/trend-jacking/study.mjs` (Scrape Creators on your own key `SCRAPECREATORS_API_KEY`, ~0.45 USD for two accounts x 30 posts with comments; run `--estimate` first, show it,
+  `scripts/trend-jacking/study.mjs` (treg with `TREG_TOKEN`, or Scrape Creators with `SCRAPECREATORS_API_KEY`, your own account either way, ~0.45 USD for two accounts x 30 posts with comments; run `--estimate` first, show it,
   wait for a yes; with a brand in Vetto, `vetto_spend_check` before and `vetto_cost` after).
 - **Paid, Spyglass**: `getMedia` with `channel` INSTAGRAM or TIKTOK, a short creative `query`, `sortBy
   HIGHEST_OUTLIER`; credits, so ask first.
@@ -170,7 +170,7 @@ the team's vetoes. Ideas a study like this suggests (proposals for the team, not
 - `references/trend-jacking/precedents-wn-robert-2026-12.json`: the 60 analysed posts (numbers, trend, hook, bridge, formula,
   transfer ideas, folder with frames).
 - `scripts/trend-jacking/study.mjs` + `scripts/trend-jacking/sc.mjs`: collect the last N posts of any Instagram accounts with comments, through
-  Scrape Creators on your own key, cached and capped (`--estimate` first).
+  treg or Scrape Creators on your own account, cached and capped (`--estimate` first).
 - `scripts/trend-jacking/process.py`: frames (hook at 4 fps, body at 1 fps, every cut), contact sheets with timestamps,
   loudness per second, Whisper transcript, Shazam song ID. Free, local.
 - `scripts/trend-jacking/tj.py`: fit-test score, precedent search, read-out against the baseline.

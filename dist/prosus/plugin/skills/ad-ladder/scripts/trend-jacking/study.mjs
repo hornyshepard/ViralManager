@@ -10,7 +10,7 @@ const out = path.resolve(opt('out') || 'trend-study'), cap = Number(opt('cap') |
 const pages = Number(opt('pages') || 3), topPages = Number(opt('top-pages') || 8), estimate = flag('estimate');
 const handles = a;
 if (!handles.length) { console.error('usage: node study.mjs --out DIR [--cap 1] [--n 30] [--estimate] handle ...'); process.exit(1); }
-const PER = Number(process.env.SC_USD_PER_CALL || 0.002); // USD per Scrape Creators call, an estimate: check your plan's price per credit
+const PER = Number(process.env.SC_USD_PER_CALL || 0.002); // USD per call, an estimate for the --estimate step (treg bills the real cost); check your plan's price
 if (estimate) {
   const calls = handles.length * (Math.ceil((N + 3) / 12) * 2 + N * pages + 5 * (topPages - pages));
   console.log(`~${calls} calls x ${PER} USD = ~${(calls * PER).toFixed(2)} USD (cap ${cap}). Media, frames, transcript, song ID are free.`); process.exit(0);

@@ -67,12 +67,12 @@
   {
     "file": "references/sources/trend-jacking.md",
     "find": "`scripts/trend-jacking/study.mjs` (treg, ~0.45 USD",
-    "replace": "`scripts/trend-jacking/study.mjs` (Scrape Creators on your own key `SCRAPECREATORS_API_KEY`, ~0.45 USD"
+    "replace": "`scripts/trend-jacking/study.mjs` (treg with `TREG_TOKEN`, or Scrape Creators with `SCRAPECREATORS_API_KEY`, your own account either way, ~0.45 USD"
   },
   {
     "file": "references/sources/trend-jacking.md",
     "find": "through\n  treg, cached and capped",
-    "replace": "through\n  Scrape Creators on your own key, cached and capped"
+    "replace": "through\n  treg or Scrape Creators on your own account, cached and capped"
   },
   {
     "file": "references/story-placement/precedents.md",
@@ -92,7 +92,7 @@
   {
     "file": "scripts/trend-jacking/study.mjs",
     "find": "const PER = 0.00188; // USD per treg call that returns data (Nov 2026)",
-    "replace": "const PER = Number(process.env.SC_USD_PER_CALL || 0.002); // USD per Scrape Creators call, an estimate: check your plan's price per credit"
+    "replace": "const PER = Number(process.env.SC_USD_PER_CALL || 0.002); // USD per call, an estimate for the --estimate step (treg bills the real cost); check your plan's price"
   },
   {
     "file": "scripts/story-placement/cold_pack.sh",

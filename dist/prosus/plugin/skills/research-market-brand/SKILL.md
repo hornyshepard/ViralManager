@@ -90,7 +90,8 @@ never print it:
   > research/<brand>/market-brand/rem-<domain>-paid.json
 ```
 
-No key: do the free part, write the ad libraries as unknown with the manual check (the Meta Ad Library page of the
+No Scrape Creators key (a `TREG_TOKEN` alone does not serve the REM CLI): when the brand is in Vetto, run the paid part
+through Vetto instead (`vetto_scan_start` with `paid: true`, above), which needs no key of yours. Otherwise: do the free part, write the ad libraries as unknown with the manual check (the Meta Ad Library page of the
 brand), and say so.
 
 **Check whose accounts they are** before using anything the scan matched by name. A short name has strangers (a pilot app,

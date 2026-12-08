@@ -68,8 +68,8 @@
       "flags": "g"
     },
     {
-      "why": "team-only provider or engine path",
-      "re": "\\btreg\\b|engine/lib/|humour-lab|\\bon the Mac\\b"
+      "why": "team-only engine path (treg allowed since 8 Dec 2026, Dumitru: a provider the plugin may use with TREG_TOKEN)",
+      "re": "engine/lib/|humour-lab|\\bon the Mac\\b"
     }
   ]
 }
