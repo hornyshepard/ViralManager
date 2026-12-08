@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.16.1';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.17.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -134,9 +134,9 @@ const TOOLS = [
   { name: 'vetto_brands', description: 'The brands Claude has a key for: name, money, your role, whether tracked links are on, and the A/B rule.',
     inputSchema: { type: 'object', properties: {} },
     run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/brand').then(({ ok, ...d }) => d).catch(e => ({ slug: s, error: e.message })))) },
-  { name: 'vetto_scoreboard', description: 'The one number of every brand: its main goal (what it counts, baseline, target, last day, where it stands), its other goals, then each experiment\'s paid numbers (ROAS = revenue ÷ ad spend on the ad arms; organic revenue apart) and the A/B call of each round. This is the report to Floris.',
-    inputSchema: { type: 'object', properties: {} },
-    run: async () => Promise.all(slugs().map(s => call(s, 'GET', '/experiments').then(d => ({ brand: s,
+  { name: 'vetto_scoreboard', description: 'The one number of every brand: its main goal (what it counts, baseline, target, last day, where it stands), its other goals, then each experiment\'s paid numbers (ROAS = revenue ÷ ad spend on the ad arms; organic revenue apart) and the A/B call of each round. This is the report to Floris. With goal (an id, or "main") it answers that goal\'s transparency view instead, the same as the goal\'s page in Vetto: baseline, target, last day, the latest number and where it came from (why, one sentence to say as it is), the pieces made for it with state, cost, post and numbers, the money against the caps, the decisions with the person\'s words, and the next step.',
+    inputSchema: { type: 'object', properties: { ...brandProp, goal: { type: ['string', 'integer'], description: 'A goal\'s id (from this tool\'s main_goal or other_goals), or "main"; with it, the brand is needed when you have several' } } },
+    run: async ({ brand, goal } = {}) => goal !== undefined && goal !== null && goal !== '' ? call(brand, 'GET', `/goals/${encodeURIComponent(String(goal))}`).then(({ ok, ...d }) => d) : Promise.all(slugs().map(s => call(s, 'GET', '/experiments').then(d => ({ brand: s,
       main_goal: (d.goals || []).find(g => g.main) || null, other_goals: (d.goals || []).filter(g => !g.main),
       experiments: d.experiments.map(e => ({ experiment: e.name, id: e.id, status: e.status,
         roas: e.totals.roas, spend: e.totals.spend, revenue: e.totals.revenue, organic_revenue: e.organic_totals?.revenue ?? null, outcomes: e.totals.outcomes, clicks_per_dollar: e.totals.clicks_per_dollar,
