@@ -92,7 +92,8 @@ test('3. a typed goal number can carry a note, said in the goal view\'s why, the
 test('4. a confirmed goal counts the Goals stage as decided on the test file', async () => {
   const saved = await api('/stages/goals', { method: 'POST', body: { summary: 'A second version of the goals.', body: { goals: [] } } });
   assert.equal(saved.status, 200, saved.error);
-  assert.equal((await api('/stages')).stages.find(s => s.stage === 'goals').status, 'proposed');
+  // the API says what the page says: a confirmed goal decides the Goals stage
+  assert.equal((await api('/stages')).stages.find(s => s.stage === 'goals').status, 'approved');
   const text = await (await fetch(`${base}/core/test`, { headers: { cookie } })).text();
   assert.match(text, /<b>0<\/b><span>waiting for a decision/, 'Goals proposed again does not wait');
   assert.match(text, /<b>1 of 8<\/b><span>stages approved/, 'the decided Goals stage counts as approved');

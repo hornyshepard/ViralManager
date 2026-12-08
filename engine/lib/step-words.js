@@ -95,6 +95,8 @@ export const TWINS = {
   'POST /radar/trends/terms': 'POST /api/v1/lens/watch',
   'POST /radar/trends/scan': 'POST /api/v1/lens/scan',
   // phases 4 and 5: a post's numbers at a checkpoint, a post of a piece, the talk before a plan
+  // the goal's number typed on Signal (the daily or total field) is the same action as POST /api/v1/goal/number (9 Dec 2026)
+  'POST /signal/numbers.json': 'POST /api/v1/goal/number',
   'POST /to-post/checkpoints': 'POST /api/v1/checkpoints',
   'POST /to-post/:id/posted': 'POST /api/v1/pieces/:id/post',
   // a piece approved or sent back by a person on the batch board (8 Dec 2026)

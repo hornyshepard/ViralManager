@@ -90,7 +90,7 @@ test('pieces, numbers, money, decisions: the view explains the latest number', a
   const d = v.decisions.find(x => x.piece === piece.id);
   assert.deepEqual([d.verdict, d.words], ['yes', 'Da, e bun, postează-l'], 'the person\'s own words');
   assert.match(v.why, /^26 orders a week is the total typed by .+ on Signal/);
-  assert.match(v.why, /\(it started at 20\)/);
+  assert.match(v.why, /up 6 from 20 \(the start\)/);
   assert.match(v.why, /before it 1 piece was posted, the most viewed .+ with 340 views, and Vetto does not tie the number to one of them\./);
 });
 
