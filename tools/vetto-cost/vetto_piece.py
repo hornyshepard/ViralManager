@@ -14,7 +14,7 @@ the one command that saves it later. Standard library only; the settings are vet
 from the environment or its settings file).
 
   vetto_piece.py new   --brand SLUG --kind static --made-with brand-design [--made-in figma]
-                       [--batch ID|CODE | --subject "..." [--batch-code CODE] [--level TOFU|MOFU|BOFU]]
+                       [--batch ID|CODE | --subject "..." [--batch-code CODE] [--level TOF|MOF|BOF]]
                        [--script TEXT|@file] [--reference URL] [--file URL ...] [--state STATE [--words "..."]]
   vetto_piece.py state --brand SLUG --piece pc_... --to generated [--file URL ...] [--words "..."] [--reason "..."] [--said-by person|agent]
   vetto_piece.py files --brand SLUG --piece pc_... --file URL [--file URL ...] [--role final|reference|source|other]

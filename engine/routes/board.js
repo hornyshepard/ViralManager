@@ -98,7 +98,7 @@ function boardData(req) {
     today: board.ymd(new Date()), me: req.user.id, pick: board.pick(req.user.id),
     accounts: accs.map(a => ({ id: a.id, name: a.name, kind: a.kind, handle: a.handle || '', platform: a.platform, ...(a.brand ? { brand: true } : {}) })),
     people: board.people().map(p => ({ id: p.id, name: p.name, i: initials(p.name) })),
-    levels: Object.fromEntries(board.LEVEL_KEYS.map(k => [k, { letter: board.LEVELS[k].letter, feel: board.LEVELS[k].feel, tactics: board.LEVELS[k].tactics }])),
+    levels: Object.fromEntries(board.LEVEL_KEYS.map(k => [k, { letter: board.LEVELS[k].letter, label: board.levelLabel(k), feel: board.LEVELS[k].feel, tactics: board.LEVELS[k].tactics }])),
     tactics: board.tactics(), angles: board.angles(), ownAngles: board.ownAngles(),
     types: board.TYPES.map(([k, label]) => [k, label]), formats: board.FORMATS.flatMap(([, list]) => list.map(([k, label]) => [k, label])),
     statuses: board.STATUSES, pieceStates: pieces.STATES, captionHint: board.CAPTION_HINT(brandCtx()), unitsNew: board.UNITS_NEW, unitsMax: board.UNITS_MAX, fileMaxMb: board.FILE_MAX_MB, accept: board.ACCEPT,

@@ -1,11 +1,11 @@
-// Atlas, round 16 (2 Nov 2026): where does it all sit? The accounts and the funnel map (TOFU, MOFU, BOFU), the batches
+// Atlas, round 16 (2 Nov 2026): where does it all sit? The accounts and the funnel map (TOF, MOF, BOF), the batches
 // by level, the flows from analysis to scaling, and the TikTok link. The UI is neutral (paper, white, ink); the seven
 // colours live only inside gradients (the hero's contour map, the selected item's border, the one value of a chart).
 // Data: VETTO_DATA (accounts, batches, units, productions, metrics, tables). Nothing is invented: a zero is said as zero.
 // What the team picks here (a batch, an account, a flow, a step) is kept in ctx.state (localStorage vetto-r16-state-atlas).
 (() => {
   const { D, T, CH, esc, num, count } = R16;
-  const LEVELS = [['TOFU', 'Top', 'they find us'], ['MOFU', 'Middle', 'they like us'], ['BOFU', 'Bottom', 'they download']];
+  const LEVELS = [['TOF', 'Top', 'they find us'], ['MOF', 'Middle', 'they like us'], ['BOF', 'Bottom', 'they download']];
   const accs = D.accounts || [], bats = D.batches || [];
   const of = (a) => bats.filter((b) => b.account === a.id);
   const lvl = (l) => bats.filter((b) => b.level === l).length;
@@ -212,7 +212,7 @@
     figures: () => [['Accounts', accs.length, 'on TikTok'], ['Batches', bats.length, 'on the board'], ['Posts a day', planned, 'planned, all accounts'],
       ['Posted', posted, lastPosted ? `last on ${day(lastPosted)}` : 'none yet'], ['Measured', measured, measured ? 'posts with numbers' : 'none yet']],
     status: (ctx) => { const r = route(st(ctx).flow), now = r.steps[r.stop];
-      return [['idle', `${num(accs.length)} accounts, ${num(bats.length)} batches on the map`], ['searching', `Reading the board: ${num(lvl('TOFU'))} TOFU, ${num(lvl('MOFU'))} MOFU, ${num(lvl('BOFU'))} BOFU`],
+      return [['idle', `${num(accs.length)} accounts, ${num(bats.length)} batches on the map`], ['searching', `Reading the board: ${num(lvl('TOF'))} TOF, ${num(lvl('MOF'))} MOF, ${num(lvl('BOF'))} BOF`],
         ...(without.length ? [['speaking', `${and(without.map((a) => a.name))} ${without.length === 1 ? 'has' : 'have'} no batch yet`]] : []),
         ...(now ? [['speaking', `${r.name} stops at ${now.t}`]] : [])]; },
     suggest: ['Where does it all sit?', 'Which account has no batch?', 'Where does the flow stop?', 'Is TikTok linked?'],
@@ -246,12 +246,12 @@
         sub: () => { const nw = narrowest(); return !bats.length ? 'Nothing on the funnel yet' : nw.length === 1 ? `${nw[0]} is the narrowest, in colour` : nw.length === 3 ? 'The three levels are even' : `${and(nw)} tie as the narrowest`; },
         render: () => { const rows = LEVELS.map(([l, pos]) => [`${l} · ${pos.toLowerCase()}`, lvl(l)]);
           if (!bats.length) return T.empty({ bold: 'No batch yet.', line: 'Zero on every level of the funnel.' });
-          const t = lvl('TOFU'), b = lvl('BOFU');
+          const t = lvl('TOF'), b = lvl('BOF');
           let chart = CH.funnel(rows);
           if (narrowest().length > 1) chart = chart.replace('fill="url(#cA)" stroke="url(#cA)"', 'fill="url(#fh)" stroke="#1C1A1B"').replace('fill="#1C1A1B" font-weight="700"', 'fill="#77726D" font-weight="400"');
           const where = LEVELS.map(([l]) => { const on = accs.filter((a) => of(a).some((x) => x.level === l));
             return `<li><b>${l}</b><span>${on.length ? `on ${esc(and(on.map((a) => a.name)))}` : 'on no account yet'}</span></li>`; }).join('');
-          return `<div class="atlas-lvls">${chart}<ul class="atlas-where">${where}</ul><p class="atlas-note">${t > b ? `The top is the widest: <b>${num(t)}</b> TOFU against <b>${num(b)}</b> BOFU.` : t === b ? `The top is no wider than the bottom: <b>${num(t)}</b> TOFU, <b>${num(b)}</b> BOFU.` : `The bottom is wider than the top: <b>${num(b)}</b> BOFU, <b>${num(t)}</b> TOFU.`}</p></div>`; } },
+          return `<div class="atlas-lvls">${chart}<ul class="atlas-where">${where}</ul><p class="atlas-note">${t > b ? `The top is the widest: <b>${num(t)}</b> TOF against <b>${num(b)}</b> BOF.` : t === b ? `The top is no wider than the bottom: <b>${num(t)}</b> TOF, <b>${num(b)}</b> BOF.` : `The bottom is wider than the top: <b>${num(b)}</b> BOF, <b>${num(t)}</b> TOF.`}</p></div>`; } },
 
       // Accounts: each account with its target and its batches by level; a pick lights its column on the map
       accounts: { title: 'The accounts', sub: () => `${num(accs.length)} on TikTok`, w: 12, h: 4,

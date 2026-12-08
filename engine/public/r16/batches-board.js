@@ -62,6 +62,8 @@
 
   // ---------------------------------------------------------------- the data, as the board uses it
   const WORD = { TOFU: 'Know', MOFU: 'Like', BOFU: 'Love' };
+  // a level is stored TOFU / MOFU / BOFU and written TOF / MOF / BOF (lib/board.js LEVEL_LABEL)
+  const lvl = k => D.levels?.[k]?.label || k;
   const account = id => D.accounts.find(a => a.id === id) || { name: 'Account', handle: '' };
   const person = id => D.people.find(p => p.id === id) || { name: 'Unassigned', i: '–' };
   const personIndex = id => D.people.findIndex(p => p.id === id) % 2;
@@ -238,7 +240,7 @@
     const early = u.status === 'idea' || u.status === 'scripted';
     const place = u.place || b.film.place;
     return `<button class="card tcard${S.fresh.has(u.uid) ? ' new' : ''}${off ? ' dim' : ''}" draggable="true" data-uid="${u.uid}" style="view-transition-name:c${u.uid}">
-      <span class="main"><span class="top">${week ? '' : `<span class="lvl">${b.level}</span>`}<span class="code">${S.acc ? '' : `${esc(account(b.account).name)} · `}${esc(code(b, u))}</span>${u.owner ? `<span class="avatar" data-p="${personIndex(u.owner)}" title="${esc(person(u.owner).name)}">${esc(person(u.owner).i)}</span>` : ''}</span>
+      <span class="main"><span class="top">${week ? '' : `<span class="lvl">${lvl(b.level)}</span>`}<span class="code">${S.acc ? '' : `${esc(account(b.account).name)} · `}${esc(code(b, u))}</span>${u.owner ? `<span class="avatar" data-p="${personIndex(u.owner)}" title="${esc(person(u.owner).name)}">${esc(person(u.owner).i)}</span>` : ''}</span>
       <span class="name">${esc(u.script || u.tactic || 'No script yet')}</span>
       <span class="tags">${u.tactic ? `<span class="chip">${esc(u.tactic)}</span>` : ''}${u.piece ? `<span class="chip" title="State of the piece">${esc(pieceLine(u))}</span>` : ''}${tail}${u.prep.length && early ? `<span class="when">Prep ${u.prep.filter(x => x.done).length}/${u.prep.length}</span>` : ''}${place && early ? `<span class="when" title="Location">· ${esc(place)}</span>` : ''}</span></span>
       ${media ? `<video class="thumb" src="${esc(media.url)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}
@@ -269,13 +271,13 @@
     if (S.step === 1) return `<div class="card compose" id="compose"><div class="stepin ${S.dir}">
       <span class="lbl"><span>New batch · 1 of 2</span><span>${esc(account(S.acc).name)}</span></span>
       <input class="subj" id="subj" placeholder="Subject, e.g. Midnight cravings" maxlength="120" autocomplete="off" value="${esc(d.subject)}" aria-label="Subject">
-      <div class="lvls" role="group" aria-label="Level">${Object.keys(D.levels).map(k => `<button type="button" data-l="${k}" aria-pressed="${k === d.level}">${k} · ${WORD[k] || ''}</button>`).join('')}</div>
+      <div class="lvls" role="group" aria-label="Level">${Object.keys(D.levels).map(k => `<button type="button" data-l="${k}" aria-pressed="${k === d.level}">${lvl(k)} · ${WORD[k] || ''}</button>`).join('')}</div>
       ${counter(d.count)}
       <div class="row"><button type="button" class="btn quiet small" data-x>Cancel</button><button type="button" class="btn small" data-next>Next</button></div></div></div>`;
     while (d.tactics.length < d.count) d.tactics.push(L.tactics[d.tactics.length % 3]);
     d.tactics.length = d.count;
     return `<div class="card compose" id="compose"><div class="stepin ${S.dir}">
-      <span class="lbl"><span>New batch · 2 of 2</span><span>${esc(d.subject)} · ${d.level}</span></span>
+      <span class="lbl"><span>New batch · 2 of 2</span><span>${esc(d.subject)} · ${lvl(d.level)}</span></span>
       <span class="lbl"><span>Angle (optional)</span></span>
       ${angleChips(d.angle)}
       <span class="lbl"><span>Tactics</span></span>
@@ -314,7 +316,7 @@
     if (S.focus && !bs.some(b => b.id === S.focus)) S.focus = null;
     $('strip').innerHTML = bs.map(b => `<button class="bchip${b.id === S.freshB ? ' fresh' : ''}" data-fb="${b.id}" aria-pressed="${S.focus === b.id}" style="view-transition-name:s${b.id}">
       <span class="t">${esc(bname(b))}</span><span class="bar">${b.units.map(u => `<i class="st-${u.status}"></i>`).join('')}</span>
-      <span class="m">${S.acc ? '' : `${esc(account(b.account).name)} · `}${b.level}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${b.units.filter(u => u.status === 'posted').length}/${b.units.length} posted</span></button>`).join('')
+      <span class="m">${S.acc ? '' : `${esc(account(b.account).name)} · `}${lvl(b.level)}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${b.units.filter(u => u.status === 'posted').length}/${b.units.length} posted</span></button>`).join('')
       || `<span class="meta">No batch yet${S.acc ? ` on ${esc(account(S.acc).name)}. Start one with New batch.` : '.'}</span>`;
     const fb = S.focus && findB(S.focus);
     const film = fb && [fb.film.on && fmt(fb.film.on, { weekday: 'short', day: 'numeric', month: 'short' }), fb.film.at, fb.film.place].filter(Boolean).join(' · ');
@@ -599,7 +601,7 @@
     if (S.look === u.status) S.look = null;
     S.lastUid = uid;
     const stage = S.look || u.status, si = stageIndex(stage);
-    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${b.level}</span><span>${esc(code(b, u))} · ${i + 1} of ${b.units.length}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${esc(account(b.account).name)}</span>${u.piece ? `<span>${esc(pieceLine(u))} · made in ${esc(MADE[u.piece.madeIn] || u.piece.madeIn || 'Vetto')}${u.piece.madeWith ? ` (${esc(u.piece.madeWith)})` : ''}</span>` : ''}</div>
+    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${lvl(b.level)}</span><span>${esc(code(b, u))} · ${i + 1} of ${b.units.length}${b.angle ? ` · ${esc(b.angle)}` : ''} · ${esc(account(b.account).name)}</span>${u.piece ? `<span>${esc(pieceLine(u))} · made in ${esc(MADE[u.piece.madeIn] || u.piece.madeIn || 'Vetto')}${u.piece.madeWith ? ` (${esc(u.piece.madeWith)})` : ''}</span>` : ''}</div>
         <div class="row"><h2>${esc(b.subject || 'Untitled')}</h2><button type="button" class="btn quiet" data-walk="-1" ${i ? '' : 'disabled'} aria-label="Previous video">‹</button><button type="button" class="btn quiet" data-walk="1" ${i < b.units.length - 1 ? '' : 'disabled'} aria-label="Next video">›</button></div></header>
       <div class="body">
         <div class="stagebar" role="group" aria-label="Stage"><span class="knob" style="transform:translateX(calc(${si} * (100% + 4px)))"></span>${D.statuses.map(([s, l]) => `<button type="button" class="st-${s}" data-s="${s}" aria-pressed="${s === stage}">${l}</button>`).join('')}</div>
@@ -772,7 +774,7 @@
   // ---------------------------------------------------------------- the filming of a batch: day, time, place, who films
   function openFilm(b) {
     S.sheetMode = 'film'; S.open = null; S.filmB = b.id;
-    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${b.level}</span><span>${esc(account(b.account).name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: filming</h2></div>
+    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${lvl(b.level)}</span><span>${esc(account(b.account).name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: filming</h2></div>
       <p class="meta">The whole batch is filmed in one session. A video filmed somewhere else says so in its own Location.</p></header>
       <div class="body"><div class="fl"><span>When</span><div class="fl2"><input type="date" data-film="on" value="${esc(b.film.on)}" aria-label="Filming day"><input type="time" data-film="at" value="${esc(b.film.at)}" aria-label="Filming time"></div></div>
         <label class="fl"><span>Place</span><input data-film="place" list="places" value="${esc(b.film.place)}" maxlength="120" autocomplete="off" placeholder="Where it is filmed">
@@ -787,7 +789,7 @@
   function openPosted(b, rows = {}) {
     S.sheetMode = 'posted'; S.open = null; S.postedB = b.id;
     const a = account(b.account);
-    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${b.level}</span><span>${esc(a.name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: posted links</h2></div>
+    sheet().innerHTML = `<header><div class="meta"><span class="lvl">${lvl(b.level)}</span><span>${esc(a.name)}</span></div><div class="row"><h2>${esc(b.subject || 'Untitled')}: posted links</h2></div>
       <p class="meta">Already out? Paste each post’s link. Each one is checked, and its video moves to Posted with its publish time.</p></header>
       <div class="body"><div class="plist">${b.units.map(u => {
         if (u.status === 'posted' && u.final) return `<div class="r"><div class="rh"><b>${esc(code(b, u))}</b><span class="stage st-posted">Posted</span><span class="meta">${u.postedOn ? when(u) : ''}</span></div></div>`;

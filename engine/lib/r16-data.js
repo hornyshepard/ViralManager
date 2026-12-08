@@ -73,7 +73,7 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   q(`SELECT u.status AS s, COUNT(*) AS n FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id WHERE u.brand_id = ? AND b.deleted_at IS NULL GROUP BY u.status`, [], B())
     .forEach(r => { if (r.s in units) units[r.s] = r.n; });
   const batches = q('SELECT id, account_id, letter, level, subject, code, created_at FROM board_batches WHERE brand_id = ? AND deleted_at IS NULL ORDER BY id', [], B())
-    .map(b => ({ id: b.id, account: b.account_id, name: board.batchName(b), level: b.level, subject: b.subject }));
+    .map(b => ({ id: b.id, account: b.account_id, name: board.batchName(b), level: board.levelLabel(b.level), subject: b.subject }));
   const status = {};
   q('SELECT status AS s, COUNT(*) AS n FROM productions WHERE brand_id = ? GROUP BY status', [], B()).forEach(r => { status[r.s] = r.n; });
   const productions = {

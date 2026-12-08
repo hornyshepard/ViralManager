@@ -232,7 +232,7 @@ const TOOLS = [
     run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
 
   // ---------------------------------------------------------------- pieces and their states (phase 4, part A)
-  { name: 'vetto_batches', description: 'The brand\'s batches: name, level (TOFU, MOFU, BOFU), account, how many pieces, and the goal each is for. A batch belongs to one goal (the brand\'s main goal unless another was named) and its pieces count for that goal only. Pass id and goal to move a batch to another goal (a goal id from vetto_scoreboard): only when the person asked for it. Free.',
+  { name: 'vetto_batches', description: 'The brand\'s batches: name, level (TOF, MOF, BOF), account, how many pieces, and the goal each is for. A batch belongs to one goal (the brand\'s main goal unless another was named) and its pieces count for that goal only. Pass id and goal to move a batch to another goal (a goal id from vetto_scoreboard): only when the person asked for it. Free.',
     inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer', description: 'With goal: the batch to move' }, goal: { type: 'integer', description: 'Without id: only the batches of this goal. With id: the goal the batch moves to' }, limit: { type: 'integer' } } },
     run: ({ brand, id, goal, limit }) => (id ? call(brand, 'POST', `/batches/${encodeURIComponent(id)}`, { goal })
       : call(brand, 'GET', `/batches?${new URLSearchParams(Object.entries({ goal, limit }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]))}`)) },
@@ -244,7 +244,7 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['kind', 'made_in'], properties: { ...brandProp, kind: { type: 'string', enum: ['video', 'static', 'carousel', 'story', 'page'] },
       made_in: { type: 'string', enum: MADE_IN }, made_with: { type: 'string', description: 'The skill or tool that made it, e.g. vetto-studio' },
       batch: { type: 'string', description: 'The batch, by its id or code' }, subject: { type: 'string', description: 'For a new batch: what it is about' },
-      account: { type: 'string', description: 'For a new batch: the account it posts on (@handle or id), if already known' }, level: { type: 'string', enum: ['TOFU', 'MOFU', 'BOFU'] },
+      account: { type: 'string', description: 'For a new batch: the account it posts on (@handle or id), if already known' }, level: { type: 'string', enum: ['TOF', 'MOF', 'BOF', 'TOFU', 'MOFU', 'BOFU'], description: 'The funnel level of a new batch: TOF, MOF or BOF (TOFU, MOFU, BOFU are taken too)' },
       batch_code: { type: 'string', description: 'For a new batch: its code' }, goal: { type: 'integer', description: 'For a new batch: the goal it is for (default: the main goal)' },
       script: { type: 'string' }, reference: { type: 'string', description: 'The reference\'s link' },
       files: PIECE_FILES, state: { type: 'string', enum: PIECE_STATES }, words: { type: 'string', description: 'With approved: the person\'s own words, quoted' },

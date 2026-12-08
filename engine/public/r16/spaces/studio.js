@@ -16,7 +16,7 @@
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
   // P, C and A: the batch letters on the board, each with its level of the funnel
   // the batches by their level of the funnel (the level is the label; batch letters are gone, 8 Dec 2026)
-  const LEVELS = [['TOFU', 'Pull in'], ['MOFU', 'Convince'], ['BOFU', 'Act']];
+  const LEVELS = [['TOF', 'Pull in'], ['MOF', 'Convince'], ['BOF', 'Act']];
   const accName = (id) => (D.accounts.find((a) => a.id === id) || {}).name || `Account ${id}`;
   // the snapshot's day (what was posted comes from it) and the real day (the ticks the team makes on this page)
   const TODAY = D.asOf, NOW = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
@@ -75,7 +75,7 @@
       { id: 'today', title: 'Today', line: 'What is ready to make, and where the pieces wait.', blocks: ['hero', 'kpis'] },
       { id: 'make', title: 'Make', line: 'The road from an idea to a post, and the next draft on it.', blocks: ['pipeline', 'next', 'scripts', 'insight'] },
       { id: 'productions', title: 'Productions', line: 'What is made, what waits, what stopped.', blocks: ['prodTable', 'prodStatus', 'stopped', 'prodDays'] },
-      { id: 'batches', title: 'Batches', line: 'TOFU, MOFU and BOFU on each account: pull in, convince, act.', blocks: ['batches', 'mix'] },
+      { id: 'batches', title: 'Batches', line: 'TOF, MOF and BOF on each account: pull in, convince, act.', blocks: ['batches', 'mix'] },
       { id: 'topost', title: 'To post', line: 'Today’s posts, account by account.', blocks: ['today', 'targets', 'posted'] },
     ],
     figures: () => [['Pieces on the board', UNITS, 'from idea to posted'], ['Productions', PALL, `${num(P.done || 0)} done`], ['Batches', BATCHES, `on ${new Set(D.batches.map((b) => b.account)).size} accounts${GONE ? `, ${num(GONE)} deleted not counted` : ''}`],

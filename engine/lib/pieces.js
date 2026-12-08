@@ -111,7 +111,7 @@ function out(row, { history = false } = {}) {
   const posts = postsOf(row.uid);
   const piece = {
     id: row.uid, code: codeOf(row),
-    batch: { id: row.batch_id, name: board.batchName({ subject: row.subject, code: row.batch_code, created_at: row.batch_created_at }), code: row.batch_code || null, subject: row.subject || '', level: row.level, account: row.account_name || null, goal: goalOut(row.batch_goal) },
+    batch: { id: row.batch_id, name: board.batchName({ subject: row.subject, code: row.batch_code, created_at: row.batch_created_at }), code: row.batch_code || null, subject: row.subject || '', level: board.levelLabel(row.level), account: row.account_name || null, goal: goalOut(row.batch_goal) },
     kind: row.kind || null, made_in: row.made_in || null, made_with: row.made_with || null,
     state: row.state || null, state_label: stateLabel(row.state), state_at: row.state_at || null,
     board_status: row.status, script: row.script || '', reference: row.ref_link || '',
@@ -166,7 +166,7 @@ export function batches({ goal = null, limit = 50 } = {}) {
   const rows = all(`SELECT b.*, a.name AS account_name, (SELECT COUNT(*) FROM board_units u WHERE u.batch_id = b.id AND u.brand_id = b.brand_id AND u.removed_at IS NULL) AS units
     FROM board_batches b LEFT JOIN social_accounts a ON a.id = b.account_id AND a.brand_id = b.brand_id
     WHERE b.brand_id = ? AND b.deleted_at IS NULL ${byGoal ? 'AND b.goal_id = ?' : ''} ORDER BY b.id DESC LIMIT ?`, B(), ...(byGoal ? [Number(goal) || 0] : []), n);
-  return { batches: rows.map(r => ({ id: r.id, name: board.batchName(r), code: r.code || null, subject: r.subject || '', level: r.level,
+  return { batches: rows.map(r => ({ id: r.id, name: board.batchName(r), code: r.code || null, subject: r.subject || '', level: board.levelLabel(r.level),
     account: r.account_name || null, goal: goalOut(r.goal_id), pieces: r.units, created_at: r.created_at })) };
 }
 // A batch moved to another goal (lib/board.js setGoal): its pieces count for that goal from now on.
@@ -288,7 +288,7 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
       const subject = str(body.subject, MAX.subject);
       if (!subject) throw bad('batch: the batch the piece belongs to (its id or code), or subject (and account) to start a new one.');
       const a = accountOf(body.account) || (postedOrLater(state) ? postAccount(null) : null);
-      const lv = board.LEVELS[String(body.level || '').toUpperCase()] ? String(body.level).toUpperCase() : 'TOFU';
+      const lv = board.levelKey(body.level) || 'TOFU';
       const code = str(body.batch_code, MAX.code) || null;
       const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, created_by, code, goal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         B(), a ? a.id : BRAND_LEVEL, board.LEVELS[lv].letter, lv, subject, userId, code, board.goalFor(body.goal)).lastInsertRowid);

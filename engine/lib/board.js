@@ -105,6 +105,16 @@ export const LEVELS = {
   BOFU: { letter: 'A', feel: 'I love · they are fans. Link clicks and sign-ups.', tactics: ['Offer', 'Buy now', 'Sign up'] },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS);
+// How a level is written to people (8 Dec 2026, the team: "TOF/MOF/BOF, without the U at the end"): the stored value stays
+// TOFU / MOFU / BOFU, so old rows and plans read the same; every page, API and MCP answer shows the short label, and
+// every input takes either form (levelKey).
+export const LEVEL_LABEL = { TOFU: 'TOF', MOFU: 'MOF', BOFU: 'BOF' };
+export const levelLabel = k => LEVEL_LABEL[k] || k || '';
+export function levelKey(v) {
+  const k = String(v ?? '').trim().toUpperCase();
+  if (LEVELS[k]) return k;
+  return LEVEL_KEYS.find(x => LEVEL_LABEL[x] === k) || null;
+}
 
 // Why a unit is made (its type) and the form it ships in (its format), as Dumitru set them on 27 Oct 2026. One type can
 // ship in many formats and one format can carry many types; the type is chosen first, then the format that serves it.
@@ -149,8 +159,8 @@ export const UNITS_NEW = 6; // the most a new batch starts with; more are added 
 // The BOFU hint names the biggest sign-up voucher of the brand, in its own money; a brand without vouchers names none.
 export const CAPTION_HINT = (ctx = brandCtx()) => {
   const top = ctx.capabilities.vouchers ? Math.max(0, ...ctx.offer.vouchers.amounts) : 0;
-  return { TOFU: 'TOFU: a short hook, no link.', MOFU: 'MOFU: ask for a follow or a save.',
-    BOFU: `BOFU: the download link${top ? `, and ${money(top, ctx.market)} off the first order` : ''}.` };
+  return { TOFU: 'TOF: a short hook, no link.', MOFU: 'MOF: ask for a follow or a save.',
+    BOFU: `BOF: the download link${top ? `, and ${money(top, ctx.market)} off the first order` : ''}.` };
 };
 export const SLOTS = { ref: 'reference', final: 'final file' };
 const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000, caption: 2200, onCamera: 200, prep: 300, place: 120, by: 60, prepItem: 80, prepItems: 20 };
@@ -291,7 +301,8 @@ export function update(id, body = {}, userId = null) {
   return tx(() => {
     const set = {};
     let level = b.level;
-    if (has('level') && LEVELS[body.level] && body.level !== b.level) level = set.level = body.level;
+    const asked = has('level') ? levelKey(body.level) : null;
+    if (asked && asked !== b.level) level = set.level = asked;
     let letter = has('letter') ? cleanLetter(body.letter) : b.letter;
     if (level !== b.level && (!b.letter || b.letter === LEVELS[b.level].letter) && (!letter || letter === b.letter)) letter = LEVELS[level].letter;
     if (letter !== b.letter) set.letter = letter || LEVELS[level].letter;
@@ -367,7 +378,7 @@ function cleanPrep(v) {
 export function createBatch(accountId, { level, subject, angle, tactics: ts, goal = null } = {}, userId = null) {
   const a = social.get(accountId);
   if (!a || a.archived_at) throw new Error('Pick an account first.');
-  const lv = LEVELS[level] ? level : 'TOFU';
+  const lv = levelKey(level) || 'TOFU';
   const name = line(subject, MAX.subject);
   if (!name) throw new Error('Type the subject first.');
   const list = (Array.isArray(ts) && ts.length ? ts : LEVELS[lv].tactics).slice(0, UNITS_NEW).map(t => line(t, MAX.tactic));
@@ -394,7 +405,7 @@ const formatOf = v => { const k = String(v || '').trim().toLowerCase().replace(/
 export function fromPlan(accountId, { level, subject, angle = '', units: us = [], from = null, code = null, key, goal = null }, userId = null) {
   const a = social.get(accountId);
   if (!a || a.archived_at) throw new Error('Pick an account first.');
-  const lv = LEVELS[level] ? level : 'TOFU';
+  const lv = levelKey(level) || 'TOFU';
   const name = line(subject, MAX.subject);
   if (!name) throw new Error('A batch needs its subject.');
   const list = (Array.isArray(us) && us.length ? us : [{}]).slice(0, UNITS_MAX);
@@ -556,7 +567,7 @@ export function tactics() {
 // The level a tactic the team added belongs to, or null (one of the levels' own, or unknown).
 export const addedLevel = name => one('SELECT level FROM board_tactics WHERE name = ? AND brand_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', String(name || ''), B())?.level || null;
 export function addTactic(level, name, userId = null) {
-  const lv = LEVELS[level] ? level : 'TOFU';
+  const lv = levelKey(level) || 'TOFU';
   const n = line(name, MAX.tactic);
   if (!n) return '';
   const known = LEVELS[lv].tactics.find(t => t.toLowerCase() === n.toLowerCase());

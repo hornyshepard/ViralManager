@@ -43,8 +43,8 @@ test('brand 1 static HTML is unchanged: a €5 voucher, the face ticked, and the
 });
 
 test('brand 1 board hint: the ICU form of the money (PO decision 4)', () => {
-  assert.equal(board.CAPTION_HINT(brandCtx()).BOFU, 'BOFU: the download link, and €15 off the first order.');
-  assert.equal(board.CAPTION_HINT(brandCtx()).TOFU, 'TOFU: a short hook, no link.');
+  assert.equal(board.CAPTION_HINT(brandCtx()).BOFU, 'BOF: the download link, and €15 off the first order.');
+  assert.equal(board.CAPTION_HINT(brandCtx()).TOFU, 'TOF: a short hook, no link.');
 });
 
 test('the Offer section is found by its prefix, and the brand\'s own rivals are left out of the reasons', () => {
@@ -65,7 +65,7 @@ test('Test Brand static in USD: its own money, no mascot, no brand 1 word', () =
   assert.doesNotMatch(page, /face\.svg|background-image/, 'no logo and no mascot sheet drawn');
   assert.equal(statics.mascotReady(ctx), false);
   assert.equal(statics.fileName(ctx, 3, 'x'), 'TestBrand-3-x.jpg');
-  assert.equal(board.CAPTION_HINT(ctx).BOFU, `BOFU: the download link, and ${money(12, ctx.market)} off the first order.`);
+  assert.equal(board.CAPTION_HINT(ctx).BOFU, `BOF: the download link, and ${money(12, ctx.market)} off the first order.`);
 }));
 
 test('a brand name with no ASCII letter: the download names start with the brand slug, not with "-"', () => withTestBrand(() => {
@@ -90,7 +90,7 @@ test('vouchers off: no badge, no voucher word, no voucher choice', () => withTes
   const { brandCtx: store } = await import('../lib/brand-kit-store.js');
   const ctx = store();
   const off = { ...ctx, capabilities: { ...ctx.capabilities, vouchers: false } };
-  assert.equal(board.CAPTION_HINT(off).BOFU, 'BOFU: the download link.');
+  assert.equal(board.CAPTION_HINT(off).BOFU, 'BOF: the download link.');
   // pageHtml reads the active brand: switch the capability in its kit for this one call.
   const { saveKitGroup } = await import('../lib/brand-kit-store.js');
   const id = db.one(`SELECT id FROM brands WHERE slug = 'testbrand'`).id;

@@ -183,3 +183,31 @@ test('4. an agent\'s approve through the API is a proposal; the person\'s quoted
   assert.equal((await api(`/pieces/${q.id}/state`, { method: 'POST', body: { state: 'approved', words: 'yes', said_by: 'boss' } })).status, 400);
   assert.equal((await api(`/pieces/${q.id}`)).piece.state, 'generated', 'nothing changed');
 });
+
+// ------------------------------------------------------------------ 5. the levels are written TOF / MOF / BOF
+test('5. levels read TOF / MOF / BOF everywhere; stored as TOFU / MOFU / BOFU; both forms taken as input', async () => {
+  const board = await import('../lib/board.js');
+  assert.deepEqual(['TOF', 'tof', 'TOFU', 'mofu', 'BOF', 'x', ''].map(board.levelKey), ['TOFU', 'TOFU', 'TOFU', 'MOFU', 'BOFU', null, null]);
+  assert.deepEqual(['TOFU', 'MOFU', 'BOFU'].map(board.levelLabel), ['TOF', 'MOF', 'BOF']);
+  // the API: the short form in, the short form out, the old value stored
+  const mof = (await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'Level test', script: 'x', level: 'MOF' } })).piece;
+  assert.equal(mof.batch.level, 'MOF');
+  const { one } = await import('../lib/db.js');
+  assert.equal(one('SELECT level FROM board_batches WHERE id = ?', mof.batch.id).level, 'MOFU', 'stored as before');
+  const bofu = (await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'Level test 2', script: 'x', level: 'BOFU' } })).piece;
+  assert.equal(bofu.batch.level, 'BOF', 'the old form is still taken');
+  assert.equal((await api('/batches')).batches.find(b => b.id === mof.batch.id).level, 'MOF');
+  // the board: labels sent with the levels, the page writes them, the caption hint too
+  const data = await (await fetch(`${base}/batches/api`, { headers: { cookie } })).json();
+  assert.deepEqual(Object.values(data.levels).map(l => l.label), ['TOF', 'MOF', 'BOF']);
+  assert.match(data.captionHint.TOFU, /^TOF: /);
+  const src = fs.readFileSync(new URL('../public/r16/batches-board.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\$\{b\.level\}/, 'the board never writes the stored level');
+  // the r16 pages read the label; the MCP takes both forms
+  const r16 = await import('../lib/r16-data.js');
+  const live = r16.liveData({ brandId: 1 });
+  assert.equal(live.batches.find(b => b.id === mof.batch.id)?.level, 'MOF', 'Studio and Atlas read the label');
+  const mcp = fs.readFileSync(new URL('../../tools/vetto-mcp/server.mjs', import.meta.url), 'utf8');
+  assert.match(mcp, /enum: \['TOF', 'MOF', 'BOF', 'TOFU', 'MOFU', 'BOFU'\]/);
+  assert.match(mcp, /level \(TOF, MOF, BOF\)/);
+});
