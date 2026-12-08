@@ -54,6 +54,10 @@
 //                                         (409 when the brand has none); post (the post's link) puts it in Numbers
 //   POST /api/v1/pieces/:id/files         { files: [{ url, name?, role? }] }: links to its files (a Mac path is fine)
 //   POST /api/v1/pieces/:id/costs         { usd, what, provider? }: what was paid for it, counted under the brand's cap
+//   POST /api/v1/pieces/:id/post          { platform, account, url | post_id, posted_at?, job_id?, source? }: a post of the
+//                                         piece (phase 4 part C): from social-mcp after it posted, or by hand on any channel;
+//                                         moves it to posted, puts a TikTok/Instagram post into Numbers and, on a connected
+//                                         TikTok account, starts the 24 h / 48 h / 7 days checkpoints; a job recorded twice is kept once
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
 // The step log (lib/steps.js, 4 Dec 2026): what was done in the brand, from the app and through this API.
 //   GET  /api/v1/steps                    the work, newest first: one Claude conversation's calls together (?limit, ?conversation, ?source)
@@ -328,6 +332,9 @@ apiRouter.post('/api/v1/pieces', wrap((req, res) => {
 apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
   const b = req.body || {};
   ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+}));
+apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
+  ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));
 }));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {

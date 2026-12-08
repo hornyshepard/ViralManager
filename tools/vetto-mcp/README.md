@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.15.1). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.16.1). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -100,7 +100,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
 | `vetto_pieces` | the brand's pieces with their state, files and cost; `id` for one piece with every change of state and its costs (free) |
-| `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost (see "Pieces") |
+| `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 
 ## Pieces
 
@@ -115,9 +115,10 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 | `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `post?`, `account?` | `piece`, and `numbers` when a post link was given |
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
+| `vetto_piece_post` | `POST /api/v1/pieces/:id/post` | `platform`, `account`, `url` (or `post_id`), `posted_at?`, `job_id?`, `source?` | `piece`, `post`, `moved`, `measurement`, and `numbers` for a TikTok/Instagram post (`already: true` when the job or link was recorded before) |
 
 - **A piece** answers as `{ id: "pc_…", code: "P1", batch: { id, code, subject, level, account }, kind, made_in,
-  made_with, state, state_label, state_at, board_status, script, reference, post, files: [{ url, name, role, at }],
+  made_with, state, state_label, state_at, board_status, script, reference, post, posts, files: [{ url, name, role, at }],
   cost_usd, costs }`.
 - **kind**: `video`, `static`, `carousel`, `story`, `page`. **made_in**: `engine`, `claude`, `figma`, `hand`;
   `made_with` names the skill or tool (`vetto-studio`, `brand-design`…).
@@ -141,6 +142,14 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
   (or later), the batch takes the account it went out on: the one sent as `account`, or the brand's only account. If
   the brand has no account, or has several and none is named, the answer is HTTP 409 with what to do, and nothing
   changes: ask the person to add the account on Posting → Accounts (or to name it).
+- **Posts** (`vetto_piece_post`, phase 4 part C). A post is recorded only after it went out: by social-mcp after a
+  successful post (`job_id` = its plan id, `source: social-mcp`), or by hand for a post made on any channel
+  (`linkedin`, `facebook`, `google_business`, `youtube`, `x`, `other`, with `account` = the page's name). The piece moves
+  to `posted` (a piece already boosted or measured keeps its state). On TikTok and Instagram the account is one of the
+  brand's accounts in Vetto (named, read from the link's @handle, the batch's, or the brand's only one on that platform);
+  with none, HTTP 409 and nothing changes. The first TikTok or Instagram post goes on the piece and into Posting →
+  Numbers; on a TikTok account connected through the API it is linked, so the 24 h / 48 h / 7 days checkpoints run. The
+  answer's `measurement` says which marks apply and how. The same job, or the same link, sent twice is kept once.
 - Every call is in the step log (`vetto_steps`), with its plain sentence, what it saved and what it cost.
 
 ## Design

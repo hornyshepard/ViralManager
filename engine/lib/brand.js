@@ -128,6 +128,8 @@ export const BRAND_TABLES = [
   'design_reviews',
   // lib/stages.js (the test file, research to content, and what the chat paid for, 26 Nov 2026)
   'brand_stages', 'outside_costs',
+  // lib/pieces.js (a piece's posts: from social-mcp, by hand on any channel, or imported, 8 Dec 2026)
+  'piece_posts',
 ];
 
 export const PERSON_BRAND_TABLES = [
