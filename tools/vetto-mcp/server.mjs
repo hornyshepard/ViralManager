@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.22.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.23.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -215,7 +215,7 @@ const TOOLS = [
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/recommend`, b) },
 
   // the talk before a plan (lib/talk.js, 8 Dec 2026): ask first, recommend 1-2 ways, draw only after the pick
-  { name: 'vetto_talk', description: 'When a person asks Vetto to make something (posts, a campaign, a batch, "something for Friday"), talk it through before anything is drawn: send their words; Vetto reads what is asked, looks in what it already knows (almanac cards, goals, the brand\'s way of working, past plans) and answers with what it understood, what it knows (with sources), what is missing, and either ONE question with answers to tap, a plain "Vetto does not make that", or 1-2 ways of working (each with why, steps, stops for the person, cost). Send each answer as the next turn with talk. Free by plain words; Vetto\'s own reasoning is a small Claude call (about $0.03): when the answer carries paid_thinking, ask the person, then send the next turn with confirm: true on their yes. Show the ways; on the person\'s pick, vetto_pick_way. Never draw or make before the pick.',
+  { name: 'vetto_talk', description: 'When a person asks Vetto to make something (posts, a campaign, a batch, "something for Friday"), talk it through before anything is drawn: send their words; Vetto reads what is asked, looks in what it already knows (almanac cards, goals, the brand\'s way of working, past plans) and answers with what it understood, what it knows (with sources), what is missing, and either ONE question with answers to tap, a plain "Vetto does not make that", or 1-2 ways of working (each with why, steps, stops for the person, cost). A research or analysis ask (market, competitors, culture, audience, ICPs) answers kind "research": what Vetto will look at, what it already has, and research (the research stage\'s link, its two directions and their skills): follow its vetto_says, never ask which pieces to make. When the brand kit lacks what Vetto\'s reasoning needs, kit names the fields in words and where to fill them in. Send each answer as the next turn with talk. Free by plain words; Vetto\'s own reasoning is a small Claude call (about $0.03): when the answer carries paid_thinking, ask the person, then send the next turn with confirm: true on their yes. Show the ways; on the person\'s pick, vetto_pick_way. Never draw or make before the pick.',
     inputSchema: { type: 'object', required: ['text'], properties: { ...brandProp, text: { type: 'string', description: 'The person\'s words: the request, or their answer to Vetto\'s question' },
       talk: { type: 'integer', description: 'The talk\'s id, for every turn after the first' },
       confirm: { type: 'boolean', description: 'true only after the person said yes to the cost of Vetto\'s reasoning in the chat' },

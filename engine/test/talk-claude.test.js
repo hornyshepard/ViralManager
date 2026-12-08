@@ -12,9 +12,10 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-talk-claude-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), ANTHROPIC_API_KEY: 'sk-test', OPENROUTER_API_KEY: '', CLAUDE_RETRY_MS: '5' });
 
 const requests = [];
-let answer = {};
+let answer = {}, down = false;
 globalThis.fetch = async (url, opts = {}) => {
   requests.push(JSON.parse(opts.body));
+  if (down) throw new Error('connect ECONNREFUSED 10.0.0.1:443 (raw)');
   const text = typeof answer === 'string' ? answer : JSON.stringify(answer);
   return new Response(JSON.stringify({ content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 200 } }),
     { status: 200, headers: { 'content-type': 'application/json' } });
@@ -23,6 +24,8 @@ globalThis.fetch = async (url, opts = {}) => {
 const talk = await import('../lib/talk.js');
 const flows = await import('../lib/flows.js');
 const { modes } = await import('../lib/config.js');
+const { run } = await import('../lib/db.js');
+const { withBrand } = await import('../lib/brand-context.js');
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('Claude thinks the turn: the prompt holds what Vetto knows, the catalog and the rules', async () => {
@@ -89,4 +92,64 @@ test('a "cannot" is never a dead end, and the brand\'s way of working is not off
   assert.match(p, /background only: never offer it/);
   assert.match(p, /Never offer work unrelated/);
   assert.match(p, /never "They want/);
+});
+
+test('a research ask by Claude: kind research, its directions, the research stage linked, no "what to make"', async () => {
+  answer = { kind: 'research', directions: ['culture_audience', 'nonsense'], understood: 'They want to know who their audience is.',
+    have: [], missing: [], say: 'I will read who your people are from their own posts and reviews.', question: 'Videos or carousels?', options: ['Videos'] };
+  const t = await talk.say(null, 'who are our ICPs and what is their culture?');
+  const p = requests.at(-1).messages[0].content;
+  assert.match(p, /kind "research"/);
+  assert.match(p, /research stage: empty/);
+  assert.match(p, /culture_audience \(who the people are/);
+  assert.equal(t.reply.by, 'claude');
+  assert.equal(t.reply.kind, 'research');
+  assert.equal(t.status, 'talking');
+  assert.deepEqual(t.reply.research.directions.map(d => d.key), ['culture_audience'], 'only directions Vetto has');
+  assert.equal(t.reply.research.href, '/core/test?open=research');
+  assert.equal(t.reply.understood, 'You want to know who their audience is.');
+  assert.match(t.reply.say, /from their own posts/);
+  assert.equal(t.reply.question, null, 'never "which pieces" for research');
+  assert.deepEqual(t.reply.options, []);
+  assert.equal(t.reply.have[0].source, 'Test file');
+  assert.equal(flows.list().length, 1, 'no new plan (one drawn earlier in this file)');
+
+  // Claude asking "what to make" for an ask the words read as research: the research answer wins
+  answer = { kind: 'ask', understood: 'Something.', have: [], missing: ['which pieces'], say: 'Before I draw anything I need to know what to make.',
+    question: 'What should Vetto make: videos, carousels, statics or character clips?', options: ['Videos', 'Carousels'] };
+  const r = await talk.say(null, 'analyse our product, market, culture of our market and ICPs.');
+  assert.equal(r.reply.kind, 'research');
+  assert.deepEqual(r.reply.research.directions.map(d => d.key), ['market_brand', 'culture_audience']);
+  assert.doesNotMatch(JSON.stringify(r.reply), /What should Vetto make/);
+});
+
+test('an incomplete brand kit: the fields said in words with where to fill them, a words answer, no call, no raw error', async () => {
+  const id = Number(run('INSERT INTO brands (slug, name) VALUES (?, ?)', 'toqi-like', 'Toqi like').lastInsertRowid);
+  const n = requests.length;
+  const t = await withBrand(id, () => talk.say(null, 'analyse our product, market, culture of our market and ICPs.'));
+  assert.equal(requests.length, n, 'nothing sent to Claude');
+  assert.equal(t.reply.by, 'words');
+  assert.equal(t.reply.kind, 'research', 'still the best answer by words');
+  assert.match(t.reply.note, /^Vetto's own reasoning needs the brand kit first: the brand's .*country, currency and language are not filled in yet\. Until then Vetto reads by plain words\.$/);
+  assert.doesNotMatch(t.reply.note, /kit incomplete|market\.|brand \d+/);
+  assert.ok(t.reply.kit.missing.includes('country') && t.reply.kit.missing.includes('language'));
+  assert.equal(t.reply.kit.href, '/onboarding/brand?again=1');
+  const v = talk.view(t);
+  assert.equal(v.note, t.reply.note);
+  assert.deepEqual(v.kit, t.reply.kit);
+  // a make ask in the same brand: the same note, the words answer as before
+  const m = await withBrand(id, () => talk.say(null, '3 carousels'));
+  assert.equal(m.reply.kind, 'ways');
+  assert.equal(m.reply.note, t.reply.note);
+});
+
+test('a failed call: a plain note, never the raw error', async () => {
+  down = true;
+  try {
+    const t = await talk.say(null, 'something for friday');
+    assert.equal(t.reply.by, 'words');
+    assert.equal(t.reply.kind, 'ask');
+    assert.equal(t.reply.note, 'Vetto\'s own reasoning did not answer just now, so Vetto read this by plain words.');
+    assert.equal(t.reply.kit, undefined);
+  } finally { down = false; }
 });

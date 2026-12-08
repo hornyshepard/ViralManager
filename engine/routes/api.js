@@ -517,8 +517,12 @@ apiRouter.post('/api/v1/lens/scan', wrap(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------- the talk before a plan (lib/talk.js)
-const talkOut = t => ({ talk: talk.view(t), vetto_says: t.status === 'ready' ? 'Show each way with its why, steps, stops and cost; on the person\'s pick, POST /api/v1/talks/:id/pick.'
-  : t.status === 'made' ? 'The plan is drawn: send the person its link.' : 'Ask the person Vetto\'s question (its options as taps), then send their answer as the next turn.' });
+// A research ask points to the research stage (lib/talk.js); an incomplete kit is said in words, with where to fill it.
+const kitSays = t => (t.reply?.kit ? ` ${t.reply.note} Where to fill it in: ${t.reply.kit.href} (or vetto_brand_questions).` : '');
+const talkOut = t => ({ talk: talk.view(t), vetto_says: (t.reply?.kind === 'research' && t.status !== 'made'
+  ? `Say what Vetto will look at and send the person the research stage (research.href). To do the research in the chat: vetto_method { stage: "research" }, the skills ${t.reply.research.in_claude.skills.join(' and ')}, then vetto_save_stage; or vetto_recommend { stage: "research" } after the person's yes to about $${talk.RECOMMEND_USD.toFixed(2)}. Never ask which pieces to make for it.`
+  : t.status === 'ready' ? 'Show each way with its why, steps, stops and cost; on the person\'s pick, POST /api/v1/talks/:id/pick.'
+    : t.status === 'made' ? 'The plan is drawn: send the person its link.' : 'Ask the person Vetto\'s question (its options as taps), then send their answer as the next turn.') + kitSays(t) });
 apiRouter.post('/api/v1/talks', wrap(async (req, res) => {
   const b = req.body || {}, real = modes.claude === 'real';
   let by = 'words', held = null;
