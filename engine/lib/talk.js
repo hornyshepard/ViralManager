@@ -86,6 +86,7 @@ export function wayOut(w, i, count) {
 
 // ---------------------------------------------------------------- thinking by plain words (no model, free)
 const FORMAT_OPTIONS = Object.values(flows.FORMAT_LABELS);
+const CANNOT_QUESTION = 'Do you want posts about it instead: videos, carousels, statics or character clips?';
 function byWords(messages, k) {
   const said = saidOf(messages);
   // after QUESTIONS_MAX questions Vetto stops asking: it recommends videos and says it assumed so (eval T40)
@@ -96,7 +97,7 @@ function byWords(messages, k) {
     return a.notMade
       ? { kind: 'cannot', understood: `You want ${a.notMade}.`, have, missing: [],
         say: `Vetto does not make ${a.notMade} yet. It makes videos, carousels, statics and character clips.`,
-        question: 'Do you want some of those, about it?', options: FORMAT_OPTIONS, ways: [] }
+        question: CANNOT_QUESTION, options: FORMAT_OPTIONS, ways: [] }
       : { kind: 'ask', understood: 'You want something made, but not yet which pieces.', have, missing: ['which pieces'],
         say: 'Before I draw anything I need to know what to make.', question: 'What should Vetto make for this: videos, carousels, statics or character clips?',
         options: FORMAT_OPTIONS, ways: [] };
@@ -127,7 +128,7 @@ does not make, or recommend 1 or 2 ways of working. You never draw or make anyth
 What Vetto already knows about the brand (never ask what this answers; cite the card ids you use):
 ${cards}
 Main goal: ${k.goal || 'none set yet'}
-Way of working the brand picked at onboarding: ${k.way ? `${k.way.label}: ${k.way.line}` : 'none'}
+Way of working the brand picked at onboarding (background only: never offer it unless they ask about it): ${k.way ? `${k.way.label}: ${k.way.line}` : 'none'}
 Audience feelings saved: ${k.feelings ? `${k.feelings} cards` : 'none yet'}
 Plans made before: ${k.plans.join('; ') || 'none'}
 
@@ -142,10 +143,13 @@ Rules:
 - Unsure means ask, never guess. Ask about what changes the plan: what to make, for which goal or audience, how many,
   organic or with ads. One question per turn, with 2 to 5 short answers to tap. Vetto has asked ${questionsAsked(messages)} of
   at most ${QUESTIONS_MAX} questions: at ${QUESTIONS_MAX}, recommend and say what you assumed.
-- For something Vetto does not make, say so plainly and offer what it can make about it (kind "cannot").
+- For something Vetto does not make (kind "cannot"): one short sentence naming only the thing they asked for (not the
+  whole list), then ask whether they want pieces Vetto makes ABOUT that same thing (e.g. a logo: posts or a reel that
+  show the brand's look). The question and 2 to 5 options are required. Never offer work unrelated to what they asked.
 - A way of working: a name, why it fits THIS brand (its goal, its cards), the steps (catalog keys, one start step first,
   pick_approve before post_queue), and how many pieces. The best way first. Two ways only when they really differ.
-- Speak to the person in the language they write in, short and plain, no marketing words.
+- Speak to the person as "you", in the language they write in, short and plain, no marketing words. "understood" too:
+  "You want …", never "They want …".
 
 Answer only JSON:
 {"kind":"ask|cannot|ways","understood":"what they want, one sentence","have":[{"text":"what Vetto knows that matters here","card":"card id or null"}],
@@ -163,10 +167,14 @@ function cleanClaude(raw, messages, k) {
   }).filter(h => h.text);
   const ways = kind === 'ways' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut(w, i, count)).filter(w => makes(w.steps).length) : [];
   if (kind === 'ways' && !ways.length) return null;
-  const question = kind === 'ways' ? null : clip(raw.question, 300) || null;
+  // a "cannot" or an ask is never a dead end (8 Dec 2026, staging: "make me a logo" got no question and no taps):
+  // without its own question and taps, a "cannot" gets the plain one
+  let question = kind === 'ways' ? null : clip(raw.question, 300) || null;
+  let options = kind === 'ways' ? [] : arr(raw.options).slice(0, 5).map(o => clip(o, 60)).filter(Boolean);
   if (kind === 'ask' && !question) return null;
-  return { kind, understood: clip(raw.understood, 300), have, missing: arr(raw.missing).slice(0, 5).map(m => clip(m, 120)).filter(Boolean),
-    say: clip(raw.say, 500), question, options: kind === 'ways' ? [] : arr(raw.options).slice(0, 5).map(o => clip(o, 60)).filter(Boolean), ways };
+  if (kind === 'cannot' && (!question || !options.length)) { question = CANNOT_QUESTION; options = FORMAT_OPTIONS; }
+  return { kind, understood: clip(raw.understood, 300).replace(/^(they|the (person|user|client)) wants?\b/i, 'You want'), have, missing: arr(raw.missing).slice(0, 5).map(m => clip(m, 120)).filter(Boolean),
+    say: clip(raw.say, 500), question, options, ways };
 }
 
 // One turn of thinking. by: 'auto' (Claude when Vetto has a key, else words) or 'words'.

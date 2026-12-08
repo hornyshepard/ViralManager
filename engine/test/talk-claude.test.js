@@ -75,3 +75,18 @@ test('an answer Vetto cannot use, or a failed call, falls back to plain words an
   t = await talk.say(null, '2 carousels', { by: 'words' });
   assert.equal(requests.length, n, 'by words: no call');
 });
+
+test('a "cannot" is never a dead end, and the brand\'s way of working is not offered (8 Dec 2026, staging)', async () => {
+  answer = { kind: 'cannot', understood: 'They want a logo made.', have: [], missing: [],
+    say: 'Vetto does not make logos. Vetto can help with outreach to your 15 key contacts.', question: null, options: [] };
+  const t = await talk.say(null, 'make me a logo');
+  assert.equal(t.reply.by, 'claude');
+  assert.equal(t.reply.kind, 'cannot');
+  assert.match(t.reply.question, /posts about it/);
+  assert.equal(t.reply.understood, 'You want a logo made.');
+  assert.deepEqual(t.reply.options, ['Videos', 'Carousels', 'Statics', 'Character clips'], 'answers to tap, always');
+  const p = requests.at(-1).messages[0].content;
+  assert.match(p, /background only: never offer it/);
+  assert.match(p, /Never offer work unrelated/);
+  assert.match(p, /never "They want/);
+});
