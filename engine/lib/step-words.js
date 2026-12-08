@@ -45,6 +45,12 @@ const SAY = {
   'POST /api/v1/questions/proposal': 'Read what Vetto proposes for a new brand',
   'POST /api/v1/brands': 'Made a new brand',
   'GET /api/v1/steps': 'Read what Vetto did',
+  'GET /api/v1/pieces': 'Read the pieces and their states',
+  'GET /api/v1/pieces/:id': 'Read one piece and its states',
+  'POST /api/v1/pieces': 'Saved a new piece in a batch',
+  'POST /api/v1/pieces/:id/state': 'Moved a piece to a new state',
+  'POST /api/v1/pieces/:id/files': 'Added links to a piece\'s files',
+  'POST /api/v1/pieces/:id/costs': 'Recorded what a piece cost',
 };
 // The app's own forms that do the same as an API call (and so as an MCP tool): one action reads the same from either face,
 // and tools/parity.mjs reads this list to say which app actions Claude can do too. Add a pair only when both do the same.

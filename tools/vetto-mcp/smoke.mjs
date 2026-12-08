@@ -5,7 +5,7 @@
 // one. vetto_create_brand runs only with --create (it makes a brand owned by the key's person, and keeps its key in
 // VETTO_KEYS_FILE).
 //
-//   VETTO_URL=https://staging.vetto.world VETTO_KEYS="smoke-x=KEY" node tools/vetto-mcp/smoke.mjs --throwaway smoke-x [--paid] [--create]
+//   VETTO_URL=https://staging.vetto.world VETTO_KEYS="smoke-x=KEY" node tools/vetto-mcp/smoke.mjs --throwaway smoke-x [--paid] [--create] [--account <handle>]
 //
 // It prints one line per tool: works or not, and what it answered. Keys are never printed.
 import { spawn } from 'node:child_process';
@@ -94,6 +94,17 @@ try {
   await tool('vetto_spend_check', { usd: 0.01 }, x => `allowed ${x.allowed}`);
   await tool('vetto_cost', { what: `Smoke ${tag} (nothing paid)`, provider: 'none', usd: 0 }, x => `cost ${x.cost.id}`);
   await tool('vetto_spend', {}, x => `$${x.total_usd} of $${x.cap_usd}`);
+  // a piece (phase 4, part A): in a new batch on the brand's account (--account <handle> when it has several), moved,
+  // a file linked, a $0 cost, read back with its history
+  const acc = args.includes('--account') ? args[args.indexOf('--account') + 1] : undefined;
+  const np = await tool('vetto_new_piece', { kind: 'static', made_in: 'claude', made_with: 'smoke', subject: `Smoke ${tag}`, ...(acc ? { account: acc } : {}), script: 'A smoke piece' }, x => `${x.piece.id} ${x.piece.code}: ${x.piece.state_label}`);
+  if (np) {
+    const id = np.piece.id;
+    await tool('vetto_piece_state', { id, state: 'generated' }, x => x.piece.state_label);
+    await tool('vetto_piece_files', { id, files: [{ url: 'https://example.com/smoke.png', role: 'final' }] }, x => `${x.piece.files.length} file(s)`);
+    await tool('vetto_piece_cost', { id, what: `Smoke ${tag} (nothing paid)`, provider: 'none', usd: 0 }, x => `$${x.piece.cost_usd}`);
+    await tool('vetto_pieces', { id }, x => `${x.piece.history.length} states: ${x.piece.history.map(h => h.to).join(' → ')}`);
+  }
   await tool('vetto_brand_questions', {}, x => `${x.questions.length} questions`);
   if (create) await tool('vetto_create_brand', { name: `Smoke ${tag}`, answers: { sell: { pick: ['service'], text: 'A smoke test' } } }, x => `made ${x.slug}`);
   else rows.push(['vetto_create_brand', 'skipped', 'makes a brand: run with --create']);

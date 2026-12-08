@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.14.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.15.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -107,6 +107,10 @@ function stageView(d, { part, which }) {
 const SKILL_PROP = { skill: { type: 'string', description: 'The skill you are following, if any (e.g. vetto-tests): it goes in the step log' } };
 const brandProp = { brand: { type: 'string', description: 'The brand slug, as in VETTO_KEYS. Optional when only one brand has a key, or for the brand picked at sign-up.' } };
 const num = d => ({ type: ['number', 'null'], description: d });
+const PIECE_STATES = ['script_written', 'reference_found', 'sent_to_generation', 'generated', 'approved', 'posted', 'boosted', 'measured_24h', 'measured_48h', 'measured_7d'];
+const MADE_IN = ['engine', 'claude', 'figma', 'hand'];
+const PIECE_FILES = { type: 'array', description: 'Links to its files', items: { type: 'object', required: ['url'], properties: { url: { type: 'string' }, name: { type: 'string' },
+  role: { type: 'string', enum: ['final', 'reference', 'source', 'other'] } } } };
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
 const TOOLS = [
   // ---------------------------------------------------------------- sign-up, before any key (3 Dec 2026)
@@ -205,6 +209,32 @@ const TOOLS = [
   { name: 'vetto_cost', description: 'After a paid call made from the chat: write what it was, who was paid and how much, so Vetto counts it under the brand\'s cap.',
     inputSchema: { type: 'object', required: ['what', 'usd'], properties: { ...brandProp, what: { type: 'string' }, provider: { type: 'string', description: 'e.g. cloudflare, replicate, treg' }, usd: { type: 'number' }, stage: STAGE } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
+
+  // ---------------------------------------------------------------- pieces and their states (phase 4, part A)
+  { name: 'vetto_pieces', description: 'The brand\'s pieces (each a unit of a batch on Studio → Batches): code, batch, kind, where it was made, its state in Vetto\'s words (script written, reference found, sent to generation, generated, approved, posted, boosted, measured 24 h / 48 h / 7 days), its files and what it cost. Pass id for one piece with every change of state (who, when, the words) and its costs. Read only, free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'string', description: 'One piece, by its id (pc_…)' }, batch: { type: 'string', description: 'A batch, by its id or code' },
+      state: { type: 'string', enum: PIECE_STATES }, made_in: { type: 'string', enum: MADE_IN }, limit: { type: 'integer' } } },
+    run: ({ brand, id, ...q }) => call(brand, 'GET', id ? `/pieces/${encodeURIComponent(id)}` : `/pieces?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]))}`) },
+  { name: 'vetto_new_piece', description: 'Save a piece made anywhere (this chat, a skill, the engine, Figma, by hand) into Vetto, in a batch: what it is (kind), where it was made (made_in, and made_with: the skill or tool), its script or reference, links to its files (a large file may stay on the Mac: give its path), and its state now. Name the batch (id or code from vetto_pieces); without one, give subject for a new batch (account is optional: a brand with no account yet still saves and moves its pieces; the account is asked for when a piece is posted). approved needs words: the person\'s yes, quoted. Free. Then vetto_piece_cost for what it cost and vetto_piece_state as it moves.',
+    inputSchema: { type: 'object', required: ['kind', 'made_in'], properties: { ...brandProp, kind: { type: 'string', enum: ['video', 'static', 'carousel', 'story', 'page'] },
+      made_in: { type: 'string', enum: MADE_IN }, made_with: { type: 'string', description: 'The skill or tool that made it, e.g. vetto-studio' },
+      batch: { type: 'string', description: 'The batch, by its id or code' }, subject: { type: 'string', description: 'For a new batch: what it is about' },
+      account: { type: 'string', description: 'For a new batch: the account it posts on (@handle or id), if already known' }, level: { type: 'string', enum: ['TOFU', 'MOFU', 'BOFU'] },
+      batch_code: { type: 'string', description: 'For a new batch: its code' }, script: { type: 'string' }, reference: { type: 'string', description: 'The reference\'s link' },
+      files: PIECE_FILES, state: { type: 'string', enum: PIECE_STATES }, words: { type: 'string', description: 'The person\'s own words, quoted (needed for approved)' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/pieces', b) },
+  { name: 'vetto_piece_state', description: 'Move a piece to its next state, in Vetto\'s words: script written, reference found, sent to generation, generated, approved, posted, boosted, measured (24 h, 48 h, 7 days). approved is the person\'s yes: send words, what they said, quoted, and only when they said it in the chat. A step back is a no: send reason, in their words. posted with post (the TikTok or Instagram link) puts the post on the piece and into Numbers. A batch with no account yet takes one when its first piece is posted: send account (@handle); if the brand has none, Vetto says so and nothing changes: ask the person to add it on Posting → Accounts. Every move is kept with who, when and the words. Free.',
+    inputSchema: { type: 'object', required: ['id', 'state'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, state: { type: 'string', enum: PIECE_STATES },
+      words: { type: 'string' }, reason: { type: 'string' }, post: { type: 'string', description: 'The post\'s link, with posted' },
+      account: { type: 'string', description: 'With posted: the account it went out on (@handle or id), when its batch has none yet' } } },
+    run: ({ brand, id, ...b }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/state`, b) },
+  { name: 'vetto_piece_files', description: 'Add links to a piece\'s files: an https link, a Figma link, or a path on the Mac for a large file (Vetto keeps the link, not the file). role: final, reference, source or other. Free.',
+    inputSchema: { type: 'object', required: ['id', 'files'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, files: PIECE_FILES } },
+    run: ({ brand, id, files }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/files`, { files }) },
+  { name: 'vetto_piece_cost', description: 'After a paid call for a piece (a picture, a clip, a voice): what it was, who was paid and how much. It counts under the brand\'s cap, like vetto_cost, and shows on the piece. Before the call: vetto_spend_check, the estimate, the person\'s yes.',
+    inputSchema: { type: 'object', required: ['id', 'what', 'usd'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, what: { type: 'string' },
+      provider: { type: 'string', description: 'e.g. cloudflare, replicate' }, usd: { type: 'number' } } },
+    run: ({ brand, id, ...b }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/costs`, b) },
 
   // ---------------------------------------------------------------- the brand scan
   { name: 'vetto_steps', description: 'What was done in a brand, newest first, from the app and from Claude: each piece of work (one Claude conversation\'s calls together, or one action in the app) with its steps in plain words, what each read and saved, what it cost and how it ended. Read only, free. Pass this_conversation: true for this chat\'s own steps.',
@@ -384,7 +414,7 @@ async function handle(m) {
     CLIENT_PROTOCOL = String(m.params?.protocolVersion || '');
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: (slugs().length ? '' : NO_KEY) + (!ALL ? [WITH_LENS && LENS_INSTRUCTIONS, WITH_DESIGN && DESIGN_INSTRUCTIONS].filter(Boolean).join(' ') : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method (it carries the stage\'s almanac cards: what Vetto already knows, not to be asked again) and follow its asks and rules; for any question about the brand, read vetto_almanac before asking the person; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Write every number into Vetto; read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. For a better design of a page, follow it like this. ' + DESIGN_INSTRUCTIONS) });
+      instructions: (slugs().length ? '' : NO_KEY) + (!ALL ? [WITH_LENS && LENS_INSTRUCTIONS, WITH_DESIGN && DESIGN_INSTRUCTIONS].filter(Boolean).join(' ') : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. Then vetto_test_file; before working a stage read vetto_method (it carries the stage\'s almanac cards: what Vetto already knows, not to be asked again) and follow its asks and rules; for any question about the brand, read vetto_almanac before asking the person; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words). Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Every piece made in the chat (a video, a static, a carousel, a story, a page) is saved with vetto_new_piece in its batch, moved with vetto_piece_state as it goes (approved only on the person\'s own words), its files linked with vetto_piece_files and its cost written with vetto_piece_cost. Write every number into Vetto; read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. For a better design of a page, follow it like this. ' + DESIGN_INSTRUCTIONS) });
   }
   if (m.method === 'ping') return reply(m.id, {});
   // Every tool takes skill: the skill Claude is following, so the step log says which method did the work.

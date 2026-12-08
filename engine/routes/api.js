@@ -43,6 +43,17 @@
 //   GET  /api/v1/lens/suggest             watch terms and accounts to propose, each with its source and check; free
 //   POST /api/v1/lens/watch               { add_terms, remove_terms, add_accounts, remove_accounts }: the kit's watch lists
 //   POST /api/v1/lens/scan                { terms?, accounts?, confirm? }: the plan and its cost; confirm: true runs it (owner)
+// Pieces and their states (lib/pieces.js, phase 4 part A, 8 Dec 2026): a piece is a unit of a batch on Studio → Batches.
+//   GET  /api/v1/pieces                   the brand's pieces (?batch, ?state, ?made_in, ?limit), each with its state and cost
+//   GET  /api/v1/pieces/:id               one piece, with every change of state (who, when, the words) and its costs
+//   POST /api/v1/pieces                   { kind, made_in, made_with?, batch? | subject + account?, script?, reference?,
+//                                         files?, state?, words? }: a new piece in a batch (a new batch when none is named;
+//                                         with no account it is the brand's own until a piece is posted)
+//   POST /api/v1/pieces/:id/state         { state, words?, reason?, post?, account? }: approved keeps the person's words; a
+//                                         step back keeps the reason; posted asks for the account when the batch has none
+//                                         (409 when the brand has none); post (the post's link) puts it in Numbers
+//   POST /api/v1/pieces/:id/files         { files: [{ url, name?, role? }] }: links to its files (a Mac path is fine)
+//   POST /api/v1/pieces/:id/costs         { usd, what, provider? }: what was paid for it, counted under the brand's cap
 // A new brand without the pages (lib/api-keys.js, 30 Nov 2026): the key's person owns it.
 // The step log (lib/steps.js, 4 Dec 2026): what was done in the brand, from the app and through this API.
 //   GET  /api/v1/steps                    the work, newest first: one Claude conversation's calls together (?limit, ?conversation, ?source)
@@ -86,6 +97,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
+import * as pieces from '../lib/pieces.js';
 
 export const apiRouter = Router();
 
@@ -299,6 +311,27 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
 apiRouter.post('/api/v1/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, { cost: stages.addCost(req.body || {}, req.member.user_id) });
+}));
+
+// ---------------------------------------------------------------- pieces and their states (lib/pieces.js)
+// Said in the chat when the MCP sends it (like a stage's yes): the decision log keeps where the words were said.
+const saidIn = req => (req.get('x-vetto-client') === 'mcp' || Boolean(req.get('x-vetto-conversation')) ? 'chat' : 'api');
+apiRouter.get('/api/v1/pieces', wrap((req, res) => {
+  const q = req.query || {};
+  ok(res, pieces.list({ batch: q.batch ?? null, state: q.state ? String(q.state) : null, made_in: q.made_in ? String(q.made_in) : null, limit: q.limit }));
+}));
+apiRouter.get('/api/v1/pieces/:id', wrap((req, res) => ok(res, { piece: pieces.get(req.params.id) })));
+apiRouter.post('/api/v1/pieces', wrap((req, res) => {
+  ok(res, { piece: pieces.create(req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
+  const b = req.body || {};
+  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+}));
+apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
+apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
+  keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
+  ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));
 }));
 
 // ---------------------------------------------------------------- the step log (lib/steps.js): read only

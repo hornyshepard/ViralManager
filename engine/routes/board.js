@@ -14,6 +14,7 @@ import { requireUser } from '../lib/auth.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
+import * as pieces from '../lib/pieces.js';
 
 export const boardRouter = Router();
 
@@ -77,27 +78,36 @@ export function clientUnit(b, u) {
   return { uid: b.id * 1000 + u.n, n: u.n, tactic: u.tactic, type: u.type, format: u.format, status: u.status, owner: u.owner_id || 0,
     plan: u.plan_on || '', postAt: u.post_at || '', postedOn: u.posted_on || '', script: u.script || '', caption: u.caption || '',
     ref: u.ref_link || '', refFile: fileOut(u.ref_file), final: u.final_link || '', finalFile: fileOut(u.final_file),
-    prep: board.prepItems(u), place: u.place || '', onCamera: u.on_camera || '', counted: board.countState(u) };
+    prep: board.prepItems(u), place: u.place || '', onCamera: u.on_camera || '', counted: board.countState(u),
+    // its state as a piece (lib/pieces.js), in VETTO.md's words, and what it cost; null for a card that is no piece yet
+    piece: pieces.onBoard(u) };
 }
-export const clientBatch = b => ({ id: b.id, account: b.account_id, letter: b.letter, level: b.level, subject: b.subject, angle: b.angle,
+export const clientBatch = b => ({ id: b.id, account: b.account_id || -1, letter: b.letter, level: b.level, subject: b.subject, angle: b.angle,
   film: { on: b.film_on || '', at: b.film_at || '', place: b.film_place || '', by: b.film_by || '' },
   copiedFrom: b.copied_from_account || 0, units: b.units.map(u => clientUnit(b, u)) });
+// Batches saved from Claude before the brand has an account (lib/pieces.js BRAND_LEVEL) show on a tab of their own, named
+// after the brand, until their first piece is posted on an account. It holds no new batch and is no target of a copy.
+// The tab's id on the page is -1: 0 means "every account" there. Its batches carry account -1 to the page (clientBatch).
+const OWN_TAB = -1;
+const ownTab = req => (board.list(pieces.BRAND_LEVEL).length
+  ? { id: OWN_TAB, name: `${req.brand?.name || 'Brand'} · no account yet`, kind: 'Brand', handle: '', platform: '', brand: true } : null);
+const boardAccounts = req => { const own = ownTab(req); return own ? [...board.accounts(), own] : board.accounts(); };
 function boardData(req) {
-  const accs = board.accounts();
+  const accs = boardAccounts(req);
   return {
     today: board.ymd(new Date()), me: req.user.id, pick: board.pick(req.user.id),
-    accounts: accs.map(a => ({ id: a.id, name: a.name, kind: a.kind, handle: a.handle || '', platform: a.platform })),
+    accounts: accs.map(a => ({ id: a.id, name: a.name, kind: a.kind, handle: a.handle || '', platform: a.platform, ...(a.brand ? { brand: true } : {}) })),
     people: board.people().map(p => ({ id: p.id, name: p.name, i: initials(p.name) })),
     levels: Object.fromEntries(board.LEVEL_KEYS.map(k => [k, { letter: board.LEVELS[k].letter, feel: board.LEVELS[k].feel, tactics: board.LEVELS[k].tactics }])),
     tactics: board.tactics(), angles: board.angles(), ownAngles: board.ownAngles(),
     types: board.TYPES.map(([k, label]) => [k, label]), formats: board.FORMATS.flatMap(([, list]) => list.map(([k, label]) => [k, label])),
     statuses: board.STATUSES, captionHint: board.CAPTION_HINT(brandCtx()), unitsNew: board.UNITS_NEW, unitsMax: board.UNITS_MAX, fileMaxMb: board.FILE_MAX_MB, accept: board.ACCEPT,
-    batches: accs.flatMap(a => board.list(a.id)).map(clientBatch),
+    batches: accs.flatMap(a => board.list(a.brand ? pieces.BRAND_LEVEL : a.id)).map(clientBatch),
   };
 }
 
 boardRouter.get('/batches', requireUser, (req, res) => {
-  const accs = board.accounts();
+  const accs = boardAccounts(req);
   const acc = accs.find(a => String(a.id) === String(req.query.acc)) || accs.find(a => String(a.id) === String(board.pick(req.user.id).tab)) || accs[0];
   if (acc && String(req.query.acc || '') === String(acc.id)) board.setPick(req.user.id, { tab: String(acc.id) });
   res.send(page(req, 'Batches', html`${flash(req)}${boardAssets()}

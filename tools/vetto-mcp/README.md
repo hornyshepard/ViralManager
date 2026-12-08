@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.14.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.15.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -99,6 +99,49 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
 | `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
+| `vetto_pieces` | the brand's pieces with their state, files and cost; `id` for one piece with every change of state and its costs (free) |
+| `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost (see "Pieces") |
+
+## Pieces
+
+A piece is one piece of content (video, static, carousel, story, page) in a batch: Brand → Goal → Strategy → Workflow →
+Batch → **Piece** → Post → Result. Every skill that makes something ends by saving the piece here, so it shows on
+Studio → Batches with its state and cost, wherever it was made. A piece is a card of that board (a unit of a batch).
+
+| Tool | API | Sends | Answers |
+|---|---|---|---|
+| `vetto_pieces` | `GET /api/v1/pieces` (`?batch`, `?state`, `?made_in`, `?limit`); `GET /api/v1/pieces/:id` | | `pieces` (or `piece` with `history` and `cost_rows`), `states` |
+| `vetto_new_piece` | `POST /api/v1/pieces` | `kind`, `made_in`, `made_with?`, `batch?` or `subject` (+ `account?`, `level?`, `batch_code?`), `script?`, `reference?`, `files?`, `state?`, `words?` | `piece` |
+| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `post?`, `account?` | `piece`, and `numbers` when a post link was given |
+| `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
+| `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
+
+- **A piece** answers as `{ id: "pc_…", code: "P1", batch: { id, code, subject, level, account }, kind, made_in,
+  made_with, state, state_label, state_at, board_status, script, reference, post, files: [{ url, name, role, at }],
+  cost_usd, costs }`.
+- **kind**: `video`, `static`, `carousel`, `story`, `page`. **made_in**: `engine`, `claude`, `figma`, `hand`;
+  `made_with` names the skill or tool (`vetto-studio`, `brand-design`…).
+- **The states**, in VETTO.md's words (section 8), never "done": `script_written` (script written), `reference_found`
+  (reference found), `sent_to_generation` (sent to generation), `generated`, `approved`, `posted`, `boosted`,
+  `measured_24h`, `measured_48h`, `measured_7d` (measured at 24 h, 48 h, 7 days). A new piece starts as script written
+  when it has a script, reference found when it has only a reference, or in the state it is sent with.
+- **The decision log.** Every change of state is kept with who, when, from and to, where it was said (chat or api) and
+  the words. `approved` is the person's yes: it needs `words`, what they said, quoted. A step back (approved → generated)
+  is a no: it needs `reason`, in their words. Nothing is ever deleted.
+- **The board follows.** The board's own four steps (Idea, Scripted, Made, Posted) move forward with the state, never
+  back. `posted` with `post` (the TikTok or Instagram link) puts the post on the piece and into Posting → Numbers.
+- **Files** are links: https, Figma, or a path on the Mac for a large file (Vetto keeps the link, not the file).
+  `role`: `final`, `reference`, `source`, `other`.
+- **Cost** is a row of the brand's outside costs that names the piece: it counts under the cap (and the key's own cap)
+  the same as `vetto_cost`, so never send the same cost to both. Before the paid call: `vetto_spend_check`, the estimate,
+  the person's yes.
+- **A batch** is named by its id or its code. Without one, `subject` starts a new batch, on `account` if one is named.
+- **The account matters only at posted.** A piece needs no account to be saved and moved up to approved: a batch with
+  none is the brand's own (on the board, a tab named "<brand> · no account yet"). When a piece of it moves to `posted`
+  (or later), the batch takes the account it went out on: the one sent as `account`, or the brand's only account. If
+  the brand has no account, or has several and none is named, the answer is HTTP 409 with what to do, and nothing
+  changes: ask the person to add the account on Posting → Accounts (or to name it).
+- Every call is in the step log (`vetto_steps`), with its plain sentence, what it saved and what it cost.
 
 ## Design
 
@@ -121,7 +164,7 @@ the findings, the plan and the checks.
   this month (costs written from the chat, stages Vetto wrote at their ask, paid scans they started). A paid call past
   either answers with an error (HTTP 402) and spends nothing.
 - Only paid things count: `vetto_recommend` (about $0.15, `confirm: true` after a yes, or inside the brand's standing
-  yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), and what the chat reports with `vetto_cost`. Everything else is free.
+  yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), and what the chat reports with `vetto_cost` or `vetto_piece_cost`. Everything else is free.
 - 120 calls a minute per key; 600 a minute from one address before the key is checked.
 
 ## Who may make a brand
