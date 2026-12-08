@@ -140,6 +140,27 @@ test('turn on: only with the ticked ceiling, ads and ad groups before the campai
   assert.equal(launch.get(l.id).status, 'stopped');
 });
 
+test('turning on asks the ads cap again: past it nothing is turned on (phase 4, the money gate)', async () => {
+  const spend = await import('../lib/spend.js');
+  const [l] = launch.forUnit(itemId);
+  assert.equal(launch.get(l.id).status, 'stopped');
+  spend.setLimits(1, { adsCap: 100 });
+  try {
+    const n = calls.length;
+    // the account pays in EUR, the cap is in USD: refused, nothing sent
+    assert.match((await post(`/units/${itemId}/ad-plan/launches/${l.id}/on`, { approve: 120 })).location, /err=The ads cap is in USD/);
+    run("UPDATE ad_launches SET currency = 'USD' WHERE id = ?", l.id);
+    // the month already spent 90 of 100 USD: a 120 USD ceiling does not fit
+    run(`INSERT INTO paid_ad_days (brand_id, platform, ad_id, day, objective, spend, source) VALUES (1, 'tiktok', 'gate-test', date('now'), 'traffic', 90, 'import')`);
+    assert.match((await post(`/units/${itemId}/ad-plan/launches/${l.id}/on`, { approve: 120 })).location, /err=Ads cap reached/);
+    assert.equal(calls.length, n, 'TikTok was not asked to turn anything on');
+    assert.equal(launch.get(l.id).status, 'stopped');
+  } finally {
+    run("DELETE FROM paid_ad_days WHERE ad_id = 'gate-test'");
+    spend.setLimits(1, { adsCap: null });
+  }
+});
+
 test('a failed step deletes the half-made campaign and keeps the error', async () => {
   failOn = '/smart_plus/ad/create/';
   const r = await post(`/units/${itemId}/ad-plan/launch`, { ...form, days: 4 });

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Paid step (about 0.15 USD per call): nano-banana-pro on Cloudflare replaces the person in ONE frame or photo with
 one of our personas and is asked to keep everything else. Get a yes and show the estimate before running without --dry.
+Without --dry Vetto is asked first whether the brand's cap allows it, and the cost is written into Vetto after the
+call, success or failure (_gate.py). --brand SLUG, or VETTO_BRAND.
 
   swap_frame.py FRAME.jpg --tag v1 --scene "..." --pose "..." [--who "young woman"] [--light "..."]
-                [--persona pink-buzzcut-man] [--outfit "..."] [--dry]
+                [--persona pink-buzzcut-man] [--outfit "..."] [--brand SLUG] [--dry]
 
 Output: <frame stem>-swap-<tag>.jpg next to the frame, plus an entry in swap.manifest.json in the same folder.
 --scene describes the place only (never the camera position: "seen from inside the fridge" made the model draw a
@@ -11,6 +13,8 @@ fridge door). --pose describes what the person does in this frame: place, size, 
 """
 import argparse, base64, hashlib, io, json, os, re, sys, time, urllib.request
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _gate  # Vetto's money gate: the brand's cap before the call, the cost after it
 
 # The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
 # Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
@@ -34,6 +38,7 @@ def load_env():
     return vals
 PERSONA_DIR = f"{ROOT}/system/characters/frank-mey"  # the approved sheet (system/characters/frank-mey/character.json, sources)
 MODEL = "google/nano-banana-pro"
+USD = 0.15   # a call, at published rates
 RATIOS = ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
 
 PERSONAS = {
@@ -101,6 +106,7 @@ p.add_argument("--outfit", help="override the persona's default outfit")
 p.add_argument("--scene-ref", help="a finished swap frame from the same video, used as the 2nd reference so his light, size "
                "and look match it (a key frame for a remake); the persona's face photo stays as the 3rd")
 p.add_argument("--dry", action="store_true", help="print the prompt and the estimate, no paid call")
+_gate.add_brand(p)
 a = p.parse_args()
 
 persona = PERSONAS[a.persona]
@@ -121,14 +127,8 @@ req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{e[
                              data=json.dumps({"model": MODEL, "input": inp}).encode(),
                              headers={"authorization": f"Bearer {e['CLOUDFLARE_API_TOKEN']}", "content-type": "application/json"})
 t0 = time.time()
-try:
-    body = json.load(urllib.request.urlopen(req, timeout=600))
-except urllib.error.HTTPError as err:
-    sys.exit(f"FAILED HTTP {err.code}: {err.read().decode()[:600]}")
-url = next(urls(body.get("result", body)), None)
-if body.get("success") is False or not url:
-    sys.exit(f"FAILED: {json.dumps(body)[:600]}")
-data = urllib.request.urlopen(url, timeout=300).read()
+data = _gate.run(a, ROOT, USD, f"{os.path.basename(a.frame)} frame {a.tag} ({MODEL})",
+                 lambda: urllib.request.urlopen(_gate.cf_run(_gate.vetto_cost(ROOT), req, 600), timeout=300).read())
 out_dir = os.path.dirname(os.path.abspath(a.frame))
 stem = os.path.splitext(os.path.basename(a.frame))[0]
 file = f"{out_dir}/{stem}-swap-{a.tag}.jpg"

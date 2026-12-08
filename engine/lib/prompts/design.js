@@ -199,7 +199,10 @@ async function call({ task, user, images = [], effort = 'medium', maxTokens = 60
       headers: or ? openrouter.headers() : { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify(or ? openrouter.body(payload) : payload),
     });
-  } catch (e) { throw fail(`Claude: ${e.name === 'TimeoutError' ? 'no answer in time' : e.message}`); }
+  } catch (e) {
+    if (e.name === 'TimeoutError') trace.billedFailure({ task, model, prompt: user, images: images.length, ms: Date.now() - t0, error: 'no answer in time' });   // it may be billed
+    throw fail(`Claude: ${e.name === 'TimeoutError' ? 'no answer in time' : e.message}`);
+  }
   let d = await res.json().catch(() => ({}));
   if (or) d = openrouter.reply(d);
   if (!res.ok || (or && d.error)) throw fail(`Claude (${model}): ${d.error?.message || `HTTP ${res.status}`}`);

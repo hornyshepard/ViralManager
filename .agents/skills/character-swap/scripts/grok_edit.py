@@ -12,6 +12,8 @@ back on the result from t=0.
 """
 import argparse, hashlib, json, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _gate  # Vetto's money gate: the brand's cap before the call, the cost after it
 
 # The team's Vetto folder (characters, studio jobs, taste log, engine/.env): VETTO_HOME, else the main checkout on
 # Dumitru's Mac, else the folder you run from. Never this skill's own folder: skills may be read from a clean copy.
@@ -44,6 +46,7 @@ p.add_argument("--prompt", required=True)
 p.add_argument("--start", type=float, default=0.0); p.add_argument("--end", type=float)
 p.add_argument("--resolution", default="720p", choices=sorted(RATE))
 p.add_argument("--dry", action="store_true")
+_gate.add_brand(p)
 a = p.parse_args()
 
 full = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", a.source],
@@ -76,21 +79,23 @@ def host(path, ext):
     return f"{base}/static/{name}"
 
 
-try:
+def call():
+  try:
     inp = {"_operation": "edit", "prompt": a.prompt, "resolution": a.resolution, "video": {"url": host(clip, "mp4")}}
     if a.ref:
         inp["reference_images"] = [{"url": host(r, "jpg")} for r in a.ref]
     req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{env['CLOUDFLARE_ACCOUNT_ID']}/ai/run",
                                  data=json.dumps({"model": MODEL, "input": inp}).encode(),
                                  headers={"authorization": f"Bearer {env['CLOUDFLARE_API_TOKEN']}", "content-type": "application/json"})
-    t0 = time.time()
-    try:
-        body = json.load(urllib.request.urlopen(req, timeout=1800))
-    except urllib.error.HTTPError as err:
-        sys.exit(f"FAILED HTTP {err.code}: {err.read().decode()[:800]}")
-finally:
+    url = _gate.cf_run(_gate.vetto_cost(ROOT), req, 1800)
+  finally:
     for f in hosted:
         os.remove(f)
+  return urllib.request.urlopen(url, timeout=300).read()
+
+
+t0 = time.time()
+got = _gate.run(a, ROOT, est, f"{os.path.basename(a.source)} grok edit {dur:.1f} s ({MODEL})", call)
 
 
 def urls(o):
@@ -102,11 +107,8 @@ def urls(o):
         for v in o: yield from urls(v)
 
 
-url = next(urls(body.get("result", body)), None)
-if body.get("success") is False or not url:
-    sys.exit(f"FAILED: {json.dumps(body)[:800]}")
 raw = a.out.rsplit(".", 1)[0] + "-raw.mp4"
-open(raw, "wb").write(urllib.request.urlopen(url, timeout=300).read())
+open(raw, "wb").write(got)
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-i", clip, "-map", "0:v", "-map", "1:a?", "-c:v", "copy", "-c:a", "copy",
                 "-shortest", "-movflags", "+faststart", a.out], check=True)
 data = open(a.out, "rb").read()

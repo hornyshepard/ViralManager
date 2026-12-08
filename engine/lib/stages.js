@@ -465,11 +465,17 @@ const outsideMonth = () => {
   return one(`SELECT COALESCE(SUM(usd), 0) AS usd FROM outside_costs WHERE brand_id = ? AND ${when}`, B(), ...at).usd;
 };
 // Before a paid call: does the brand's cap allow it? { allowed, after_usd, cap_usd } or { allowed: false, why }.
-export function canSpend(usd) {
+// kind 'ads' asks the brand's ads cap (spend.guardAds; no ads cap: allowed, cap_usd null); anything else, generation,
+// asks the monthly cap (spend.guard, as media). The same two checks the engine's own paid work asks.
+export function canSpend(usd, kind = 'generation') {
   const n = Number(usd);
   if (!num(n)) throw new Error('usd must be a number of 0 or more.');
-  try { spend.guard('media', n, B()); return { allowed: true, after_usd: Math.round((spend.brandMonth(B()).total + n) * 100) / 100, cap_usd: spend.limits(B()).cap }; }
-  catch (e) { if (e.name === 'SpendCapError') return { allowed: false, why: e.message }; throw e; }
+  if (kind !== 'generation' && kind !== 'ads') throw new Error('kind is generation or ads.');
+  const r2 = x => Math.round(x * 100) / 100;
+  try {
+    if (kind === 'ads') { spend.guardAds(n, B()); return { allowed: true, kind, after_usd: r2(spend.adsMonth(B()).total + n), cap_usd: spend.adsCap(B()) }; }
+    spend.guard('media', n, B()); return { allowed: true, kind, after_usd: r2(spend.brandMonth(B()).total + n), cap_usd: spend.limits(B()).cap };
+  } catch (e) { if (e.name === 'SpendCapError') return { allowed: false, kind, why: e.message }; throw e; }
 }
 // After a paid call made from the chat: what it was, who was paid, how much.
 export function addCost({ what, provider = '', usd, stage = null } = {}, userId = null) {

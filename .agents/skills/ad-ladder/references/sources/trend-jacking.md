@@ -49,7 +49,8 @@ median (aim 3x+), several rounds by different people, or a sound/format the comm
   comments asking "what's the song".
 - **Paid, cheap**: study 1-3 accounts that jack well in a niche next to ours, or the creators of a trend, with
   `scripts/trend-jacking/study.mjs` (treg, ~0.45 USD for two accounts x 30 posts with comments; run `--estimate` first, show it,
-  wait for a yes, `vetto_spend_check` before and `vetto_cost` after).
+  wait for a yes, then run it with `--brand SLUG`: the script asks Vetto whether the brand's cap allows `--cap` and
+  writes what it spent into Vetto after, even when it fails; no brand, no run).
 - **Paid, Spyglass**: `getMedia` with `channel` INSTAGRAM or TIKTOK, a short creative `query`, `sortBy
   HIGHEST_OUTLIER`; credits, so ask first.
 - **Own past winners** (theirs or ours): a jack that worked comes back after about a month with one or two

@@ -48,6 +48,7 @@ curl -s "https://api.openverse.org/v1/images/?q=<words>&license_type=commercial,
   by the doom-scroll; they are invented brands.
 
 ## Generated pictures
-- nano-banana-pro on Cloudflare through Vetto Studio (`vetto-studio` skill). Paid: show the estimate, wait for a yes.
+- nano-banana-pro on Cloudflare through Vetto Studio (`vetto-studio` skill). Paid: show the estimate, wait for a yes;
+  `studio.py image --brand SLUG --go` asks the brand's cap first and writes the cost into Vetto. Never a direct call.
 - Never generate or redraw a brand's face or mascot, never put a real person's likeness in, never redraw a photo reference as
   vector art.

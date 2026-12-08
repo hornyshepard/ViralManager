@@ -124,10 +124,18 @@ export async function accountVideos({ token, handle, region, idempotencyKey }, f
   return callTreg(url, { token, idempotencyKey }, fetcher, parsePosts);
 }
 async function callTreg(url, { token, idempotencyKey }, fetcher, parse) {
-  const res = await fetcher(url, {
-    headers: { 'X-Treg-Token': token, 'Idempotency-Key': idempotencyKey, 'X-Treg-Route-Max-Cost': String(MAX_CALL_USD), accept: 'application/json' },
-    signal: AbortSignal.timeout(30000),
-  });
+  let res;
+  try {
+    res = await fetcher(url, {
+      headers: { 'X-Treg-Token': token, 'Idempotency-Key': idempotencyKey, 'X-Treg-Route-Max-Cost': String(MAX_CALL_USD), accept: 'application/json' },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (e) {
+    // No answer in time: the call may have run and been billed, so it counts at its most (the route's max cost). A call
+    // that never left (no connection) counts nothing.
+    const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+    throw new TregError({ status: 504, message: `treg: ${timedOut ? `no answer in 30 s (${e?.message || 'timeout'})` : e?.message || 'no connection'}`, costUsd: timedOut ? MAX_CALL_USD : 0 });
+  }
   const micro = Number(res.headers.get('X-Treg-Cost-Micro') ?? 0);
   const costUsd = Number.isFinite(micro) && micro > 0 ? micro / 1e6 : 0;
   const callId = res.headers.get('X-Treg-Call-Id');

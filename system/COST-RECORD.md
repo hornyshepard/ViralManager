@@ -1,7 +1,8 @@
 # One cost record
 
-Status: design, 30 Nov 2026 (task S5 of the week plan "Sistemul în ordine"). Only the shared helper and the Studio
-hook are built (`tools/vetto-cost/`, `.agents/skills/vetto-studio/scripts/studio.py`); the rest waits for a yes.
+Status: design of 30 Nov 2026 (task S5 of the week plan "Sistemul în ordine"); built for every path in this repository
+on 8 Dec 2026 (phase 4, part D: "the money gate closed for every paid path"). The list of paths and where each stands is
+at the end, under "Every paid path". The three paths in other repositories wait for their own PRs.
 
 ## The problem
 
@@ -70,3 +71,38 @@ From Python: `import vetto_cost; vetto_cost.check(brand, usd)`, `vetto_cost.reco
   answer can double a line; the `what` text makes it visible in `vetto_spend`.
 - A `source` column (studio, video-engine, remake, hypit, creative, chat) so `/stage/spend` can show the month by path.
   Until then the path is the first word of `what`.
+
+## Every paid path (8 Dec 2026, phase 4 part D)
+
+"Before" is the brand's cap asked before the call; "after" is the cost written after it; "failed" is a call that failed
+after the provider took it (it may have been billed), counted at its estimate. A call refused before it ran (an HTTP 4xx,
+no connection) counts nothing. Test: `engine/test/money-gate.test.js`.
+
+| Path | Provider | Before | After | Failed |
+|---|---|---|---|---|
+| Engine: Claude text (`lib/claude/client.js` ask and its callers, `kb-pick.js`, `prompts/design.js`, `prompts/stage.js`, `prompts/scan.js`) | Anthropic / OpenRouter | `spend.guard('text')` | `generations` | a timeout, a cut stream, a stream error: written (`trace.billedFailure`). Was lost. |
+| Engine: productions and their Hypit builds (`production.js`, voice through `voice.js`) | Cloudflare | `guard('media', estimate)` | `productions`, `spent_builds` | a build with an id counts its estimate |
+| Engine: AI pictures (`pictures.js`) | Cloudflare | `guard('media')` | `picture_jobs` | an error with a build id counts |
+| Engine: character swaps (`character-swap.js`) | Cloudflare, Replicate (Kling) | `guard('media')` | `character_swaps.calls` | `unknown` counts, `refused` does not |
+| Engine: finals and cover drafts (`images.js`) | OpenRouter images | `guard('media', estimate)` | `image_calls` | ok=0 at its estimate |
+| Engine: trend scans (`trends.js`) | treg | `guard('trend')` | `trend_scans` | a timeout now counts at the route's most; was 0 |
+| Engine: brand scan, paid part (`brand-scan.js`) | treg / Scrape Creators | `guard('trend', planned)` | `brand_scans.cost_usd` | a failed scan keeps what it spent (else its planned most). Was lost. |
+| Engine: automatic work (remix, daily set, Shortcut save, recommend) | Anthropic | `standing.take` + the cap | as above | as above |
+| Engine: ad launch (`ad-launch.js`) | TikTok Ads | `guardAds(ceiling)` at the launch and now at turn on (was missing) | ad spend counts from the reports | n/a |
+| API / MCP: `vetto_spend_check`, `vetto_cost` | any, from the chat | `/spend/check` (now also `kind: ads`) | `outside_costs` | the tool text says: write it, marked "[failed, may be billed]" |
+| Skill: `vetto-studio` `studio.py --go` (image, video, swap) | Cloudflare, Replicate | `vetto_cost.check` | `vetto_cost.after` | Cloudflare failures and lost downloads now written; was only Kling |
+| Skill: `character-swap` (`swap_frame.py`, `replace_video.py`, `grok_edit.py`, `aleph_edit.py`) | Cloudflare | none: now `vetto_cost.paid` (`_gate.py`), `--brand` required | was none: now written | now written |
+| Skill: `ad-ladder` trend study (`study.mjs` through `sc.mjs`) | treg | none: now `vetto_cost.py check --usd <cap>`, `--brand` required | was a local file only: now written | treg bills failed calls too: written, marked failed |
+| Skill: `brand-design` (aesthetic-lab) | Cloudflare | through `studio.py --brand --go` only | same | same |
+| Dev scripts `engine/scripts/kb-eval/` | Anthropic, Cloudflare | none | none | none: a dev tool with no brand, left out on purpose |
+
+Outside this repository (a later PR each, with their owner's yes):
+- `~/Projects/vetto-creative/mcp/generate.mjs` (`vetto_generate`): writes `/costs` after a job, but does not ask
+  `/spend/check` before, and a failed job is not written.
+- `~/Projects/new-person-remake/scripts/new_person.py`: no check, no record in Vetto (its own `manifest-calls.json`).
+- `~/Projects/vetto-video-engine` (`server.py`, `replicate.py`, `ailook.py`, `cartoon.py`): its own per-job cap only.
+
+Still open in the engine (smaller, listed for a later fix): the ads cap counts reported spend only, not the ceilings of
+live launches not yet reported; finals and cover drafts check the cap but do not hold their estimate while they run;
+the voice build's cost is in a production's estimate but not in its `paid_usd`; the nightly learning, the daily trend
+scan and the weekly tensions run under the caps but outside the standing yes.

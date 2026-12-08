@@ -179,7 +179,8 @@ def brand_of(a, jd):
 
 
 def record(jd, entry, usd, billed=None):
-    """billed: the provider may have charged for this call (default: it gave a result). Only then Vetto counts it."""
+    """billed: the provider may have charged for this call (default: it gave a result). Only then Vetto counts it; a
+    failed call that may have been billed counts at its estimate, marked "[failed, may be billed]"."""
     j = load(jd)
     j.setdefault("calls", []).append(entry)
     save(jd, j)
@@ -191,9 +192,9 @@ def record(jd, entry, usd, billed=None):
         billed = "error" not in entry
     if billed and (j.get("brand") or os.environ.get("VETTO_BRAND")):
         provider = "replicate" if entry.get("kind") == "swap" else "cloudflare"
-        ans = vetto_cost().record(j.get("brand") or os.environ.get("VETTO_BRAND"),
-                                  f"studio: {os.path.basename(jd)} {entry.get('kind', 'call')} ({entry['model']})",
-                                  provider, usd)
+        ans = vetto_cost().after(j.get("brand") or os.environ.get("VETTO_BRAND"),
+                                 f"studio: {os.path.basename(jd)} {entry.get('kind', 'call')} ({entry['model']})",
+                                 provider, usd, ok="error" not in entry, started=True)
         print("Vetto: cost waits in ~/.vetto/cost-pending.jsonl (run vetto_cost.py flush)" if ans.get("pending")
               else f"Vetto: counted, this month {(ans.get('cost') or {}).get('month_usd', '?')} USD for the brand")
 
@@ -406,6 +407,8 @@ def cmd_jobs(a):
 
 # ---------- paid commands ----------
 def cf_run(model, inp, timeout):
+    """(bytes, None, True) or (None, error, billed): billed is whether the failed call may have been charged (Cloudflare
+    took it: a timeout, a 5xx, an answer without a result, a lost download), not when it was refused first (HTTP 4xx)."""
     e = env()
     req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{e['CLOUDFLARE_ACCOUNT_ID']}/ai/run",
                                  data=json.dumps({"model": model, "input": inp}).encode(),
@@ -414,13 +417,16 @@ def cf_run(model, inp, timeout):
     try:
         body = json.load(urllib.request.urlopen(req, timeout=timeout))
     except urllib.error.HTTPError as err:
-        return None, f"HTTP {err.code}: {err.read().decode()[:500]}"
+        return None, f"HTTP {err.code}: {err.read().decode()[:500]}", vetto_cost().may_be_billed(err)
     except Exception as err:
-        return None, str(err)[:300]
+        return None, str(err)[:300], vetto_cost().may_be_billed(err)
     u = next(urls(body.get("result", body)), None)
     if body.get("success") is False or not u:
-        return None, json.dumps(body)[:500]
-    return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=300).read(), None
+        return None, json.dumps(body)[:500], True
+    try:
+        return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=300).read(), None, True
+    except Exception as err:
+        return None, f"the result did not download: {str(err)[:300]}", True
 
 
 def cmd_image(a):
@@ -438,11 +444,11 @@ def cmd_image(a):
 
     def one(i):
         t0 = time.time()
-        data, err = cf_run(NANO[0], inp, 600)
-        results[i] = (data, err, round(time.time() - t0))
+        data, err, billed = cf_run(NANO[0], inp, 600)
+        results[i] = (data, err, round(time.time() - t0), billed)
     ts = [threading.Thread(target=one, args=(i,)) for i in range(a.n)]
     [t.start() for t in ts]; [t.join() for t in ts]
-    for data, err, secs in results:
+    for data, err, secs, billed in results:
         entry = {"at": now(), "kind": "image", "model": NANO[0], "prompt": a.prompt, "refs": [rel(r) for r in refs],
                  "ratio": ratio, "usd_estimate": NANO[1], "seconds": secs, "is_ai": True, "human_review": "pending"}
         if err:
@@ -453,7 +459,7 @@ def cmd_image(a):
             open(out, "wb").write(data)
             entry.update({"file": f"out/{os.path.basename(out)}", "output_sha256": hashlib.sha256(data).hexdigest()})
             print(rel(out), f"{secs} s")
-        record(jd, entry, NANO[1])
+        record(jd, entry, NANO[1], billed=billed)
 
 
 def cmd_video(a):
@@ -480,7 +486,7 @@ def cmd_video(a):
     if refs:
         inp["reference_images"] = [img_uri(r) for r in refs]
     t0 = time.time()
-    data, err = cf_run(model, inp, 900)
+    data, err, billed = cf_run(model, inp, 900)
     entry = {"at": now(), "kind": "video", "model": model, "prompt": a.prompt, "seconds_video": a.seconds,
              "first": rel(first) if first else None, "last": rel(last) if last else None, "refs": [rel(r) for r in refs],
              "ratio": ratio, "usd_estimate": round(usd, 2), "seconds": round(time.time() - t0), "is_ai": True,
@@ -493,7 +499,7 @@ def cmd_video(a):
         open(out, "wb").write(data)
         entry.update({"file": f"out/{os.path.basename(out)}", "output_sha256": hashlib.sha256(data).hexdigest()})
         print(rel(out), f"{entry['seconds']} s")
-    record(jd, entry, usd)
+    record(jd, entry, usd, billed=billed)
 
 
 def cmd_swap(a):
@@ -535,11 +541,15 @@ def cmd_swap(a):
             return json.load(urllib.request.urlopen(req, timeout=120)), None
         except urllib.error.HTTPError as err:
             return None, f"HTTP {err.code}: {re.sub(r'https?://[^ ]+', '[url]', err.read().decode())[:500]}"
+        except Exception as err:   # a timeout while it runs: it may still be billed, and record() below must run
+            return None, f"{type(err).__name__}: {str(err)[:300]}"
     t0 = time.time()
     entry = {"at": now(), "kind": "swap", "model": model, "mode": a.kmode, "prompt": a.prompt, "source": rel(clip),
              "refs": [rel(r) for r in refs], "usd_estimate": round(usd, 2), "is_ai": True, "human_review": "pending"}
     pred, err = call(f"https://api.replicate.com/v1/models/{model}/predictions", {"input": inp})
-    started = pred is not None   # once Replicate took the job, a failure later may still be billed
+    # once Replicate took the job (or may have: no answer in time), a failure later may still be billed; an HTTP 4xx
+    # on the create is a refusal before it ran
+    started = pred is not None or not re.match(r"HTTP 4\d\d", err or "")
     while not err and pred["status"] in ("starting", "processing"):
         time.sleep(8)
         pred, err = call(pred["urls"]["get"])
@@ -550,7 +560,13 @@ def cmd_swap(a):
         print("FAILED", entry["error"])
     else:
         out_url = pred["output"][0] if isinstance(pred["output"], list) else pred["output"]
-        data = urllib.request.urlopen(urllib.request.Request(out_url, headers={"User-Agent": UA}), timeout=300).read()
+        try:
+            data = urllib.request.urlopen(urllib.request.Request(out_url, headers={"User-Agent": UA}), timeout=300).read()
+        except Exception as dl:
+            entry["error"] = f"the result did not download ({str(dl)[:200]}); prediction {pred['id']}, billed"
+            entry["seconds"] = round(time.time() - t0)
+            print("FAILED", entry["error"])
+            return record(jd, entry, usd, billed=True)
         out = next_name(jd, a.tag, ".mp4")
         open(out, "wb").write(data)
         entry.update({"file": f"out/{os.path.basename(out)}", "prediction": pred["id"],

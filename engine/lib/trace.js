@@ -67,6 +67,21 @@ export function record({ task, model, usage = {}, ms = null, attempts = 1, stop_
   return id;
 }
 
+// A Claude call that was sent and failed after Anthropic took it (no answer in time, an answer cut off) may have been
+// billed: it is written too, with the tokens known, else the prompt's own size as its input, and marked failed, so the
+// brand's month (lib/spend.js) counts it. A call refused before it ran (an HTTP 4xx, no connection) is not written.
+export function billedFailure({ task, model, usage = null, prompt = '', images = 0, ms = null, attempts = 1, error = 'no answer in time' }) {
+  const u = usage?.input_tokens ? usage : { input_tokens: Math.ceil(String(prompt).length / 4) + images * 1600 };
+  const id = record({ task, model, usage: u, ms, attempts, stop_reason: 'failed', prompt, response: '', images });
+  fail(id, error);
+  return id;
+}
+// For a fetch to Claude: .catch(trace.onTimeout({ task, model, prompt })) writes a timed-out call, then throws on.
+export const onTimeout = ({ t0 = Date.now(), ...call }) => e => {
+  if (e?.name === 'TimeoutError') billedFailure({ ...call, ms: Date.now() - t0, error: `no answer in time: ${e.message}` });
+  throw e;
+};
+
 // The answer was paid for but not usable (cut off, refused, not JSON).
 export const fail = (id, error) => run('UPDATE generations /* every brand */ SET error = ? WHERE id = ?', String(error).slice(0, 300), id);
 

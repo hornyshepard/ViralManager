@@ -63,7 +63,8 @@ The piece goes through `brand-design` (Gates 1-8): this chapter is its Gate 3 in
   test is marked as invented (name, product, facts), and gets a product the aesthetic's own gallery would sell, not
   the category default (antialgorithm).
 - **Pictures.** Openverse, `license_type=commercial,modification`, credit lines in `sources.md` (and on the piece for
-  CC BY). Generated pictures are paid: show the cost and wait for a yes. **Never** a CARI gallery image in a piece or
+  CC BY). Generated pictures are paid: show the cost and wait for a yes, then make them only through Vetto Studio
+  (`studio.py image JOB --brand SLUG --go`), which asks the brand's cap first and writes the cost into Vetto. **Never** a CARI gallery image in a piece or
   as input to a generation: the gallery is reference only.
 - **Fonts.** Google Fonts static TTFs in `<job>/fonts/<FamilyNoSpaces>-<weight>.ttf` (the CSS API with an old
   user agent serves one static TTF per weight). `kit.text` quotes family names that contain a number (Source Sans 3),
