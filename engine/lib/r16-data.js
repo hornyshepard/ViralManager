@@ -109,6 +109,8 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     downloads: safe(() => one('SELECT downloads FROM daily_downloads WHERE day = ? AND brand_id = ?', t, B())?.downloads ?? null, null),
     // a goal of the brand's own: the total so far typed today (lib/goal-metrics.js goal_days)
     goal: g?.metric === 'custom' ? safe(() => one('SELECT value FROM goal_days WHERE day = ? AND brand_id = ?', t, B())?.value ?? null, null) : null,
+    // a daily goal that is not downloads: its count of today (lib/goal-metrics.js METRICS col)
+    daily: g?.daily && g.metric !== 'downloads' ? safe(() => one(`SELECT ${METRICS[g.metric].col} AS v FROM daily_downloads WHERE day = ? AND brand_id = ?`, t, B())?.v ?? null, null) : null,
     accounts: Object.fromEntries(q('SELECT account_id, followers, vouchers FROM account_days WHERE day = ? AND brand_id = ?', [], t, B()).map(r => [r.account_id, { followers: r.followers, vouchers: r.vouchers }])),
     posted: Object.fromEntries(q(`SELECT account_id, COUNT(*) AS n FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = ? AND account_id IS NOT NULL GROUP BY account_id`, [], B(), t).map(r => [r.account_id, r.n])),
   };

@@ -18,6 +18,7 @@ import './brand-scan.js';    // brand_scans
 import { addOwnBrand, NAME_MAX } from './invitations.js';
 import { liveUserByEmail, normEmail } from './auth.js';
 import { setUpBrand, answers as cleanAnswers, QUESTIONS } from './onboarding.js';
+import * as intake from './intake.js';
 
 addColumn('memberships', 'api_cap_usd', 'REAL');
 
@@ -71,7 +72,7 @@ const madeByApi = userId => one(`SELECT COUNT(*) AS n FROM brand_settings s JOIN
 
 // member: { user_id, role } in the key's brand. body: { name, answers, website?, accounts? }. Returns the new brand,
 // its key (the new owner's own) and what Vetto understood from the answers.
-export function createBrand(member, body = {}) {
+export function createBrand(member, body = {}, { said_in = null } = {}) {
   const user = one('SELECT id, name, role FROM users WHERE id = ? AND disabled_at IS NULL', member.user_id);
   if (!user) throw Object.assign(new Error('No such person.'), { status: 401 });
   const admin = user.role === 'admin';
@@ -79,11 +80,11 @@ export function createBrand(member, body = {}) {
   if (!admin && madeByApi(user.id) >= API_BRANDS_MAX()) {
     throw Object.assign(new Error(`You made ${API_BRANDS_MAX()} brands through the API already. Ask the Vetto team for more.`), { status: 403 });
   }
-  return makeBrand(user, body, admin ? null : API_CAP_USD());
+  return makeBrand(user, body, admin ? null : API_CAP_USD(), { said_in });
 }
 
 // The brand itself, owned by user, with its key; cap null is none (the team's keys, and sign-up from the chat).
-function makeBrand(user, body, cap) {
+function makeBrand(user, body, cap, { said_in = null } = {}) {
   const name = String(body.name ?? '').trim();
   if (!name) throw new Error('name: the brand needs a name.');
   // the website and the accounts may come on their own; they go where the onboarding keeps them (the question "have")
@@ -98,13 +99,16 @@ function makeBrand(user, body, cap) {
     a.have = { ...have, pick: [...pick] };
   }
   cleanAnswers(a);   // throws on a wrong answer before anything is made
+  // the goal, the caps and the way are the person's decisions: like a piece's approval, each keeps their words, quoted
+  const unsaid = ['goal', 'caps', 'way'].filter(k => body[k] !== undefined && body[k] !== null && body[k] !== '' && !intake.wordsFor(body.words, k));
+  if (unsaid.length) throw Object.assign(new Error(`words: the ${unsaid.join(', the ')} ${unsaid.length === 1 ? 'is a decision' : 'are decisions'} of the person; send what they said when they confirmed, quoted (one line, or { goal, caps, way }).`), { status: 400 });
   // each step is its own transaction (addOwnBrand, setUpBrand); a later step that fails archives the half-made brand
   const b = addOwnBrand(user, { open: false });
   try {
     // the caps the person confirmed; a key with its own cap never makes a brand above it
     const caps = body.caps && typeof body.caps === 'object' ? { ...body.caps } : null;
     if (caps && cap !== null) caps.monthly_usd = Math.min(Number(caps.monthly_usd) > 0 ? Number(caps.monthly_usd) : cap, cap);
-    const set = setUpBrand(b.id, b.slug, { name, answers: a, goal: body.goal, caps, way: body.way }, { userId: user.id });
+    const set = setUpBrand(b.id, b.slug, { name, answers: a, goal: body.goal, caps, way: body.way, words: body.words }, { userId: user.id, said_in });
     const key = token();
     tx(() => {
       run('UPDATE memberships SET api_token = ?, api_cap_usd = ? WHERE user_id = ? AND brand_id = ?', key, cap, user.id, b.id);

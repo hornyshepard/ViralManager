@@ -185,15 +185,23 @@ export function fillKit(brandId, a = {}) {
 
 // The goal, the caps and the way the person confirmed (or changed), written. goal: the proposal's goal as sent back;
 // caps: { monthly_usd, ads_usd }; way: a key of the ways proposed. Each is optional: what is not sent is not written.
+// words: what the person said when they confirmed, quoted (one line for all three, or { goal, caps, way }); each of the
+// three decisions keeps its words in the one decision log, as a piece's approval does. said_in: page, chat or api.
 // Returns what was written, with what could not be (a goal without a target is said, not invented).
-export function confirm(brandId, a, { goal, caps, way, userId = null } = {}) {
+export const wordsFor = (words, part) => {
+  const w = words && typeof words === 'object' ? words[part] : words;
+  const t = String(w ?? '').replace(/\s+/g, ' ').trim();
+  return t ? t.slice(0, 500) : null;
+};
+export function confirm(brandId, a, { goal, caps, way, words = null, said_in = null, userId = null } = {}) {
   const out = { goal: null, caps: null, way: null, skipped: [] };
+  const said = part => ({ words: wordsFor(words, part), ...(said_in ? { said_in } : {}) });
   if (goal && typeof goal === 'object') {
     try {
       const hasMain = Boolean(goals.main(brandId));
       out.goal = goals.add({ ...goal, by: goal.until ?? goal.by }, { brandId, source: 'intake', userId, isMain: !hasMain });
       const g = out.goal?.id ? one('SELECT * FROM goals WHERE id = ? AND brand_id = ?', out.goal.id, brandId) : null;
-      if (g) decisions.record({ ...decisions.goalRow(g), at: null, brandId });   // the one decision log (lib/decisions.js)
+      if (g) decisions.record({ ...decisions.goalRow(g), ...said('goal'), at: null, brandId });   // the one decision log (lib/decisions.js)
     } catch (e) { out.skipped.push(`goal: ${e.message}`); }
   }
   if (caps && typeof caps === 'object') {
@@ -202,8 +210,7 @@ export function confirm(brandId, a, { goal, caps, way, userId = null } = {}) {
     try {
       spend.setLimits(brandId, { ...(monthly !== undefined ? { cap: monthly } : {}), ...(ads !== undefined ? { adsCap: ads } : {}) });
       out.caps = { monthly_usd: spend.limits(brandId).cap, ads_usd: spend.adsCap(brandId) };
-      decisions.record({ about: 'spend', kind: 'caps', subject: { type: 'caps', id: brandId }, verdict: 'yes', userId, brandId,
-        what: `caps confirmed: ${out.caps.monthly_usd} USD a month, ${out.caps.ads_usd} USD for ads` });
+      decisions.record(decisions.capsRow({ brandId, ...out.caps, userId, ...said('caps') }));
     } catch (e) { out.skipped.push(`caps: ${e.message}`); }
   }
   if (way) {
@@ -211,7 +218,7 @@ export function confirm(brandId, a, { goal, caps, way, userId = null } = {}) {
     if (!w) out.skipped.push(`way: not one of ${p.ways.map(x => x.key).join(', ')}`);
     else {
       const chosen = { key: w.key, label: w.label, why: w.why, by: userId, at: new Date().toISOString() }, value = JSON.stringify(chosen);
-      decisions.record({ ...decisions.wayRow(chosen), brandId });   // the one decision log (lib/decisions.js)
+      decisions.record({ ...decisions.wayRow(chosen), ...said('way'), brandId });   // the one decision log (lib/decisions.js)
       run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'way', ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value`, brandId, value);
       out.way = { key: w.key, label: w.label };
     }

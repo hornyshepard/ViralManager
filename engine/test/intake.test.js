@@ -21,6 +21,7 @@ const scans = await import('../lib/brand-scan.js');
 const { getBrandContext } = await import('../lib/brand-kit-store.js');
 const { promptMissing } = await import('../lib/brand-kit.js');
 const { setPassword } = await import('../lib/auth.js');
+const decisions = await import('../lib/decisions.js');
 
 let server, base;
 const login = async uid => {
@@ -115,7 +116,7 @@ test('the café, through the page: the proposal, then the goal, caps and way con
   assert.equal(pr.goal.label, 'orders a week');
   assert.equal(pr.market.currency, 'EUR');
   const r = await post('/onboarding/brand', who, { name: 'Café Alfama', answers: CAFE,
-    goal: { ...pr.goal, baseline: 12, target: 40 }, caps: { monthly_usd: 80, ads_usd: 150 }, way: 'local' });
+    goal: { ...pr.goal, baseline: 12, target: 40 }, caps: { monthly_usd: 80, ads_usd: 150 }, way: 'local', words: 'Yes to all three' });
   assert.equal(r.status, 200, await r.clone().text());
   const g = goals.main(brand);
   assert.equal(g.source, 'intake');
@@ -125,6 +126,10 @@ test('the café, through the page: the proposal, then the goal, caps and way con
   assert.equal(spend.limits(brand).cap, 80);
   assert.equal(spend.adsCap(brand), 150);
   assert.equal(intake.wayOf(brand).key, 'local');
+  const log = decisions.listDecisions({ brand }).filter(x => ['intake', 'caps', 'way'].includes(x.kind));
+  assert.equal(log.length, 3, 'the goal, the caps and the way are three decisions');
+  assert.ok(log.every(x => x.words === 'Yes to all three' && x.said_in === 'page'), JSON.stringify(log));
+  assert.equal(log.find(x => x.kind === 'caps').what, 'caps confirmed: 80 USD a month, 150 USD for ads');
   const ctx = getBrandContext(brand);
   assert.deepEqual(promptMissing(ctx), [], 'the kit is whole: a production can start');
   assert.equal(ctx.market.language, 'pt', 'Vetto writes in the brand\'s language');
@@ -141,8 +146,14 @@ test('the B2B brand, through the API: the same proposal, then the brand with its
   const pr = await (await fetch(`${base}/api/v1/questions/proposal`, { method: 'POST', headers: H, body: JSON.stringify({ answers: B2B }) })).json();
   const p = pr.data || pr;
   assert.equal(p.goal.label, 'leads a month');
+  // the goal, the caps and the way are the person's decisions: without their words, nothing is made
+  const unsaid = await fetch(`${base}/api/v1/brands`, { method: 'POST', headers: H,
+    body: JSON.stringify({ name: 'Auditly', answers: B2B, goal: p.goal, caps: { monthly_usd: 50, ads_usd: 0 }, way: 'outreach', words: { goal: 'Yes, leads it is' } }) });
+  assert.equal(unsaid.status, 400);
+  assert.match((await unsaid.json()).error, /words: the caps, the way are decisions/);
   const made = await (await fetch(`${base}/api/v1/brands`, { method: 'POST', headers: H,
-    body: JSON.stringify({ name: 'Auditly', answers: B2B, goal: p.goal, caps: { monthly_usd: 50, ads_usd: 0 }, way: 'outreach' }) })).json();
+    body: JSON.stringify({ name: 'Auditly', answers: B2B, goal: p.goal, caps: { monthly_usd: 50, ads_usd: 0 }, way: 'outreach',
+      words: { goal: 'Yes, leads it is', caps: 'Fifty a month, no ads yet', way: 'Outreach, go' } }) })).json();
   const d = made.data || made;
   assert.equal(made.ok, true, JSON.stringify(made));
   assert.equal(d.goal.label, 'leads a month');
@@ -155,8 +166,16 @@ test('the B2B brand, through the API: the same proposal, then the brand with its
   assert.equal(ctx.market.country, 'NL');
   assert.equal(ctx.identity.site, 'auditly.example');
   assert.ok(id);
+  // the decision log: the goal, the caps (with the amounts) and the way, each with the person's own words, from the API
+  const log = decisions.listDecisions({ brand: d.brand.id });
+  const of = kind => log.find(x => x.kind === kind);
+  assert.equal(of('intake').about, 'goal');
+  assert.equal(of('intake').words, 'Yes, leads it is');
+  assert.deepEqual([of('caps').what, of('caps').words], ['caps confirmed: 10 USD a month, 0 USD for ads', 'Fifty a month, no ads yet']);
+  assert.deepEqual([of('way').subject.id, of('way').words], ['outreach', 'Outreach, go']);
+  assert.ok(log.filter(x => ['intake', 'caps', 'way'].includes(x.kind)).every(x => x.said_in === 'api' && x.who?.name === 'Owner of Parent Co'));
   // a way not proposed is said, not saved
-  const bad = await (await fetch(`${base}/api/v1/brands`, { method: 'POST', headers: H, body: JSON.stringify({ name: 'Auditly 2', answers: B2B, way: 'local' }) })).json();
+  const bad = await (await fetch(`${base}/api/v1/brands`, { method: 'POST', headers: H, body: JSON.stringify({ name: 'Auditly 2', answers: B2B, way: 'local', words: 'Local' }) })).json();
   assert.match((bad.data || bad).skipped[0], /way: not one of/);
 });
 

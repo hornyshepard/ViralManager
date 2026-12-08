@@ -139,3 +139,58 @@ test('Signal and Hub with a goal of your own: its name and number, a Goal tab, t
   assert.match(hub.text, /42 of 200 newsletter sign-ups/);
   for (const { text } of [signal, hub]) assert.doesNotMatch(text, /1,500|downloads to go|downloads typed ·/);
 });
+
+// The goal's number by hand from Claude (the audit of 8 Dec 2026): /api/v1/goal/number reads and writes the same store
+// as Signal, with the source "hand" and the person's name.
+const api = async (method, p, body) => {
+  const r = await fetch(`${base}/api/v1${p}`, { method, headers: { authorization: 'Bearer m-ola', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const j = await r.json();
+  return { status: r.status, ...(j.data || j) };
+};
+
+test('the goal number through the API: a goal of your own takes its total, in the same place as Signal', async () => {
+  const day = withBrand(T, () => downloads.todayOf());
+  const read = await api('GET', '/goal/number');
+  assert.deepEqual([read.day, read.typed, read.value, read.by, read.source], [day, 'total', 42, 'Ola', 'hand'], 'what Signal typed, read back');
+  const typed = await api('POST', '/goal/number', { value: 57 });
+  assert.deepEqual([typed.value, typed.by, typed.source, typed.progress], [57, 'Ola', 'hand', 57]);
+  assert.equal((await data()).tonight.goal, 57, 'Signal reads the number typed from Claude');
+  const later = await api('POST', '/goal/number', { value: 1, day: '2099-01-01' });
+  assert.equal(later.status, 400);
+  assert.match(later.error, /not happened yet/);
+});
+
+test('the goal number of a daily goal is the day\'s count; a goal Vetto reads by itself is not typed', async () => {
+  await postJson('/signal/goal.json', { metric: 'vouchers', value: '30', until: '2099-12-31' });
+  const typed = await api('POST', '/goal/number', { value: 9 });
+  assert.deepEqual([typed.typed, typed.value, typed.source, typed.by], ['day', 9, 'hand', 'Ola']);
+  const day = withBrand(T, () => downloads.todayOf());
+  assert.equal(withBrand(T, () => downloads.get(day)).vouchers, 9, 'in daily_downloads, as Signal and Downloads keep it');
+  await postJson('/signal/goal.json', { metric: 'followers', value: '300', until: '2099-12-31' });
+  const no = await api('POST', '/goal/number', { value: 5 });
+  assert.equal(no.status, 400);
+  assert.match(no.error, /New followers is not typed by hand/);
+  assert.equal((await api('GET', '/goal/number')).typed, null);
+});
+
+test('Signal asks for the brand\'s own goal metric tonight, never downloads for a goal that is not downloads', async () => {
+  const tonight = async () => { const D = await data(); const p = page('signal.js', D); return JSON.stringify(p.def.blocks.tonight.render({ state: {} })) + JSON.stringify(p.def.blocks.routine.render({ state: {} })); };
+  // a café whose goal is orders a week: its total so far, no App Store downloads
+  await postJson('/signal/goal.json', { metric: 'custom', name: 'orders a week', value: '40', until: '2099-12-31' });
+  let t = await tonight();
+  assert.match(t, /Orders a week so far/);
+  assert.match(t, /Type orders a week so far/);
+  assert.doesNotMatch(t, /Downloads in the|App Store Connect|data-sig-in=\\"downloads\\"/);
+  // a daily goal that is not downloads: its count of today, saved through Signal's own form
+  await postJson('/signal/goal.json', { metric: 'signups', value: '50', until: '2099-12-31' });
+  assert.equal((await postJson('/signal/numbers.json', { daily: '6' })).saved.daily, 6);
+  t = await tonight();
+  assert.match(t, /Sign-ups today/);
+  assert.match(t, /data-sig-in=\\"daily\\" value=\\"6\\"/);
+  assert.doesNotMatch(t, /Downloads in the/);
+  // a downloads goal asks for downloads
+  await postJson('/signal/goal.json', { metric: 'downloads', value: '1500', until: '2099-12-31' });
+  t = await tonight();
+  assert.match(t, /Downloads in the Metric Brand app/);
+  assert.match(t, /Type the downloads from App Store Connect/);
+});

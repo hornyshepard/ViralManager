@@ -69,15 +69,60 @@ export function clearGoal({ brandId = B() } = {}) {
   goals.fromKit(brandId);   // the main goal it mirrored ends (lib/goals.js)
 }
 // A goal of the brand's own (metric "custom"): the total so far, typed for today (the latest day counts).
-export function saveProgress(value, userId = null, { brandId = B(), now = new Date() } = {}) {
+export function saveProgress(value, userId = null, { brandId = B(), now = new Date(), day: on = null } = {}) {
   const ctx = getBrandContext(brandId), g = goalOf(ctx);
   if (!g || g.metric !== 'custom') throw new Error('Only a goal of your own is typed here; the others are read by Vetto.');
   const n = countOf(value, g.label);
   if (n === null) throw new Error(`Type ${g.unit} so far, as a whole number.`);
-  const day = dayOf(now, ctx);
+  const day = on || dayOf(now, ctx);
   run(`INSERT INTO goal_days (brand_id, day, value, entered_by) VALUES (?, ?, ?, ?)
        ON CONFLICT(brand_id, day) DO UPDATE SET value = excluded.value, entered_by = excluded.entered_by, entered_at = CURRENT_TIMESTAMP`, brandId, day, n, userId);
   return { day, value: n };
+}
+// ---------------------------------------------------------------- the goal's number of a day, by hand
+// The same store as Signal (the audit of 8 Dec 2026): a daily goal (downloads, sign-ups, store visits, vouchers) is that
+// column of daily_downloads, a goal of the brand's own is its total so far in goal_days. The other goals are read by
+// Vetto (followers per account, taps, views): they are not typed here. Used by GET/POST /api/v1/goal/number and the MCP.
+const nameOf = id => (id ? one('SELECT name FROM users WHERE id = ?', id)?.name ?? null : null);
+function goalDay(day, ctx, now) {
+  const t = dayOf(now, ctx), d = day === undefined || day === null || day === '' ? t : String(day).trim();
+  if (!isDay(d)) throw new Error('day: a day as on the calendar (YYYY-MM-DD), or leave it out for today.');
+  if (d > t) throw new Error('That day has not happened yet.');
+  return d;
+}
+const typedHow = g => (g.metric === 'custom' ? 'total' : g.daily ? 'day' : null);
+// { goal, day, typed: 'day' | 'total' | null, value, by, at, source, read_in?, progress }; value null when nothing was typed that day.
+export function goalNumber({ day, brandId = B(), now = new Date() } = {}) {
+  const ctx = getBrandContext(brandId), g = goalOf(ctx);
+  if (!g) throw Object.assign(new Error('This brand has no goal yet: set one on Signal, or confirm one at the intake.'), { status: 404 });
+  const d = goalDay(day, ctx, now), how = typedHow(g);
+  const head = { goal: { metric: g.metric, label: g.label, unit: g.unit, target: g.target, from: g.from, until: g.until }, day: d, typed: how,
+    progress: progressOf(g, { brandId, today: dayOf(now, ctx), now }) };
+  if (!how) return { ...head, value: null, by: null, at: null, source: null, note: `${g.label} is not typed: it is ${(METRICS[g.metric] || {}).from || 'read by Vetto'}.` };
+  const r = how === 'total' ? one('SELECT value, entered_by, entered_at FROM goal_days WHERE brand_id = ? AND day = ?', brandId, d)
+    : one(`SELECT ${METRICS[g.metric].col} AS value, source, entered_by, entered_at FROM daily_downloads WHERE brand_id = ? AND day = ?`, brandId, d);
+  if (!r || r.value === null || r.value === undefined) return { ...head, value: null, by: null, at: null, source: null };
+  // every number here is typed by a person (source "hand"); a day's count may say where they read it (App Store Connect)
+  return { ...head, value: r.value, by: nameOf(r.entered_by), at: r.entered_at, source: 'hand', ...(r.source && sourcesOf(ctx)[r.source] ? { read_in: sourcesOf(ctx)[r.source] } : {}) };
+}
+// The goal's number of a day, typed by a person (source "hand", with their name): the day's count for a daily goal, the
+// total so far for a goal of the brand's own. A day typed again replaces that day, as on Signal.
+export function typeGoalNumber(value, userId, { day, brandId = B(), now = new Date() } = {}) {
+  const ctx = getBrandContext(brandId), g = goalOf(ctx);
+  if (!g) throw Object.assign(new Error('This brand has no goal yet: set one on Signal, or confirm one at the intake.'), { status: 404 });
+  const d = goalDay(day, ctx, now), how = typedHow(g);
+  if (!how) throw new Error(`${g.label} is not typed by hand: it is ${(METRICS[g.metric] || {}).from || 'read by Vetto'}.`);
+  if (how === 'total') saveProgress(value, userId, { brandId, now, day: d });
+  else {
+    const col = METRICS[g.metric].col, n = countOf(value, g.label);
+    if (n === null) throw new Error(`value: ${g.unit} of ${d}, as a whole number (0 if there were none).`);
+    // the other numbers of the day stay; downloads cannot be empty in this table, so a day first typed for another
+    // metric holds 0 downloads (a brand whose goal is not downloads never reads them)
+    run(`INSERT INTO daily_downloads (brand_id, day, downloads, ${col === 'downloads' ? '' : `${col}, `}entered_by, entered_at) VALUES (?, ?, ?, ${col === 'downloads' ? '' : '?, '}?, CURRENT_TIMESTAMP)
+      ON CONFLICT(brand_id, day) DO UPDATE SET ${col} = excluded.${col}, entered_by = excluded.entered_by, entered_at = excluded.entered_at`,
+    ...(col === 'downloads' ? [brandId, d, n, userId] : [brandId, d, 0, n, userId]));
+  }
+  return goalNumber({ day: d, brandId, now });
 }
 // Where the numbers were read. App Store Connect only for a brand with store analytics (capabilities.analytics).
 export const sourcesOf = (ctx = brandCtx()) => ({ ...(ctx.capabilities?.analytics ? { asc: 'App Store Connect' } : {}), own: `${ctx.core.name} data` });

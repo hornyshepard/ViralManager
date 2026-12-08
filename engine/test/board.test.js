@@ -315,7 +315,7 @@ const tiktokLink = (handle, hours) => `https://www.tiktok.com/@${handle}/video/$
 test('Posted, with the post’s link: the post comes into Numbers once, on the batch’s account, from its Radar save, tied to the unit', async () => {
   const acct = social.add({ name: 'Numbers Lab', handle: 'numbers.lab' });
   const save = Number(run(`INSERT INTO radar_items (brand_id, url, author_name, analysis_status) VALUES (1, 'https://www.tiktok.com/@someone/video/7', 'someone', 'done')`).lastInsertRowid);
-  const id = board.create(acct, ALINA);
+  const id = board.create(acct, ALINA), L = board.get(id).letter;   // the brand's batches each have their own letter
   await post(`/batches/${id}`, { subject: 'Ordering with Friends', u1_ref_link: `#${save}` }, { json: true });
   const link = tiktokLink('numbers.lab', 30);
   // the link alone counts nothing: the unit is not Posted
@@ -327,11 +327,11 @@ test('Posted, with the post’s link: the post comes into Numbers once, on the b
   assert.ok(u.production_id, 'Posted with the link: in Numbers, with no step more');
   assert.equal(d.live.u1_final, '<a class="pill ok" href="/to-post/posted">In Numbers</a>');
   const p = one('SELECT * FROM productions WHERE id = ?', u.production_id);
-  assert.deepEqual([p.title, p.account_id, p.radar_item_id, p.upload_source, p.status], ['P1 · Ordering with Friends', acct, save, 'outside', 'done']);
+  assert.deepEqual([p.title, p.account_id, p.radar_item_id, p.upload_source, p.status], [`${L}1 · Ordering with Friends`, acct, save, 'outside', 'done']);
   const m = one('SELECT * FROM manual_posts WHERE production_id = ?', p.id);
   assert.deepEqual([m.platform, m.url, m.account_id], ['tiktok', link, acct]);
   assert.ok(Date.now() - Date.parse(`${m.posted_at.replace(' ', 'T')}Z`) > 29 * 3.6e6, 'posted when its link says, not when it was marked');
-  assert.match(await text('/to-post/posted'), /P1 · Ordering with Friends/, 'on Posted, where its numbers are typed');
+  assert.match(await text('/to-post/posted'), new RegExp(`${L}1 · Ordering with Friends`), 'on Posted, where its numbers are typed');
   // saving the card again adds nothing
   await post(`/batches/${id}`, { u1_script: 'new words' }, { json: true });
   assert.equal(one('SELECT COUNT(*) n FROM manual_posts WHERE url = ?', link).n, 1);
@@ -349,7 +349,7 @@ test('Posted, with the post’s link: the post comes into Numbers once, on the b
 
 test('a post already in Vetto is tied, not added twice; no link, a link that is not a post’s or a wrong account is not counted, and says why', async () => {
   const acct = social.add({ name: 'Numbers Two', handle: 'numbers.two' });
-  const id = board.create(acct, ALINA);
+  const id = board.create(acct, ALINA), L = board.get(id).letter;
   await post(`/batches/${id}`, { subject: 'Hard decisions' }, { json: true });
   // added on Numbers first, then marked Posted on the board with the same link
   const link = tiktokLink('numbers.two', 26);
@@ -372,10 +372,10 @@ test('a post already in Vetto is tied, not added twice; no link, a link that is 
   assert.equal(board.get(id).units[2].status, 'posted');
   assert.match(d.live.u3_final, /Not in Numbers<\/span><span>This post is on @someone\.else, but Numbers Two is @numbers\.two\./);
   assert.match(d.live.u3_when, /<span class="pill warn" title="This post is on @someone\.else, but Numbers Two is @numbers\.two[^"]*">Not in Numbers<\/span>/);
-  assert.deepEqual(board.uncounted().filter(x => x.batch_id === id).map(x => x.code), ['P3'], 'the script counts it once it can be');
+  assert.deepEqual(board.uncounted().filter(x => x.batch_id === id).map(x => x.code), [`${L}3`], 'the script counts it once it can be');
   // without JavaScript the page says which unit is in Numbers and which is not
   const r = await post(`/batches/${id}`, { u3_script: 'again' });
-  assert.match(where(r).searchParams.get('err'), /^Saved\. P3 is not in Numbers: This post is on @someone\.else, but Numbers Two is @numbers\.two\./);
+  assert.ok(where(r).searchParams.get('err').startsWith(`Saved. ${L}3 is not in Numbers: This post is on @someone.else, but Numbers Two is @numbers.two.`));
 });
 
 test('the glossary and search know the board', async () => {
@@ -414,23 +414,25 @@ test('filming per batch; on camera, to prepare, post time and caption per video;
 
 test('more videos: P4 is added, removed, and comes back with Undo; codes never shift', async () => {
   const acct = social.add({ name: 'Four Lab' });
-  const id = board.create(acct, ALINA);
+  const id = board.create(acct, ALINA), L = board.get(id).letter;
   let r = await post(`/batches/${id}/unit/add`, { subject: 'Four videos' });
-  assert.equal(where(r).searchParams.get('ok'), 'P4 added.');
+  assert.equal(where(r).searchParams.get('ok'), `${L}4 added.`);
   const b = board.get(id);
   assert.equal(b.subject, 'Four videos', 'the card is saved with it');
-  assert.deepEqual(b.units.map(u => [u.code, u.tactic, u.type, u.format]), [['P1', 'Meme', 'entertainment', 'short_video'], ['P2', 'TikTok trend', 'entertainment', 'short_video'],
-    ['P3', 'Meme on a trend sound', 'entertainment', 'short_video'], ['P4', 'Meme', 'entertainment', 'short_video']]);
+  assert.deepEqual(b.units.map(u => [u.code, u.tactic, u.type, u.format]), [[`${L}1`, 'Meme', 'entertainment', 'short_video'], [`${L}2`, 'TikTok trend', 'entertainment', 'short_video'],
+    [`${L}3`, 'Meme on a trend sound', 'entertainment', 'short_video'], [`${L}4`, 'Meme', 'entertainment', 'short_video']]);
   const d = await (await post(`/batches/${id}`, { u4_script: 'The fourth', u4_plan_on: '2026-11-05', level: 'MOFU' }, { json: true })).json();
   assert.equal(d.values.u4_script, 'The fourth');
   assert.equal(d.values.u4_tactic, 'Meme', 'a level change moves only the first three tactics');
+  const C = board.get(id).letter;   // MOFU: C, or a free letter after it when another batch is C
+  assert.equal(C[0], 'C');
   r = await post(`/batches/${id}/unit/remove`, { n: '2' });
   assert.equal(where(r).searchParams.get('unit'), `${id}-2`);
-  assert.deepEqual(board.get(id).units.map(u => u.code), ['C1', 'C3', 'C4'], 'the others keep their codes');
+  assert.deepEqual(board.get(id).units.map(u => u.code), [`${C}1`, `${C}3`, `${C}4`], 'the others keep their codes');
   assert.equal(board.units().filter(u => u.batch_id === id).length, 3, 'a removed video leaves Status');
   r = await post(`/batches/${id}/unit/restore`, { n: '2' });
-  assert.equal(where(r).searchParams.get('ok'), 'C2 is back.');
-  assert.deepEqual(board.get(id).units.map(u => u.code), ['C1', 'C2', 'C3', 'C4']);
+  assert.equal(where(r).searchParams.get('ok'), `${C}2 is back.`);
+  assert.deepEqual(board.get(id).units.map(u => u.code), [`${C}1`, `${C}2`, `${C}3`, `${C}4`]);
   // the next one is the highest + 1, even after a removal
   board.removeUnit(id, 4);
   assert.equal(board.addUnit(id), 5);
@@ -473,7 +475,7 @@ test('the board’s API: a new batch in two steps, place and a prep checklist pe
   let d = await json('/batches/api/new', { account: acct, level: 'MOFU', subject: '  Hard   decisions ', angle: 'Overthinking', tactics: ['UGC', 'Lifehack', 'Duet reply', 'UGC'] });
   assert.equal(d.ok, true);
   const b = d.batch;
-  assert.deepEqual([b.account, b.letter, b.level, b.subject, b.angle], [acct, 'C', 'MOFU', 'Hard decisions', 'Overthinking']);
+  assert.deepEqual([b.account, b.letter[0], b.level, b.subject, b.angle], [acct, 'C', 'MOFU', 'Hard decisions', 'Overthinking'], 'C, or C and a free letter');
   assert.deepEqual(b.units.map(u => [u.n, u.tactic, u.type, u.owner]), [[1, 'UGC', 'community', ALINA], [2, 'Lifehack', 'educational', ALINA], [3, 'Duet reply', '', ALINA], [4, 'UGC', 'community', ALINA]]);
   assert.ok(d.tactics.MOFU.includes('Duet reply'), 'a new tactic joins its level');
   assert.ok(d.ownAngles.includes('Overthinking'));
@@ -552,4 +554,53 @@ test('a video joins another batch of its account: next number there, all it had;
   assert.deepEqual(board.get(b.id).units.map(u => u.n), [1, 2]);
   assert.match((await json(`/batches/api/${a.id}/unit/join`, { n: 1, to: c.id })).error, /same account/);
   assert.match((await json(`/batches/api/${a.id}/unit/join`, { n: 1, to: a.id })).error, /already in that batch/);
+});
+
+// The audit of 8 Dec 2026: two live batches with the same letter gave two pieces the same code (P1 twice, on Café Bica).
+test('batch letters are unique in the brand: a new batch, a copy, a level change and a batch brought back take a free one', async () => {
+  const acct = social.add({ name: 'Letters Lab' });
+  const one1 = board.create(acct, ALINA), one2 = board.create(acct, ALINA);
+  const live = () => all('SELECT letter FROM board_batches WHERE brand_id = 1 AND deleted_at IS NULL').map(r => r.letter);
+  assert.equal(new Set(live()).size, live().length, 'no two live batches share a letter');
+  const [a, b] = [board.get(one1).letter, board.get(one2).letter];
+  assert.notEqual(a, b);
+  assert.equal(b[0], 'P', 'a TOFU batch keeps its P, with a second letter when P is taken');
+  // a letter typed by hand that another batch has is refused; the same letter saved again is fine
+  const taken = await (await post(`/batches/${one2}`, { letter: a }, { json: true })).json();
+  assert.match(taken.error, new RegExp(`Another batch is already ${a}`));
+  assert.equal(board.get(one2).letter, b);
+  assert.equal((await (await post(`/batches/${one2}`, { letter: b, subject: 'Same letter' }, { json: true })).json()).ok, true);
+  // a copy for another account and a level change
+  const copied = board.copy(one1, fred, ALINA);
+  assert.ok(!live().filter((x, i, l) => l.indexOf(x) !== i).length && board.get(copied).letter !== a, 'the copy takes a free letter');
+  await post(`/batches/${one1}`, { level: 'BOFU' }, { json: true });
+  assert.equal(board.get(one1).letter[0], 'A');
+  // deleted, its letter taken meanwhile, brought back with another
+  const gone = board.remove(one2).letter;
+  const taker = board.create(acct, ALINA);
+  assert.equal((await (await post(`/batches/${taker}`, { letter: gone }, { json: true })).json()).ok, true, 'a deleted batch frees its letter');
+  assert.equal(board.get(taker).letter, gone);
+  board.restore(one2);
+  assert.notEqual(board.get(one2).letter, gone, 'brought back, it takes a free letter');
+  assert.equal(new Set(live()).size, live().length);
+});
+
+test('the person filter lists the brand\'s members only, each once', async () => {
+  const other = Number(run(`INSERT INTO brands (slug, name) VALUES ('other-team', 'Other Team')`).lastInsertRowid);
+  const outsider = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Outsider', 'member', 'tok-outsider')`).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role) VALUES (?, ?, 'editor')`, outsider, other);
+  const twin = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Dumitru', 'member', 'tok-dumitru-2')`).lastInsertRowid);   // a second account, in no brand
+  const gone = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Left', 'member', 'tok-left')`).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, removed_at) VALUES (?, 1, 'editor', CURRENT_TIMESTAMP)`, gone);
+  const d = await (await get('/batches/api')).json();
+  const ids = d.people.map(p => p.id);
+  const members = all('SELECT user_id FROM memberships WHERE brand_id = 1 AND removed_at IS NULL').map(r => r.user_id);
+  assert.deepEqual([...ids].sort((x, y) => x - y), [...new Set(members)].sort((x, y) => x - y));
+  assert.equal(new Set(ids).size, ids.length, 'each once');
+  for (const x of [outsider, twin, gone]) assert.ok(!ids.includes(x));
+  assert.ok(ids.includes(ALINA) && ids.includes(DUMITRU));
+  // a unit cannot be given to someone outside the brand
+  const id = board.create(fred, ALINA);
+  await post(`/batches/${id}`, { u1_owner: String(outsider) }, { json: true });
+  assert.equal(board.get(id).units[0].owner_id, null);
 });

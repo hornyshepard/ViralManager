@@ -52,7 +52,7 @@ Not for:
 ## Scripts
 
 Run them in the team's Vetto folder (`VETTO_HOME`; on Dumitru's Mac the main checkout
-`/Users/dumitrubabara/Downloads/ViralManager`; with the Vetto MCP, `vetto_run` does) with a shared history next to the taste
+`/Users/dumitrubabara/Downloads/ViralManager`; the Vetto MCP has no tool that runs them) with a shared history next to the taste
 log, so every agent sees the same seeds and moves:
 
 ```

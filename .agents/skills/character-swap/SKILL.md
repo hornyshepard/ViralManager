@@ -62,7 +62,7 @@ then followed the anchor, not the phone, the moves or the camera. Kling edits th
 anchor to get wrong and nothing to pay before the video.
 
 - **Model:** `kwaivgi/kling-v3-omni-video` on Replicate (`REPLICATE_API_KEY` in `engine/.env` of the main checkout, or your
-  `REPLICATE_API_TOKEN` in `~/.vetto/config.env`; or `vetto_generate` kind swap), mode `pro` (1080p),
+  `REPLICATE_API_TOKEN` in `~/.vetto/config.env`), mode `pro` (1080p),
   the source video as the base (`video_reference_type: base`), up to 4 approved pictures of the persona as
   `reference_images`. Tag them in the prompt as `<<<video_1>>>` and `<<<image_1>>>`, `<<<image_2>>>`. The prompt
   carries the same lessons as for Pruna: "from the very first frame", the exact outfit, the face, "only the person

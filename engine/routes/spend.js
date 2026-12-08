@@ -3,7 +3,7 @@
 // PR D: the brand's second cap, for ads, with the month's ad spend; and the standing yes, the daily sum for paid work that
 // starts by itself (lib/standing.js). The owner sets the caps; the owner or an approver gives the standing yes, with their
 // own sign-in. The level is always said in words, never by colour alone.
-//   POST /stage/spend           the caps (owner)
+//   POST /stage/spend           { cap, warn_percent, trend_cap, ads_cap, words? }: the caps (owner), a decision in the log
 //   POST /stage/spend/standing  { usd_per_day, words? }: the standing yes (owner or approver, own sign-in)
 import { Router } from 'express';
 import { html, page, pageHead, flash } from '../lib/html.js';
@@ -13,6 +13,7 @@ import * as standing from '../lib/standing.js';
 import { all, one } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as spend from '../lib/spend.js';
+import * as decisions from '../lib/decisions.js';
 
 export const spendRouter = Router();
 
@@ -83,6 +84,7 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
         <label>Warn at, % of the cap <input type="number" name="warn_percent" value="${v.warn}" step="1" min="1" max="100" required></label>
         <label>Trend data cap per month, USD <input type="number" name="trend_cap" value="${v.trend}" step="0.01" min="0" placeholder="Empty: no sub-cap"></label>
         <label>Ads cap per month, USD <input type="number" name="ads_cap" value="${v.ads}" step="0.01" min="0" placeholder="Empty: no ads cap"></label>
+        <label>In your words <input name="words" maxlength="300" placeholder="Yes, these caps" autocomplete="off"></label>
         <p class="small muted span2">An empty brand cap means the default, ${usd(spend.DEFAULT_CAP)}; it cannot be 0. A trend cap of 0 stops all trend searches.</p>
         <div class="form-actions span2"><button class="primary">Save caps</button></div>
       </form></section>` : html`<p class="small muted">The brand's owner sets the caps.</p>`}
@@ -95,6 +97,9 @@ spendRouter.post('/stage/spend', requireUser, requireOwner, (req, res) => {
   const b = req.body || {};
   try {
     spend.setLimits(B(), { cap: usdOrNone(b.cap), warnShare: percent(b.warn_percent), subcaps: { trend: usdOrNone(b.trend_cap) }, adsCap: usdOrNone(b.ads_cap) });
+    // the caps are a decision: the one decision log keeps the amounts and the owner's words (lib/decisions.js)
+    decisions.record(decisions.capsRow({ brandId: B(), monthly_usd: spend.limits(B()).cap, ads_usd: spend.adsCap(B()), words: String(b.words ?? '').trim() || null,
+      userId: req.user.id, said_in: 'page', how: 'set' }));
   } catch (e) {
     if (!(e instanceof RangeError)) throw e;
     return render(req, res, { bad: e.message, code: 400, values: { cap: String(b.cap ?? ''), warn: String(b.warn_percent ?? ''), trend: String(b.trend_cap ?? ''), ads: String(b.ads_cap ?? '') } });

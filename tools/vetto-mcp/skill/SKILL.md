@@ -29,7 +29,8 @@ money. If it is not saved in Vetto, it did not happen.
    `vetto_brand_questions` with the answers: Vetto proposes the goal (the number, where it starts, the target, the last
    day), the monthly and ads caps and 1-3 ways of working, each with why. Show each with its why; the person confirms or
    changes them and picks a way. Then `vetto_create_brand` with the name, the website, the accounts, the answers, the
-   goal, the caps and the way. An Instagram or TikTok alone is enough for the scan.
+   goal, the caps, the way and `words`: what the person said when they confirmed them, quoted exactly (the decision
+   log keeps it). An Instagram or TikTok alone is enough for the scan.
    The new brand's key is kept by the MCP server; use the slug it returns from then on.
 3. `vetto_insights` for the brand: Vetto speaks first. Then `vetto_test_file`, and say in two lines where the test
    stands: which stages are approved, what the next one lacks, money planned against spent.

@@ -6,7 +6,7 @@ Part of the `vetto-studio` entry (until 3 Dec 2026 the `website-from-brief` skil
 The recipe comes from reading six free motionsites.ai builds (Prisma, Health Portal, Aura, Innovation, Portfolio
 Cosmic, USD Halo) and two pages made on it for invented brands: `examples/mareel.html` (night swims, dark sea that
 lights up under the pointer) and `examples/sixteen.html` (a light meter app, an exposure dial that turns). Read one of
-them before writing (`vetto_skill` name vetto-studio, file examples/sixteen.html).
+them before writing (`examples/sixteen.html` next to the entry's SKILL.md).
 
 ## 1. Brief (ask, in a few short questions, only what you do not know)
 
