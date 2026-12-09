@@ -1,5 +1,5 @@
 ### request 1 of 1
-model: claude-sonnet-5
+model: claude-sonnet-5-5
 max_tokens: 32000
 stream: true
 effort: medium

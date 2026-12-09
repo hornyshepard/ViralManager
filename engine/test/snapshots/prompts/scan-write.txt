@@ -1,5 +1,5 @@
 ### request 1 of 1
-model: claude-sonnet-5
+model: claude-opus-5-5
 max_tokens: 6000
 stream: false
 effort: low
@@ -41,7 +41,7 @@ Answer as JSON only: {"verdict": "...", "lines": {"<key>": "..."}, "unseen": "..
     "seo": "Seems small: about 130 pages Google can find."
   },
   "unseen": "TikTok ads could not be checked; that does not mean there are none.",
-  "model": "claude-sonnet-5"
+  "model": "claude-opus-5-5"
 }
 === demo result ===
 null
