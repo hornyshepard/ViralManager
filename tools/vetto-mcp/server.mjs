@@ -25,7 +25,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.32.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.33.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+// The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
+const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
+const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
+  characters: { type: 'number', description: 'Characters of a voice' }, input: { type: 'string', enum: ['text', 'image', 'video'], description: 'What goes in: it can change the price' } };
+const COST_MODEL = { model: { type: 'string', description: 'The model it ran on' }, task: { type: 'string', enum: ROUTE_TASKS, description: 'The task kind (vetto_route)' } };
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -284,11 +289,15 @@ const TOOLS = [
   // ---------------------------------------------------------------- money
   { name: 'vetto_spend', description: 'This month\'s spend of a brand against its cap, by part (text, media, trend data, what the chat paid), and every cost, newest first: what the chat paid for (source chat) and each turn the talk thought with Claude (source talk).',
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/spend') },
-  { name: 'vetto_spend_check', description: 'Before any paid call (a picture, a clip, a voice, a paid scan, data, an ad budget): does the brand\'s cap allow this much? kind ads asks the ads cap. allowed false stops the call. Then show the estimate to the person and wait for a yes.',
-    inputSchema: { type: 'object', required: ['usd'], properties: { ...brandProp, usd: { type: 'number' }, kind: { type: 'string', enum: ['generation', 'ads'], description: 'Which cap: generation (default) or ads' } } },
-    run: ({ brand, usd, kind }) => call(brand, 'POST', '/spend/check', { usd, ...(kind ? { kind } : {}) }) },
+  { name: 'vetto_route', description: 'Before a paid call, free: which model Vetto recommends for a task, its price for this call (and whether the price is confirmed on the provider\'s page), why, and the other models the person may pick instead, each with its price. Show the best first and the cheaper ones next to it; the person picks. Then vetto_spend_check with the same task and their pick.',
+    inputSchema: { type: 'object', required: ['task'], properties: { ...brandProp, task: { type: 'string', enum: ROUTE_TASKS }, ...ROUTE_SIZE } },
+    run: ({ brand, ...q }) => call(brand, 'GET', `/route?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`) },
+  { name: 'vetto_spend_check', description: 'Before any paid call (a picture, a clip, a voice, a paid scan, data, an ad budget): does the brand\'s cap allow this much? Give task (and model, the person\'s pick from vetto_route) with what sets the price, and Vetto works out the estimate itself; or usd for a call it does not price. kind ads asks the ads cap. allowed false stops the call. Then show the estimate to the person and wait for a yes.',
+    inputSchema: { type: 'object', properties: { ...brandProp, usd: { type: 'number' }, kind: { type: 'string', enum: ['generation', 'ads'], description: 'Which cap: generation (default) or ads' },
+      task: { type: 'string', enum: ROUTE_TASKS }, model: { type: 'string', description: 'The model picked, one vetto_route offers for the task' }, ...ROUTE_SIZE } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/spend/check', b) },
   { name: 'vetto_cost', description: 'After a paid call made from the chat, success or failure: write what it was, who was paid and how much, so Vetto counts it under the brand\'s cap. A call that failed after the provider took it may still be billed: write it at its estimate and end what with "[failed, may be billed]". A call refused before it ran is not written.',
-    inputSchema: { type: 'object', required: ['what', 'usd'], properties: { ...brandProp, what: { type: 'string' }, provider: { type: 'string', description: 'e.g. cloudflare, replicate, treg' }, usd: { type: 'number' }, stage: STAGE } },
+    inputSchema: { type: 'object', required: ['what', 'usd'], properties: { ...brandProp, what: { type: 'string' }, provider: { type: 'string', description: 'e.g. cloudflare, replicate, treg' }, usd: { type: 'number' }, stage: STAGE, ...COST_MODEL } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
 
   // ---------------------------------------------------------------- pieces and their states (phase 4, part A)
@@ -348,7 +357,7 @@ const TOOLS = [
     run: ({ brand, id, files }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/files`, { files }) },
   { name: 'vetto_piece_cost', description: 'After a paid call for a piece (a picture, a clip, a voice): what it was, who was paid and how much. It counts under the brand\'s cap, like vetto_cost, and shows on the piece. Before the call: vetto_spend_check, the estimate, the person\'s yes.',
     inputSchema: { type: 'object', required: ['id', 'what', 'usd'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, what: { type: 'string' },
-      provider: { type: 'string', description: 'e.g. cloudflare, replicate' }, usd: { type: 'number' } } },
+      provider: { type: 'string', description: 'e.g. cloudflare, replicate' }, usd: { type: 'number' }, ...COST_MODEL } },
     run: ({ brand, id, ...b }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/costs`, b) },
   { name: 'vetto_piece_post', description: 'Record a post of a piece, after it went out: platform, the account it went out on, the post\'s link (or its id), when, and job_id when a tool posted it (social-mcp\'s plan id). The piece moves to posted (a piece already boosted or measured keeps its state). TikTok and Instagram: the account is one of the brand\'s accounts in Vetto; if the brand has none on that platform, Vetto says so and nothing changes: ask the person to add it on Posting → Accounts. A post made by hand on any other channel (LinkedIn, Facebook, Google Business, YouTube, X) is recorded the same way, with account = the page\'s name. The answer says how it will be measured: every post gets its 24 h, 48 h and 7 days checkpoints (pulled on a connected TikTok account; otherwise each asks for the numbers when it is due, see vetto_checkpoint). The same job or link recorded twice is kept once. Only for a post that really went out; never to post. Free.',
     inputSchema: { type: 'object', required: ['id', 'platform'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' },

@@ -401,14 +401,14 @@ export function addFiles(uid, files, userId = null) {
 }
 
 // What was paid for a piece: a row of the brand's outside costs (counted under its cap), naming the piece.
-export function addCost(uid, { usd, what, provider = '' } = {}, userId = null) {
+export function addCost(uid, { usd, what, provider = '', model = null, task = null } = {}, userId = null) {
   ensureUids();
   const r = row(uid);
   if (!r) throw bad(`No piece ${str(uid, 40)} in this brand.`, 404);
   const label = str(what, MAX.what);
   if (!label) throw bad('what: say what was paid for (e.g. "Seedance 2.0 mini, 8 s at 720p").');
   const code = codeOf(r);
-  const c = stages.addCost({ what: `${code} · ${label}`.slice(0, MAX.what), provider, usd }, userId);
+  const c = stages.addCost({ what: `${code} · ${label}`.slice(0, MAX.what), provider, usd, model, task }, userId);
   run('UPDATE outside_costs SET piece = ? WHERE id = ? AND brand_id = ?', r.uid, c.id, B());
   return { cost: { id: c.id, usd: round(Number(usd)), month_usd: c.month_usd }, piece: get(r.uid, { history: false }) };
 }

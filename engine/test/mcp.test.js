@@ -128,7 +128,9 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 68);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two
+    assert.equal(names.length, 69);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route
+    // the router's task kinds are the same in the MCP and the engine (lib/router.js)
+    assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -246,10 +248,19 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     // money: check, a cost, the month
     const check = await t('vetto_spend_check', { usd: 1 });
     assert.equal(check.allowed, true);
-    const cost = await t('vetto_cost', { what: 'One picture', provider: 'cloudflare', usd: 0.04, stage: 'content' });
+    // the router: the model a task takes and the choices, then the check priced by Vetto itself (model router, PR 3)
+    const route = (await t('vetto_route', { task: 'video.from_brief', count: 2, seconds: 8 })).route;
+    assert.equal(route.model, 'bytedance/seedance-2.0');
+    assert.equal(route.usd, 2.4);
+    assert.deepEqual(route.alternatives.map(a => [a.model, a.usd]), [['bytedance/seedance-2.0-mini', 1.44]]);
+    const priced = await t('vetto_spend_check', { task: 'video.from_brief', model: 'bytedance/seedance-2.0-mini', count: 2, seconds: 8 });
+    assert.equal(priced.allowed, true);
+    assert.deepEqual([priced.estimate.model, priced.estimate.usd, priced.estimate.confirmed], ['bytedance/seedance-2.0-mini', 1.44, true]);
+    await assert.rejects(t('vetto_spend_check', { task: 'video.from_brief', model: 'kwaivgi/kling-v3-omni-video', seconds: 8 }), /model: one of/);
+    const cost = await t('vetto_cost', { what: 'One picture', provider: 'cloudflare', usd: 0.04, stage: 'content', model: 'google/nano-banana-pro', task: 'image.picture' });
     assert.ok(cost.cost.id);
     const sp = await t('vetto_spend', {});
-    assert.ok(sp.costs.some(c => c.what === 'One picture'));
+    assert.ok(sp.costs.some(c => c.what === 'One picture' && c.model === 'google/nano-banana-pro' && c.task === 'image.picture'));
 
     // a piece made in this chat (phase 4, part A): saved in a new batch, moved, its files and its cost, then read back
     const acct = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'MCP pieces', 'tiktok', 'mcppieces')`).lastInsertRowid);
