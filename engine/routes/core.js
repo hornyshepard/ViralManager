@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
-import { one, all, run, today } from '../lib/db.js';
-import { B } from '../lib/brand-context.js';
+import { one } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sharedPasswordOn, setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
   signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie, issueJoinCode, checkJoinCode, liveUserByEmail, WRONG_CODE } from '../lib/auth.js';
@@ -14,20 +13,11 @@ import * as tiktok from '../lib/tiktok.js';
 import { instagramSection } from './instagram.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard, limit } from '../lib/ratelimit.js';
-import * as scheduler from '../lib/scheduler.js';
-import { contentFlow, brandNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
-import { METRICS } from '../lib/goal-metrics.js';
-import * as posted from '../lib/posted.js';
-import * as numbers from '../lib/account-numbers.js';
-import { accountsToday, mediaOf } from '../lib/ideas.js';
-import * as proposals from '../lib/proposals.js';
-import * as board from '../lib/board.js';
-import { ideasCss, icon, pieceView } from './ideas.js';
-import { canApprove } from '../lib/brand-request.js';
+import { icon } from './ideas.js';
 
 const guard = loginGuard();
 // Where a sign-in lands when no other page was asked for: the welcome (GET /hub), where the opening logo plays.
-const HOME = '/hub';
+const HOME = '/light';   // one start page (M10)
 
 export const core = Router();
 
@@ -47,7 +37,7 @@ const localCopy = req => LOCAL.has(req.hostname) && LOCAL.has(new URL(config.bas
 function signedIn(req, res, user, via) {
   openSession(req, res, user, via);
   clearPending(res);
-  // the opening logo plays once on the welcome (/hub) after this (public/fx/portal.js); ten minutes, then it is gone
+  // the opening logo plays once on Start (/light) after this (public/fx/portal.js); ten minutes, then it is gone
   res.cookie('vetto_hello', '1', { path: '/', maxAge: 10 * 60 * 1000, sameSite: 'lax', secure: req.secure });
 }
 
@@ -364,144 +354,9 @@ core.get(['/legal/terms', '/legal/terms.html'], (req, res) => res.send(page(req,
   A video or photo post sent from Vetto lands in the TikTok drafts inbox, and it goes live only when a person posts it in the TikTok app.</p>
 </section>`, { bare: true })));
 
-const usd = x => `$${Number(x || 0).toFixed(2)}`;
-// The "Tests · n of 14" line left the Hub on 2 Nov 2026 (Q13): the sprint tests sit behind one door on Signal › Posted.
-
-// ---------------------------------------------------------------- Now (was Home; Option B, 8 Oct 2026)
-// One next step (a single primary button), the day on each account, what needs a person (one action per row), the
-// month's target from today, and where the work is. Different for the admin and the others: the spend, the pictures' yes
-// and the footage to edit are the admin's; the plan cards and the footage to film show for both. Every number is read from the
-// list its link opens (lib/next.js contentFlow), so a count and its page agree; nothing is a placeholder.
-const fmt = n => Number(n).toLocaleString('en-GB');
-const dayOf = ms => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
-const dateLine = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-const EVENING = 21;   // the numbers are typed at 21:00 (PLAN-CONTURI; review of B, #11: one evening time)
-
-// No card for a brand with no goal (goalOf null), nor after its last day.
-function goalCard(g) {
-  if (!g || g.over) return '';
-  const pct = x => `${Math.max(0, Math.min(100, Math.round(x * 1000) / 10))}%`;
-  const from = new Date(`${g.from}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  return html`<section class="card fb-goal" aria-labelledby="h-goal">
-    <div class="top"><h2 id="h-goal">${g.label}</h2><button class="fb-i" type="button" popovertarget="tip-goal" aria-label="About this number">i</button></div>
-    <p class="fig"><b>${fmt(g.total)}</b><span class="fb-muted">of ${fmt(g.target)}</span></p>
-    <div class="fb-meter" role="img" aria-label="${fmt(g.total)} of ${fmt(g.target)} ${g.unit}.${g.pace > 0 ? ` Where we should be today: ${pct(g.pace)}.` : ''}"><i style="width:${pct(g.done)}"></i>${g.pace > 0 ? html`<span class="pace" style="left:${pct(g.pace)}" title="Where we should be today"></span>` : ''}</div>
-    <p class="pace-line">${g.started ? '' : html`From ${from} · `}<b>${g.daysLeft}</b> ${g.daysLeft === 1 ? 'day' : 'days'} left · <b>${fmt(g.perDay)}</b> a day</p>
-    <div class="miss">${!g.daily ? html`<span>${METRICS[g.kind]?.from || ''}</span>${g.kind === 'custom' ? html`<a class="button" href="/downloads#type">Type it</a>` : html`<a class="button" href="/signal">Open Signal</a>`}`
-      : g.missing.length ? html`<span>Missing: ${daysText(g.missing)}</span><a class="button" href="/downloads">Add</a>`
-      : html`<span>${g.todayIn ? 'Today is typed.' : `Today's number, from ${EVENING}:00`}</span><a class="button" href="/downloads">Add</a>`}</div>
-  </section>
-  <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, ${g.daily ? `from the numbers typed on ${g.kind === 'downloads' ? 'Downloads' : 'the goal\'s page'}` : METRICS[g.kind]?.from || ''}. The line marks where we should be today.</div>`;
-}
-
-// The old Now page; / is the Hub's dashboard since rebrand stage 0b (routes/dashboards.js).
-core.get('/now', requireUser, async (req, res) => {
-  const admin = canApprove(req);
-  const now = new Date();
-  const f = await contentFlow();
-  const step = await brandNext({ flow: f });
-  const goal = await goalOf({ now });
-  const st = scheduler.status();
-  // The day on each account (posts today against its pace), the person's own account first.
-  const days = accountsToday(req.user.id).filter(r => r.target).sort((a, b) => Number(b.account.name === req.user.name) - Number(a.account.name === req.user.name));
-  const typed = days.length && days.every(r => numbers.get(r.account.id, today(now)));
-  const evening = now.getHours() >= EVENING && days.length > 0 && !typed;
-  const pull = st.lastPullError ? { error: st.lastPullError, at: st.lastPull ? st.lastPull.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null } : null;
-  // When the next step is already the numbers (posts about 24 h old), the evening's row would send to the same page.
-  const rows = needsYou(f, { admin, pull, evening: evening && step.href !== NUMBERS_PAGE });
-  const strip = posted.toPost().slice(0, 5).map(x => mediaOf(x.p));
-  const more = f.ready.length - strip.length;
-  const pipe = [
-    [f.toAdapt.length, 'to adapt', '/radar#adapt'],
-    [f.waiting.length, f.waiting.length === 1 ? 'needs footage' : 'need footage', '/ideas?show=footage'],
-    [f.toMake.length, 'ready to make', f.toMake[0]?.href || '/ideas'],
-    [f.drafts.list.length, `${admin ? 'to approve' : 'with an approver'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
-    [f.ready.length, 'ready to post', POST_QUEUE],
-    [f.posted, 'posted', `${POST_QUEUE}#posted`],
-  ];
-  res.send(page(req, 'Now', html`${ideasCss()}<div class="fb fb-now">
-    ${flash(req)}
-    <div class="fb-hello"><h1>Hi, ${req.user.name}.</h1><span class="fb-meta">${dateLine(now)}</span></div>
-    <div class="fb-layout">
-      <div class="fb-main">
-        <section class="card fb-now-next" aria-labelledby="h-next">
-          <div class="row">
-            <div style="min-width:0"><p class="fb-eyebrow">Next</p><h2 id="h-next">${step.label}</h2><p class="why">${step.why}${step.by === 'approver' && !admin ? ' An approver does this.' : ''}</p></div>
-            <a class="button primary" href="${step.href}">${step.button}</a>
-          </div>
-          ${f.ready.length && step.href === POST_QUEUE ? html`<div class="fb-strip" aria-label="The ready pieces, first ${strip.length} of ${f.ready.length}">
-            ${strip.map(x => pieceView(x, { small: true, id: false }))}${more > 0 ? html`<span class="more" aria-label="and ${more} more">+${more}</span>` : ''}</div>` : ''}
-          ${days.length ? html`<dl class="fb-today" aria-label="Posted today, per account">${days.map(r => html`<div><dt>${r.account.name}</dt>
-            <dd class="${r.today < r.target ? '' : 'done'}"><b>${r.today}</b> of ${r.target} posted today</dd></div>`)}</dl>` : ''}
-        </section>
-        <section id="attention" aria-labelledby="h-you">
-          <div class="fb-sec-head"><h2 id="h-you">Needs you${rows.length ? html` <span class="fb-count">${rows.length}</span>` : ''}</h2></div>
-          ${rows.length ? html`<ul class="card fb-list">${rows.map(x => html`<li>
-            <span class="fb-glyph ${x.tone}">${icon(x.glyph)}</span>
-            <div style="min-width:0"><div class="t"><b class="fb-clip" title="${x.name}">${x.name}</b><span class="pill ${x.tone}">${x.chip}</span></div>
-              <p class="d fb-clip2" title="${x.why}">${x.what ? `${x.what[0].toUpperCase()}${x.what.slice(1)}. ` : ''}${x.why}${x.at ? html` <span class="when">· ${dayOf(x.at)}</span>` : ''}</p>
-              ${x.code ? html`<details><summary>Details</summary><code>${x.code}</code></details>` : ''}</div>
-            <a class="button" href="${x.href}">${x.button}</a></li>`)}</ul>`
-          : html`<div class="card fb-ok" role="status"><span class="fb-glyph">${icon('check')}</span><p>Nothing needs you.</p></div>`}
-        </section>
-      </div>
-      <aside class="fb-side">
-        ${goalCard(goal)}
-        <section aria-labelledby="h-flow">
-          <div class="fb-sec-head"><h2 id="h-flow">In progress</h2></div>
-          <ol class="card fb-pipe">${pipe.map(([n, label, href]) => html`<li class="${n ? '' : 'zero'}"><a href="${href}"><b>${n}</b><span>${label}</span>${icon('chev', true)}</a></li>`)}</ol>
-        </section>
-      </aside>
-    </div>
-  </div>`));
-});
-
-// ---------------------------------------------------------------- the welcome (/hub)
-// Dumitru, 2 Nov 2026: "vetto.world/hub should be the welcome page I made in the first version, which sends you to the
-// space you choose" (creative/brand-book/round15/app.js, welcome()). A still, soft field of the brand's colours; "Since"
-// the person's last visit here; the greeting by the hour; one sentence whose numbers are chips, each with its space's
-// drawing and each a link that plays the space switch (data-space, public/fx/portal.js); two ways on. Every number is
-// real, and a zero is said as one ("No post is measured yet"). The last visit is kept per person in settings.
-const seenKey = uid => `last_seen:${uid}`;
-const greeting = h => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
-const hhmm = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-// "Since 14:05 today", "Since yesterday, 21:40", "Since Sunday 1 Nov"
-function sinceText(then, now) {
-  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const gap = Math.round((day(now) - day(then)) / 864e5);
-  if (gap <= 0) return `Since ${hhmm(then)} today`;
-  if (gap === 1) return `Since yesterday, ${hhmm(then)}`;
-  return `Since ${then.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}`;
-}
-// A post is measured once it has numbers: a snapshot of a piece's post or of a sprint variant, typed or pulled.
-const postsMeasured = () => one(`SELECT COUNT(DISTINCT COALESCE('p' || production_id, 'v' || variant_id)) AS n FROM metric_snapshots WHERE brand_id = ?`, B()).n;
-// One chip of the sentence: the space's drawing and its words, a link into that space.
-const chip = (space, href, words) => html`<a class="hw-chip" href="${href}" data-space="${space}"><img src="/static/brand/spaces/${space}.svg" alt="" width="24" height="24"><span>${words}</span></a>`;
-const counted = (n, word, words, none) => (n === 0 ? none : n === 1 ? `1 ${word}` : `${fmt(n)} ${words}`);
-
-core.get('/hub', requireUser, async (req, res) => {
-  // The clear map (vetto-clar, 16 Nov 2026): the way in is Start (/light). The old welcome stays at /hub?welcome.
-  if (!('welcome' in req.query)) return res.redirect('/light');
-  const now = new Date();
-  const key = seenKey(req.user.id);
-  const last = one('SELECT value FROM settings WHERE key = ?', key)?.value;
-  run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, now.toISOString());
-  const then = last ? new Date(last) : null;
-  const f = await contentFlow();
-  const saves = f.toAdapt.length, scripts = board.scriptedCount(), props = proposals.pending().length, measured = postsMeasured();
-  const name = String(req.user.name || '').trim().split(/\s+/)[0];
-  res.send(page(req, 'Welcome', html`<div class="hw-field" aria-hidden="true"></div>
-  <section class="hw" aria-labelledby="hw-hello">
-    ${then && !Number.isNaN(then.getTime()) ? html`<p class="hw-when">${sinceText(then, now)}</p>` : ''}
-    <h1 id="hw-hello">${greeting(now.getHours())}, ${name}.</h1>
-    <p class="hw-sentence"><span class="soft">Radar holds</span> ${chip('lens', '/radar#adapt', counted(saves, 'save', 'saves', 'no saves'))} <span class="soft">waiting for a direction,</span>
-      ${chip('studio', '/batches', counted(scripts, 'script', 'scripts', 'no script'))} <span class="soft">${scripts > 1 ? 'are' : 'is'} ready to make, and</span>
-      ${chip('core', '/brand', counted(props, 'proposal', 'proposals', 'no proposal'))} <span class="soft">${props > 1 ? 'wait' : 'waits'} for your veto.</span>
-      ${measured ? html`${chip('signal', NUMBERS_PAGE, counted(measured, 'post', 'posts', ''))} <span class="soft">${measured > 1 ? 'are' : 'is'} measured.</span>`
-        : html`<span class="soft">No post is</span> ${chip('signal', NUMBERS_PAGE, 'measured yet')}<span class="soft">.</span>`}</p>
-    <div class="hw-actions"><a class="button primary" href="/">Enter Vetto ${raw('<span aria-hidden="true">→</span>')}</a><a class="hw-link" href="/brand" data-space="core">Start with the veto</a></div>
-  </section>`));
-});
+// One start page (phase 6, M10, decided 9 Dec 2026, A13): the old Now page and the old welcome (/hub?welcome) send
+// to Start (/light), which carries the same next step (lib/next.js brandNext).
+core.get(["/now", "/hub"], requireUser, (req, res) => res.redirect("/light"));
 
 // ---------------------------------------------------------------- TikTok connection
 // Several accounts at once (lib/tiktok-accounts.js): each with its drafts and posts, who sent them, and the last views.

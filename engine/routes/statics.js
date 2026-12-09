@@ -195,7 +195,7 @@ adFormats.get('/productions/:id', requireUser, (req, res, next) => {
 // A new static: from an ad suggestion (set, n), from a finished production (a still of its video), or typed words with
 // an optional picture.
 adFormats.post('/statics', requireUser, uploadPictures.single('picture'), async (req, res) => {
-  const from = req.body.from_production ? `/productions/${Number(req.body.from_production)}` : req.body.set ? '/ideas' : '/productions';
+  const from = req.body.from_production ? `/productions/${Number(req.body.from_production)}` : req.body.set ? '/batches' : '/productions';
   try {
     const id = await statics.create({ setId: req.body.set ?? null, n: req.body.n, fromProduction: Number(req.body.from_production) || null,
       title: req.body.title, headline: req.body.headline, voucher: req.body.voucher, file: req.file || null, ai: req.body.ai === '1', userId: req.user.id });

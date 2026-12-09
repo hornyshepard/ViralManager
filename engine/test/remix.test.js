@@ -139,25 +139,25 @@ test('the audience: vetto-brand\'s sheet when it exists, else the ICP and the ac
 });
 
 test('the idea page: Next is "Remix it" (the one primary, with its cost); the Plan tab explains the three axes', async () => {
-  const page = await get(`/ideas/${itemId}`);
+  const page = await get(`/units/${itemId}`);
   assert.match(page, /<h2 id="h-next">Remix it<\/h2><p>3 ways to make this trend ours: the brand, an odd mix, the audience\. About \$0\.05\.<\/p>/);
-  assert.match(page, new RegExp(`<form method="post" action="/ideas/${itemId}/remix"><button class="primary" type="submit">Remix it</button></form>`));
-  const tab = await get(`/ideas/${itemId}?tab=plan`);
+  assert.match(page, new RegExp(`<form method="post" action="/units/${itemId}/remix"><button class="primary" type="submit">Remix it</button></form>`));
+  const tab = await get(`/units/${itemId}`);
   assert.match(tab, /<h2 id="h-remix">Remixes <button type="button" class="info"/);
   assert.match(tab, /Three ways to make this trend ours, never a copy: the brand, an odd mix, the audience\./);
   assert.equal((tab.match(/class="[^"]*\bprimary\b[^"]*"/g) || []).length, 1, 'one primary button: the Next card\'s; the section does not repeat it');
   assert.match(tab, /No plan yet\. Use a remix, or <a href="\/radar\/\d+#parts">plan it part by part<\/a> yourself\./);
   // From the save's own page, the remixes are one link away.
-  assert.match(await get(`/radar/${itemId}`), new RegExp(`<a href="/ideas/${itemId}\\?tab=plan#remix">Or let Vetto remix it</a>: 3 ways to make it ours`));
+  assert.match(await get(`/radar/${itemId}`), new RegExp(`<a href="/units/${itemId}#remix">Or let Vetto remix it</a>: 3 ways to make it ours`));
 });
 
 test('"Remix it": one call, text only, with the trend, the brand, the audience, the far saves and the date; three cards come back', async () => {
   let release;
   hold = new Promise(r => { release = r; });
-  const r = await post(`/ideas/${itemId}/remix`);
-  assert.equal(r.to, `/ideas/${itemId}?tab=plan#remix`);
+  const r = await post(`/units/${itemId}/remix`);
+  assert.equal(r.to, `/units/${itemId}#remix`);
   assert.equal(remix.latest(itemId).status, 'pending');
-  const waiting = await get(`/ideas/${itemId}?tab=plan`);
+  const waiting = await get(`/units/${itemId}`);
   assert.match(waiting, /<meta name="vetto-refresh" content="4">/);
   assert.match(waiting, /Vetto is writing 3 remixes/);
   hold = null;
@@ -187,7 +187,7 @@ test('"Remix it": one call, text only, with the trend, the brand, the audience, 
   const t = one(`SELECT task, ref_id FROM generations ORDER BY id DESC LIMIT 1`);
   assert.deepEqual({ ...t }, { task: 'remix', ref_id: itemId }, 'in the generation log, so its real cost can be averaged');
 
-  const page = await get(`/ideas/${itemId}?tab=plan`);
+  const page = await get(`/units/${itemId}`);
   const cards = [...page.matchAll(/<li class="card fb-remix" id="remix-\d+-(\d)">([\s\S]*?)<\/li>/g)];
   assert.equal(cards.length, 3);
   assert.match(cards[0][2], /<span class="pill ">The brand<\/span>[\s\S]*<h3>Dinner decided, live<\/h3>\s*<p class="fb-remix-hook">“live: the group chat decided”<\/p>/);
@@ -206,7 +206,7 @@ test('"Remix it": one call, text only, with the trend, the brand, the audience, 
 
 test('"Use": the remix is the team\'s message in the chat; the plan Claude writes saves itself and can be made', async () => {
   const s = remix.latest(itemId);
-  const r = await post(`/ideas/${itemId}/remix/${s.id}/use`, { k: 1 });
+  const r = await post(`/units/${itemId}/remix/${s.id}/use`, { k: 1 });
   assert.equal(r.msg, 'Vetto is writing its plan. It shows under Plans and saves itself.');
   await until(() => item().chat_status !== 'pending');
   assert.equal(item().chat_status, 'done', item().chat_error);
@@ -225,18 +225,18 @@ test('"Use": the remix is the team\'s message in the chat; the plan Claude write
   assert.equal(saved.chat_message_id, answer.id);
   assert.equal(remix.latest(itemId).used[0].k, 1);
 
-  const page = await get(`/ideas/${itemId}?tab=plan`);
+  const page = await get(`/units/${itemId}`);
   assert.match(page, /<li id="plan-a0">[\s\S]*Fridge index/);
   assert.ok(page.indexOf('id="plan-a0"') < page.indexOf('id="h-remix"'), 'the plans come first once there are some');
   assert.match(page, /<span class="pill ok">An odd mix · used<\/span>/);
-  assert.match(page, new RegExp(`<a class="button quiet" href="/ideas/${itemId}\\?tab=plan#plan-a0">See its plan</a>`));
+  assert.match(page, new RegExp(`<a class="button quiet" href="/units/${itemId}#plan-a0">See its plan</a>`));
   assert.match(page, /<h2 id="h-next">Make “Fridge index”<\/h2>/, 'Make it as before, with the account');
   assert.match(page, new RegExp(`<form method="post" action="/radar/${itemId}/chat/${answer.id}/make">`));
 });
 
 test('"Try again" with a note: three new ones, moving on from the last; the earlier set folds; nothing is lost', async () => {
   answers.remix = { remixes: REMIXES.slice(0, 3).map(x => ({ ...x, title: `${x.title} 2` })) };
-  const r = await post(`/ideas/${itemId}/remix`, { note: '  stranger, and for people over 30  ' });
+  const r = await post(`/units/${itemId}/remix`, { note: '  stranger, and for people over 30  ' });
   assert.equal(r.bad, false, r.msg);
   await until(() => remix.latest(itemId).status !== 'pending');
   const [newest, first] = remix.sets(itemId);
@@ -244,12 +244,12 @@ test('"Try again" with a note: three new ones, moving on from the last; the earl
   const c = callsOf('remix').at(-1);
   assert.match(c.prompt, /THE LAST REMIXES \(the team did not take them as they are\)\n1\. \[brand\] Dinner decided, live: the rare event is a group chat agreeing on dinner, after one swipe \(hook "live: the group chat decided"\)/);
   assert.match(c.prompt, /THE TEAM'S NOTE: "stranger, and for people over 30"\nThe note wins over everything above\./);
-  const page = await get(`/ideas/${itemId}?tab=plan`);
+  const page = await get(`/units/${itemId}`);
   assert.match(page, /After your note: “stranger, and for people over 30”/);
   assert.match(page, /<summary>Earlier remixes · 1 set<\/summary>[\s\S]*Dinner decided, live<\/h3>/);
   assert.equal(first.used.length, 1, 'the used one stays used');
   // Without a note, the next one still moves on from the last.
-  await post(`/ideas/${itemId}/remix`);
+  await post(`/units/${itemId}/remix`);
   await until(() => remix.latest(itemId).status !== 'pending');
   assert.match(callsOf('remix').at(-1).prompt, /Write three new remixes, each different from the last ones\./);
 });
@@ -263,18 +263,18 @@ test('refused in plain words: a study, an archived save, a second set while one 
   assert.throws(() => remix.start(itemId, 1), /Vetto is still writing the last remixes\./);
   assert.equal(remix.recover(), 1, 'a restart stops it, so Try again works again');
   assert.equal(remix.get(id).error, 'Interrupted by a restart. Try again.');
-  const page = await get(`/ideas/${itemId}`);
+  const page = await get(`/units/${itemId}`);
   assert.match(page, /<h2 id="h-next">Make “Fridge index”<\/h2>/, 'an open plan stays the next step');
 
   const s = remix.sets(itemId).find(x => x.status === 'done');
   run(`UPDATE radar_items SET chat_status = 'pending' WHERE id = ?`, itemId);
-  const r = await post(`/ideas/${itemId}/remix/${s.id}/use`, { k: 0 });
+  const r = await post(`/units/${itemId}/remix/${s.id}/use`, { k: 0 });
   assert.equal(r.msg, 'Claude is still answering the last message.');
   assert.equal(r.bad, true);
-  assert.match(await get(`/ideas/${itemId}?tab=plan`), /<button type="submit" disabled>Use<\/button>/);
+  assert.match(await get(`/units/${itemId}`), /<button type="submit" disabled>Use<\/button>/);
   run(`UPDATE radar_items SET chat_status = 'done' WHERE id = ?`, itemId);
-  assert.equal((await post(`/ideas/${itemId}/remix/${s.id}/use`, { k: 9 })).msg, 'This remix does not exist.');
-  assert.equal((await post(`/ideas/${studyId}/remix/${s.id}/use`, { k: 0 })).msg, "These remixes are not this save's.");
+  assert.equal((await post(`/units/${itemId}/remix/${s.id}/use`, { k: 9 })).msg, 'This remix does not exist.');
+  assert.equal((await post(`/units/${studyId}/remix/${s.id}/use`, { k: 0 })).msg, "These remixes are not this save's.");
 });
 
 test('the next step names every wait and every stop: remixes being written, a plan being written, a plan that stopped', () => {

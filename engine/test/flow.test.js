@@ -45,7 +45,7 @@ test('whole loop, end to end', async () => {
   const D = (await post('/login', null, { uid: '1', password: 'test-password-only' })).cookie;
   const A = (await post('/login', null, { uid: '2', password: 'test-password-only' })).cookie;
   assert.ok(D && A);
-  assert.equal((await get('/', D)).status, 200);
+  assert.equal((await get('/light', D)).status, 200);
 
   // -------- TikTok (demo)
   await post('/connect/demo', D);
@@ -276,9 +276,9 @@ test('whole loop, end to end', async () => {
   assert.match(learnPage, /What works, by tag/);
   assert.ok(learnPage.includes(`<td>${concepts[0].hook_type}</td>`));
 
-  // -------- Now: the tests line left the Hub (2 Nov 2026, Q13); the sprint pages sit behind one door on Posted
-  const dash = (await get('/now', D)).text;
-  assert.doesNotMatch(dash, /Tests · \d+ of 14/, 'no tests line on Now');
+  // -------- Start: the tests line left the Hub (2 Nov 2026, Q13); the sprint pages sit behind one door on Posted
+  const dash = (await get('/light', D)).text;
+  assert.doesNotMatch(dash, /Tests · \d+ of 14/, 'no tests line on Start');
 
   // -------- a restart in the middle of jobs does not leave anything stuck
   const { recoverInterrupted } = await import('../lib/jobs.js');

@@ -167,9 +167,9 @@
   // the pointer on its way to a space in the menu does the same, once
   document.addEventListener('pointerover', (e) => { if (e.target.closest?.('.clar-verbs, .clar-half, .r16-sw, .veil-cols')) warm(); }, { once: false, passive: true });
 
-  // the opening logo: once, on the welcome (/hub), right after sign-in
+  // the opening logo: once, on Start (/light), right after sign-in
   const hello = /(?:^|;\s*)vetto_hello=1/.test(document.cookie);
-  if (hello && (window.vettoHere ? window.vettoHere() : location.pathname) === '/hub') {
+  if (hello && (window.vettoHere ? window.vettoHere() : location.pathname) === '/light') {
     document.cookie = 'vetto_hello=; Path=/; Max-Age=0; SameSite=Lax';
     if (A.still()) return;
     const box = document.createElement('div');

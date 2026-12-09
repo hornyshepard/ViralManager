@@ -57,7 +57,7 @@
       try: ['Mark a post “It worked”. Unmark takes it back.', { click: '[data-stage-mark]' }] },
     { id: 'atlas', space: 'atlas', dash: true, target: '[data-id="map"]', title: 'The whole map', text: 'Every batch on its account and its level of the funnel, so a gap shows at a glance. The rest of Atlas: the accounts, the flows and the TikTok link.',
       try: ['Pick an account at the top of the map.', { click: '[data-atlas-acc], [data-atlas-b]' }] },
-    { id: 'end', space: 'hub', title: 'That is Vetto', text: 'Seven places, one question each. Start on the Hub: it says the one thing to do today.', list: true, next: 'Finish' },
+    { id: 'end', space: 'hub', title: 'That is Vetto', text: 'Seven places, one question each. Start is the way in: it says the one thing to do today.', list: true, next: 'Finish' },
   ];
   const idx = (id) => STOPS.findIndex((s) => s.id === id);
   // a dashboard stop needs the space's base page (Overview); elsewhere in the space the tour takes you there
@@ -72,7 +72,8 @@
   const tell = (patch) => fetch('/onboarding/tour', { method: 'PUT', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(patch) }).catch(() => {});
 
   // to another space with the frame's own switch (the switcher's link plays it); the plain address when it is not there
-  const travel = (k) => { hide(); const a = $(`.r16-sw a[data-space="${k}"]`); if (a && k !== HERE) a.click(); else location.href = window.vettoPath ? window.vettoPath(BASE(k)) : BASE(k); };
+  // the Hub's dashboard is drawn only for the tour (/ alone sends to Start, phase 6 M10): ?tour=on keeps it
+  const travel = (k) => { hide(); const to = k === 'hub' ? '/?tour=on' : BASE(k); const a = k === 'hub' ? null : $(`.r16-sw a[data-space="${k}"]`); if (a && k !== HERE) a.click(); else location.href = window.vettoPath ? window.vettoPath(to) : to; };
 
   // ---------- the overlay: a veil with a hole, a ring on the lit part, the card ----------
   let root, veil, ring, card;

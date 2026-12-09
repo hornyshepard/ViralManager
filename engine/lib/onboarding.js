@@ -398,7 +398,7 @@ export function saveAccount(user, body = {}, session = {}) {
   const next = due(user, session);
   if (next === 'brand') return '/onboarding/brand';
   offerTour(user.id, membershipOf(user, session)?.brand_id);
-  return '/';
+  return '/light';
 }
 
 // The brand onboarding: the owner's current brand, its name, its logo and the answers to the questions. Returns where
@@ -419,7 +419,7 @@ export function saveBrand(user, body = {}, session = {}) {
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
   setUpBrand(m.brand_id, m.slug, body, { userId: user.id });
   offerTour(user.id, m.brand_id);
-  return '/';
+  return '/light';
 }
 
 // What the brand onboarding writes, for the page above and for a brand made through the API (routes/api.js, 30 Nov

@@ -508,7 +508,7 @@ function start(DATA, { signal } = {}) {
       const r = await fetch(`/onboarding/${DATA.kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...body, preview: !!DATA.preview, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'That did not save. Try again.');
-      forget(); location.href = j.next || '/';
+      forget(); location.href = j.next || '/light';
     } catch (e) { btn.disabled = false; btn.textContent = was; if (err) { err.textContent = e.message; err.className = 'onb-hint is-error'; } }
   }
 

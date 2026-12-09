@@ -202,7 +202,7 @@ test('an owner answers again, with today\'s answers filled in; the new goal join
   run('UPDATE brands SET onboarded_at = CURRENT_TIMESTAMP WHERE id = ?', brand);
   run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'answers', ?), (?, 'found', '{"scan":1,"off":{}}')`, brand, JSON.stringify({ sell: { pick: ['service'], text: 'Bike repair' } }), brand);
   const who = await login(id);
-  assert.equal((await get('/onboarding/brand', who)).headers.get('location'), '/', 'set up: not sent back by itself');
+  assert.equal((await get('/onboarding/brand', who)).headers.get('location'), '/light', 'set up: not sent back by itself');
   const page = await (await get('/onboarding/brand?again=1', who)).text();
   const data = JSON.parse(/<script type="application\/json" id="onb-data">([\s\S]*?)<\/script>/.exec(page)[1]);
   assert.equal(data.again, true);

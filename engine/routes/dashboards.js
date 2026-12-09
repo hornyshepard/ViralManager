@@ -4,7 +4,7 @@
 // GET /r16/data.json (lib/r16-data.js, live numbers, zero when the engine has none). The server draws a still version
 // (the head and one sentence) so the page says where you are before, or without, JavaScript.
 // Each person's layout per space is kept in settings (layout:<user id>:<space>); the browser keeps a copy as a fallback.
-// The old Now page is at /now (routes/core.js); every other old address is unchanged.
+// The old Now page (/now) and / itself send to Start, /light (phase 6, M10); every other old address is unchanged.
 import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,6 +41,9 @@ const version = () => Math.max(...R16_FILES.map(f => { try { return fs.statSync(
 
 function dashboard(space) {
   return (req, res) => {
+    // One start page (phase 6, M10, decided 9 Dec 2026, A13): / sends to Start (/light). The Hub's dashboard is still
+    // drawn for the tour (public/fx/tour.js), whose first stops live on it: /?tour=1 starts it, /?tour=on goes on.
+    if (space === 'hub' && !('tour' in req.query)) return res.redirect('/light');
     const sp = R16_SPACES[space], tab = tabOf(req.query.tab), V = version();
     const still = tab
       ? html`<section class="r16-phead"><h1>${tab}</h1><p>${sp.name} · ${tab}. The blocks of this tab load with the page.</p></section>`

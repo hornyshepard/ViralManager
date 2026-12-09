@@ -85,7 +85,7 @@ test('productions in progress come first, and the orb thinks', async () => {
 
 test('app pages carry the pill (opens the search) and its script; the landing and login pages do not', async () => {
   gen('script', 4);
-  for (const u of ['/', '/radar', '/ideas']) {
+  for (const u of ['/?tour=1', '/radar', '/batches']) {
     const t = await page(u);
     assert.match(t, /<button type="button" class="vstatus" data-cmdk data-state="speaking" aria-haspopup="dialog"/, u);
     assert.match(t, /<span class="vstatus-line">Wrote a script · 4 min ago<\/span>/, u);

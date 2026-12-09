@@ -123,8 +123,9 @@ export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : 
 // answers one question and holds the pages that answer it (lib/spaces.js). Every old address still works; only the
 // names and the grouping changed. Radar is Lens, Ideas is Studio, Brand brain is Core; Posting is split by what each
 // page is for: To post in Studio, Posted and Numbers in Signal, Campaigns in Stage, the accounts in Atlas.
-const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], ['lens', '/radar', 'Lens', 'Lens'],
-  ['studio', '/ideas', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
+// One start page and one place for ideas (phase 6, M9-M10, 9 Dec 2026): the Hub opens Start (/light), Studio its Batches.
+const PLACES = [['hub', '/light', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], ['lens', '/radar', 'Lens', 'Lens'],
+  ['studio', '/batches', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
   ['atlas', '/to-post/accounts', 'Atlas', 'Atlas']];
 // The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, Dumitru: "the beautiful menu on hover").
 // With a mouse, hovering a place shows its pages in one container that morphs from place to place; beside the rows,
@@ -137,7 +138,7 @@ const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], 
 // 13 tiles: Brain repeats 01, Campaigns 08. The first row of each panel has a light or mid tile; the five dark ones come later.
 const TILES = {
   '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10, '/library': 6,
-  '/ideas': 9, '/batches': 4, '/productions': 2, '/to-post': 3,
+  '/batches': 4, '/productions': 2, '/to-post': 3,
   '/to-post/posted': 11, '/to-post/tonight': 13, '/downloads': 5, '/sprints': 2, '/learnings': 9, '/paid': 6,
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
@@ -160,7 +161,7 @@ const PREVIEWS = (chars, name) => ({
   lens: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
     ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', `Brands and creators: how they win, what ${name} can remake.`],
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
-  studio: [['/ideas', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Every video by its stage, or by its day of the week.'],
+  studio: [['/batches', 'Batches', 'Every video by its stage, or by its day of the week.'],
     ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
   signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
     goalTitle() === 'Downloads' ? ['/downloads', 'Downloads', `${name}’s downloads, one number a day.`] : ['/downloads', goalTitle(), `${name}’s goal, one number a day, typed here.`]],
@@ -216,7 +217,8 @@ const SPACE_Q = { core: 'Who are we?', lens: 'What does our audience already see
 const JUMPS = [
   ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, id === 'hub' ? '' : SPACE_Q[id]]),
     ['/radar/patterns', 'lens', 'Lens · Patterns', 'was Radar'], ['/radar/tensions', 'lens', 'Lens · Feelings', 'was Radar'], ['/radar/brands', 'lens', 'Lens · Accounts', 'was Radar'],
-    ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', 'was Ideas'],
+    ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', ''],
+    ['/studio/judge', 'studio', 'Studio · Judges', 'which model judges covers best'],
     ['/productions', 'studio', 'Studio · Productions', ''], ['/to-post', 'studio', 'Studio · To post', 'was Posting'], ['/characters', 'core', 'Core · Characters', 'was Brand brain'],
     ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''], ['/links', 'signal', 'Signal · Links', 'tracked links'],
     ['/drops', 'stage', 'Stage · Drops', ''], ['/connect', 'atlas', 'Atlas · TikTok', ''],
@@ -264,8 +266,9 @@ export function gateTabs() {
 // Lens: what our audience already sees. The Ads library joined it (decided 28 Oct).
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/trends', 'Trends'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
 export const LENS_TABS = RADAR_TABS;
-// Studio: what we are making, from the idea to the piece ready to post.
-export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
+// Studio: what we are making, from the idea to the piece ready to post. Ideas left on 9 Dec 2026 (phase 6, M9): the
+// list is Batches, one idea's page is /units/:id. Judges (the judge test, R13/A11) joined the same day.
+export const UNIT_TABS = [['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post'], ['/studio/judge', 'Judges']];
 export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
@@ -356,7 +359,7 @@ const verbSpace = k => (k === 'start' ? 'hub' : VERBS.find(v => v[0] === k)[3][0
 function veilGroups(k) {
   const off = offPages();
   const keep = list => list.filter(([href]) => !off.has(href));
-  if (k === 'start') return [[null, 'Start', [['/light', 'What to make'], ['/', 'Today']]]];
+  if (k === 'start') return [[null, 'Start', [['/light', 'What to make']]]];
   if (k === 'understand') return ['lens', 'core'].map(sp => [sp, `${SPACE_NAMES[sp]} tabs`, keep(spaceTabs(sp))]);
   const sp = verbSpace(k);
   return [[null, `${SPACE_NAMES[sp]} tabs`, keep(spaceTabs(sp))]];

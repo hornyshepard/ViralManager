@@ -189,7 +189,7 @@ test('the numbers reach the prompts and the Brand brain: the results by share ra
   assert.match(brand, /Best share rate so far: &quot;lunch static&quot; \(300 views, share rate 3\.00%\)\./);
 });
 
-test('Now: the posts due at about 24 h are the next step, and the evening row does not repeat it', async () => {
+test('Start: the posts due at about 24 h are the next step, and the evening row does not repeat it', async () => {
   const link = tiktokLink('plsfeedmefirst', 40);
   const r = await log.addPost({ url: link, hook: 'Do you like egssz?' });
   const f = await next.contentFlow();
@@ -197,10 +197,8 @@ test('Now: the posts due at about 24 h are the next step, and the evening row do
   const step = await next.brandNext();
   assert.deepEqual([step.branch, step.label, step.why, step.href, step.button], ['numbers', 'Type the numbers of 1 post', 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', '/to-post/tonight', 'Add numbers'],
     'numbers due come before a stage not done: they expire');
-  const home = await get('/now');
-  assert.match(home, /<h2 id="h-next">Type the numbers of 1 post<\/h2>/);
-  assert.match(home, /<a class="button primary" href="\/to-post\/tonight">Add numbers<\/a>/);
-  assert.doesNotMatch(home, /<b class="fb-clip" title="Tonight's numbers">/, 'one way to the same page');
+  const home = await get('/light');
+  assert.match(home, /<p class="hz-next" id="hz-next">Next: <a href="\/to-post\/tonight">Type the numbers of 1 post<\/a>\./);
   posted.typeNumbers(r.productionId, 'tiktok', { views: '79' });
   assert.equal((await next.contentFlow()).numbersDue.length, 0);
   assert.notEqual((await next.brandNext()).href, '/to-post/tonight');

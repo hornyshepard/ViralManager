@@ -89,7 +89,7 @@ const answer = (res, f) => {
 
 onboardingRouter.get('/onboarding/account', requireUser, (req, res) => {
   const preview = isPreview(req), d = onb.due(req.user, req.session);
-  if (!preview && d !== 'account') return res.redirect(d === 'brand' ? '/onboarding/brand' : '/');
+  if (!preview && d !== 'account') return res.redirect(d === 'brand' ? '/onboarding/brand' : '/light');
   res.send(shell(req, 'Your account', { kind: 'account', preview, ...onb.accountState(req.user, req.session) }));
 });
 
@@ -104,7 +104,7 @@ onboardingRouter.get('/onboarding/brand', requireUser, (req, res) => {
   // a brand added beside others is not due (it holds nothing back), but its owner can still set it up on this page
   const added = d === null && unfinishedOf(req.user, onb.membershipOf(req.user, req.session)?.brand_id);
   const again = !preview && d === null && req.query.again === '1' && againOf(req);
-  if (!preview && d !== 'brand' && !added && !again) return res.redirect(d === 'account' ? '/onboarding/account' : '/');
+  if (!preview && d !== 'brand' && !added && !again) return res.redirect(d === 'account' ? '/onboarding/account' : '/light');
   res.send(shell(req, 'Your brand', { kind: 'brand', preview, again: Boolean(again), ...onb.brandState(req.user, req.session) }));
 });
 
@@ -136,13 +136,13 @@ onboardingRouter.post('/onboarding/new-brand', requireUser, (req, res) => {
 });
 
 onboardingRouter.post('/onboarding/account', requireUser, (req, res) => {
-  if (req.body?.preview && onb.canPreview(req.user, req.session)) return res.json({ next: '/', preview: true });
+  if (req.body?.preview && onb.canPreview(req.user, req.session)) return res.json({ next: '/light', preview: true });
   if (onb.due(req.user, req.session) !== 'account') return res.status(409).json({ error: 'Your account is already set up.' });
   answer(res, () => onb.saveAccount(req.user, req.body || {}, req.session));
 });
 
 onboardingRouter.post('/onboarding/brand', requireUser, (req, res) => {
-  if (req.body?.preview && onb.canPreview(req.user, req.session)) return res.json({ next: '/', preview: true });
+  if (req.body?.preview && onb.canPreview(req.user, req.session)) return res.json({ next: '/light', preview: true });
   // the card names its brand; the page's own onboarding is the session's brand
   const named = req.body?.brand != null && req.body.brand !== '';
   const session = named ? { ...req.session, bid: Number(req.body.brand) } : req.session;

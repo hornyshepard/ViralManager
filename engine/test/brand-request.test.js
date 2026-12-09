@@ -67,7 +67,8 @@ test('the context: B() throws outside a brand, holds across await and timers, an
 });
 
 test('a brand page: its member opens it; anyone else, and any brand that does not exist, gets the same 404', async () => {
-  assert.equal((await get('/b/testbrand/', users.tess.cookie)).status, 200);
+  assert.equal((await get('/b/testbrand/light', users.tess.cookie)).status, 200);
+  assert.equal((await get('/b/testbrand/', users.tess.cookie)).headers.get('location'), '/b/testbrand/light', 'one start page (M10), the brand kept');
   for (const p of ['/b/feedme/', '/b/feedme/radar', '/b/nope/', '/b/nope/radar', '/b/Feed%20Me/', '/b/..%2F/'])
     assert.equal((await get(p, users.tess.cookie)).status, 404, p);
   const r = await get('/b/feedme/radar');
@@ -77,9 +78,9 @@ test('a brand page: its member opens it; anyone else, and any brand that does no
 });
 
 test('staff open every live brand; an archived brand and a removed member get 404', async () => {
-  for (const s of ['feedme', 'testbrand']) assert.equal((await get(`/b/${s}/`, users.staff.cookie)).status, 200, s);
+  for (const s of ['feedme', 'testbrand']) assert.equal((await get(`/b/${s}/light`, users.staff.cookie)).status, 200, s);
   const x = person('Xan', [[T, 'owner']]), cookie = await login(x);
-  assert.equal((await get('/b/testbrand/', cookie)).status, 200);
+  assert.equal((await get('/b/testbrand/light', cookie)).status, 200);
   run('UPDATE memberships SET removed_at = CURRENT_TIMESTAMP WHERE user_id = ?', x);
   assert.equal((await get('/b/testbrand/', cookie)).status, 404, 'removed: gone on the next click');
   const a = Number(run(`INSERT INTO brands (slug, name, archived_at) VALUES ('gone', 'Gone', CURRENT_TIMESTAMP)`).lastInsertRowid);

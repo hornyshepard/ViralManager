@@ -1,7 +1,8 @@
 // Content units (lib/ads.js): one page per Radar save with the whole chain on it, from the original to the ads.
 // - /units: the saves that have adaptations or productions, newest first, with counts; above them, the sprint concepts
 //   with productions;
-// - /units/:id: the original, the adaptations, every piece and its variants with players and downloads, the ad suggestions;
+// - /units/:id: THE page of one idea (phase 6, M9, 9 Dec 2026): where it is and its next step, the original, the remixes
+//   and plans, the adaptations, every piece and its variants with players and downloads, the ad suggestions, the results;
 // - /units/c<id>: the same for a sprint concept (lib/concept-production.js conceptUnit): the concept, its pieces and
 //   variants, without ad suggestions for now;
 // - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team;
@@ -35,16 +36,17 @@ import { pinnedBlock } from './library.js';
 import * as posted from '../lib/posted.js';
 import { videoAdForm, makeAdForm } from './ad-video.js';
 import { accountPlans, accountLine } from './account-plans.js';
-import { ideasRouter } from './ideas.js';
+import { ideasRouter, ideaParts, ideasCss } from './ideas.js';
 import { methodRouter, recipeLine } from './method.js';
 import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
 import { levelLabel } from '../lib/board.js';
+import { settingsOf } from '../lib/ideas.js';
 
 export const units = Router();
 // The account plans: what each account is for, and what its pieces start from (routes/account-plans.js).
 units.use(accountPlans);
-// Ideas (routes/ideas.js, Option B): the list at /ideas and /units, and one page per idea at /ideas/:id.
+// Ideas (routes/ideas.js): /ideas and /ideas/:id send here or to Batches (M9); the remix posts; the parts of one idea.
 units.use(ideasRouter);
 // The content method (routes/method.js): a piece's recipe, its review grid and its run manifest, and the method's pages.
 units.use(methodRouter);
@@ -107,6 +109,7 @@ function pieceCard(x, u, ctx) {
     <dl class="dl small">
       ${x.p.kind === 'carousel' && !x.qa ? '' : html`<dt>Checks</dt><dd>${qaPill(x.qa)}</dd>`}
       ${x.p.account_id ? html`<dt>Account</dt><dd>${accountLine(x.p)}</dd>` : ''}
+      ${settingsOf(x.p) ? html`<dt>Looks</dt><dd>${settingsOf(x.p)}</dd>` : ''}
       <dt>Song</dt><dd>${song(x.p)}</dd>
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
@@ -213,7 +216,8 @@ function adSet(set, u, ctx) {
     <p class="small muted">${libraryLine(set)} Written ${localTime(set.finished_at)}${set.mode === 'demo' ? ' in demo mode' : ''}.</p>`;
 }
 
-function adsSection(u, set, req) {
+// `primary`: false on an idea's page, where the Next card holds the one primary button.
+function adsSection(u, set, req, { primary = true } = {}) {
   const ctx = brandCtx();
   const busy = ads.pending(u.id);
   const last = ads.lastRun(u.id);
@@ -222,7 +226,7 @@ function adsSection(u, set, req) {
     <div class="card-head"><h2>Ad suggestions</h2>
       <form method="post" action="/units/${u.id}/ads" class="row">
         <label class="inline">Ads <select name="count">${[4, 6, 8, 10].filter(n => n >= AD_COUNT.min && n <= AD_COUNT.max).map(n => html`<option value="${n}" ${n === ads.DEFAULT_COUNT ? raw('selected') : ''}>${n}</option>`)}</select></label>
-        <button class="primary" ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
+        <button${primary ? raw(' class="primary"') : ''} ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
     <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : `One Claude call, about $0.05-0.15, plus a swap check that says how branded each hook is. Nothing is rewritten unless you click "Make it more ${ctx.core.name}" on an ad.`}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
@@ -321,19 +325,24 @@ units.get('/units/:id', requireUser, (req, res, next) => {
   if (req.query.view === 'showcase') return res.send(showcasePage(req, u, set));
   const busy = Boolean(ads.pending(u.id)) || u.pieces.some(x => ['running', 'writing'].includes(x.p.status) || x.p.script_status === 'pending');
   const i = u.item;
-  res.send(page(req, `Unit · ${titleOf(u)}`, html`${css}
+  // The idea's own parts (routes/ideas.js ideaParts): none for an archived save, which still has its unit.
+  const idea = ideaParts(req, u.id);
+  res.send(page(req, `Unit · ${titleOf(u)}`, html`${css}${idea ? ideasCss() : ''}
     ${flash(req)}
-    ${pageHead({ back: ['/ideas', 'Ideas'], title: titleOf(u),
-      actions: html`<a class="button" href="/radar/${u.id}">Radar save</a><a class="button primary" href="/units/${u.id}?view=showcase">Showcase</a>`,
+    ${pageHead({ back: ['/batches', 'Batches'], title: titleOf(u),
+      actions: html`<a class="button" href="/radar/${u.id}">Radar save</a><a class="button${idea ? '' : ' primary'}" href="/units/${u.id}?view=showcase">Showcase</a>`,
       lead: `A ${platformName(i)} ${i.author_name ? `by ${i.author_name}, ` : ''}saved ${localTime(i.created_at)}: ${plural(u.adaptations.length, 'adaptation')}, ${plural(u.pieces.length, 'piece')}, ${set ? plural(set.data.ads?.length || 0, 'ad suggestion') : 'no ads yet'}.` })}
-    <nav class="seg sticky" aria-label="Sections"><a href="#original">Original</a><a href="#adaptations">Adaptations <span class="n">${u.adaptations.length}</span></a>
-      <a href="#pieces">Pieces <span class="count">${u.pieces.length}</span></a><a href="#ads">Ads <span class="count">${set?.data.ads?.length || 0}</span></a></nav>
+    ${idea ? idea.head : ''}
+    <nav class="seg sticky" aria-label="Sections"><a href="#original">Original</a>${idea ? html`<a href="#plans">Plans <span class="n">${idea.counts.plans}</span></a>` : ''}<a href="#adaptations">Adaptations <span class="n">${u.adaptations.length}</span></a>
+      <a href="#pieces">Pieces <span class="count">${u.pieces.length}</span></a><a href="#ads">Ads <span class="count">${set?.data.ads?.length || 0}</span></a>${idea ? html`<a href="#results">Results <span class="n">${idea.counts.results}</span></a>` : ''}</nav>
     <div class="unit">
       ${originalSection(u)}
+      ${idea ? idea.plans : ''}
       ${adaptationsSection(u)}
       ${piecesSection(u)}
-      ${adsSection(u, set, req)}
-    </div>`, { refresh: busy ? 5 : 0 }));
+      ${adsSection(u, set, req, { primary: !idea })}
+      ${idea ? idea.results : ''}
+    </div>${idea ? idea.sheet : ''}`, { refresh: busy ? 5 : idea?.refresh || 0 }));
 });
 
 // A sprint concept's unit: the concept, then its pieces and variants. Ad suggestions are keyed by Radar save, so none here yet.
@@ -347,7 +356,7 @@ units.get('/units/:id', requireUser, (req, res, next) => {
   const c = u.concept;
   res.send(page(req, `Unit · ${titleOf(u)}`, html`${css}
     ${flash(req)}
-    ${pageHead({ back: ['/ideas', 'Ideas'], title: titleOf(u),
+    ${pageHead({ back: ['/batches', 'Batches'], title: titleOf(u),
       actions: html`<a class="button" href="/concepts/${c.id}">Concept</a><a class="button primary" href="/units/${u.id}?view=showcase">Showcase</a>`,
       lead: `A sprint ${u.sprint?.number ?? '?'} concept (${statusLabel(c.status)}): ${plural(u.pieces.length, 'piece')}.` })}
     <nav class="seg sticky" aria-label="Sections"><a href="#concept">Concept</a><a href="#pieces">Pieces <span class="n">${u.pieces.length}</span></a><a href="#ads">Ads</a></nav>

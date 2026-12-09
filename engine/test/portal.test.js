@@ -37,7 +37,7 @@ test('a sign-in leaves the cookie that plays the opening logo once, for ten minu
 test('the page knows its space, each menu link its own, and the two scripts load', async () => {
   const t = await get('/radar');
   assert.match(t, /<body class="app" data-space="lens" /);
-  for (const [space, href] of [['hub', '/'], ['core', '/brand'], ['lens', '/radar'], ['studio', '/ideas'], ['signal', '/to-post/posted'], ['stage', '/campaigns'], ['atlas', '/to-post/accounts']]) {
+  for (const [space, href] of [['hub', '/light'], ['core', '/brand'], ['lens', '/radar'], ['studio', '/batches'], ['signal', '/to-post/posted'], ['stage', '/campaigns'], ['atlas', '/to-post/accounts']]) {
     const short = space === 'hub' ? '/' : `/${space}`;
     assert.match(t, new RegExp(`<a href="${href.replace(/\//g, '\\/')}" data-space="${space}"`), `${space} at the bottom`);
   }
@@ -52,7 +52,7 @@ test('the drawings and the script: one per space, reduced motion opens the link,
   const js = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'portal.js'), 'utf8');
   assert.match(js, /k === here \|\| A\.still\(\)\) return;/, 'the same space, or reduced motion: the link just opens');
   assert.match(js, /within\(Promise\.all\(\[A\.gsap\(\), hazeglow\(\)\]\), 1200\)/, 'a slow library never holds the page');
-  assert.match(js, /vettoHere\(\) : location\.pathname\) === '\/hub'/, 'the opening logo plays only on the welcome, where a sign-in lands (under /b/<slug> too)');
+  assert.match(js, /vettoHere\(\) : location\.pathname\) === '\/light'/, 'the opening logo plays only on Start, where a sign-in lands (under /b/<slug> too)');
   assert.match(js, /vetto_hello=; Path=\/; Max-Age=0/, 'and only once');
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   assert.match(css, /\.portal \{ position: fixed; inset: 0; z-index: var\(--z-portal\);/);
