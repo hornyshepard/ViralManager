@@ -130,9 +130,9 @@ person's words, kept in the decision log, like every yes.
 
 ### 2.3 Where it lives
 
-- **On the piece.** A new column `brief` (JSON) on `board_units`, next to `script`, with its state, in
-  `engine/lib/briefs.js` (fields, the check, the next question). One brief per piece; a batch of the same format may
-  copy one brief to its pieces.
+- **Its own table, `briefs`** (`engine/lib/briefs.js`: fields, the check, the next question), one row per thing it is
+  for: `target` is `piece` (its uid) or `avatar` (a brand's AI avatar, section 2.6). One brief per piece; a batch of the
+  same format may copy one brief to its pieces. The piece answers with its brief state.
 - **The gate, in code.** `pieces.js` refuses to move a design piece to *sent to generation* or *generated* until its
   brief is approved, with a plain reason ("The brief is missing: the CTA and the blocks"). A piece made by hand and
   saved afterwards can skip with a reason, recorded as a veto of the step. **[Decision 4]**
@@ -163,6 +163,79 @@ asked. The same words in the API and the MCP.
 
 Two things still make pages today and contradict D1: `vetto-studio` route D (landing pages) and the MCP's `design_*`
 tools (`design_save_mock` writes a whole page mock). **[Decision 5]**
+
+### 2.6 The visual brief: references the person picks (added 9 Dec 2026)
+
+Dumitru, 9 Dec 2026, on decision 4: for design pieces, and for making a brand's AI avatar, the brief must be a
+**visual** brief. Vetto talks it through, shows references (Pinterest for research), and the person picks.
+
+**When.** Every design piece (static, carousel, banner, a story of pictures) and every new AI avatar for a brand. The
+"How it looks" group of 2.2 is not complete until the person picked at least 3 references (or said "no references,
+because …", kept as a veto with its reason). For an avatar, the brief has its own fields: who the avatar is (age,
+style, clothes, setting), realistic or drawn, what it must keep and never do (the shape of `character.json`'s
+`must_keep` and `never`), and where it will appear. No avatar picture is generated before this brief is approved.
+
+**The talk.** Vetto does not dump a grid. It asks one short question at a time and shows 6-9 references for each:
+"Which of these feels like the brand?" → "Dark or light ground?" → "With a person or only the product?". Each
+reference card shows the picture, where it came from, and a one-line "why I show it". The person taps **this one**,
+**not this** (a reason in a few words, optional but asked), or **more like this**. Vetto then writes the visual part
+of the brief from the picks in plain words ("warm film light, one person close up, no text on the picture"), and the
+person approves it with the rest.
+
+**Where references come from, in this order:**
+1. **What Vetto already holds, free:** the brand's own material and approved look stage, its saves in Lens/Radar,
+   the design library (`research/design-feed/`, the doom-scroll), and past picks and vetoes of the brand.
+2. **Pinterest links the person pastes** (a pin or a board). Shown with Pinterest's own embed (`pinit.js`
+   `embedPin` / `embedBoard`), which Pinterest offers for this; Vetto keeps the link and the person's words, not a
+   copy of the picture.
+3. **Pinterest through the official API, after Pinterest gives access** (below).
+
+**How Pinterest is read: only what Pinterest allows.**
+- Pinterest's developer guidelines forbid scraping or any automated reading Pinterest has not allowed. So Vetto
+  never scrapes Pinterest pages, never signs in as the person, never keeps their password or cookies.
+- The official API (v5) needs an app on developers.pinterest.com. A new app gets **Trial** access; **Standard**
+  access needs Pinterest's review, with a video of the app's sign-in flow. Approval is not guaranteed.
+- With an app, each brand can connect its own Pinterest by OAuth (`boards:read`, `pins:read`), the same pattern as
+  TikTok and Figma (start-chat PLAN step 5): Vetto then reads **the person's own boards** to show as references.
+- **Searching all of Pinterest** by a word is `GET /v5/search/partner/pins`, which Pinterest calls beta and turns on
+  per app, for a few countries. It has to be asked for from Pinterest; until then Vetto does not search Pinterest.
+
+**What Dumitru must create (the build stops here for Pinterest until it exists):**
+1. A Pinterest business account for Vetto, then an app on developers.pinterest.com (name Vetto, the redirect
+   `https://staging.vetto.world/connections/pinterest/callback` and the production one).
+2. Trial access, then the request for Standard access (the build PR writes what the review video must show).
+3. Ask Pinterest to turn on `search/partner/pins` for the app.
+4. Put `PINTEREST_APP_ID` and `PINTEREST_APP_SECRET` as Cloudflare secrets per environment.
+Sources 1 and 2 above need none of this and are built first.
+
+**How picks are kept.** A table `reference_picks`: `id, brand_id, brief_id (or null), asked (the question shown),
+source (brand|lens|library|pinterest-link|pinterest-api), ref (the link, save id or file), picture_url (only for
+sources Vetto may show), verdict (pick|not|more), words (the person's own), by, at`. Every pick and "not this" is also
+a step in the trace and, with its words, a line in the decision log, like every yes and no. The brief keeps the ids of
+its picks, so the piece can always show "made from these references, picked by … on …". What a brand picked is never
+shown to another brand (VETTO.md §12).
+
+**One shared reference picker.** The picker is one piece: `engine/lib/references.js` (gather candidates from the
+sources, keep picks) and one page part (`public/refpick.js`), used by the visual brief, and offered to the
+visual-onboarding taste game, so both show references and keep picks the same way.
+
+**The same in the MCP and the API.**
+
+| Platform | API | MCP |
+|---|---|---|
+| Show references for a question | `GET /api/v1/references?brief=…&ask=…` | `vetto_references { brief, ask }` (cards: picture link, source, why) |
+| Pick, refuse with a reason, ask for more | `POST /api/v1/references/picks { brief, ref, verdict, words }` | `vetto_reference_pick { brief, ref, verdict, words }` (the person's words only) |
+| Add a Pinterest link the person pasted | the same, `source: pinterest-link` | the same |
+| See the picks | `GET /api/v1/briefs/:id` | `vetto_piece_brief` / `vetto_brief` |
+
+In Claude, the agent shows the cards (links and pictures it can open), asks the same one question at a time, and
+records only what the person said.
+
+**Test cases.** C101: a static's brief with fewer than 3 picks and no reason is not complete. C102: a "not this" with
+words shows in the decision log with them. C103: a pasted Pinterest board link is kept as a link and shown with
+Pinterest's embed; nothing is fetched from pinterest.com by the server. C104: with no Pinterest app, Vetto says it
+cannot search Pinterest yet and offers the free sources. C105: an avatar brief must be approved before any avatar
+picture is sent to generation. C106: brand B never sees brand A's picks.
 
 ---
 
@@ -198,8 +271,11 @@ Sizes: **S** under ~200 lines, **M** ~200-500.
 
 | # | PR | Size | Depends on | Proof on staging |
 |---|---|---|---|---|
-| B1 | **Brief: store, gate, API, MCP.** `lib/briefs.js`, the `brief` column, the gate in `pieces.js`, `page` → "cannot yet", `GET/POST /api/v1/pieces/:id/brief`, `vetto_piece_brief`, parity | M | Decisions 4, 5 | C85, C86, C87, C88, C99 on Café Bica (proof) |
-| B2 | **Brief on the platform and in the test file.** The piece sheet's form of taps; the Content stage rule; brand-design Gate 1 saves through it | M | B1 | A static's brief filled and approved on the page at 375 px and desktop |
+| D5 | **Pages off.** `design_save_mock` and `vetto-studio` route D say "cannot yet" (Decision 5) | S | — | `design_save_mock` refuses; route D says why |
+| B1 | **Brief: store, gate, API, MCP.** `lib/briefs.js`, the `briefs` table (piece or avatar), the gate in `pieces.js`, `page` → "cannot yet", `GET/POST /api/v1/pieces/:id/brief`, `vetto_piece_brief`, parity | M | Decisions 4, 5 | C85, C86, C87, C88, C99 on Café Bica (proof) |
+| B1b | **The reference picker.** `lib/references.js` (free sources 1-2), `reference_picks`, `GET /api/v1/references`, `POST /api/v1/references/picks`, `vetto_references`, `vetto_reference_pick`; the visual part of the brief needs 3 picks | M | B1 | C101-C104, C106 |
+| B2 | **Brief on the platform and in the test file.** The piece sheet's form of taps and the picker (`public/refpick.js`); the Content stage rule; brand-design Gate 1 saves through it; the avatar brief | M | B1b | A static's visual brief picked and approved on the page at 375 px and desktop; C105 |
+| B4 | **Pinterest by the API** (own boards by OAuth, then search if Pinterest allows) | M | Dumitru's Pinterest app, section 2.6 | Stops until the app exists |
 | B3 | **Brief in the talk.** "Write the brief" stop before `make_static` / `make_carousel` | S | B1; the attachments and model-router PRs merged | A talk for 3 statics draws the brief stop first |
 | P1 | **CORS for `/api/v1`** from the plugin, no cookies | S | — | A call from origin `null` with a key works; without a key it is 401 |
 | P2 | **Plugin skeleton.** `figma-plugin/`, manifest, keys per brand, Brand and Pieces tabs (read only), its tests in CI | M | P1, Decision 1-2 | Installed as a development plugin; C90, C92 |
@@ -215,6 +291,9 @@ B1-B2 and P1-P2 can go side by side. Files the attachments and model-router sess
 ---
 
 ## 5. Decisions for Dumitru
+
+**Answered on 9 Dec 2026:** all five as recommended ("ok" to 1-3, "deacord" to 4 and 5). On 4 he added the visual
+brief with references to pick, Pinterest for research, for design pieces and a brand's AI avatar (section 2.6).
 
 | | Question | Recommendation |
 |---|---|---|
