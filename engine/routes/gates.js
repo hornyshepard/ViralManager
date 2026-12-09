@@ -17,15 +17,15 @@ import { canApprove } from '../lib/brand-request.js';
 export const gates = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
 
-// ---------------------------------------------------------------- Gate 1: brand (Dumitru)
+// ---------------------------------------------------------------- Gate 1: brand (approver)
 gates.get('/gates', requireUser, (req, res) => {
   const queue = all(`SELECT c.*, s.number, s.core_message FROM concepts c JOIN sprints s ON s.id = c.sprint_id AND s.brand_id = c.brand_id
                      WHERE c.brand_id = ? AND c.status = 'proposed' AND s.status != 'closed' ORDER BY c.id`, B());
-  // Agreement between Claude's pre-score (>= 4 means "yes") and Dumitru's vote, on the last 50 judged concepts.
+  // Agreement between Claude's pre-score (>= 4 means "yes") and the approver's vote, on the last 50 judged concepts.
   const judged = all(`SELECT c.prescore, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id AND c.brand_id = g.brand_id
                       WHERE g.brand_id = ? AND g.gate = 1 AND c.prescore IS NOT NULL ORDER BY g.id DESC LIMIT 50`, B());
   const agree = judged.filter(j => (j.prescore >= 4) === (j.vote === 1)).length;
-  // Does the swap test see what Dumitru sees? Of the last 50 judged concepts it checked: what it flagged, and what was rejected.
+  // Does the swap test see what the approver sees? Of the last 50 judged concepts it checked: what it flagged, and what was rejected.
   const swapped = all(`SELECT c.swap_test, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id AND c.brand_id = g.brand_id
                        WHERE g.brand_id = ? AND g.gate = 1 AND c.swap_test IS NOT NULL ORDER BY g.id DESC LIMIT 50`, B())
     .map(j => ({ verdict: json(j.swap_test, {}).verdict, vote: j.vote })).filter(j => swaptest.VERDICTS.includes(j.verdict));

@@ -1,6 +1,6 @@
 // Stage, round 16 (2 Nov 2026): how do we make it bigger. A campaign starts ONLY from a posted piece the team marks by
 // hand as "it worked" (engine/lib/campaigns.js: Vetto detects no winner, people decide), runs the 8 steps of the room
-// with two gates that wait for a yes from Dumitru or Alina, then fills four channels; the merch channel becomes a drop
+// with two gates that wait for a yes from one of the brand's approvers, then fills four channels; the merch channel becomes a drop
 // (engine/lib/drops.js: a reservation page unlocked by a code from the brand's app, no money taken).
 // Data: VETTO_DATA (today: 3 posted, 0 measured, 0 marked, 0 campaigns, 0 drops, 0 reservations, 1 ad suggestion) plus
 // what the team does on this page, kept in ctx.state (localStorage vetto-r16-state-stage). Nothing is invented: zero is

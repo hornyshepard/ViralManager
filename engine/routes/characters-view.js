@@ -34,7 +34,7 @@ const pictureUrl = (c, r, w = 0) => `/characters/${c.id}/pictures/${encodeURICom
 // The picture that stands for a character: its approved face, else any approved picture, else the first one on disk.
 export const cover = c => characters.modelRefs(c, { max: 1 })[0] || c.refs.find(r => r.exists);
 const approvedOf = c => c.refs.filter(r => r.approved && r.exists).length;
-// Approved on the sheet (vetto-brand writes it, Dumitru approves): "To check" until then. A state is a dot and a word.
+// Approved on the sheet (vetto-brand writes it, the approver approves): "To check" until then. A state is a dot and a word.
 const stateChip = c => (c.status === 'approved' ? chip('ok', 'Approved') : chip('warn', 'To check'));
 
 // ---------------------------------------------------------------- pictures at the size a page shows them
@@ -224,7 +224,7 @@ export function sheetPage(req, c, pieces) {
   <section class="section" id="made" aria-labelledby="h-made">
     <div class="sec-head"><h2 id="h-made">Made with him <span class="count">${made.length}</span></h2></div>
     ${made.length ? html`<ul class="pieces">${made.map(madeTile)}</ul>`
-    : html`<div class="card empty-s"><h3>Nothing made with him yet</h3><p>Put him into a saved video, one of Alina’s drops, or any photo.</p>${usable ? html`<a class="button" href="/characters/put?character=${c.id}">Make something with him</a>` : ''}</div>`}
+    : html`<div class="card empty-s"><h3>Nothing made with him yet</h3><p>Put him into a saved video, a clip from Drops, or any photo.</p>${usable ? html`<a class="button" href="/characters/put?character=${c.id}">Make something with him</a>` : ''}</div>`}
     <p class="meta in-plan">In a plan: write "with ${c.name}" in the plan chat or a remix. He joins the cast, with his pictures in every frame that shows him.</p>
   </section>
   <section class="section full"><details class="more"><summary>The full description, as Vetto reads it ${icon('chev', 's16')}</summary>
@@ -427,7 +427,7 @@ export function swapPage(req, s) {
   const others = characters.ready().filter(x => x.id !== s.character_id);
   const again = s.source_kind !== 'upload';
   const srcQ = again ? `source=${s.source_kind}:${s.source_ref}` : '';
-  // The yes before money: Dumitru with his own password, the box ticked, the price on the button (routes/characters.js
+  // The yes before money: the approver with their own password, the box ticked, the price on the button (routes/characters.js
   // and lib/character-swap.js check all of it again).
   const yes = ({ action, label, cost, setUp = ready, primary = true, id = '', extra = '', after = '' }) => (!admin ? html`<p class="sec">The owner or an approver approves the spend and makes it.</p>`
     : !own ? html`<p class="sec">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
@@ -565,7 +565,7 @@ export function swapPage(req, s) {
 }
 
 // "Keep the real background": offered on a finished video when the camera stands still. The price before the click,
-// Dumitru's yes, then the three side by side (the original, without, with), the checks, and both versions kept.
+// The approver's yes, then the three side by side (the original, without, with), the checks, and both versions kept.
 function realBackground(s, { name, yes, month }) {
   if (s.status !== 'done' || s.media !== 'video') return '';
   const bg = swap.backgroundOf(s);

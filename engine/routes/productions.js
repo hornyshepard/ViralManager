@@ -285,7 +285,7 @@ function outputsView(p) {
 
 // The pictures of a video made in two steps (lib/production.js), waiting for the team's yes before any clip is paid:
 // each first frame with its shot, the hints on them, what was paid and what the clips cost, and the two answers.
-// Approving a spend works as on "Generate the video": Dumitru, logged in with his own password.
+// Approving a spend works as on "Generate the video": the approver, logged in with their own password.
 function picturesCard(p, { admin, own, hints, before = [] }) {
   const rec = json(p.pictures, null);
   if (p.status !== 'pictures' || !rec?.frames?.length) return '';

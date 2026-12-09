@@ -433,7 +433,7 @@ sprints.post('/concepts/:id/script', requireUser, (req, res) => {
 });
 
 // "Make the video" (lib/concept-production.js): a production with its own shot list, written in the background. Its page
-// takes over from there, as for a Radar adaptation: the estimate, Dumitru's approval and the build.
+// takes over from there, as for a Radar adaptation: the estimate, the approver's yes and the build.
 sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {

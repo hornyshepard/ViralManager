@@ -121,7 +121,7 @@ function attention({ items, prods, production, batch, remixes, now }) {
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind
     && q.radar_item_id === p.radar_item_id && (q.adaptation ?? null) === (p.adaptation ?? null));
   for (const p of prods) {
-    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for Dumitru's yes before
+    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for the approver's yes before
     // its clips are paid. Nothing moves until then.
     if (p.status === 'pictures') {
       out.push({ kind: 'waits', yes: true, label: `${title(p)}: its pictures wait for a yes`, href: `/productions/${p.id}#pictures`, at: at(p.approved_at || p.created_at),
@@ -160,7 +160,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const prods = all('SELECT * FROM productions WHERE brand_id = ? ORDER BY id', B());
 
   const plans = openPlans(items, prods, a => deepOf(a));
-  // Drafts whose shot list is written and passes its checks, not in the generate queue: Dumitru approves them. The same
+  // Drafts whose shot list is written and passes its checks, not in the generate queue: the approver approves them. The same
   // list as "Ready to generate" on /productions.
   const approvable = batch.readyDrafts().map(p => ({ id: p.id, title: firstLine(p.title) || `Production #${p.id}`, usd: batch.costOf(p) }));
   // The finished pieces with no post yet: the same list, in the same order, as "To post today" (posted.toPost), so the
@@ -471,7 +471,7 @@ export async function goalOf({ now = new Date() } = {}) {
 // ---------------------------------------------------------------- Now: "Needs you"
 // One row per thing that waits for a person, each with one action (Option B): what failed, the evening's numbers, the
 // paid video to fetch, the footage to edit, the plan cards to write, the plans that need footage, what to fix. The
-// pictures' yes and the footage are Dumitru's (admin); the cap is about his drafts. `pull` is the TikTok numbers' last
+// pictures' yes and the footage are the admin's; the cap is about the admin's drafts. `pull` is the TikTok numbers' last
 // error (lib/scheduler.js), `evening` whether tonight's numbers are due and not typed.
 const ROW = {
   pickup: ['Ready to fetch', 'warn', 'clock', 'Fetch'], footage: ['Footage', 'tint', 'upload', 'Edit'], plan: ['Plan card', 'tint', 'note', 'Write'],
@@ -500,7 +500,7 @@ export function needsYou(f, { admin = true, pull = null, evening = false } = {})
 }
 
 // ---------------------------------------------------------------- the sprint loop (tests)
-// For one sprint. `admin` is Dumitru (Gate 1, rules, decisions); anyone else gets the steps they can take.
+// For one sprint. `admin` is the brand's approver (Gate 1, rules, decisions); anyone else gets the steps they can take.
 export function sprintNext(s, admin = true) {
   if (!s) return admin ? { label: 'Start a sprint', why: 'A sprint tests one Core Message from the Radar.', href: '/sprints/new' }
     : { label: 'Save a video to the Radar', why: 'The next sprint starts from what the team saves.', href: '/radar?add=1' };
