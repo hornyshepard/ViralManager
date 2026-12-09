@@ -1,5 +1,5 @@
 ### request 1 of 2
-model: claude-sonnet-5
+model: claude-sonnet-5-5
 max_tokens: 16000
 stream: false
 effort: -
@@ -47,7 +47,7 @@ Return a JSON array with one object per item: n (its number), verdict ("ours", "
 who (for "category" or "anyone": a brand that could post it unchanged), words (for "category" or "anyone": the exact words from the item that would work for that brand; a verdict without quoted words does not count),
 anchor (for "ours": the exact words that only FeedMe could say).
 ### request 2 of 2
-model: claude-sonnet-5
+model: claude-sonnet-5-5
 max_tokens: 16000
 stream: false
 effort: -

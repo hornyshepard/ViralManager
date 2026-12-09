@@ -62,18 +62,37 @@ test('every text task the engine names has a tier', () => {
   for (const n of names) assert.doesNotThrow(() => router.kindOf(n), `the task "${n}" has no tier in lib/router.js`);
 });
 
-test('day one: each text task gets the model it uses today', () => {
+test('the text tiers (PR 5, approved 9 Dec 2026): checking on Haiku 5.5, the talk and writing on Sonnet 5.5, thinking on Opus 5.5', () => {
+  for (const t of ['proofread', 'kb_pick', 'learning_rank', 'judge', 'inspect_image', 'design_critic']) assert.equal(router.route(t).model, 'claude-haiku-5-5', t);
+  for (const t of ['talk', 'script', 'rewrite', 'remix', 'adapt_chat', 'other']) assert.equal(router.route(t).model, 'claude-sonnet-5-5', t);
+  for (const t of ['profile', 'compare', 'tensions', 'campaign_diverge', 'campaign_brief', 'analysis', 'store_audit', 'stage_recommend', 'design_plan']) assert.equal(router.route(t).model, 'claude-opus-5-5', t);
+  assert.equal(router.route('talk').source, 'default');
+  assert.deepEqual(router.TIER_MODELS, { 'text.check': 'claude-haiku-5-5', 'text.talk': 'claude-sonnet-5-5', 'text.write': 'claude-sonnet-5-5', 'text.think': 'claude-opus-5-5', 'text.top': 'claude-fable-5-2' });
+  for (const m of Object.values(router.TIER_MODELS)) assert.ok(models.get(m)?.confirmed, `${m} has a confirmed price`);
+  // the modules that keep their own MODEL read the same
   assert.equal(router.route('proofread').model, textcheck.MODEL);
   assert.equal(router.route('kb_pick').model, kbPick.MODEL);
   assert.equal(router.route('stage_recommend').model, stagePrompt.MODEL());
-  assert.equal(router.kindOf('campaign_brief'), 'text.think');
-  for (const t of ['concepts', 'scan_write', 'iterate']) assert.doesNotThrow(() => router.kindOf(t), t);
-  for (const t of ['profile', 'compare', 'tensions']) assert.equal(router.route(t).model, config.claude.synthModel, t);
-  for (const t of ['talk', 'script', 'rewrite', 'learning_rank', 'campaign_diverge', 'analysis', 'other']) assert.equal(router.route(t).model, config.claude.model, t);
-  assert.equal(router.route('talk').source, 'default');
+  // prices from the one table: a million tokens in and a hundred thousand out
+  const usd = t => router.route(t, { inputTokens: 1e6, outputTokens: 1e5 }).usd;
+  assert.deepEqual([usd('proofread'), usd('talk'), usd('profile')], [0.15, 3, 6]);
 });
 
-test('day one: through OpenRouter every text call goes to its one model, the ranker to its own', () => {
+test('a setting on the machine still wins over the tier default, and says so', () => {
+  const was = { ...process.env };
+  Object.assign(process.env, { CLAUDE_MODEL: 'claude-sonnet-5', CLAUDE_SYNTH_MODEL: 'claude-opus-5', CLAUDE_PROOFREAD_MODEL: 'claude-haiku-4-5' });
+  try {
+    assert.deepEqual([router.route('talk').model, router.route('script').model, router.route('talk').source], ['claude-sonnet-5', 'claude-sonnet-5', 'env']);
+    assert.equal(router.route('analysis').model, 'claude-opus-5', 'thinking reads CLAUDE_SYNTH_MODEL, not CLAUDE_MODEL');
+    assert.equal(router.route('proofread').model, 'claude-haiku-4-5');
+    assert.equal(router.route('kb_pick').model, 'claude-haiku-5-5', 'checking has no tier-wide setting');
+    assert.match(router.route('talk').why, /set by CLAUDE_MODEL/);
+  } finally {
+    for (const k of ['CLAUDE_MODEL', 'CLAUDE_SYNTH_MODEL', 'CLAUDE_PROOFREAD_MODEL']) if (k in was) process.env[k] = was[k]; else delete process.env[k];
+  }
+});
+
+test('through OpenRouter every text call goes to its one model, the ranker to its own', () => {
   const was = config.openrouter.apiKey;
   config.openrouter.apiKey = 'or-test';
   try {
