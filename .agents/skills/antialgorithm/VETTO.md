@@ -21,18 +21,17 @@ Not for:
 
 ## Fixed, never "the default to escape"
 
-- **A brand's own codes.** FeedMe's cream #FCF1D4 ground, ink #16100C, pink #FF2F89, Lilita One and Onest are the brand,
-  not a cliché. SKILL.md's "cream, beige or off-white ground" warning does not apply to a brand whose book sets cream.
+- **A brand's own codes.** The brand's own ground colour, ink, accent and fonts, when its book sets them, are the brand,
+  not a cliché (a worked example: FeedMe's cream ground, in `brand-design/examples/feedme.md`). SKILL.md's "cream, beige or off-white ground" warning does not apply to a brand whose book sets cream.
   On a Branded piece, move only inside what is still open (layout, picture, angle, copy).
 - **The native look.** About 90% of organic content uses native TikTok or Instagram text on purpose (it reads as a
   person posting). Do not swap native captions for a "more designed" font to look less average. Apply the skill to the
   idea, the hook and the picture, not to the caption style.
-- **No logo, no face, no BLOB** unless Dumitru or Alina ask for it. Never redraw or let AI redraw the FeedMe face.
+- **No logo, no face, no BLOB** unless Dumitru or Alina ask for it. Never redraw or let AI redraw the brand's face.
 - **Characters.** Frank Mey and Fred May come only from the approved refs (`creative/persona/approved-refs.json`). A seed's
   region or method never changes their face, hair or clothes.
 - **No invented visual identity.** For a new brand, Vetto uses what it found or what was uploaded.
-- **No invented facts.** Prices, vouchers, numbers, offers and claims come from the brand (for FeedMe: the offer facts in
-  memory). A made-up detail in a draft is marked as made up.
+- **No invented facts.** Prices, vouchers, numbers, offers and claims come from the brand (in Vetto: the brand's offer facts and its approved stages). A made-up detail in a draft is marked as made up.
 
 ## How options are shown
 
@@ -59,13 +58,13 @@ log, so every agent sees the same seeds and moves:
 export ANTIALGORITHM_HISTORY=creative/studio/antialgorithm-history.jsonl
 python3 .agents/skills/antialgorithm/scripts/seed.py visual --keep "color=colors taken from the subject's material"
 python3 .agents/skills/antialgorithm/scripts/moves.py
-python3 .agents/skills/antialgorithm/scripts/moves.py add "feedme: banner: receipt printer method, order list as the headline"
+python3 .agents/skills/antialgorithm/scripts/moves.py add "<brand>: banner: receipt printer method, order list as the headline"
 ```
 
 - `seed.py`: only when the brief is thin. Keep the brand's fixed axes with `--keep`. For a Branded piece, never let the
-  seed's colour axis replace the brand's colours. Keep the region where the brand's audience lives (FeedMe:
-  `--keep "region=the Netherlands"`); a random region (Oaxaca, say) is only for a joke the team asked for.
-- `moves.py add`: name the move with the brand and the kind of piece first ("feedme: carousel: ..."), never the
+  seed's colour axis replace the brand's colours. Keep the region where the brand's audience lives (for example
+  `--keep "region=<the brand's market>"`); a random region (Oaxaca, say) is only for a joke the team asked for.
+- `moves.py add`: name the move with the brand and the kind of piece first ("<brand>: carousel: ..."), never the
   content of the post.
 - `check.py file.svg`: text off the edge, covered, low contrast, too small. Uses `rsvg-convert` (librsvg, installed with
   Homebrew on 25 Nov 2026). Run it with `PYTHONWARNINGS=ignore::RuntimeWarning`: numpy 2 on this Mac prints harmless

@@ -4,8 +4,8 @@
 //   aso         → the store page audit (lib/store-page.js)
 //   ad-creative → the hook matrix (lib/hooks.js)
 //   ab-testing  → no prompt: its arithmetic lives in lib/boost-tests.js, so a test plan is free and the same every time
-// Each SKILL.md opens with a Vetto note (house rules beat the skill). The context every skill reads first is
-// .agents/product-marketing.md: it points to the offer facts, the Brand brain and the accounts instead of copying them.
+// Each SKILL.md opens with a Vetto note (house rules beat the skill). The old shared context file .agents/product-marketing.md was removed
+// (9 Dec 2026): the brand's context is read from Vetto (test file, look stage, kit), so context() is empty here.
 // The image copies .agents (Dockerfile); ENGINE_SKILLS_DIR points elsewhere (tests).
 import fs from 'node:fs';
 import path from 'node:path';

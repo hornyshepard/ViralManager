@@ -70,7 +70,7 @@ How to choose:
   Seedance 2.5.** When unsure which model is best, the same shot on 2-3 top models and the team picks; quality first,
   never a weaker model to save money (still show the cost).
 - **One person per video.** Never cut between two different people in one ad.
-- AI-only content did badly for FeedMe (12 Oct 2026): offer a version with real or remixed footage when it fits.
+- AI-only content did badly in an early test (FeedMe, 12 Oct 2026): offer a version with real or remixed footage when it fits.
 
 ## 4. Prepare the inputs (free)
 

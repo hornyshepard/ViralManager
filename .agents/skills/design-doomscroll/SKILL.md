@@ -41,7 +41,7 @@ Scripts are in `scripts/` of this skill folder; run them with `python3 -I` from 
    `feed.py shot <project url> <that file> --caption "<what the frame shows, under 10 words>"`.
    The screenshot often shows what the text does not say (Nuvion's globe is turned south-up): add that to the notes.
 5. **The day.** `feed.py day --summary "<3-4 sentences: what today's projects teach together, and one idea for
-   FeedMe or Vetto that comes out of it>"` writes `days/<date>.md`.
+   a brand or for Vetto that comes out of it>"` writes `days/<date>.md`.
 6. **The page.** `feed.py page` writes `research/design-feed/index.html`, `library.json` and `publish-files.json`
    (the files map: library.json plus today's new screenshots). Publish with the Artifact tool to the same artifact
    every day (its URL is in `research/design-feed/ARTIFACT.txt`): `file_path` = `research/design-feed/index.html`,
