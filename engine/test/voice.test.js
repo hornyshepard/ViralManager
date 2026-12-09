@@ -266,7 +266,7 @@ test('the voice choice: none by default, behind the switch, and in the estimate 
   page = (await get(`/productions/${id}`)).text;
   assert.match(page, /<option value="Ashley" selected>Ashley: a warm, natural woman<\/option>/);
   assert.match(page, new RegExp(`and a voice of ${chars} characters \\(Ashley, inworld/tts-2, under \\$0\\.01\\)`), 'the generate card\'s cost line');
-  assert.match(page, new RegExp(`About <b>\\$${est.usd.toFixed(2)}</b> on Cloudflare`));
+  assert.match(page, new RegExp(`<b>Seedance 2\\.0 mini</b>: about \\$${est.usd.toFixed(2)} for the video`), 'the voice is in each model\'s total');
 
   const silent = draft({ ...sc, voice: [] });
   assert.match(msg(await post(`/productions/${silent}/voice`, { voice: 'Ashley' })), /no voice lines/);
@@ -281,7 +281,7 @@ test('a video with a voice: the voice build first, then the video with the lines
   const id = draft(sc);
   await post(`/productions/${id}/voice`, { voice: 'Ashley' });
   builds.length = 0;
-  assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1' })), /Started/);
+  assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' })), /Started/);
   // The pictures first; the voice is made with the clips, after the yes (test/two-step.test.js).
   await until(() => ['pictures', 'error'].includes(production.get(id).status));
   assert.equal(production.get(id).voice, null, 'no voice is paid before the yes');
@@ -327,7 +327,7 @@ test('a voice too long stops before the video is paid for; a failed video build 
   const id = draft(sc);
   await post(`/productions/${id}/voice`, { voice: 'Ashley' });
   fake.voice['line-2.reference'] = long;
-  await post(`/productions/${id}/generate`, { confirm: '1' });
+  await post(`/productions/${id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' });
   await until(() => ['pictures', 'error'].includes(production.get(id).status));
   builds.length = 0;
   await post(`/productions/${id}/clips`, { confirm: '1' });
@@ -343,7 +343,7 @@ test('a voice too long stops before the video is paid for; a failed video build 
   fake.failVideo = true;
   builds.length = 0;
   // Starting again keeps the pictures (no build for them) and waits for the yes again.
-  await post(`/productions/${id}/generate`, { confirm: '1' });
+  await post(`/productions/${id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' });
   await until(() => ['pictures', 'error'].includes(production.get(id).status));
   assert.equal(production.get(id).status, 'pictures', production.get(id).error || '');
   await post(`/productions/${id}/clips`, { confirm: '1' });
@@ -355,7 +355,7 @@ test('a voice too long stops before the video is paid for; a failed video build 
 
   fake.failVideo = false;
   builds.length = 0;
-  await post(`/productions/${id}/generate`, { confirm: '1' });
+  await post(`/productions/${id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' });
   await until(() => ['pictures', 'error'].includes(production.get(id).status));
   await post(`/productions/${id}/clips`, { confirm: '1' });
   await until(() => ['done', 'error'].includes(production.get(id).status));
@@ -367,7 +367,7 @@ test('a voice too long stops before the video is paid for; a failed video build 
   process.env.ENGINE_VOICE = '';
   const off = draft(sc);
   run(`UPDATE productions SET voice_id = 'Ashley' WHERE id = ?`, off);
-  assert.match(msg(await post(`/productions/${off}/generate`, { confirm: '1' })), /Voice is off on this machine[\s\S]*Pick "No voice"/, 'a voice picked before the switch went off is not made');
+  assert.match(msg(await post(`/productions/${off}/generate`, { confirm: '1', model: 'seedance-2.0-mini' })), /Voice is off on this machine[\s\S]*Pick "No voice"/, 'a voice picked before the switch went off is not made');
   assert.equal(production.get(off).status, 'draft');
   assert.equal(one('SELECT COUNT(*) n FROM productions WHERE voice IS NOT NULL').n, 1);
 });

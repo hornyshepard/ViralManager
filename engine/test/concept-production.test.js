@@ -172,9 +172,9 @@ test('the shot list writer gets the concept, its sprint, its script and the rule
 });
 
 test('the existing estimate, approval and build take over on the production page', async () => {
-  assert.equal((await post(`/productions/${pid}/generate`, { confirm: '1' }, 2)).status, 403, 'only Dumitru approves the spend');
+  assert.equal((await post(`/productions/${pid}/generate`, { confirm: '1', model: 'seedance-2.0-mini' }, 2)).status, 403, 'only Dumitru approves the spend');
   builds.length = 0;
-  assert.match(msg(await post(`/productions/${pid}/generate`, { confirm: '1' })), /Started/);
+  assert.match(msg(await post(`/productions/${pid}/generate`, { confirm: '1', model: 'seedance-2.0-mini' })), /Started/);
   // The pictures first, then the clips after a yes (test/two-step.test.js).
   await until(() => ['pictures', 'error'].includes(production.get(pid).status));
   assert.equal(production.get(pid).status, 'pictures', production.get(pid).error || '');

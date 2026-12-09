@@ -1,4 +1,4 @@
-// Recurring work while the app is running: scheduled TikTok posts sent when due (every minute), TikTok metrics every 6 hours, tensions on Monday mornings,
+// Recurring work while the app is running: scheduled TikTok posts sent when due (every minute), TikTok metrics every 6 hours, tensions on Monday mornings, coverage once a day,
 // a daily database backup, old login codes and sessions cleared, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
 // The brand's work (metrics, tensions) runs for each live brand in turn, inside it, with its own record of when it last
 // ran (brand_settings); the machine's own work (knowledge base, sign-in clean-up, backup) runs once, with no brand.
@@ -19,6 +19,7 @@ import { promptMissing } from './brand-kit.js';
 import * as trends from './trends.js';
 import * as dailySet from './daily-set.js';
 import * as nightly from './learning/nightly.js';
+import * as coverage from './coverage.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -134,6 +135,16 @@ async function brandWork(now, deps = {}) {
       const r = await trends.scan('daily', deps.trendFetch, now);
       log(currentBrand().slug, 'trend scan', r.terms, 'terms,', r.videos, 'videos', r.stopped ? `stopped: ${r.stopped}` : '', r.errors.length ? `${r.errors.length} errors` : '');
     } catch (e) { log(currentBrand().slug, 'trend scan failed:', String(e.message).slice(0, 200)); }
+  }
+  // coverage, once a day (UTC) while a push is on (lib/coverage.js due): free sources only, GDELT spaced 5 s apart, so
+  // not awaited (it would hold back the next brands); the day is recorded first, so a crash does not run it twice.
+  // deps.coverage: the tests' { fetchFn, sleep }; deps.onCoverage gets the job.
+  if (bget('last_coverage_day') !== utcDay && coverage.due()) {
+    bset('last_coverage_day', utcDay);
+    const slug = currentBrand().slug;
+    const job = coverage.collect({ now, ...deps.coverage })
+      .then(r => log(slug, 'coverage', r.new, 'new,', r.unsure, 'to check', r.errors.length ? `(${r.errors.join(' · ')})` : ''), e => log(slug, 'coverage failed:', String(e.message).slice(0, 200)));
+    deps.onCoverage?.(job);
   }
   // learning, once a night from 03:00 in the brand's time zone, only for a brand with learning on (lib/learning/nightly.js).
   // A failed step leaves the day open, so the next tick retries. deps.learning: the job's test stand-ins.

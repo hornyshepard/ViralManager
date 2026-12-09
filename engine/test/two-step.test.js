@@ -133,7 +133,7 @@ test('Generate makes the pictures only, and the piece waits for a yes with nothi
   assert.match(page0, /Two steps: the first frames now, <b>\$[\d.]+<\/b>/);
   assert.match(page0, /Make the pictures/);
 
-  assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1' })), /Started/);
+  assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' })), /Started/);
   await until(settled(id));
   const p = production.get(id);
   assert.equal(p.status, 'pictures', p.error || '');
@@ -344,4 +344,45 @@ test('a step that outlived the app is picked up by itself: pictures go to the pa
   await until(() => production.get(id5).status === 'pictures');
   assert.equal(calls.length, sent, 'picking up sends nothing');
   assert.equal(JSON.parse(production.get(id5).pictures).frames.length, shots);
+});
+
+test('the cost stop for the clips: both models offered, none ticked, a pick outside the offer refused, and the pick is the model Hypit gets', async () => {
+  const id6 = await piece();
+  const page = (await get(`/productions/${id6}`)).text;
+  const radios = [...page.matchAll(/<input type="radio" name="model" value="([^"]+)" required\s*>/g)].map(m => m[1]);
+  assert.deepEqual(radios, ['seedance-2.0', 'seedance-2.0-mini'], 'the best first, then the cheaper one, and nothing ticked for the person');
+  assert.match(page, /<b>Seedance 2\.0<\/b> \(Vetto recommends it\): about \$[\d.]+ for the video, the clips \$[\d.]+ at \$0\.15\/s \(price not confirmed\)/);
+  assert.match(page, /<b>Seedance 2\.0 mini<\/b>: about \$[\d.]+ for the video, the clips \$[\d.]+ at \$0\.09\/s, \$[\d.]+ less\./);
+
+  assert.match(msg(await post(`/productions/${id6}/generate`, { confirm: '1' })), /Pick the model for the clips/);
+  assert.match(msg(await post(`/productions/${id6}/generate`, { confirm: '1', model: 'kling-v3-omni' })), /Pick one of the models offered: seedance-2\.0, seedance-2\.0-mini/);
+  assert.equal(production.get(id6).status, 'draft', 'nothing started');
+
+  assert.match(msg(await post(`/productions/${id6}/generate`, { confirm: '1', model: 'seedance-2.0' })), /Started/);
+  await until(settled(id6));
+  let p = production.get(id6);
+  assert.equal(p.status, 'pictures', p.error || '');
+  assert.equal(p.video_model, 'seedance-2.0');
+  const seconds = production.clipsOf(p).seconds;
+  assert.equal(p.estimate_usd, Math.round(seconds * 0.15 * 100) / 100, 'the clips are priced at the model picked');
+  const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id6}`, 'authors', 'main.svml'), 'utf8');
+  assert.equal((svml.match(/<seedance:FrameVideo [^>]*model="standard"/g) || []).length, shots, 'every clip goes to Hypit as Seedance 2.0 (standard)');
+  assert.doesNotMatch(svml, /model="mini"/);
+  assert.match((await get(`/productions/${id6}`)).text, /s of Seedance 2\.0[^ ]/, 'the pictures card names the model picked');
+  assert.equal(one(`SELECT COUNT(*) AS n FROM decision_log WHERE kind = 'production_model' AND subject_id = ?`, String(id6)).n, 0, 'the best one picked: nothing to explain');
+
+  await post(`/productions/${id6}/clips`, { confirm: '1' });
+  await until(settled(id6));
+  p = production.get(id6);
+  assert.equal(p.status, 'done', p.error || '');
+  assert.match(fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id6}`, 'authors', 'main.svml'), 'utf8'), /<seedance:FrameVideo [^>]*model="standard"/, 'the clips are made on the pick');
+
+  // the cheaper pick goes into the decision log with what it saved
+  const id7 = await piece();
+  production.startGenerate(id7, 1, { model: 'seedance-2.0-mini' });
+  await until(settled(id7));
+  assert.equal(production.get(id7).video_model, 'seedance-2.0-mini');
+  const row = one(`SELECT * FROM decision_log WHERE kind = 'production_model' AND subject_id = ?`, String(id7));
+  assert.ok(row, 'the cheaper pick is in the decision log');
+  assert.match(row.what, /the clips on Seedance 2\.0 mini, [\d.]+ s at 0\.09 USD\/s \(the cheaper choice; the best was Seedance 2\.0 at 0\.15 USD\/s, price not confirmed\)/);
 });

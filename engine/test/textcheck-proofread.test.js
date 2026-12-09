@@ -37,7 +37,7 @@ test('one cheap proofread per piece, for mistakes only: Haiku, no effort setting
   assert.equal(r.proofread, 'done');
   assert.equal(calls.length, 1);
   const [body] = calls;
-  assert.equal(body.model, 'claude-haiku-4-5', 'the cheapest suitable model');
+  assert.equal(body.model, 'claude-haiku-5-5', 'the cheapest suitable model (the checking tier)');
   assert.equal(body.output_config, undefined, 'Haiku takes no effort setting');
   assert.equal(body.thinking, undefined, 'and no thinking');
   const p = body.messages[0].content;
@@ -52,10 +52,10 @@ test('one cheap proofread per piece, for mistakes only: Haiku, no effort setting
     ['Hook', 'proofread', "when the group chat can't decide again"]]);
   assert.equal(tc.line(r.warnings[1]), 'Hook: "cant" needs an apostrophe. Suggested: “when the group chat can\'t decide again” (proofread)');
   assert.deepEqual(r.hints, []);
-  // Recorded in the generation log with its cost: 900 in, 60 out at $1 / $5 a million tokens.
+  // Recorded in the generation log with its cost: 900 in, 60 out at $0.10 / $0.50 a million tokens (Haiku 5.5).
   const g = db.one(`SELECT * FROM generations WHERE task = 'proofread'`);
-  assert.deepEqual([g.model, g.ref_id, g.input_tokens, g.output_tokens], ['claude-haiku-4-5', 21, 900, 60]);
-  assert.ok(Math.abs(g.cost_usd - 0.0012) < 1e-9, String(g.cost_usd));
+  assert.deepEqual([g.model, g.ref_id, g.input_tokens, g.output_tokens], ['claude-haiku-5-5', 21, 900, 60]);
+  assert.ok(Math.abs(g.cost_usd - 0.00012) < 1e-9, String(g.cost_usd));
 });
 
 test('the same words are never paid for twice, whatever the branding; changed words are read again', async () => {

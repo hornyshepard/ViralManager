@@ -1,0 +1,118 @@
+// Signal → Coverage (lib/coverage.js, 9 Dec 2026): what the press and the web wrote about the brand, collected once a
+// day from free sources, with the person's yes or no on what the gate was unsure of, and the share of voice.
+//   GET  /coverage                     the list (?show=mentions|to_check|off), the share of voice, what is searched
+//   POST /coverage                     a pasted link { url, title?, outlet?, published_on?, note? }
+//   POST /coverage/settings            { on, terms, competitors, feeds } (one per line)
+//   POST /coverage/collect             collect now (free)
+//   POST /coverage/items/:id           the person's check { keep: yes|no, note? }
+import { Router } from 'express';
+import { html, raw, page, pageHead, flash } from '../lib/html.js';
+import { requireUser } from '../lib/auth.js';
+import * as coverage from '../lib/coverage.js';
+
+export const coverageRouter = Router();
+const back = (res, url, msg, bad = false) => {
+  const [to, part] = url.split('#');
+  const [p, qs] = to.split('?');
+  res.redirect(`${p}?${qs ? `${qs}&` : ''}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${part ? `#${part}` : ''}`);
+};
+const plural = (n, one1, many) => `${n} ${n === 1 ? one1 : many}`;
+const SHOW = [['all', 'All'], ['mentions', 'Mentions'], ['to_check', 'To check'], ['off', 'Not about us']];
+const when = iso => (iso ? iso.slice(0, 16).replace('T', ' ') : 'never');
+
+function checkForm(i, show) {
+  return html`<form method="post" action="/coverage/items/${i.id}" class="inline-form">
+    <input type="hidden" name="show" value="${show}">
+    <button class="link" name="keep" value="yes" ${i.checked === 'yes' ? raw('disabled') : ''}>About us</button>
+    <button class="link" name="keep" value="no" ${i.checked === 'no' ? raw('disabled') : ''}>Not about us</button></form>`;
+}
+
+function sovCard(sov, s) {
+  if (!s.competitors.length) return html`<p class="small muted">Name 1 to 4 competitors below to see the share of voice: the same search for each, ours ÷ all.</p>`;
+  if (!sov || sov.rows.length < 2) return html`<p class="small muted">The share of voice comes with the next collect.</p>`;
+  return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Items, last 7 days</th></tr></thead><tbody>
+    ${sov.rows.map(r => html`<tr><td>${r.ours ? html`<b>${r.term}</b> (us)` : r.term}</td><td>${r.n}</td></tr>`)}
+  </tbody></table></div>
+  <p class="small muted">Counted on ${sov.day} from GDELT and Google News. An article both found counts twice, for everyone alike.</p>`;
+}
+
+coverageRouter.get('/coverage', requireUser, (req, res) => {
+  const show = SHOW.some(([k]) => k === req.query.show) ? req.query.show : 'all';
+  const d = coverage.list({ show });
+  const s = d.settings, c = d.counts, sov = d.share_of_voice;
+  const on = coverage.due();
+  res.send(page(req, 'Coverage', html`
+    ${flash(req)}
+    ${pageHead({ title: 'Coverage', lead: `What the press and the web wrote about ${s.terms[0] || 'the brand'}, collected each day from free sources while a push is on. Vetto pays for nothing here.` })}
+    <section class="card">
+      <div class="stats">
+        <div class="stat"><b>${c.mentions_7d}</b><span>mentions, last 7 days</span></div>
+        <div class="stat"><b>${c.to_check}</b><span>to check</span></div>
+        <div class="stat"><b>${sov?.share ?? '–'}${sov?.share !== null && sov?.share !== undefined ? '%' : ''}</b><span>share of voice</span></div>
+      </div>
+      <p class="small muted">${on ? `Collected each day. Last collect: ${when(s.last_run)}.` : 'Not collecting: turn it on below, or open an outreach list (Stage → Outreach).'}
+        ${s.last_error ? html` <span class="warn">${s.last_error}</span>` : ''}</p>
+      <form method="post" action="/coverage/collect"><button class="primary">Collect now</button> <span class="small muted">Free; it can take a minute with competitors.</span></form>
+    </section>
+    <section class="card" id="items">
+      <div class="card-head"><h2>The list</h2>
+        <nav class="chips">${SHOW.map(([k, l]) => html`<a href="/coverage?show=${k}#items" class="chip ${k === show ? 'on' : ''}" ${k === show ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav></div>
+      ${d.items.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>What</th><th>Day</th><th>Source</th><th>Check</th></tr></thead><tbody>
+        ${d.items.map(i => html`<tr><td><a href="${i.url}" target="_blank" rel="noopener noreferrer">${i.title || i.url}</a><span class="meta">${i.outlet || ''}${i.to_check ? ' · the brand is not in the title: about us?' : ''}${i.checked === 'no' ? ' · not about us' : ''}</span>${i.note ? html`<span class="meta">${i.note}</span>` : ''}</td>
+          <td>${i.published_on || i.found_at?.slice(0, 10) || '–'}</td><td>${i.source_label}</td><td>${checkForm(i, show)}</td></tr>`)}
+      </tbody></table></div>` : html`<p class="small muted">${show === 'all' ? 'Nothing yet. Collect now, or paste a link below.' : 'Nothing here.'}</p>`}
+      <p class="small muted">${coverage.NOT_SEARCHED}</p>
+    </section>
+    <section class="card" id="paste"><h2>Paste a link</h2>
+      <form method="post" action="/coverage" class="grid-form">
+        <label class="span2">Link <input name="url" type="url" required maxlength="1000" placeholder="https://"></label>
+        <label>Title <input name="title" maxlength="300" placeholder="optional"></label>
+        <label>Outlet <input name="outlet" maxlength="80" placeholder="optional, e.g. Time Out"></label>
+        <label>Day it came out <input name="published_on" type="date"></label>
+        <div class="form-actions"><button class="primary">Add to the list</button></div>
+      </form>
+    </section>
+    <section class="card" id="sov"><h2>Share of voice</h2>${sovCard(sov, s)}</section>
+    <section class="card" id="settings"><h2>What is searched</h2>
+      <form method="post" action="/coverage/settings" class="grid-form">
+        <label class="span2">The brand's name as people write it, one per line (at most 3)
+          <textarea name="terms" rows="2" required>${s.terms.join('\n')}</textarea></label>
+        <label class="span2">Competitors, one per line (at most 4)
+          <textarea name="competitors" rows="3">${s.competitors.join('\n')}</textarea></label>
+        <label class="span2">Alert feeds, one RSS link per line (Google Alerts or Talkwalker Alerts, delivered "to RSS feed"; at most 5)
+          <textarea name="feeds" rows="2" placeholder="https://www.google.com/alerts/feeds/…">${s.feeds.join('\n')}</textarea></label>
+        <label class="check"><input type="checkbox" name="on" value="1" ${s.on ? raw('checked') : ''}> Collect each day, even with no open outreach list</label>
+        <div class="form-actions"><button class="primary">Save</button></div>
+      </form>
+    </section>`));
+});
+
+coverageRouter.post('/coverage', requireUser, (req, res) => {
+  try {
+    const i = coverage.add(req.body || {}, req.user.id);
+    back(res, '/coverage#items', `Added ${i.title || i.outlet || 'the link'}.`);
+  } catch (e) { back(res, '/coverage#paste', e.message, true); }
+});
+
+coverageRouter.post('/coverage/settings', requireUser, (req, res) => {
+  try {
+    const b = req.body || {};
+    coverage.saveSettings({ terms: b.terms, competitors: b.competitors, feeds: b.feeds, on: b.on === '1' });
+    back(res, '/coverage#settings', 'Saved what is searched.');
+  } catch (e) { back(res, '/coverage#settings', e.message, true); }
+});
+
+coverageRouter.post('/coverage/collect', requireUser, async (req, res) => {
+  try {
+    const r = await coverage.collect();
+    back(res, '/coverage#items', `Collected: ${plural(r.new, 'new item', 'new items')}${r.unsure ? `, ${r.unsure} to check` : ''}.${r.errors.length ? ` Not reached: ${r.errors.join(' · ')}` : ''}`, r.errors.length > 0 && !r.new);
+  } catch (e) { back(res, '/coverage', e.message, true); }
+});
+
+coverageRouter.post('/coverage/items/:id', requireUser, (req, res) => {
+  const show = SHOW.some(([k]) => k === req.body?.show) ? req.body.show : 'all';
+  try {
+    const i = coverage.check(req.params.id, req.body || {});
+    back(res, `/coverage?show=${show}#items`, `${i.title || i.url}: ${i.checked === 'yes' ? 'about us' : 'not about us'}.`);
+  } catch (e) { back(res, `/coverage?show=${show}#items`, e.message, true); }
+});

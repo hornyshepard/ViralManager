@@ -1,5 +1,5 @@
 ### request 1 of 2
-model: claude-sonnet-5
+model: claude-haiku-5-5
 max_tokens: 16000
 stream: false
 effort: -
@@ -24,7 +24,7 @@ The brand's safety lines, numbered:
 
 Return one JSON object: {"contains_text": boolean (any letters, words, numbers or watermarks visible), "contains_logo": boolean (any logo or brand mark), "contains_people": boolean (any person, face, hand, body or character), "breaks_safety": array of the numbers of the safety lines the picture breaks (empty when none), "matches_description": boolean (the main subject is what the background should show, with nothing wrong or impossible in it), "notes": string (one sentence)}
 ### request 2 of 2
-model: claude-sonnet-5
+model: claude-haiku-5-5
 max_tokens: 16000
 stream: false
 effort: -

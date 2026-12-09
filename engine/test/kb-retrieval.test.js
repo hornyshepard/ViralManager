@@ -65,7 +65,7 @@ test('content keeps word matching: no call; Claude picks the shortlist only with
   answer = '{"ids": ["CPY-002", "XYZ-999", "IDE-023", "EXP-001", "IDE-003"].slice(0, 18)}';
   assert.deepEqual((await kb.inspiration('lines', 'one line for the group chat that never decides')).map(n => n.id), ['CPY-002', 'IDE-023', 'IDE-003']);
   const body = sent[0];
-  assert.equal(body.model, 'claude-sonnet-5-5');
+  assert.equal(body.model, 'claude-haiku-5-5');
   assert.deepEqual(body.system.at(-1).cache_control, { type: 'ephemeral' }, 'the catalogue is cached between tasks');
   assert.doesNotMatch(body.system.at(-1).text, /EXP-00/, 'lines draw on copy, insight, brand, social and ideation, not events');
   assert.match(body.messages[0].content, /one line for the group chat[\s\S]*What will be made: campaign lines[\s\S]*copywriting 6/);

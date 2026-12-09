@@ -63,7 +63,7 @@ export const config = {
   },
   claude: {
     apiKey: env.ANTHROPIC_API_KEY || '',
-    model: env.CLAUDE_MODEL || 'claude-sonnet-5',
+    model: env.CLAUDE_MODEL || 'claude-sonnet-5-5',
     synthModel: env.CLAUDE_SYNTH_MODEL || 'claude-opus-5-5',
   },
   // With a key, the text calls go through OpenRouter on this one model instead of the Anthropic API (lib/claude/openrouter.js).
