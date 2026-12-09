@@ -312,6 +312,9 @@ export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
 const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
 // The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
 const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };
+// The hub's pages that belong to Start (What to make, /light): their crumb names Start, never "Settings" (round 2 of the
+// phase-6 test set: the talk page read "Hub › Settings › Talk it through").
+const HUB_PARENT = { '/flows/talk/:id': ['/light', 'Start'], '/flows/:id': ['/light', 'Start'] };
 
 // Where a page sits in the frame: its space, the lit tab, and whether it is the base page, a tab page or an adjacent page.
 export function frameOf(path, route = null) {
@@ -331,6 +334,7 @@ export function frameOf(path, route = null) {
 }
 const crumbs = (f, title) => html`<nav class="r16-crumbs" aria-label="Where you are"><a href="${spaceBase(f.space)}">${SPACE_NAMES[f.space]}</a>
   ${f.tab ? html`<span aria-hidden="true">›</span><a href="${f.tab[0]}">${f.tab[1]}</a>`
+    : f.space === 'hub' && HUB_PARENT[f.route] ? html`<span aria-hidden="true">›</span><a href="${HUB_PARENT[f.route][0]}">${HUB_PARENT[f.route][1]}</a>`
     : f.space === 'hub' && f.type !== 'L' && HUB_GROUP[f.route] !== '' ? html`<span aria-hidden="true">›</span><span>${HUB_GROUP[f.route] || 'Settings'}</span>` : ''}
   <span aria-hidden="true">›</span><b aria-current="page">${title}</b></nav>`;
 
