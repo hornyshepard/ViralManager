@@ -108,6 +108,16 @@ export function createApp() {
   });
   // Before the login: the Cloudflare Worker asks it whether the container may sleep (lib/health.js).
   app.get('/health', (req, res) => res.json(health.status()));
+  // The Vetto plugin for Figma calls the brand API from its panel, whose origin is "null" (research/figma-plugin/PLAN.md
+  // §1.3). /api/v1 answers any origin: a call carries its brand key as Authorization, never a cookie, so no browser's
+  // own sign-in can be used from another site (no Allow-Credentials). The preflight answers before the session and
+  // the brand, with no key needed; the call itself is checked in routes/api.js.
+  app.use('/api/v1', (req, res, next) => {
+    res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST',
+      'Access-Control-Max-Age': '600', 'Access-Control-Expose-Headers': 'X-Vetto-Request' });
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   // The Design MCP's calls are bigger than the rest of the API: a review carries up to 12 screenshots of 2 MB (base64), a
   // check one HTML file. Only a call with a key in it gets the room; the key itself is checked in routes/api.js.
