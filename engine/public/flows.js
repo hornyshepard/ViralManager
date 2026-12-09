@@ -141,7 +141,7 @@
     if (n.state === 'waiting') {
       ask = `<form class="fl-pick" data-node="${n.id}">
         ${(o.items || []).map((it, i) => `<label class="opt"><input type="radio" name="pick" value="${i}" ${i === 0 ? 'checked' : ''}><span>${esc(it.title)}${it.why ? `<small>${esc(it.why)}</small>` : ''}</span></label>`).join('')}
-        ${n.kind === 'pick_approve' || n.kind === 'pick_brief' ? (o.text && n.kind === 'pick_brief' ? `<p class="fl-note">${esc(o.text)}</p>` : '') : n.kind === 'pick_understood' ? `<label>Change something <input type="text" name="own" maxlength="200" placeholder="What to change, in your words"></label>` : `<label>Or write your own <input type="text" name="own" maxlength="200" placeholder="Your own words"></label>`}
+        ${n.kind === 'pick_approve' || n.kind === 'pick_brief' ? '' : n.kind === 'pick_understood' ? `<label>Change something <input type="text" name="own" maxlength="200" placeholder="What to change, in your words"></label>` : `<label>Or write your own <input type="text" name="own" maxlength="200" placeholder="Your own words"></label>`}
         <div class="fl-actions"><button class="primary">${n.kind === 'pick_approve' || n.kind === 'pick_brief' ? 'Answer' : 'Pick'}</button></div>
         ${D.emailed ? '<p class="fl-note">Vetto emailed you when this step started waiting.</p>' : ''}</form>`;
     } else if (n.state === 'cost') {
