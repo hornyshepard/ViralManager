@@ -193,7 +193,7 @@ export async function collect({ now = new Date(), fetchFn = globalThis.fetch, sl
   got.unsure = one('SELECT COUNT(*) AS n FROM coverage_items WHERE brand_id = ? AND gate = \'unsure\' AND checked IS NULL', brandId).n;
 
   // share of voice: the 7 days' count of each name, from the same two sources (GDELT spaced 5 s apart), through the
-  // same gate for everyone: only items whose title or snippet names it (a search for "FeedMe" also brings a food
+  // same gate for everyone: only items whose title or snippet names it (a search for "FeedMe" also brings a newspaper
   // column called Feed Me). An article both sources found counts twice, for us and each competitor alike.
   const counts = [{ term: s.terms[0], ours: 1, n: g || n ? ours.size : null }];
   for (const c of s.competitors) {
