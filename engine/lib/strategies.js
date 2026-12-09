@@ -23,6 +23,7 @@ import * as knowledge from './knowledge.js';
 import * as outreach from './outreach.js';
 import * as board from './board.js';
 import * as writer from './prompts/strategy.js';
+import * as spend from './spend.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS strategy_proposals (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), summary TEXT, peso TEXT NOT NULL DEFAULT '{}',
@@ -148,6 +149,8 @@ export async function propose({ ask = '', material = '' } = {}, userId = null) {
   if (!writer.canWrite()) fail('Vetto has no Claude key here, so it cannot propose ideas.', 503);
   const m = method();
   if (!m.goals.length && !m.goals_stage) fail('Set the goals first: the ideas serve a goal (Test file → Goals).', 409);
+  // the brand's cap, before the call: the same check vetto_spend_check gives (lib/stages.js canSpend), page and API alike
+  spend.guard('media', PROPOSE_USD, B());   // as a planned cost: stops when the call would pass the cap, like canSpend
   const brand = one('SELECT name FROM brands WHERE id = ?', B()) || { name: 'the brand' };
   const fixedAt = new Date().toISOString();
   const out = await writer.write({ brand, method: m, material: typeof material === 'string' ? material : JSON.stringify(material ?? ''), ask: String(ask || '') });

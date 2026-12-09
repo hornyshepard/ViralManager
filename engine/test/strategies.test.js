@@ -171,3 +171,17 @@ test('the API: a proposal waits for confirm, then the same pick and veto as the 
   assert.equal(r.body.criteria.length, 5);
   assert.ok(Array.isArray(r.body.method.rules));
 });
+
+test('a proposal stops at the brand\'s cap: nothing is called, nothing is saved', async () => {
+  const spend = await import('../lib/spend.js');
+  let called = 0;
+  writer.setWriter(async () => { called++; return { ideas: [] }; });
+  spend.setLimits(1, { cap: 0.001 });   // under the estimate
+  try { await assert.rejects(strategies.propose({}, 1), e => e.name === 'SpendCapError'); }
+  finally {
+    spend.setLimits(1, { cap: null });
+    writer.setWriter(async input => { seen = input; return { summary: 'Three ways.', peso: { owned: 'the shorts', earned: 'the open day', paid: null, why: 'Earned first, owned keeps it.' }, ideas: IDEAS }; });
+  }
+  assert.equal(called, 0);
+  assert.equal(one('SELECT COUNT(*) AS n FROM strategy_proposals WHERE brand_id = 1').n, 0);
+});

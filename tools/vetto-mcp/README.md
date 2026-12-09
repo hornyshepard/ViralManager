@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.35.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.36.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -101,6 +101,8 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_links`, `vetto_make_link` | tracked links `/go/<code>` and their taps |
 | `vetto_outreach`, `vetto_outreach_list`, `vetto_outreach_people` | Stage → Outreach: the people a push writes to (outlet, tier, where each stands) and the key messages coverage is checked against; Vetto sends nothing |
 | `vetto_coverage`, `vetto_coverage_add`, `vetto_coverage_search` | Signal → Coverage: what the press wrote, collected daily from free sources (GDELT, Google News, alert feeds, pasted links), the person's yes/no on unsure items, share of voice against named competitors |
+| `vetto_coverage_score` | Pull-through: which mentions carry the key messages (word for word, in other words, lost), the person's check on each "lost"; scoring is paid (Workers AI, cents): the estimate and the cap check first, `confirm: true` after a yes |
+| `vetto_strategies`, `vetto_strategy_idea` | Test file → Strategies: Vetto's 3-5 ideas for the goals (PESO mix, criteria fixed before scores; `propose: true`, one Claude call, about $0.15, `confirm: true` after a yes), the team's own idea, pick or veto with a reason (a picked PR idea opens an outreach list, a picked activation a batch) |
 | `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
@@ -212,8 +214,9 @@ the findings, the plan and the check of a new version.
 - Each brand has a monthly cap (USD). A key may also have its own monthly cap: what its person spent in the brand
   this month (costs written from the chat, stages Vetto wrote at their ask, paid scans they started). A paid call past
   either answers with an error (HTTP 402) and spends nothing.
-- Only paid things count: `vetto_recommend` (about $0.15, `confirm: true` after a yes, or inside the brand's standing
-  yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), Vetto's thinking in `vetto_talk`
+- Only paid things count: `vetto_recommend` and `vetto_strategies { propose: true }` (about $0.15 each, `confirm: true`
+  after a yes; `vetto_recommend` also inside the brand's standing yes), pull-through scoring in `vetto_coverage_score`
+  (cents on Workers AI, `confirm: true` after the estimate and a yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), Vetto's thinking in `vetto_talk`
   (under a cent a turn, under the content cap, with a cost line and no stop), and what the chat reports with `vetto_cost` or `vetto_piece_cost`. Everything else is free.
 - 120 calls a minute per key; 600 a minute from one address before the key is checked.
 
