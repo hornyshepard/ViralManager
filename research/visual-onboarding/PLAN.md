@@ -1,6 +1,6 @@
 # Visual onboarding: the taste game (plan, 9 Dec 2026)
 
-Idea from VETTO.md §14: "a 2-minute game where the person picks between many references so Vetto learns their taste fast". This is the plan only. Nothing is built until Dumitru answers the decisions at the end.
+Idea from VETTO.md §14: "a 2-minute game where the person picks between many references so Vetto learns their taste fast". **Dumitru accepted all 5 decisions as recommended on 9 Dec 2026** ("Yes, both", passed on by the coordinator). The picker that shows references and takes picks is one piece shared with the visual brief (figma-plugin-brief session), agreed with that session before it is written.
 
 ## What exists today (read before writing this)
 - **Intake** (`engine/lib/onboarding.js`, `lib/intake.js`): at most 8 questions, then "What we understood" (6 lines; the look line says Vetto uses your logo or the platform's own style, never designs one), then "What Vetto would start with" (Brand, Content, Growth). No visual question, on purpose (plan of 24 Nov).
@@ -49,7 +49,7 @@ Idea from VETTO.md §14: "a 2-minute game where the person picks between many re
 - Possible later, only with an estimate and a yes: a round of the brand's own product shot in 2 styles (nano-banana-pro, about 16 pictures; the price is checked and shown before any yes, under the brand's cap). Off unless the person asks.
 
 ## 7. Test cases (`npm test`)
-1. The deck: every axis appears at least 4 times in 12 pairs; no pair differs on more than 2 axes; the same seed gives the same deck.
+1. The deck: 10 fresh pairs + 2 flipped repeats; every axis appears in at least 3 fresh pairs (6 axes × 2 per pair leaves no room for 4 each); each pair differs on exactly 2 axes; the same seed gives the same deck.
 2. Scoring: fixed picks → fixed profile; the two flipped pairs disagreeing → that axis says "not sure yet".
 3. "Neither" without a reason is refused; with one, it reaches the taste log.
 4. The profile → a look-stage body that passes `check()` for `source: "picked"`; status proposed, not approved.
