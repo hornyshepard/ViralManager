@@ -15,6 +15,8 @@ const { createApp } = await import('../server.js');
 const { one } = await import('../lib/db.js');
 const stages = await import('../lib/stages.js');
 const play = await import('../lib/taste-play.js');
+const references = await import('../lib/references.js');
+const { all } = await import('../lib/db.js');
 
 let server, base, cookie;
 before(async () => {
@@ -86,6 +88,19 @@ test('a whole play: start, 12 pairs (one "neither" with its reason), back half-w
   assert.match(page.text, new RegExp(`Visual language v${look.version}`));
   assert.match(page.text, /Play again/);
   assert.equal(costs(), spentBefore);
+  // every pick is a row of the shared reference picks: 11 cards picked, 1 neither with its reason, the grid's 3
+  const seed = play.plays().at(-1).seed;
+  const rows = all('SELECT * FROM reference_picks WHERE set_id = ? ORDER BY id', `taste:${seed}`);
+  assert.equal(rows.length, 15);
+  assert.ok(rows.every(r => r.purpose === 'taste' && r.source === 'drawn' && r.said_in === 'page' && r.card_id.startsWith(`drawn:${seed}:`)));
+  assert.deepEqual(rows.filter(r => r.verdict === 'neither').map(r => r.reason), ['Too loud']);
+  assert.equal(rows.filter(r => r.verdict === 'yes').length, 14);
+  assert.deepEqual(rows.slice(-3).map(r => r.card_id), view.cards.slice(0, 3).map(c => c.id));
+  // the neither's reason is in the taste log; no taste pick is a line of the decision log by itself
+  const tasted = all("SELECT * FROM taste_reasons WHERE kind = 'reference_pick'");
+  assert.equal(tasted.length, 1);
+  assert.equal(tasted[0].reason, 'Too loud');
+  assert.equal(all("SELECT id FROM decision_log WHERE kind = 'reference_pick'").length, 1, 'only the neither, through the taste log');
   // a pick with no game going on is refused
   assert.equal((await post('/core/taste/pick', { n: 1, pick: 'left' })).status, 400);
 });
@@ -96,4 +111,12 @@ test('a new play keeps the older ones', async () => {
   await post('/core/taste/start'); // a second start while one is going on starts nothing new
   assert.equal(play.plays().length, before + 1);
   assert.ok(play.plays().slice(0, -1).every(p => p.done_at));
+});
+
+test('the drawn cards are a source of the shared picker, for the taste game only', async () => {
+  const taste = references.candidates({ purpose: 'taste', sources: ['drawn'] });
+  assert.ok(taste.cards.length >= 2);
+  for (const c of taste.cards) { assert.equal(c.source, 'drawn'); assert.match(c.id, /^drawn:/); assert.match(c.draw.bg, /^#[0-9a-f]{6}$/i); }
+  assert.equal(references.candidates({ purpose: 'brief', sources: ['drawn'] }).cards.length, 0);
+  assert.ok(references.sources().includes('drawn'));
 });

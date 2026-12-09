@@ -65,6 +65,7 @@ export const KINDS = {
   store_text: 'a proposed App Store text',
   hook: 'a hook from the hook matrix',
   brand_stage: 'a stage of the test file (research to content)',
+  reference_pick: 'a reference shown to pick from (the taste game, a brief)',
 };
 const VERB = { no: 'No to', edit: 'Changed', yes: 'Yes to' };
 
