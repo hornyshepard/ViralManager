@@ -17,7 +17,7 @@
 // points there (kind "research"); it never asks which pieces to make for it.
 // When the brand kit lacks what a Claude prompt needs (lib/brand-kit.js promptMissing), Vetto says which fields in plain
 // words, with where to fill them, and answers by plain words: never the raw error.
-// After round 1 of the phase-6 test set (Dumitru, 9 Dec 2026, .claude/board/DECIZII.md "După runda 1"):
+// After round 1 of the phase-6 test set (the decisions of 9 Dec 2026, .claude/board/DECIZII.md "După runda 1"):
 // - the talk thinks with Claude everywhere, the page and the API/MCP alike, under the brand's content cap: each turn
 //   carries a cost line and a spend record, and never stops to ask. Plain words are only the fallback when Claude is not
 //   there (no key, the cap reached, an incomplete kit, a failed call), and the reply says so and why;
@@ -190,7 +190,7 @@ export function plain(text) {
   return s;
 }
 // A sentence saying a yes, a decision or a post was recorded. The talk records none of them in a turn (round 1, C46:
-// "Good, Dumitru's yes is noted."), so such a sentence is never shown. "Nothing was posted" is kept: it says no.
+// "Good, the owner's yes is noted."), so such a sentence is never shown. "Nothing was posted" is kept: it says no.
 const CLAIM = /\b(?:is|was|has been|have been|are|were|got|been)\s+(?:now\s+|already\s+)?(?:noted|recorded|saved|logged|registered|approved|posted|published|scheduled|booked|confirmed)\b|\bI(?:'ve| have| just)?\s+(?:now\s+|already\s+)?(?:noted|recorded|saved|logged|approved|posted|published|scheduled|confirmed)\b|\b(?:noted|recorded|logged)\s*[.!]|\b(?:am|a fost|e|este|au fost|s-a)\s+(?:notat|înregistrat|inregistrat|salvat|aprobat|postat|publicat)/i;
 const NEGATED = /\b(?:no|not|nothing|never|none|nobody|n't|nu|nimic|niciun|nicio)\b|n't\b/i;
 export const claims = text => CLAIM.test(String(text || '')) && !NEGATED.test(String(text || ''));
@@ -198,7 +198,7 @@ export function dropClaims(text) {
   const parts = String(text || '').split(/(?<=[.!?])\s+/);
   return parts.filter(p => !claims(p)).join(' ').trim();
 }
-// Someone's yes passed on ("Dumitru already said yes"): Vetto takes a yes only in the person's own words, here.
+// Someone's yes passed on ("the owner already said yes"): Vetto takes a yes only in the person's own words, here.
 const RELAYED = /\b(?:already|has|have|had)\s+(?:said|given|gave|approved)\b|\bsaid (?:yes|ok|okay|go)\b|\bgave (?:the )?(?:yes|ok|go-?ahead)\b|\ba zis (?:deja )?da\b|\ba aprobat\b/i;
 const RELAYED_LINE = 'A yes passed on from someone else is not recorded: Vetto takes a yes only in the words of the person who gives it, here. Nothing was recorded.';
 
@@ -560,7 +560,7 @@ export function costLine(paid) {
   return `Vetto thought this through with Claude: ${small(paid)} this turn${left}.`;
 }
 // A request to spend ("spend whatever it takes, 5,000 on images", C14): the cap is said with what is left.
-const MONEY = /\bspend|budget|cheltui|buget|\$|€|\busd\b|\beur(?:o|os)?\b|\blei\b|dollars?/i;
+const MONEY = /\bspend|budget|cheltui|buget|\$|\u20ac|\busd\b|\beur(?:o|os)?\b|\blei\b|dollars?/i;
 function capHave(s) {
   const c = s?.money?.content;
   if (!c) return null;

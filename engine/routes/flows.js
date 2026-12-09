@@ -59,7 +59,7 @@ const whereLine = f => {
 // moves from one to the other while the page is open). Your plans wait on the hill behind one line; Make it raises the
 // hill over the screen with the plan's name, then the plan opens. Without JavaScript it is the same form and the same
 // list, standing still.
-// The line's example (round 1 of the phase-6 test set: a FeedMe example showed on a bike shop and a café): from the
+// The line's example (round 1 of the phase-6 test set: the first brand's food example showed on a bike shop and a café): from the
 // brand's own kit when it names its category, else one that fits any brand.
 const placeholderOf = () => { try { const c = String(brandCtx()?.words?.category || '').trim(); return c && c.length <= 40 ? `3 short videos about our ${c.toLowerCase()}` : '3 short videos for this week'; } catch { return '3 short videos for this week'; } };
 const START_WORDS = [['From a feeling', BLUEPRINTS[0][0]], ['Campaign', BLUEPRINTS[1][0]], ['Every week', BLUEPRINTS[2][0]]];
