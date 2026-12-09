@@ -317,7 +317,7 @@ apiRouter.get('/api/v1/strategies', (req, res) => ok(res, { ...strategies.overvi
 apiRouter.post('/api/v1/strategies/propose', wrap(async (req, res) => {
   const b = req.body || {};
   keys.guard(req.member.membership_id, strategies.PROPOSE_USD);
-  if (b.confirm !== true) return ok(res, { needs_yes: true, estimate_usd: strategies.PROPOSE_USD,
+  if (b.confirm !== true) return ok(res, { needs_yes: true, estimate_usd: strategies.PROPOSE_USD, spend_check: stages.canSpend(strategies.PROPOSE_USD),
     says: `Vetto's strategy ideas are one Claude call, about $${strategies.PROPOSE_USD.toFixed(2)}, counted under the brand's cap. Ask the person; on their yes, call again with confirm: true.` });
   decisions.record({ about: 'spend', kind: 'strategy_propose', subject: { type: 'strategy_proposal', id: 'next' }, verdict: 'yes',
     what: `Vetto's strategy ideas, about $${strategies.PROPOSE_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
@@ -334,8 +334,16 @@ apiRouter.post('/api/v1/coverage', wrap((req, res) => ok(res, { item: coverage.a
 apiRouter.post('/api/v1/coverage/settings', wrap((req, res) => ok(res, { settings: coverage.saveSettings(req.body || {}) })));
 apiRouter.post('/api/v1/coverage/collect', wrap(async (req, res) => ok(res, { collected: await coverage.collect(), ...coverage.list({ limit: 50 }) })));
 apiRouter.post('/api/v1/coverage/items/:id', wrap((req, res) => ok(res, { item: coverage.check(req.params.id, req.body || {}) })));
-apiRouter.get('/api/v1/coverage/score', (req, res) => ok(res, coverageScore.summary()));
-apiRouter.post('/api/v1/coverage/score', wrap((req, res) => ok(res, { run: coverageScore.start({ confirm: req.body?.confirm, userId: req.member.user_id }) })));
+// with the cap check on the estimate (the same as vetto_spend_check), so the chat shows both before it asks for the yes
+apiRouter.get('/api/v1/coverage/score', (req, res) => {
+  const sc = coverageScore.summary();
+  ok(res, { ...sc, ...(sc.estimate?.pairs ? { spend_check: stages.canSpend(sc.estimate.usd) } : {}) });
+});
+apiRouter.post('/api/v1/coverage/score', wrap((req, res) => {
+  const est = coverageScore.estimate();
+  if (est.pairs) keys.guard(req.member.membership_id, est.usd);   // the key's own cap, as for the other paid calls
+  ok(res, { run: coverageScore.start({ confirm: req.body?.confirm, userId: req.member.user_id }) });
+}));
 apiRouter.post('/api/v1/coverage/scores/:id', wrap((req, res) => ok(res, { score: coverageScore.check(req.params.id, req.body || {}, req.member.user_id) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
