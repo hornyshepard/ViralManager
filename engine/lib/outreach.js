@@ -31,7 +31,7 @@ const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, ma
 const parse = (v, d) => { try { return JSON.parse(v); } catch { return d; } };
 
 // The key messages: 1 to 4 concrete claims, the first is the main one. A message is a sentence a journalist could
-// repeat ("Opens 7 March in Lisbon, orders by the table"), not one word ("innovation"): at least three words.
+// repeat ("Opens 7 March in Lisbon, free for the first month"), not one word ("innovation"): at least three words.
 export function cleanMessages(list) {
   const arr = (Array.isArray(list) ? list : String(list ?? '').split('\n')).map(m => text(typeof m === 'object' ? m?.text : m, 200)).filter(Boolean);
   if (!arr.length) fail('messages: at least one key message, the main one first, written before anyone is written to.');
@@ -89,7 +89,7 @@ function checkGoal(goal, brandId) {
 // A new list: { name, messages, goal?, link_code? }.
 export function create({ name, messages, goal, link_code } = {}, userId = null, brandId = B()) {
   const n = text(name, 80);
-  if (!n) fail('name: what this push is, e.g. "Opening week, Lisbon food press".');
+  if (!n) fail('name: what this push is, e.g. "Launch week, Lisbon tech press".');
   const msgs = cleanMessages(messages);
   const id = Number(run('INSERT INTO outreach_lists (brand_id, name, goal_id, link_code, messages, created_by) VALUES (?, ?, ?, ?, ?, ?)',
     brandId, n, checkGoal(goal, brandId), checkCode(link_code, brandId), JSON.stringify(msgs), userId).lastInsertRowid);

@@ -55,8 +55,8 @@ function listCard(l, codes) {
         <td>${p.tier}</td><td>${stateForm(p)}</td><td>${p.written_on || '–'}</td></tr>`)}
     </tbody></table></div>` : html`<p class="small muted">Nobody on the list yet.</p>`}
     <form method="post" action="/outreach/${l.id}/people" class="grid-form">
-      <label>Name <input name="name" maxlength="80" required placeholder="e.g. the food editor"></label>
-      <label>Outlet <input name="outlet" maxlength="80" placeholder="e.g. Time Out Lisboa"></label>
+      <label>Name <input name="name" maxlength="80" required placeholder="e.g. the tech editor"></label>
+      <label>Outlet <input name="outlet" maxlength="80" placeholder="e.g. a trade magazine"></label>
       <label>Tier <select name="tier">${Object.entries(outreach.TIERS).map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></label>
       <label>How to reach them <input name="contact" maxlength="120" placeholder="optional"></label>
       <div class="form-actions"><button class="primary">Add to the list</button></div>
@@ -74,13 +74,13 @@ outreachRouter.get('/outreach', requireUser, (req, res) => {
     ${lists.map(l => listCard(l, codes))}
     <section class="card" id="new"><h2>A new list</h2>
       <form method="post" action="/outreach" class="grid-form">
-        <label>Name <input name="name" maxlength="80" required placeholder="e.g. Opening week, food press"></label>
+        <label>Name <input name="name" maxlength="80" required placeholder="e.g. Launch week, tech press"></label>
         <label>Tracked link in the pitch <select name="link_code"><option value="">none</option>${codes.map(code => html`<option value="${code}">${code}</option>`)}</select></label>
         <label class="span2">Key messages, one per line, the main one first (at most ${outreach.MAX_MESSAGES})
-          <textarea name="messages" rows="4" required placeholder="Opens 7 March in Lisbon, orders by the table&#10;Every dish under 12 euros"></textarea></label>
+          <textarea name="messages" rows="4" required placeholder="Opens 7 March in Lisbon, free for the first month&#10;Every plan under 12 euros"></textarea></label>
         <div class="form-actions"><button class="primary">Make the list</button></div>
       </form>
-      <p class="small muted">A key message is a claim a journalist could repeat, not one word: "every dish under 12 euros", not "affordable".</p>
+      <p class="small muted">A key message is a claim a journalist could repeat, not one word: "every plan under 12 euros", not "affordable".</p>
     </section>`));
 });
 
