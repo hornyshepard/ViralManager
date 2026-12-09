@@ -112,7 +112,7 @@ boardRouter.get('/batches', requireUser, (req, res) => {
   if (acc && String(req.query.acc || '') === String(acc.id)) board.setPick(req.user.id, { tab: String(acc.id) });
   res.send(page(req, 'Batches', html`${flash(req)}${boardAssets()}
     ${pageHead({ title: 'Batches',
-      lead: 'Every video is a card. Drag it to the next stage, or onto a day of the Calendar, which also shows when each batch is filmed. Open a card and it shows only what its stage needs.' })}
+      lead: 'Every piece is a card.' })}
     ${accs.length ? html`<div id="vb-board" data-acc="${acc.id}" data-view="${req.query.view === 'week' ? 'week' : 'board'}"><p class="meta">Loading the board…</p>
       <noscript><p>The board needs JavaScript. Turn it on in the browser and reload the page.</p></noscript></div>`
     : html`<div class="empty"><p><b>No account yet.</b></p>

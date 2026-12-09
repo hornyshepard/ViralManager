@@ -62,7 +62,7 @@ test('the text, read: the source leaves it for "From:", the persons become cards
     { label: 'Pain', value: 'spends several minutes finding something new and interesting' }, { label: 'Helps', value: 'the swipe way of choosing what to eat' }]);
   assert.deepEqual(view.people(`${ICP}\nAll three live in the Netherlands.`).rest, ['All three live in the Netherlands.'], 'a line that is not a person stays as text');
   assert.equal(view.people('Short, lowercase.'), null);
-  for (const [no, tag] of [['"The easiest way to order food online." (Any delivery app could post it: no dish, no swipe, no name play.)', 'any food app'],
+  for (const [no, tag] of [['"The easiest way to order food online." (Any delivery app could post it: no dish, no swipe, no name play.)', 'any brand in the category'],
     ['"When your friend orders a salad again 🙄" (It laughs at a person\'s choice, and any food account could post it.)', 'Laughs at a person'],
     ['"Perfect for students on a budget!" (Any app could post it. It has no FeedMe code and narrows the audience to students.)', 'Narrows the audience'],
     ['Boosting every post a little. (Spreads money over pieces nobody has tested.)', 'Untested spend'],
@@ -104,7 +104,7 @@ test('the page: one group on screen, entries as text with Edit, persons as cards
   assert.match(v, /<summary><span class="o">Read all · 54 words<\/span>/);
   assert.match(v, /<div class="bb-note">From: Brand deck, Funnel Matrix deck\. Since/);
   assert.match(v, /<span class="k">Yes<\/span><span class="clip" tabindex="0">babe wth is michelin \/ just feed me plz, thanks<\/span><\/p>/);
-  assert.match(v, /<span class="k">No<\/span><span class="clip" tabindex="0">&quot;The easiest way to order food online\.&quot;<\/span><span class="pill">any food app<span class="sr-only">: Any delivery app could post it: no dish, no swipe, no name play\.<\/span><\/span>/,
+  assert.match(v, /<span class="k">No<\/span><span class="clip" tabindex="0">&quot;The easiest way to order food online\.&quot;<\/span><span class="pill">any brand in the category<span class="sr-only">: Any delivery app could post it: no dish, no swipe, no name play\.<\/span><\/span>/,
     'the reason as a label, the whole reason for a screen reader');
   assert.deepEqual({ ...one('SELECT * FROM brand_rules WHERE id = ?', voice.id) }, before, 'reading changes nothing');
 });

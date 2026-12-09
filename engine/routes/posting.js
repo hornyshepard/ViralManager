@@ -686,10 +686,10 @@ posting.post('/to-post/posts/:postId/remove', requireUser, (req, res) => {
 // The accounts the pieces are posted on (lib/social-accounts.js): a name, a platform and an @handle, posted by hand or
 // linked to a TikTok connection from the TikTok page. Names can change at any time: the 3 new ones are provisional.
 const accountFields = (a = {}) => html`
-  <label>Name <input name="name" required maxlength="40" value="${a.name || ''}" placeholder="Hongry Royalty"></label>
+  <label>Name <input name="name" required maxlength="40" value="${a.name || ''}" placeholder="e.g. Main account"></label>
   <label>Handle <input name="handle" maxlength="31" value="${a.handle ? `@${a.handle}` : ''}" placeholder="@ (from the first post's link)"></label>
   <label>Posts a day <input name="daily_target" inputmode="numeric" maxlength="2" value="${a.daily_target ?? ''}" placeholder="e.g. 2"></label>
-  <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. hongry"></label>
+  <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. main"></label>
   <label class="check span2"><input type="hidden" name="provisional" value="0"><input type="checkbox" name="provisional" value="1" ${a.provisional ? raw('checked') : ''}> The name is provisional: not chosen yet</label>`;
 
 // The account files in the repository (creative/accounts/, lib/stats-import.js), for the brand its accounts.json names:
@@ -740,7 +740,7 @@ posting.get('/to-post/accounts', requireUser, async (req, res) => {
               <form method="post" action="/to-post/accounts/${a.id}" class="grid-form">${accountFields(a)}${a.platform === 'tiktok' ? apiSelect(a) : ''}
                 <div class="form-actions span2"><button class="primary">Save</button></div></form></details>
             <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`; })}
-      </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts of the test below (FMPT2, Fred Mey (PS2), Frank May (Real), Hongry Royalty), or run <code>node scripts/add-test-accounts.js --dry-run</code>.</p></div>`}
+      </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts you post on.</p></div>`}
     </section>
     ${files}
     <section class="card" id="add"><h2>Add an account</h2>

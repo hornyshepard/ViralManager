@@ -2,7 +2,7 @@
 // case-sensitive substring, except NL and EUR, which match only as whole words. Used by the Test Brand check here and by
 // the later tasks that scan a built prompt for a leaked FeedMe word.
 export const FORBIDDEN = ['FeedMe', 'feedme', 'Feed Me', 'feedmeplzthanks', 'Amsterdam', 'Netherlands', 'NL', 'student', '€', 'EUR', 'BLOB',
-  'Fred May', 'Frank Mey', 'Dumitru', 'Alina', 'Stop scrolling. Just eat.'];
+  'Fred May', 'Frank Mey', 'Dumitru', 'Alina', 'Stop scrolling. Just eat.', 'FMPT2', 'Hongry', 'hongry'];
 const WHOLE = new Set(['NL', 'EUR']);
 
 export function findForbidden(text) {

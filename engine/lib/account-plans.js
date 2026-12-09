@@ -28,7 +28,7 @@ export const LENGTHS = [8, 15, 30, 60];
 // What each of the four accounts of the October test starts from (PLAN-CONTURI, 8 Oct). Picked once per account;
 // every value can be changed on the card, and on any piece.
 export const STARTERS = {
-  brand: { label: 'The brand (FMPT2)', branding: 'light', look: null, seconds: 15, per_day: 1 },
+  brand: { label: 'The brand', branding: 'light', look: null, seconds: 15, per_day: 1 },
   twin: { label: 'A twin: the same footage, edited again', branding: 'human', look: DEFAULT_LOOK, seconds: 30, per_day: 2 },
   meme: { label: 'Meme: made by Vetto, no person on camera', branding: 'human', look: DEFAULT_LOOK, seconds: 8, per_day: 3 },
   person: { label: 'A person on camera (UGC)', branding: 'human', look: DEFAULT_LOOK, seconds: 60, per_day: 2 },

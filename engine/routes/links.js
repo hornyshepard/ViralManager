@@ -102,7 +102,7 @@ linksRouter.get('/links', requireUser, linksOn, (req, res) => {
     </section>
     <section class="card" id="new"><h2>A new link</h2>
       <form method="post" action="/links" class="grid-form">
-        <label>Code <input name="code" required maxlength="30" pattern="[a-z0-9_]{1,30}" placeholder="tt_fmpt2_p3v1"></label>
+        <label>Code <input name="code" required maxlength="30" pattern="[a-z0-9_]{1,30}" placeholder="tt_main_p3v1"></label>
         <label>Kind <select name="kind">${Object.entries(links.KINDS).map(([k, l]) => html`<option value="${k}" ${k === 'ad' ? raw('selected') : ''}>${l}</option>`)}</select></label>
         <label>Account <select name="account_id"><option value="">–</option>${accounts.map(a => html`<option value="${a.id}">${a.name}</option>`)}</select></label>
         <label>Name <input name="label" maxlength="80" placeholder="e.g. P3 V1, Chief Food Decider"></label>
