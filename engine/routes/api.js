@@ -16,6 +16,9 @@
 //   POST /api/v1/coverage/settings        { on?, terms?, competitors?, feeds? }: what is searched
 //   POST /api/v1/coverage/collect         collect now (free: GDELT, Google News, the alert feeds)
 //   POST /api/v1/coverage/items/:id       { keep: yes|no, note? }: the person's check
+//   GET  /api/v1/coverage/score           pull-through: the estimate, the last run, per message, the "lost" to check
+//   POST /api/v1/coverage/score           { confirm: true }: run it, paid (Workers AI), after the person's yes on the estimate
+//   POST /api/v1/coverage/scores/:id      { found: yes|no }: the person's check on a verdict
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -137,6 +140,7 @@ import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as outreach from '../lib/outreach.js';
 import * as coverage from '../lib/coverage.js';
+import * as coverageScore from '../lib/coverage-score.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
@@ -302,11 +306,14 @@ apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
 }));
 apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
 // Coverage (lib/coverage.js): what the press wrote, the person's checks, the share of voice.
-apiRouter.get('/api/v1/coverage', (req, res) => ok(res, coverage.list({ show: String(req.query.show || 'all'), limit: req.query.limit })));
+apiRouter.get('/api/v1/coverage', (req, res) => ok(res, { ...coverage.list({ show: String(req.query.show || 'all'), limit: req.query.limit }), pull_through: coverageScore.pullThrough() }));
 apiRouter.post('/api/v1/coverage', wrap((req, res) => ok(res, { item: coverage.add(req.body || {}, req.member.user_id) })));
 apiRouter.post('/api/v1/coverage/settings', wrap((req, res) => ok(res, { settings: coverage.saveSettings(req.body || {}) })));
 apiRouter.post('/api/v1/coverage/collect', wrap(async (req, res) => ok(res, { collected: await coverage.collect(), ...coverage.list({ limit: 50 }) })));
 apiRouter.post('/api/v1/coverage/items/:id', wrap((req, res) => ok(res, { item: coverage.check(req.params.id, req.body || {}) })));
+apiRouter.get('/api/v1/coverage/score', (req, res) => ok(res, coverageScore.summary()));
+apiRouter.post('/api/v1/coverage/score', wrap((req, res) => ok(res, { run: coverageScore.start({ confirm: req.body?.confirm, userId: req.member.user_id }) })));
+apiRouter.post('/api/v1/coverage/scores/:id', wrap((req, res) => ok(res, { score: coverageScore.check(req.params.id, req.body || {}, req.member.user_id) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
 apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));

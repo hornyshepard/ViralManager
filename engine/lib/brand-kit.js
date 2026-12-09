@@ -118,7 +118,7 @@ export const SCHEMA = {
     // means "not set": readers refuse with a sentence naming the kit field.
     target: { ...obj({
       // the same keys as lib/goal-metrics.js METRICS (test/goal-metrics.test.js)
-      metric: { type: 'enum', values: ['downloads', 'signups', 'store_visits', 'vouchers', 'followers', 'link_taps', 'views', 'custom'] },
+      metric: { type: 'enum', values: ['downloads', 'signups', 'store_visits', 'vouchers', 'followers', 'link_taps', 'views', 'mentions', 'pull_through', 'custom'] },
       label: short('What the target counts, on the cards', 'Signal downloads'),
       room: short('What the target counts, in the room', 'Signal app downloads'),
       unit: short('The unit after the number', 'downloads'),

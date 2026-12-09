@@ -70,6 +70,8 @@ export const BRAND_TABLES = [
   'outreach_people',
   'coverage_items',  // lib/coverage.js: Signal → Coverage, what the press wrote, collected daily from free sources
   'coverage_counts', // share of voice: each name's 7-day count per collect day
+  'coverage_score_runs', // lib/coverage-score.js: pull-through runs, paid (Workers AI), counted under the brand's cap
+  'coverage_scores',  // each mention × key message: verbatim, paraphrase or lost, with the quote and the person's check
   'demo_videos',
   'footage',
   'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)
