@@ -24,6 +24,7 @@ import * as posted from './posted.js';
 import { detect } from './platforms.js';
 import * as records from './post-records.js';
 import { MARKS } from './checkpoints.js';
+import * as briefs from './briefs.js';
 
 for (const c of ['uid', 'kind', 'made_in', 'made_with', 'files', 'state', 'state_at']) addColumn('board_units', c, 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS board_units_uid ON board_units (uid)');
@@ -125,6 +126,7 @@ function out(row, { history = false } = {}) {
     post: board.isPostLink(row.final_link) ? row.final_link : posts.find(x => x.url)?.url || null, posts,
     files: Array.isArray(files) ? files : [], cost_usd: round(c.usd), costs: c.n,
     proposal: proposalOut(row.proposal),
+    brief: briefs.pieceLine({ id: row.uid, kind: row.kind }),
   };
   if (history) {
     piece.history = stateHistory(row.uid);
@@ -285,6 +287,9 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
   const state = proposed ? 'generated' : asked;
   const files = cleanFiles(body.files, userId);
   const where = SAID_IN.includes(said_in) ? said_in : 'api';
+  if (kind === 'page' && rank(state) >= rank(briefs.GATE_FROM)) throw bad(briefs.CANNOT_PAGE, 422);
+  // a design piece is made only after its brief is approved (lib/briefs.js); one made by hand may skip it, with a reason
+  const skip = briefs.gate({ kind, madeIn, to: state, rankOf: rank, skipReason: body.skip_brief, said_in: where, userId, request });
   const uid = tx(() => {
     let b;
     if (body.batch !== undefined && body.batch !== null && body.batch !== '') {
@@ -317,6 +322,7 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
     run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', b.id, B());
     record(id, board.pieceCode(b, n), { from: null, to: state, words: proposed ? null : words, reason, said_in: where, said_by: saidBy, request }, userId);
     if (proposed) proposeLog(id, board.pieceCode(b, n), words, where, request, userId);
+    briefs.recordSkip(id, skip && { ...skip, code: board.pieceCode(b, n) });
     return id;
   });
   return proposed ? { ...get(uid), proposed: true } : get(uid);
@@ -332,7 +338,7 @@ function proposeLog(uid, code, words, said_in, request, userId) {
 export const PROPOSED_NOTE = 'Only a person approves a piece. It stays as it is, with your proposal shown, until a person says yes in their own words: on Studio → Batches, or in the chat (send their words, quoted, with said_by "person").';
 
 // Moves a piece to a state. A post link (post) with posted puts the post on the unit; the board then counts it in Numbers.
-export async function move(uid, { state, words, reason, post, account, said_in = 'api', said_by = null, request = null } = {}, userId = null, { follow } = {}) {
+export async function move(uid, { state, words, reason, post, account, said_in = 'api', said_by = null, request = null, skip_brief = '' } = {}, userId = null, { follow } = {}) {
   ensureUids();
   const r = row(uid);
   if (!r) throw bad(`No piece ${str(uid, 40)} in this brand.`, 404);
@@ -341,6 +347,8 @@ export async function move(uid, { state, words, reason, post, account, said_in =
   const where = SAID_IN.includes(said_in) ? said_in : 'api';
   const saidBy = saidByOf(said_by);
   checkMove(r.state, to, { words: w, reason: why });
+  if (r.kind === 'page' && rank(to) >= rank(briefs.GATE_FROM) && rank(r.state) < rank(briefs.GATE_FROM)) throw bad(briefs.CANNOT_PAGE, 422);
+  const skip = briefs.gate({ uid: r.uid, kind: r.kind, madeIn: r.made_in, from: r.state, to, rankOf: rank, skipReason: skip_brief, said_in: where, userId, request, code: codeOf(r) });
   // only a person approves: an agent's approved is a proposal, and the piece stays where it is
   if (to === 'approved' && !byPerson(where, saidBy)) {
     if (rank(r.state) >= rank('approved')) throw bad(`Piece ${codeOf(r)} is already ${stateLabel(r.state)}. Nothing was changed.`, 409);
@@ -369,6 +377,7 @@ export async function move(uid, { state, words, reason, post, account, said_in =
     run(`UPDATE board_units SET ${cols}, state_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE uid = ? AND brand_id = ?`,
       ...Object.values(up), r.uid, B());
     record(r.uid, code, { from: r.state, to, words: w, reason: why, said_in: where, said_by: saidBy, request, post: link || null }, userId);
+    briefs.recordSkip(r.uid, skip);
   });
   // the board's own path into Numbers (lib/board.js toNumbers): once per link, a post already in Vetto is tied, not added
   let counted = null;

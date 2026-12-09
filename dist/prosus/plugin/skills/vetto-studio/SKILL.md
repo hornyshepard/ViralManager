@@ -25,7 +25,9 @@ on the job and on every file name.
 | **D · A page: off** | a landing page or a site. **Vetto makes no web pages yet** (decided 9 Dec 2026): say so plainly and offer the statics or a carousel for it (`brand-design`) | `references/page.md` (kept, not used) | none |
 
 Mixed requests take one route per part (a video whose first frame is a picture: A, then B). Statics, carousels and
-anything that ends in Figma go to `brand-design`. When it is unclear why the reference was chosen (its sound,
+anything that ends in Figma go to `brand-design`. A static or a carousel is sent to generation only after its brief
+is approved (since 9 Dec 2026): fill it with `vetto_piece_brief`, one question at a time, and wait for the person's
+yes; until then Vetto refuses the move and the piece stays where it is. When it is unclear why the reference was chosen (its sound,
 picture, trend, words), ask: "Why this one? It would help me do 1, 2, 3."
 
 ## 2. The tools the routes call

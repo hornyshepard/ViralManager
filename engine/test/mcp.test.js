@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 64);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools
+    assert.equal(names.length, 66);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -255,6 +255,17 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const acct = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'MCP pieces', 'tiktok', 'mcppieces')`).lastInsertRowid);
     const np = await t('vetto_new_piece', { kind: 'carousel', made_in: 'claude', made_with: 'brand-design', subject: 'Pizza night', account: String(acct), script: 'Slide 1: two pizzas', skill: 'vetto-studio' });
     assert.deepEqual([np.piece.code, np.piece.state], ['Pizza night #1', 'script_written'], 'a piece is named after its batch');
+    // a carousel is made only after its brief is approved (research/figma-plugin/PLAN.md §2)
+    await assert.rejects(s.tool('vetto_piece_state', { id: np.piece.id, state: 'generated' }), /brief is approved/);
+    const br = await t('vetto_piece_brief', { id: np.piece.id });
+    assert.equal(br.brief.next.key, 'purpose');
+    const filled = await t('vetto_piece_brief', { id: np.piece.id, fields: { purpose: 'Pizza night is Friday', funnel: 'TOFU', audience: 'Students', action: 'Order Friday', link: 'none', facts: 'none',
+      branded: true, look: 'The brand book', marks: { logo: true, face: false, mascot: false, character: false }, references: [{ ref: 'a' }, { ref: 'b' }, { ref: 'c' }],
+      format: '1080x1350', slides: 3, blocks: ['headline', 'picture'], copy: 'Slide 1: two pizzas', language: 'English', made_where: 'figma-claude' } });
+    assert.equal(filled.brief.state, 'written');
+    assert.equal((await t('vetto_piece_brief', { id: np.piece.id, approve: true, words: 'Yes, go', said_by: 'person' })).brief.state, 'approved');
+    const av = await t('vetto_brief', { new: 'avatar', fields: { who: 'A pizza chef' } });
+    assert.equal((await t('vetto_brief', { id: av.brief.id })).brief.fields.who, 'A pizza chef');
     assert.equal((await t('vetto_piece_state', { id: np.piece.id, state: 'generated' })).piece.state_label, 'generated');
     // only a person approves: the agent's own approve is a proposal, the piece stays generated
     const pr = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'The checker passed it' });

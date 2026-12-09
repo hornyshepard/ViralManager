@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.30.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.31.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -108,6 +108,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_batches` | the brand's batches with their name, level and the goal each is for; `id` and `goal` move a batch to another goal (free) |
 | `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
+| `vetto_piece_brief`, `vetto_brief` | the brief of a static or carousel before it is made, and of a brand's AI avatar: what is missing, the next question, the person's yes (see "Briefs") |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
 | `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as the goal's page (its own name, such as Downloads or Orders a week) |
 
@@ -122,7 +123,9 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 | `vetto_batches` | `GET /api/v1/batches` (`?goal`, `?limit`); `POST /api/v1/batches/:id` | `goal` (with `id`) | `batches`, or `batch` |
 | `vetto_pieces` | `GET /api/v1/pieces` (`?batch`, `?state`, `?made_in`, `?goal`, `?limit`); `GET /api/v1/pieces/:id` | | `pieces` (or `piece` with `history` and `cost_rows`), `states` |
 | `vetto_new_piece` | `POST /api/v1/pieces` | `kind`, `made_in`, `made_with?`, `batch?` or `subject` (+ `account?`, `level?`, `batch_code?`, `goal?`), `script?`, `reference?`, `files?`, `state?`, `words?`, `said_by?` | `piece` (`proposed: true` when an approval was only proposed) |
-| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `said_by?`, `post?`, `account?` | `piece`, and `numbers` when a post link was given; `proposed: true` and `note` when an approval was only proposed (only a person approves: `said_by: "person"` with their quoted words) |
+| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `said_by?`, `post?`, `account?`, `skip_brief?` | `piece`, and `numbers` when a post link was given; `proposed: true` and `note` when an approval was only proposed (only a person approves: `said_by: "person"` with their quoted words) |
+| `vetto_piece_brief` | `GET` / `POST /api/v1/pieces/:id/brief` | `fields?`, `approve?`, `words?`, `said_by?` | `brief`: `state`, `fields`, `from`, `missing`, `next` (one question, its options), `approved` |
+| `vetto_brief` | `POST /api/v1/briefs` (`target: "avatar"`); `GET` / `POST /api/v1/briefs/:id` | `new: "avatar"` or `id`, `fields?`, `approve?`, `words?`, `said_by?` | `brief` |
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
 | `vetto_piece_post` | `POST /api/v1/pieces/:id/post` | `platform`, `account`, `url` (or `post_id`), `posted_at?`, `job_id?`, `source?` | `piece`, `post`, `moved`, `measurement`, and `numbers` for a TikTok/Instagram post (`already: true` when the job or link was recorded before) |
@@ -140,6 +143,14 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
   (reference found), `sent_to_generation` (sent to generation), `generated`, `approved`, `posted`, `boosted`,
   `measured_24h`, `measured_48h`, `measured_7d` (measured at 24 h, 48 h, 7 days). A new piece starts as script written
   when it has a script, reference found when it has only a reference, or in the state it is sent with.
+- **The brief** (research/figma-plugin/PLAN.md §2). A static or a carousel goes to *sent to generation* or later only
+  with its brief approved; otherwise the move answers 409 with what is missing. Its fields: purpose, funnel, audience,
+  action, link, facts, branded, look, marks (logo, face, mascot, character: each yes or no), references (at least 3 the
+  person picked, or `{ none: "why" }`), format, slides (a carousel), blocks, copy, language, made_where; avoid and
+  options are optional. Vetto fills what it knows (`from`) and asks the rest one at a time (`next`). Only a person
+  approves it, with their words; a change after the yes needs a new one. A piece made by hand and saved afterwards may
+  pass `skip_brief` (its reason; a default one otherwise), kept in the decision log. A page has no brief: Vetto makes
+  no web pages yet (422).
 - **The decision log.** Every change of state is kept with who, when, from and to, where it was said (chat or api) and
   the words. `approved` is the person's yes: it needs `words`, what they said, quoted. A step back (approved → generated)
   is a no: it needs `reason`, in their words. Nothing is ever deleted.
