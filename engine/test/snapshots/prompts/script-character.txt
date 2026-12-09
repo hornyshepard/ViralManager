@@ -219,6 +219,6 @@ caption (the post caption, under 150 characters plus at most 3 hashtags), cta (t
   ],
   "prompt": "[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.",
   "caption": "Five people. #FeedMe",
-  "cta": "Stop scrolling. Just eat.",
+  "cta": "[demo] the end line.",
   "kb_refs": []
 }

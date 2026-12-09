@@ -292,7 +292,7 @@ function demoDeep(n, item, a, original, { from = 0, request = '', route: given =
       idea: `[demo] The original's mechanism on "${item.territory || 'Other'}", built on the swipe.`,
       anchor: ['[demo] the swipe', '[demo] Surprise me', '[demo] the name play', '[demo] group ordering'][i % 4], anchor_words: '[demo] swipe',
       funnel: request && /\bbofu\b/i.test(request) ? 'BOFU' : ADAPT.funnel[i % 3], use: ['organic', 'both', 'ad'][i % 3], format, route, beats,
-      hook: `[demo] hook ${i + 1}: the group chat says anything`, caption: '[demo] the thumb decides. #feedme', cta: 'just eat.',
+      hook: `[demo] hook ${i + 1}: the group chat says anything`, caption: `[demo] the thumb decides. #${brandCtx().core.name.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()}`, cta: '[demo] the end line.',
       pacing: { duration_s: d, cuts: Math.max(1, Math.round((original?.cuts ?? 3) * k)), words_per_second: original?.words_per_second ?? 0 },
       sound: original?.song && !original.own_sound ? { kind: 'tiktok', name: original.song, note: '[demo] Add it in TikTok when posting; cut on its beats.' }
         : { kind: 'ambience', name: '[demo] a quiet kitchen at night', note: '[demo] The original\'s sound is its creator\'s own audio.' },
