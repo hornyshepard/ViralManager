@@ -33,7 +33,7 @@ Return a JSON object with keys:
 shared (array of {pattern, accounts}: what several of them do),
 divergences (array of {topic, positions: array of {account, stance}}: where they deliberately differ),
 unique (array of {account, move}: what only one of them does),
-take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the strongest moves for FeedMe, remade, never copied).
+take (array of 2-4 {move, from (array of account keys), why_for_brand}: the strongest moves for FeedMe, remade, never copied).
 === result ===
 {
   "shared": [
@@ -67,7 +67,7 @@ take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the str
       "from": [
         "tiktok:snackly"
       ],
-      "why_for_feedme": "the chat"
+      "why_for_brand": "the chat"
     }
   ]
 }
@@ -113,7 +113,7 @@ take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the str
       "from": [
         "tiktok:snackly"
       ],
-      "why_for_feedme": "[demo] –"
+      "why_for_brand": "[demo] –"
     }
   ]
 }

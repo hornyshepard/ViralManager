@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { one, all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
+import { brandVersionOf, whyForBrandOf } from '../lib/legacy-names.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as anatomy from '../lib/anatomy.js';
@@ -95,7 +96,7 @@ brandsRouter.get('/radar/brands/compare/:id', requireUser, (req, res) => {
       <section class="card"><h2>What they share</h2><ul>${r.shared.map(s => html`<li>${s.pattern} <span class="small muted">· ${s.accounts.map(name)}</span></li>`)}</ul></section>
       <section class="card"><h2>Where they split</h2>${r.divergences.map(d => html`<h3>${d.topic}</h3><ul>${d.positions.map(p => html`<li>${name(p.account)}: ${p.stance}</li>`)}</ul>`)}</section>
       <section class="card"><h2>Only one of them does it</h2><ul>${r.unique.map(u => html`<li>${name(u.account)}: ${u.move}</li>`)}</ul></section>
-      <section class="card"><h2>What ${me} takes</h2><ul>${r.take.map(t => html`<li><b>${t.move}</b> <span class="small muted">from ${t.from.map(name)}</span><br>${t.why_for_feedme}</li>`)}</ul>
+      <section class="card"><h2>What ${me} takes</h2><ul>${r.take.map(t => html`<li><b>${t.move}</b> <span class="small muted">from ${t.from.map(name)}</span><br>${whyForBrandOf(t)}</li>`)}</ul>
         <p class="small muted">Remade with ${me}'s own situations and codes, never their footage, sound or characters (${c.mode === 'demo' ? 'demo mode' : 'Claude'}).</p></section>` : ''}
   `, { refresh: c.status === 'pending' ? 5 : 0 }));
 });
@@ -136,7 +137,7 @@ brandsRouter.get('/radar/brands/:platform/:handle', requireUser, (req, res) => {
         <h3>How they win</h3><ul>${p.how_they_win.map(w => html`<li>${w.claim} <span class="small muted">${w.evidence}</span> ${ids(w.ids)}</li>`)}</ul>
         <h3>Playbook: what ${me} can remake</h3>
         <div class="a-adapt">${p.playbook.map((s, k) => html`<div><span class="a-n">${k + 1}</span><b>${s.structure}</b>
-          <p class="small">${s.how_it_goes}</p><p class="small"><span class="muted">${me} version:</span> ${s.feedme_version}</p><p class="small muted">${ids(s.ids)}</p></div>`)}</div>
+          <p class="small">${s.how_it_goes}</p><p class="small"><span class="muted">${me} version:</span> ${brandVersionOf(s)}</p><p class="small muted">${ids(s.ids)}</p></div>`)}</div>
         <div class="a-keep"><div><h4>Only they do</h4><p>${p.signature}</p></div><div><h4>They never do</h4><p>${p.never_do}</p></div></div>
         <p class="small muted">Written ${localTime(pr.updated_at)} from ${json(pr.item_ids, []).length} videos (${pr.mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`
       : pr?.status !== 'pending' ? html`<p class="muted">No profile yet. One Claude call reads the analysed videos and writes how they win, a playbook and the white space.</p>` : ''}

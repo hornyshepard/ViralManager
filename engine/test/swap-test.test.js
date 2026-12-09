@@ -130,13 +130,13 @@ test('the verdict stays hidden until the Gate 1 vote, then comes back with the v
   const page = await get(`/concepts/${c.id}`);
   // the pills are neutral: how branded a piece is, not whether it is good
   assert.match(page, /<dt>How branded<\/dt><dd><span class="pill ">any food app<\/span> "Hungry\? We deliver\." <span class="small muted">e\.g\. Thuisbezorgd<\/span>/);
-  assert.match(page, new RegExp(`<form method="post" action="/concepts/${c.id}/more-feedme" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span></form>`));
+  assert.match(page, new RegExp(`<form method="post" action="/concepts/${c.id}/more-brand" class="row small more-brand"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span></form>`));
   const sprintAfter = await get(`/sprints/${sid}`);
   assert.match(sprintAfter, /how branded: <span class="pill ">only FeedMe<\/span> "one swipe"/);
   assert.match(sprintAfter, /It measures, it does not judge: branding is a choice per piece\./);
   assert.doesNotMatch(sprintAfter, /class="pill (ok|warn|bad)">(only FeedMe|any food app|any brand)</);
   const swipe = one(`SELECT id FROM concepts WHERE hook LIKE '%one swipe%'`).id;
-  assert.doesNotMatch(sprintAfter, new RegExp(`action="/concepts/${swipe}/more-feedme"`), 'no button on a piece only FeedMe could post');
+  assert.doesNotMatch(sprintAfter, new RegExp(`action="/concepts/${swipe}/more-brand"`), 'no button on a piece only FeedMe could post');
   assert.match(await get('/gates'), /over the last 3 concepts it checked: of the 2 it said another brand could post,\s+you rejected <b>2<\/b>; of the 1 it called only FeedMe, you rejected 0\./);
 });
 
@@ -203,12 +203,12 @@ test('nothing is rewritten by itself; "Make it more FeedMe" rewrites one line on
   assert.equal(JSON.parse(l0.swap_test).verdict, 'anyone');
   assert.equal(l0.swap_rewrite, null);
   let page = await get(`/sprints/${sid}`);
-  assert.match(page, new RegExp(`<form method="post" action="/lines/${l0.id}/more-feedme" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span></form>`));
-  assert.doesNotMatch(page, new RegExp(`action="/lines/${ours.id}/more-feedme`), 'no button on a line only FeedMe could post');
+  assert.match(page, new RegExp(`<form method="post" action="/lines/${l0.id}/more-brand" class="row small more-brand"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span></form>`));
+  assert.doesNotMatch(page, new RegExp(`action="/lines/${ours.id}/more-brand`), 'no button on a line only FeedMe could post');
 
   // the click: one Claude call, with the words the judge quoted; the new version replaces the text, the original is kept
   prompts.length = 0;
-  let r = await post(`/lines/${l0.id}/more-feedme`, {});
+  let r = await post(`/lines/${l0.id}/more-brand`, {});
   assert.equal(r.status, 302);
   assert.deepEqual(landed(r), { to: `/sprints/${sid}`, ok: 'A more FeedMe version is in. Undo brings the original back.', err: null });
   assert.equal(prompts.length, 1);
@@ -231,17 +231,17 @@ test('nothing is rewritten by itself; "Make it more FeedMe" rewrites one line on
   assert.deepEqual(record.before, JSON.parse(l0.swap_test));
   page = await get(`/sprints/${sid}`);
   assert.match(page, /made more FeedMe on request, before: "Life is better with friends" · Built on the swipe\./);
-  assert.match(page, new RegExp(`<form method="post" action="/lines/${l0.id}/more-feedme/undo" class="row small more-feedme"><button class="link">Undo</button><span class="muted">back to "Life is better with friends"</span></form>`));
-  assert.doesNotMatch(page, new RegExp(`action="/lines/${l0.id}/more-feedme"`), 'Undo instead of a second rewrite');
+  assert.match(page, new RegExp(`<form method="post" action="/lines/${l0.id}/more-brand/undo" class="row small more-brand"><button class="link">Undo</button><span class="muted">back to "Life is better with friends"</span></form>`));
+  assert.doesNotMatch(page, new RegExp(`action="/lines/${l0.id}/more-brand"`), 'Undo instead of a second rewrite');
 
   // a second click before Undo costs nothing
-  r = await post(`/lines/${l0.id}/more-feedme`, {});
+  r = await post(`/lines/${l0.id}/more-brand`, {});
   assert.equal(landed(r).err, 'It was already made more FeedMe: undo it first.');
   assert.equal(rewrites(), 1);
 
   // Undo: the original text, anchor and verdict come back, with no Claude call
   prompts.length = 0;
-  r = await post(`/lines/${l0.id}/more-feedme/undo`, {});
+  r = await post(`/lines/${l0.id}/more-brand/undo`, {});
   assert.deepEqual(landed(r), { to: `/sprints/${sid}`, ok: 'The original is back.', err: null });
   assert.equal(prompts.length, 0);
   const back = one('SELECT * FROM campaign_lines WHERE id = ?', l0.id);
@@ -251,13 +251,13 @@ test('nothing is rewritten by itself; "Make it more FeedMe" rewrites one line on
   assert.deepEqual(JSON.parse(back.swap_test), JSON.parse(l0.swap_test));
   assert.equal(back.swap_rewrite, null);
   assert.match(await get(`/sprints/${sid}`), /how branded: <span class="pill ">any brand<\/span> "Life is better with friends"/);
-  assert.equal(landed(await post(`/lines/${l0.id}/more-feedme/undo`, {})).err, 'There is nothing to undo.');
+  assert.equal(landed(await post(`/lines/${l0.id}/more-brand/undo`, {})).err, 'There is nothing to undo.');
 });
 
 test('"Make it more FeedMe" on a concept\'s hook, from the concept page, and Undo', async () => {
   const c0 = one(`SELECT * FROM concepts WHERE hook = 'Hungry? We deliver.'`);
   prompts.length = 0;
-  let r = await post(`/concepts/${c0.id}/more-feedme`, {});
+  let r = await post(`/concepts/${c0.id}/more-brand`, {});
   assert.deepEqual(landed(r), { to: `/concepts/${c0.id}`, ok: 'A more FeedMe version is in. Undo brings the original back.', err: null });
   assert.equal(prompts.length, 1);
   assert.match(prompts[0], /^1\. \[concept hook for a Static, one on-screen hook\] "Hungry\? We deliver\." \| Thuisbezorgd could post it, because of: "Hungry\? We deliver\."$/m);
@@ -267,9 +267,9 @@ test('"Make it more FeedMe" on a concept\'s hook, from the concept page, and Und
   assert.equal(JSON.parse(c.swap_rewrite).from, 'Hungry? We deliver.');
   const page = await get(`/concepts/${c0.id}`);
   assert.match(page, /<dt>How branded<\/dt><dd>– <span class="meta">made more FeedMe on request, before: "Hungry\? We deliver\." · Built on the swipe\.<\/span>/);
-  assert.match(page, new RegExp(`action="/concepts/${c0.id}/more-feedme/undo"`));
+  assert.match(page, new RegExp(`action="/concepts/${c0.id}/more-brand/undo"`));
 
-  r = await post(`/concepts/${c0.id}/more-feedme/undo`, {});
+  r = await post(`/concepts/${c0.id}/more-brand/undo`, {});
   assert.deepEqual(landed(r), { to: `/concepts/${c0.id}`, ok: 'The original is back.', err: null });
   const back = one('SELECT * FROM concepts WHERE id = ?', c0.id);
   assert.equal(back.hook, 'Hungry? We deliver.');
@@ -279,7 +279,7 @@ test('"Make it more FeedMe" on a concept\'s hook, from the concept page, and Und
   // Claude writes nothing back: the hook stays as it was, and the page says so
   const was = rewriter.answer;
   rewriter.answer = () => [];
-  r = await post(`/concepts/${c0.id}/more-feedme`, {});
+  r = await post(`/concepts/${c0.id}/more-brand`, {});
   rewriter.answer = was;
   assert.equal(landed(r).err, 'Claude wrote no new version. Try again.');
   assert.equal(one('SELECT hook FROM concepts WHERE id = ?', c0.id).hook, 'Hungry? We deliver.');

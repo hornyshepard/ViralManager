@@ -29,6 +29,7 @@ import { db, one, all, run } from './db.js';
 import { B } from './brand-context.js';
 import * as ledger from './ledger.js';
 import * as decisions from './decisions.js';
+import { OLD } from './legacy-names.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS taste_reasons (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, ref_id INTEGER, verdict TEXT NOT NULL DEFAULT 'no',
@@ -46,6 +47,7 @@ export const VERDICTS = ['no', 'edit', 'yes'];
 export const REASON_MAX = 200; // one line
 export const WHAT_MAX = 120;
 // What each kind is, in the words a prompt and the Brand brain read. A kind not listed reads as its slug.
+const REWRITE_LABEL = 'a "more on-brand" rewrite of a hook';
 export const KINDS = {
   brand_proposal: 'a Brand brain suggestion',
   radar_save: 'a Radar save',
@@ -54,7 +56,8 @@ export const KINDS = {
   ad: 'a set of ad suggestions',
   variant: 'a variant',
   character_frame: "a character's first frame",
-  feedme_rewrite: 'a "more FeedMe" rewrite of a hook',
+  brand_rewrite: REWRITE_LABEL,
+  [OLD.rewriteKind]: REWRITE_LABEL, // rows written before the rename (lib/legacy-names.js) read the same
   older_saves: 'older saves, archived together',
   campaign_brief: 'a campaign brief',
   campaign_route: 'a campaign route',

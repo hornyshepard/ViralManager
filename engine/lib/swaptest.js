@@ -2,9 +2,9 @@
 // could post unchanged is generic. Claude judges it in a call of its own (claude.swapTest), every item the same way and
 // without being told who wrote it or how, so the skills test can compare its sides on it.
 // It measures how branded a piece is; it does not judge it (Dumitru, 5 Oct 2026: "Not all content needs to be branded").
-// The pages show the verdict as "How branded", and nothing is rewritten unless a person clicks "Make it more FeedMe".
-// The judge reads FeedMe's name as [brand]: brand codes can be put on anything, so they do not make an idea ours.
-// Three verdicts: only FeedMe could post it, any food app could, any brand could. Like the hook audit, a "category" or
+// The pages show the verdict as "How branded", and nothing is rewritten unless a person clicks "Make it more <brand>".
+// The judge reads the brand's name as [brand]: brand codes can be put on anything, so they do not make an idea ours.
+// Three verdicts: only the brand could post it, any food app could, any brand could. Like the hook audit, a "category" or
 // "anyone" verdict counts only with the quoted words that cause it; without them, or outside the list, it is "unclear".
 import { html } from './html.js';
 import { pick } from './playbook.js';
@@ -27,8 +27,8 @@ export function clean(v) {
   return { verdict, who: String(v.who ?? '').trim().slice(0, 120), words, anchor: '' };
 }
 
-// The brand's name and handle, as the judge reads them. Brand 1's pattern is the one it always had:
-// /\bfeedme\s*plz\s*thanks\b|\bfeed\s?me\b/gi. A name form matches with at most one space where it has one; the full
+// The brand's name and handle, as the judge reads them. Brand 1's name forms give back the pattern it always had.
+// A name form matches with at most one space where it has one; the full
 // name matches with any whitespace between its words (found by lining it up with the name play: the first words that make
 // a name form stay joined). The name play itself is not matched. Longest first, so the full name wins.
 const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -52,7 +52,7 @@ export function unbrandPattern(ctx = brandCtx()) {
 }
 export const unbrand = (s, ctx = brandCtx()) => String(s ?? '').replace(unbrandPattern(ctx), '[brand]');
 
-// How many of the checked items only FeedMe could post. Unclear verdicts are counted but left out of the share,
+// How many of the checked items only the brand could post. Unclear verdicts are counted but left out of the share,
 // and items that were never checked (null) are not counted at all.
 export function rate(list) {
   const vs = list.map(v => v?.verdict).filter(Boolean);
@@ -70,10 +70,10 @@ export function text(v) {
   return `${labels()[v.verdict]} could post it${v.who ? `, e.g. ${v.who}` : ''} ("${v.words}")`;
 }
 
-// What only FeedMe has that a piece is built on (claude.js ANCHOR_SPEC), in a few words.
+// What only the brand has that a piece is built on (claude.js ANCHOR_SPEC), in a few words.
 export const anchorText = x => (x?.anchor ? `${x.anchor}${x.anchor_words ? ` ("${x.anchor_words}")` : ''}` : '');
 
-// "Make it more FeedMe" (moreFeedMe below): the version written on request, with the original one click away.
+// "Make it more <brand>" (moreBrand below): the version written on request, with the original one click away.
 export const parseRecord = record => (typeof record === 'string' ? (() => { try { return JSON.parse(record); } catch { return null; } })() : record || null);
 export const rewriteNote = record => {
   const r = parseRecord(record);
@@ -84,7 +84,7 @@ export const rewriteNote = record => {
 // On request only, and one Claude call: `item` is { kind, text, format or family, anchor, anchor_words }, `verdict` its
 // swap verdict (its quoted words help), `rewrite` claude.rewriteGeneric with the trace. Returns the new text and anchor,
 // and the record that keeps the original for "Undo" (swap_rewrite). The verdict was the original's: the caller clears it.
-export async function moreFeedMe(item, verdict, rewrite) {
+export async function moreBrand(item, verdict, rewrite) {
   const v = verdict?.verdict === 'ours' ? null : verdict;
   const [r] = await rewrite([{ ...item, words: v?.words || '', who: v?.who || '' }]);
   if (!r?.text) throw new Error('Claude wrote no new version. Try again.');
@@ -94,10 +94,10 @@ export async function moreFeedMe(item, verdict, rewrite) {
 }
 export const MORE_COST = 'one Claude call, about $0.01-0.03';
 // The button where a verdict shows, and "Undo" once a version was written. `action` is the form's address; "/undo" is
-// added for the undo. Nothing shows while `busy`, nor on a piece only FeedMe could post.
+// added for the undo. Nothing shows while `busy`, nor on a piece only the brand could post.
 export const moreButton = (action, record, verdict = null, { busy = false } = {}) => (busy ? '' : parseRecord(record)?.kept === 'rewrite'
-  ? html`<form method="post" action="${action}/undo" class="row small more-feedme"><button class="link">Undo</button><span class="muted">back to "${parseRecord(record).from}"</span></form>`
-  : parseRecord(verdict)?.verdict === 'ours' ? '' : html`<form method="post" action="${action}" class="row small more-feedme"><button class="link">Make it more ${brandCtx().core.name}</button><span class="muted">${MORE_COST}</span></form>`);
+  ? html`<form method="post" action="${action}/undo" class="row small more-brand"><button class="link">Undo</button><span class="muted">back to "${parseRecord(record).from}"</span></form>`
+  : parseRecord(verdict)?.verdict === 'ours' ? '' : html`<form method="post" action="${action}" class="row small more-brand"><button class="link">Make it more ${brandCtx().core.name}</button><span class="muted">${MORE_COST}</span></form>`);
 
 // The verdict as a pill, with the quoted words, for a concept, a line or a test item.
 const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${labels()[v.verdict]}</span>` : '–');

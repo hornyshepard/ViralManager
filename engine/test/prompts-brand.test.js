@@ -21,8 +21,8 @@ const swaptest = await import('../lib/swaptest.js');
 modes.claude = 'real';
 after(() => { modes.claude = 'real'; });
 
-// The text of the last request: system and user. The JSON keys feedme_version and why_for_feedme are PR5's, not read here.
-const sent = () => { const r = requests.at(-1); return `${JSON.stringify(r.system)}\n${r.messages.map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n')}`.replace(/feedme_version|why_for_feedme/g, ''); };
+// The text of the last request: system and user.
+const sent = () => { const r = requests.at(-1); return `${JSON.stringify(r.system)}\n${r.messages.map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n')}`; };
 
 test('Test Brand: no brand 1 word in any brand prompt', () => withTestBrand(async () => {
   const ctx = brandCtx();

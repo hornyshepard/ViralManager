@@ -318,11 +318,11 @@ test('"Make it more FeedMe" on an adaptation: one Claude call on request, with t
   const was = adaptations()[n];
   const card = (page, k) => page.slice(page.indexOf(`id="adaptation-${k}"`), page.indexOf('</article>', page.indexOf(`id="adaptation-${k}"`)));
   let page = (await get(`/radar/${itemId}`)).text;
-  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-feedme" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
-  assert.doesNotMatch(card(page, 4), /more-feedme/, 'not on one only FeedMe could post');
+  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-brand" class="row small more-brand"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
+  assert.doesNotMatch(card(page, 4), /more-brand/, 'not on one only FeedMe could post');
   answers.rewrite = [{ n: 1, text: 'feed me pls, the chat gave up', anchor: 'the name play', anchor_words: 'feed me pls', changed: 'the name play' }];
   const before = calls.length;
-  const r = await post(`/radar/${itemId}/adaptations/${n}/more-feedme`, {}, 2);
+  const r = await post(`/radar/${itemId}/adaptations/${n}/more-brand`, {}, 2);
   assert.match(msg(r), /A more FeedMe hook is in\. Undo brings the original back\./);
   assert.equal(new URL(r.headers.get('location'), base).hash, '#adaptation-5');
   assert.deepEqual(calls.slice(before).map(c => c.task), ['rewrite'], 'one call, and no swap test after it');
@@ -341,16 +341,16 @@ test('"Make it more FeedMe" on an adaptation: one Claude call on request, with t
   assert.ok(!Number.isNaN(Date.parse(at)));
   page = (await get(`/radar/${itemId}`)).text;
   assert.match(card(page, 5), /<b>How branded:<\/b> not checked<span class="meta">made more FeedMe on request, before: "hook 2 the chat says anything" · the name play<\/span>/);
-  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-feedme/undo" class="row small more-feedme"><button class="link">Undo</button>`));
-  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-feedme`)), /already made more FeedMe: undo it first/);
+  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-brand/undo" class="row small more-brand"><button class="link">Undo</button>`));
+  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-brand`)), /already made more FeedMe: undo it first/);
   assert.equal(calls.length, before + 1, 'refused before any call');
 
-  const u = await post(`/radar/${itemId}/adaptations/${n}/more-feedme/undo`);
+  const u = await post(`/radar/${itemId}/adaptations/${n}/more-brand/undo`);
   assert.match(msg(u), /The original hook is back/);
   const { swap_rewrite: gone, ...restored } = adaptations()[n];
   assert.equal(gone, null);
   assert.deepEqual(restored, was, 'hook, first beat, anchor and verdict as they were');
-  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-feedme/undo`)), /nothing to undo/);
+  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-brand/undo`)), /nothing to undo/);
 });
 
 test('a failed reading says why; restarts mark the jobs interrupted; a new analysis keeps the parts\' adaptations', async () => {
@@ -395,7 +395,7 @@ test('the Radar page shows the beats, pacing, sound, film list and how branded i
   assert.match(gen, /<span class="pill">MOFU<\/span><span class="pill">organic<\/span>/);
   assert.match(gen, /<b>Risk:<\/b> without the swipe/);
   assert.match(gen, /<b>How branded:<\/b> <span class="pill ">only FeedMe<\/span> "swipe"/);
-  assert.doesNotMatch(gen, /more-feedme/, 'no button on one only FeedMe could post');
+  assert.doesNotMatch(gen, /more-brand/, 'no button on one only FeedMe could post');
   assert.ok(gen.indexOf(`/adaptations/3/develop`) < gen.indexOf('/productions/upload'), 'a generated one: the shot list first');
   assert.match(gen, /<option value="8" selected>8 s<\/option>/, 'the shot list length follows the pacing target');
   const film = card(5);

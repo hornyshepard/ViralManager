@@ -25,7 +25,7 @@ Write this account's profile from these videos only. Every claim cites the #ids 
 Return a JSON object with keys:
 summary (2 sentences: who this account is and how it shows up),
 how_they_win (array of 3-6 {claim, ids (array of #id), evidence (the numbers or what is seen)}),
-playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), feedme_version (how FeedMe could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
+playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), brand_version (how FeedMe could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
 signature (what only this account does),
 never_do (what they never try: white space FeedMe could own).
 === result ===
@@ -45,7 +45,7 @@ never_do (what they never try: white space FeedMe could own).
     {
       "structure": "Q then A",
       "how_it_goes": "ask, wait, answer",
-      "feedme_version": "the chat",
+      "brand_version": "the chat",
       "ids": [
         13
       ]
@@ -72,7 +72,7 @@ never_do (what they never try: white space FeedMe could own).
     {
       "structure": "[demo] Setup → twist",
       "how_it_goes": "[demo] premise, turn, payoff",
-      "feedme_version": "[demo] the group chat version",
+      "brand_version": "[demo] the group chat version",
       "ids": [
         11
       ]

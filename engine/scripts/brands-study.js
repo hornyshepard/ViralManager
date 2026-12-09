@@ -1,12 +1,13 @@
 // Studies TikTok accounts from the terminal: lists each account's latest videos, analyses the new ones (one at a
 // time), writes each account's profile, then compares the accounts. The same as Radar → Brands, without the browser.
-// Run from the engine folder: npm run brands:study -- --brand feedme @nederlandsespoorwegen @fristinederland --count 12
+// Run from the engine folder: npm run brands:study -- --brand <slug> @account1 @account2 --count 12
 // --brand names the brand whose Radar gets the videos, by its slug. Required.
 const brands = await import('../lib/brands.js');
 const { one, json } = await import('../lib/db.js');
 const { modes } = await import('../lib/config.js');
 const { B, enterBrand } = await import('../lib/brand-context.js');
 const { brandArg } = await import('./brand-arg.js');
+const { whyForBrandOf } = await import('../lib/legacy-names.js');
 enterBrand(await brandArg());
 
 const args = process.argv.slice(2);
@@ -47,7 +48,7 @@ if (keys.length >= 2) {
     await brands.lastComparison();
     const c = one('SELECT * FROM brand_comparisons WHERE id = ? AND brand_id = ?', id, B());
     console.log(`\n== Comparison #${id} · ${c.status}${c.error ? ` · ${c.error}` : ''}`);
-    for (const t of json(c.result, {}).take || []) console.log(`  take: ${t.move} (from ${t.from.join(', ')}): ${t.why_for_feedme}`);
+    for (const t of json(c.result, {}).take || []) console.log(`  take: ${t.move} (from ${t.from.join(', ')}): ${whyForBrandOf(t)}`);
   } catch (e) { console.log(`Comparison: ${e.message}`); }
 }
 console.log('\nDone. Radar → Brands shows the profiles and the comparison.');

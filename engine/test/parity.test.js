@@ -32,7 +32,7 @@ test('the list: every action has a space and a plain sentence; the pairs come ou
   }
   const decide = p.actions.find(a => a.route === '/core/test/:stage/decide');
   assert.deepEqual([decide.claude, decide.tools], ['tool', ['vetto_decide']]);
-  assert.ok(p.actions.some(a => a.route.includes('/more-feedme') && a.route.startsWith('/concepts')), 'routes made by a helper are found');
+  assert.ok(p.actions.some(a => a.route.includes('/more-brand') && a.route.startsWith('/concepts')), 'routes made by a helper are found');
   // phases 4 and 5 (the audit of 8 Dec 2026): a checkpoint, a post, the talk and its pick are done from Claude too, in the same words
   const of = route => p.actions.find(a => a.route === route);
   assert.deepEqual([of('/to-post/checkpoints').tools, of('/to-post/checkpoints').says], [['vetto_checkpoint'], 'Entered a post\'s numbers at a checkpoint']);

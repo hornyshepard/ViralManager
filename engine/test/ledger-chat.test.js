@@ -68,7 +68,7 @@ test('retry and more Feed-Me record regenerate once each; undo Feed-Me records o
 
   before = rows().length;
   const a = JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', item).analysis);
-  await adapt.moreFeedMe(item, 0, 1);
+  await adapt.moreBrand(item, 0, 1);
   r = rows().slice(before);
   assert.equal(r.length, 1);
   assert.equal(`${r[0].kind}/${r[0].action}`, 'change/regenerate');
@@ -78,7 +78,7 @@ test('retry and more Feed-Me record regenerate once each; undo Feed-Me records o
 
   const regen = r[0];
   before = rows().length;
-  adapt.undoFeedMe(item, 0, 1);
+  adapt.undoBrand(item, 0, 1);
   r = rows().slice(before);
   assert.equal(r.length, 1);
   assert.equal(`${r[0].kind}/${r[0].action}`, 'decide/undo');

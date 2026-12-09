@@ -204,7 +204,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
           ${c.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(c)}</span>` : ''}
           ${!hidden && c.swap_test ? html`<span class="meta">how branded: ${swaptest.badge(json(c.swap_test, null))}</span>` : ''}
           ${!hidden ? swaptest.rewriteNote(c.swap_rewrite) : ''}
-          ${!hidden && (c.swap_test || c.swap_rewrite) ? swaptest.moreButton(`/concepts/${c.id}/more-feedme`, c.swap_rewrite, c.swap_test) : ''}</td>
+          ${!hidden && (c.swap_test || c.swap_rewrite) ? swaptest.moreButton(`/concepts/${c.id}/more-brand`, c.swap_rewrite, c.swap_test) : ''}</td>
         <td>${c.format}</td>${scored ? html`<td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>` : ''}
         ${voted ? html`<td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td>` : ''}<td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
       <p class="small muted">Claude's pre-score, hook tests and swap test show only after Gate 1, so they do not sway the vote. How branded comes from the swap test: could another brand post it unchanged? It measures, it does not judge: branding is a choice per piece.</p>`; })()
@@ -234,7 +234,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
             ${l.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(l)}</span>` : ''}
             ${l.swap_test ? html`<span class="meta">how branded: ${swaptest.badge(json(l.swap_test, null))}</span>` : ''}
             ${swaptest.rewriteNote(l.swap_rewrite)}
-            ${l.swap_test || l.swap_rewrite ? swaptest.moreButton(`/lines/${l.id}/more-feedme`, l.swap_rewrite, l.swap_test) : ''}</li>`;
+            ${l.swap_test || l.swap_rewrite ? swaptest.moreButton(`/lines/${l.id}/more-brand`, l.swap_rewrite, l.swap_test) : ''}</li>`;
         })}</ul>` : '';
       })}
       ${lines.length ? '' : html`<p class="muted">No lines yet.</p>`}
@@ -352,7 +352,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <dt>Hook tests</dt><dd>${checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
         <dt>Hook audit</dt><dd>${auditText(c)}</dd>
         <dt>How branded</dt><dd>${swaptest.badge(json(c.swap_test, null))} ${swaptest.rewriteNote(c.swap_rewrite)}
-          ${c.swap_test || c.swap_rewrite ? swaptest.moreButton(`/concepts/${c.id}/more-feedme`, c.swap_rewrite, c.swap_test) : ''}</dd>`}</dl>
+          ${c.swap_test || c.swap_rewrite ? swaptest.moreButton(`/concepts/${c.id}/more-brand`, c.swap_rewrite, c.swap_test) : ''}</dd>`}</dl>
     </section>
     ${canScript(c) || sc ? html`<section class="card">
       <div class="card-head"><h2>Script</h2>
@@ -444,18 +444,18 @@ sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
   } catch (e) { back(res, `/concepts/${id}`, e.message, true); }
 });
 
-// "Make it more <brand>" on a concept's hook or a line (lib/jobs.js moreFeedMe): one Claude call, on request, and "Undo".
+// "Make it more <brand>" on a concept's hook or a line (lib/jobs.js moreBrand): one Claude call, on request, and "Undo".
 // It takes a few seconds, so the page waits.
 const moreRoutes = (path, table, to) => {
-  sprints.post(`${path}/:id/more-feedme`, requireUser, async (req, res) => {
+  sprints.post(`${path}/:id/more-brand`, requireUser, async (req, res) => {
     const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
     if (!row) return res.status(404).send('Not found');
-    try { await jobs.moreFeedMe(table, row.id); back(res, to(row), `A more ${brandCtx().core.name} version is in. Undo brings the original back.`); } catch (e) { back(res, to(row), e.message, true); }
+    try { await jobs.moreBrand(table, row.id); back(res, to(row), `A more ${brandCtx().core.name} version is in. Undo brings the original back.`); } catch (e) { back(res, to(row), e.message, true); }
   });
-  sprints.post(`${path}/:id/more-feedme/undo`, requireUser, (req, res) => {
+  sprints.post(`${path}/:id/more-brand/undo`, requireUser, (req, res) => {
     const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
     if (!row) return res.status(404).send('Not found');
-    try { jobs.undoFeedMe(table, row.id); back(res, to(row), 'The original is back.'); } catch (e) { back(res, to(row), e.message, true); }
+    try { jobs.undoBrand(table, row.id); back(res, to(row), 'The original is back.'); } catch (e) { back(res, to(row), e.message, true); }
   });
 };
 moreRoutes('/concepts', 'concepts', c => `/concepts/${c.id}`);
