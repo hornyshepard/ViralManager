@@ -124,8 +124,18 @@ export function adsMonth(brandId = B(), key = monthKey()) {
     WHERE d.brand_id = ? AND a.kind = 'ad' AND d.day >= ? AND d.day < ?`, brandId, from, to).usd : 0;
   const imported = has('paid_ad_days') ? one(`SELECT COALESCE(SUM(spend), 0) AS usd FROM paid_ad_days WHERE brand_id = ? AND source != 'demo' AND day >= ? AND day < ?`,
     brandId, from, to).usd : 0;
-  return { total: arms + imported, parts: { experiments: arms, imported } };
+  // One ad counted once (phase 6, fix F1): an ad arm that names its imported ad (experiment_arms.ad_key, "platform:ad
+  // id") and that ad's imported row of the same day are the same money. Of the two, the larger counts: the smaller is
+  // taken off (a + b - min = max). The arms naming one ad are summed first, so nothing is taken off twice. An arm that
+  // names no ad is not known to be any imported ad, and both keep counting: the cap never undercounts.
+  const sameAd = has('experiment_days') && has('paid_ad_days') && hasCol('experiment_arms', 'ad_key') ? one(`SELECT COALESCE(SUM(MIN(x.usd, p.spend)), 0) AS usd FROM
+      (SELECT a.ad_key, d.day, SUM(COALESCE(d.spend, 0)) AS usd FROM experiment_days d JOIN experiment_arms a ON a.id = d.arm_id AND a.brand_id = d.brand_id
+        WHERE d.brand_id = ? AND a.kind = 'ad' AND a.ad_key IS NOT NULL AND d.day >= ? AND d.day < ? GROUP BY a.ad_key, d.day) x
+      JOIN paid_ad_days p ON p.brand_id = ? AND p.source != 'demo' AND p.platform || ':' || p.ad_id = x.ad_key AND p.day = x.day`,
+  brandId, from, to, brandId).usd : 0;
+  return { total: arms + imported - sameAd, parts: { experiments: arms, imported, same_ad: sameAd } };
 }
+const hasCol = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some(x => x.name === c);
 const nextMonth = key => { const [y, m] = key.split('-').map(Number); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; };
 // The ads cap in USD a month, or null (none).
 export function adsCap(brandId = B()) {

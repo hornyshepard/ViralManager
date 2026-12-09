@@ -266,7 +266,7 @@ apiRouter.post('/api/v1/experiments', wrap((req, res) => {
 }));
 apiRouter.post('/api/v1/experiments/:id/arms', wrap((req, res) => {
   const a = ex.addArm(req.params.id, req.body || {}, req.member.user_id);
-  ok(res, { arm: { id: a.id, round: a.round, label: a.label, kind: a.kind, code: a.code, url: a.code ? shortUrl(a.code) : null } });
+  ok(res, { arm: { id: a.id, round: a.round, label: a.label, kind: a.kind, code: a.code, url: a.code ? shortUrl(a.code) : null, ad: a.ad_key ?? null } });
 }));
 apiRouter.post('/api/v1/experiments/:id', wrap((req, res) => {
   const e = ex.update(req.params.id, req.body || {});

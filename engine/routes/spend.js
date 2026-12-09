@@ -56,7 +56,7 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
         <tr><th scope="row">Trend data</th><td class="num">${usd(s.sub.trend.spent)}</td><td class="num">${s.sub.trend.cap === null ? 'none' : usd(s.sub.trend.cap)}</td><td>${s.sub.trend.cap === null ? 'No sub-cap' : LEVEL[s.sub.trend.level][0]}</td></tr>
         <tr><th scope="row">Ads, the second cap</th><td class="num">${usd(s.ads.spent)}</td><td class="num">${s.ads.cap === null ? 'none' : usd(s.ads.cap)}</td><td>${s.ads.cap === null ? 'No ads cap' : LEVEL[s.ads.level][0]}</td></tr>
       </tbody></table></div>
-      <p class="small muted">Ads are paid to TikTok or Meta, so they have their own cap: ${usd(s.ads.parts.experiments)} from the experiments' ad arms and ${usd(s.ads.parts.imported)} from ads imported from Ads Manager this month. Vetto launches nothing past it.</p>
+      <p class="small muted">Ads are paid to TikTok or Meta, so they have their own cap: ${usd(s.ads.parts.experiments)} from the experiments' ad arms and ${usd(s.ads.parts.imported)} from ads imported from Ads Manager this month${s.ads.parts.same_ad ? `, less ${usd(s.ads.parts.same_ad)} counted in both (an arm that names its imported ad counts once a day)` : ''}. Vetto launches nothing past it.</p>
       <p class="small muted">At the cap, text, media and trend calls stop until the month ends or the cap is raised.</p>
       ${m.unpriced.calls ? html`<p class="small muted">${m.unpriced.calls} ${m.unpriced.calls === 1 ? 'call has' : 'calls have'} no price yet (${usd(m.unpriced.usd)} in all), counted at the highest known rate.</p>`
     : html`<p class="small muted">Every call this month has a price. A call without one is counted at the highest known rate.</p>`}
