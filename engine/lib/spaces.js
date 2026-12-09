@@ -44,7 +44,7 @@ const BY_SPACE = {
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads',
     'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'tiktok_account_links', 'brand_targets', 'experiments', 'experiment_arms', 'experiment_days'],
   stage: ['campaigns', 'standing_yes', 'auto_spend', 'campaign_steps', 'ad_suggestions', 'ad_launches', 'drops', 'reservations', 'store_reads', 'store_audits', 'store_choices',
-    'boost_tests', 'boost_test_reads'],
+    'boost_tests', 'boost_test_reads', 'outreach_lists', 'outreach_people'],
   atlas: ['social_accounts', 'tiktok_accounts', 'instagram_accounts', 'social_account_picks', 'brand_connections'],
 };
 export const TABLE_SPACE = Object.fromEntries(Object.entries(BY_SPACE).flatMap(([s, ts]) => ts.map(t => [t, s])));

@@ -47,6 +47,7 @@ import { boardRouter } from './routes/board.js';
 import { onboardingRouter, onboardingGate } from './routes/onboarding.js';
 import { people } from './routes/people.js';
 import { linksRouter } from './routes/links.js';
+import { outreachRouter } from './routes/outreach.js';
 import { experimentsRouter } from './routes/experiments.js';
 import { testFileRouter } from './routes/test-file.js';
 import { almanacRouter } from './routes/almanac.js';
@@ -121,7 +122,7 @@ export function createApp() {
   app.use(stepsMiddleware); // the step log: one row per request that changes something or calls the brand API (lib/steps.js)
   app.use(apiRouter); // the brand API (routes/api.js): JSON only, before the pages
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, almanacRouter, stepsViewRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, experimentsRouter, connectionsRouter, instagramRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter, teamRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, almanacRouter, stepsViewRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, outreachRouter, experimentsRouter, connectionsRouter, instagramRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter, teamRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

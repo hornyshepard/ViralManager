@@ -4,6 +4,12 @@
 // writes that brand only. The key is made on Signal → Experiments ("Claude's key"); making a new one ends the old.
 //   GET  /api/v1/brand                    who the key is, the brand, its money, the A/B rule
 //   GET  /api/v1/links                    the tracked links with their taps;  POST /api/v1/links  a new link
+// Outreach (lib/outreach.js, Stage → Outreach, 9 Dec 2026): the people a push writes to and its key messages. Vetto sends nothing.
+//   GET  /api/v1/outreach                 the open lists (?archived=1: all), each with its messages, people and counts;  GET /api/v1/outreach/:id  one
+//   POST /api/v1/outreach                 { name, messages: [main, …], goal?, link_code? }: a new list
+//   POST /api/v1/outreach/:id             { name?, messages?, goal?, link_code?, archived? }: change it
+//   POST /api/v1/outreach/:id/people      { name, outlet?, tier?, contact?, note? } or { people: [...] }: someone to write to
+//   POST /api/v1/outreach/people/:id      { state: to_write|written|answered|covered|declined, on?, note? }: where they stand
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -115,6 +121,7 @@ import { B, withBrand } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
+import * as outreach from '../lib/outreach.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
@@ -257,6 +264,22 @@ apiRouter.post('/api/v1/links', wrap((req, res) => {
   const l = links.add(req.body || {}, req.member.user_id);
   ok(res, { link: linkOut(l) });
 }));
+
+// Outreach (lib/outreach.js): the lists of the people a push writes to, with the key messages coverage is checked against.
+apiRouter.get('/api/v1/outreach', (req, res) => ok(res, { lists: outreach.lists({ archived: ['1', 'true'].includes(String(req.query.archived)) }), states: outreach.STATES }));
+apiRouter.get('/api/v1/outreach/:id', (req, res) => {
+  const l = outreach.get(req.params.id);
+  if (!l) return res.status(404).json({ ok: false, error: 'That outreach list is not in Vetto.' });
+  ok(res, { list: l });
+});
+apiRouter.post('/api/v1/outreach', wrap((req, res) => ok(res, { list: outreach.create(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/outreach/people/:id', wrap((req, res) => ok(res, { person: outreach.setState(req.params.id, req.body || {}) })));
+apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
+  const b = req.body || {};
+  const added = (Array.isArray(b.people) ? b.people : [b]).map(p => outreach.addPerson(req.params.id, p, req.member.user_id));
+  ok(res, { added, list: outreach.get(req.params.id) });
+}));
+apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
 apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));
