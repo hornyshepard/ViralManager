@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.27.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.28.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -370,7 +370,7 @@ const TOOLS = [
       return { ...r, slug: r.brand.slug, key: kept };
     } },
 
-  // ---------------------------------------------------------------- Design (system/DESIGN-MCP.md): the engine decides, the agent reads the page and builds the mock
+  // ---------------------------------------------------------------- Design (system/DESIGN-MCP.md): the engine decides, the agent reads the page; no mock (no web pages yet, 9 Dec 2026)
   { name: 'design_questions', description: 'The questions about a page and its brand (what it sells, who for, the goal, the stage), as taps. Call it before design_review. With a client that has forms it asks the person right here and answers with their answers; otherwise it gives the questions and tells you how to ask them. Pass the answers on in page.answers.',
     inputSchema: { type: 'object', properties: { ...brandProp } },
     run: async ({ brand }) => {
@@ -385,36 +385,19 @@ const TOOLS = [
   { name: 'design_review', description: 'Vetto reviews one page: pass page, what you saw on it (url; tokens as rendered: colours, fonts, spacing, radii; sections top to bottom; screenshots as data URLs; answers from design_questions). Answers with review_id and findings, each with its evidence. Show them to the person as they are.',
     inputSchema: { type: 'object', required: ['page'], properties: { ...brandProp, page: { type: 'object', description: '{ url, viewport?, tokens: { colours, fonts, spacing, radii }, sections: [{ id, kind, heading, text, ctas, images, box }], screenshots?, answers? }; only what you saw' } } },
     run: ({ brand, page }) => call(brand, 'POST', '/design/review', { page }) },
-  { name: 'design_plan', description: 'The changes to make, each tied to a finding of the review, what to keep, and the tokens (colours, fonts) the mock may use. Pass the review_id from design_review. To revise, pass request: what the person asked to change, in their words. look "bold" gives the bolder look (offer it after the first mock); "keep" is the default. Build the mock from this plan only.',
+  { name: 'design_plan', description: 'The changes to make, each tied to a finding of the review, what to keep, and the tokens (colours, fonts) a new version may use. Pass the review_id from design_review. To revise, pass request: what the person asked to change, in their words. look "bold" gives the bolder look (offer it after the first plan); "keep" is the default. It is for the person\'s own team to build; you write no page.',
     inputSchema: { type: 'object', required: ['review_id'], properties: { ...brandProp, review_id: { type: ['string', 'integer'] }, request: { type: 'string', description: 'The person\'s change request, for a revision' },
       look: { type: 'string', enum: ['keep', 'bold'], description: 'keep (default) or bold' } } },
     run: ({ brand, review_id, request, look }) => call(brand, 'POST', '/design/plan', { review_id, ...(request ? { request } : {}), ...(look ? { look } : {}) }) },
-  { name: 'design_check', description: 'Check the finished mock: contrast, sections kept, tokens, and a blind critic. Pass review_id and the mock as html, or as path (the file design_save_mock wrote). Answers pass and the issues to fix.',
-    inputSchema: { type: 'object', required: ['review_id'], properties: { ...brandProp, review_id: { type: ['string', 'integer'] }, html: { type: 'string', description: 'The whole mock' },
-      path: { type: 'string', description: 'Instead of html: the local file of the mock' } } },
+  { name: 'design_check', description: 'Check a new version of the page that the person\'s team built: contrast, sections kept, tokens, and a blind critic. Pass review_id and the page as html, or as path (a local file). Answers pass and the issues to fix. Vetto does not write the page itself: it makes no web pages yet (decided 9 Dec 2026).',
+    inputSchema: { type: 'object', required: ['review_id'], properties: { ...brandProp, review_id: { type: ['string', 'integer'] }, html: { type: 'string', description: 'The whole page' },
+      path: { type: 'string', description: 'Instead of html: the local file of the page' } } },
     run: async ({ brand, review_id, html, path: file }) => {
       if (typeof html !== 'string' || !html) {
-        if (!file) throw new Error('Pass the mock as html, or as path (the file design_save_mock wrote).');
+        if (!file) throw new Error('Pass the page as html, or as path (a local file).');
         try { html = fs.readFileSync(file.replace(/^~(?=\/|$)/, os.homedir()), 'utf8'); } catch (e) { throw new Error(`Could not read ${file} (${e.code || e.message}).`); }
       }
       return call(brand, 'POST', '/design/check', { review_id, html });
-    } },
-  { name: 'design_save_mock', description: 'Save the mock on this machine, under ~/vetto/mocks/<site>/. Pass url (the page it redesigns), html (the whole page, one self-contained file) and optionally name (a plain file name, no folders). Answers the path and a file:// link to open for the person.',
-    inputSchema: { type: 'object', required: ['url', 'html'], properties: { url: { type: 'string', description: 'The page the mock is of' }, html: { type: 'string' }, name: { type: 'string', description: 'File name without folders; default from the url path' } } },
-    run: async ({ url, html, name }) => {
-      let u;
-      try { u = new URL(url); } catch { throw new Error('url must be the full page address, e.g. https://brand.com/pricing.'); }
-      if (!/^https?:$/.test(u.protocol)) throw new Error('url must be http or https.');
-      if (typeof html !== 'string' || !html.trim()) throw new Error('html is empty: pass the whole page.');
-      if (name !== undefined && (typeof name !== 'string' || !name || /[\\/\0]|\.\./.test(name))) throw new Error('name is a plain file name: no folders, no "..".');
-      const host = u.hostname.toLowerCase().replace(/[^a-z0-9.-]/g, '-');
-      const slug = name ? name.replace(/\.html?$/i, '') : (u.pathname.split('/').filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || 'index');
-      if (!slug || slug.startsWith('.')) throw new Error('name is a plain file name: no folders, no "..".');
-      const dir = path.join(os.homedir(), 'vetto', 'mocks', host);
-      fs.mkdirSync(dir, { recursive: true });
-      const file = path.join(dir, `${slug}.html`);
-      fs.writeFileSync(file, html);
-      return { path: file, url: pathToFileURL(file).href, bytes: Buffer.byteLength(html) };
     } },
 ];
 
@@ -430,7 +413,7 @@ const ALL = !SETS.length || SETS.includes('all');
 const WITH_LENS = !ALL && SETS.includes('lens'), WITH_DESIGN = !ALL && SETS.includes('design');
 const SHOWN = ALL ? TOOLS : TOOLS.filter(t => (WITH_LENS && (t.name.startsWith('lens_') || LENS_SET.has(t.name))) || (WITH_DESIGN && (t.name.startsWith('design_') || SIGNUP_SET.has(t.name))));
 const NO_KEY = 'No brand has a key yet: the quickest way is `node ~/.vetto/vetto-mcp.mjs signup` in a terminal (Enter, the code, Enter). In the chat: ask for the person\'s email, then vetto_signup and vetto_verify. ';
-const DESIGN_INSTRUCTIONS = 'Vetto Design: a better design for a page, ending in a full mock. The flow: read the page the person gives (a browser, fetch, screenshots) and note only what you saw; design_questions (taps: their form, or your own pick-list tool, never free text); design_review with the page and the answers, and show the findings with their evidence; design_plan; write the whole page as ONE self-contained HTML file following the plan and save it with design_save_mock, then open it for the person; design_check, fix what fails and save again; use the site\'s real images from their original URLs and only the plan\'s tokens; after the first mock offer the bolder look (design_plan look bold); to revise, design_plan with request, rewrite, save, check; then offer the site\'s other pages. Vetto decides all the design judgement, you read the page and build; never add an opinion or finding of your own.';
+const DESIGN_INSTRUCTIONS = 'Vetto Design: a review of one page of the person\'s site and a plan of changes, with evidence. Vetto does not make web pages yet (decided 9 Dec 2026): no mock, no HTML page written by you; say so plainly if the person asks for one. The flow: read the page the person gives (a browser, fetch, screenshots) and note only what you saw; design_questions (taps: their form, or your own pick-list tool, never free text); design_review with the page and the answers, and show the findings with their evidence; design_plan, and show the changes and what stays, for the person\'s own team to build; to revise, design_plan with request; offer the bolder plan (design_plan look bold); when their team has built a new version, design_check with it; then offer the site\'s other pages. Vetto decides all the design judgement, you read the page; never add an opinion or finding of your own.';
 const LENS_INSTRUCTIONS = 'Vetto Lens: what a brand\'s audience already sees on TikTok (rising videos, the team\'s saves, their patterns, the audience\'s tensions, competitor accounts, winning ads). Start with lens_overview. When the person asks what they can do, or has just signed up, show lens_overview\'s try list as it is (each question with its reason): those are the questions Vetto has data for. Every lens_* answer carries its evidence (urls, save ids, n, dates): cite it, and say when Lens has nothing rather than guess. A new brand: vetto_scan_start reads its website and accounts. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. Before a paid call, give the estimate and wait for a yes.';
 
 // ---------------------------------------------------------------- JSON-RPC over stdio, one message per line
