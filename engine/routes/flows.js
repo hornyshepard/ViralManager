@@ -13,6 +13,9 @@ import * as flows from '../lib/flows.js';
 import * as talk from '../lib/talk.js';
 import { brandNext } from '../lib/next.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
+import multer from 'multer';
+import * as att from '../lib/attachments.js';
+import * as spend from '../lib/spend.js';
 
 export const flowsRouter = Router();
 
@@ -34,6 +37,40 @@ const lightPage = (req, title, body, { script = false, horizon = false } = {}) =
 
 const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; return html`<span class="fl-chip ${tone}">${label}</span>`; };
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
+
+// ---------------------------------------------------------------- what a person sends (lib/attachments.js)
+// Pictures only in this step, at most 6 with one message, 10 MB each; kept in memory until they are checked, then in the
+// brand's own folder (R2). A file too big or too many say so in words, on the page they came from.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.IMAGE_MB * 1024 * 1024, files: att.TURN_MAX } });
+const FILE_ERRORS = { LIMIT_FILE_SIZE: `A picture may be at most ${att.IMAGE_MB} MB.`, LIMIT_FILE_COUNT: `Send at most ${att.TURN_MAX} files with one message.`, LIMIT_UNEXPECTED_FILE: `Send at most ${att.TURN_MAX} files with one message.` };
+const takeFiles = (req, res, next) => upload.array('files', att.TURN_MAX)(req, res, e => {
+  if (e) req.fileErr = new Error(FILE_ERRORS[e.code] || 'The files could not be read. Try again.');
+  next();
+});
+const sent = req => (req.files || []).map(f => ({ name: f.originalname, mime: f.mimetype, buffer: f.buffer }));
+// The attach control: a quiet button around the file field; the line under it says who reads what is sent.
+const attachControl = cls => html`<label class="button quiet ${cls}" title="${att.READ_BY}">Attach<input type="file" name="files" class="sr-only" multiple accept="${att.ACCEPT}" data-picks></label>`;
+// The pictures picked, as chips before they are sent (the page works without it: the form sends them the same).
+const pickScript = raw(`<script>(() => { document.querySelectorAll('input[data-picks]').forEach(i => i.addEventListener('change', () => {
+  const box = document.querySelector('[data-picked-for="' + i.form.id + '"]'); if (!box) return;
+  box.replaceChildren(...[...i.files].map(f => { const li = document.createElement('li'); li.className = 'fl-chip tint'; li.textContent = f.name + ' · sent with your message'; return li; }));
+  const note = document.createElement('li'); note.className = 'tk-files-note'; note.textContent = ${JSON.stringify(att.READ_BY)};
+  if (i.files.length) box.append(note);
+  box.hidden = !i.files.length; })); })();</script>`);
+const usdOf = n => (n < 0.01 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
+// Before a turn reads what was sent: what it will cost and what is left of the cap. A line, never a stop (D8).
+function readingLine(rows) {
+  const waiting = rows.filter(a => ['uploaded', 'held'].includes(att.stateOf(a).state));
+  if (!waiting.length) return '';
+  let left = '';
+  try { const st = spend.status(); left = st.limits.cap === null ? ', no content cap set' : `, under the content cap ($${Math.max(0, st.limits.cap - st.month.total).toFixed(2)} of $${st.limits.cap.toFixed(2)} left)`; } catch { /* no brand */ }
+  return `Reading ${waiting.map(a => a.ref).join(', ')} with your next message costs about ${usdOf(att.estimate(waiting, talk.TALK_USD))}${left}.`;
+}
+const fileChips = (t, rows, me) => (rows.length ? html`<ul class="tk-files" aria-label="What you sent">${rows.map(a => {
+  const s = att.stateOf(a);
+  return html`<li class="fl-chip ${s.tone}">${a.removed_at || a.file_gone_at ? html`<b>${a.ref}</b> ${a.name}` : html`<a href="/flows/talk/${t.id}/attachments/${a.ref}"><b>${a.ref}</b> ${a.name}</a>`} · ${s.words}${!a.removed_at && Number(a.created_by) === Number(me)
+    ? html`<form method="post" action="/flows/talk/${t.id}/attachments/${a.ref}/remove"><button type="submit" class="quiet small" aria-label="Remove ${a.ref}, ${a.name}">Remove</button></form>` : ''}</li>`;
+})}</ul>` : '');
 // ---------------------------------------------------------------- /light
 // Mercury OS (Jason Yuan, 2019) as the model (13 Nov 2026): one line to say what you want (the Locus), and the
 // spaces made so far on a Timeline. Saying it makes a space named after it; inside, the steps are modules in a row.
@@ -75,14 +112,16 @@ flowsRouter.get('/light', requireUser, async (req, res) => {
       <canvas class="hz-ground" id="hz-ground" aria-hidden="true"></canvas>
       <div class="hz-hero" id="hz-hero">
         <h1 id="hz-title">What do you want to make?</h1>
-        <form method="post" action="/flows/chat" class="hz-locus" id="fl-locus" role="search">
+        <form method="post" action="/flows/chat" class="hz-locus" id="fl-locus" role="search" enctype="multipart/form-data">
           <label class="sr-only" for="fl-ask">What you want</label>
           <span class="hz-ghost" id="hz-ghost" aria-hidden="true"></span>
           <input id="fl-ask" name="ask" maxlength="${flows.ASK_MAX}" required autocomplete="off" spellcheck="false" value="${String(req.query.ask || '').slice(0, flows.ASK_MAX)}"
             placeholder="${placeholderOf()}" aria-describedby="fl-read">
+          ${attachControl('hz-attach')}
           <button class="primary">Make it</button>
         </form>
         <p class="hz-read" id="fl-read" aria-live="polite"></p>
+        <ul class="tk-files hz-files" data-picked-for="fl-locus" aria-label="Pictures to send" hidden></ul>
         ${msg(req)}
         <ul class="hz-starts" aria-label="Start from">
           ${START_WORDS.map(([label, ask]) => html`<li><form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button type="submit" data-ask="${ask}" title="${ask}">${label}</button></form></li>`)}
@@ -100,7 +139,7 @@ flowsRouter.get('/light', requireUser, async (req, res) => {
       </section>
       <div class="hz-made" id="hz-made" aria-live="polite"><h2 id="hz-made-h"></h2><p id="hz-made-p"></p></div>
     </section>
-    <script type="module" src="/static/fx/horizon.js?v=${version('fx/horizon.js')}"></script>`, { horizon: true }));
+    <script type="module" src="/static/fx/horizon.js?v=${version('fx/horizon.js')}"></script>${pickScript}`, { horizon: true }));
 });
 
 // What Vetto understood, while the person types (no paid call: plain words, lib/flows.js preview).
@@ -111,14 +150,20 @@ flowsRouter.get('/flows', requireUser, (req, res) => res.redirect('/light'));
 // Saying what you want starts a talk (lib/talk.js, 8 Dec 2026): Vetto reads it, looks in what it knows, asks what is
 // missing and recommends 1 or 2 ways; the plan is drawn only after the person picks one. A format button (older pages)
 // is said as words.
-flowsRouter.post('/flows/chat', requireUser, async (req, res) => {
+// Pictures sent with the ask (lib/attachments.js, PLAN.md §1): checked first, then a talk is opened for them, kept as A1,
+// A2… and read in its first turn.
+flowsRouter.post('/flows/chat', requireUser, takeFiles, async (req, res) => {
   const format = flows.FORMAT_LABELS[req.body?.format] || '';
   const ask = [String(req.body?.ask || '').trim(), format].filter(Boolean).join(' · ');
+  const back = e => res.redirect(`/light?ask=${encodeURIComponent(ask.slice(0, flows.ASK_MAX))}&err=${encodeURIComponent(e.message)}`);
   if (!ask) return res.redirect(`/light?err=${encodeURIComponent('Write what you want first.')}`);
   try {
-    const t = await talk.say(null, ask, { userId: req.user.id });
+    if (req.fileErr) throw req.fileErr;
+    let id = null;
+    if (att.check(sent(req)).length) { id = talk.open(req.user.id).id; att.add(id, sent(req), { userId: req.user.id }); }
+    const t = await talk.say(id, ask, { userId: req.user.id });
     res.redirect(`/flows/talk/${t.id}`);
-  } catch (e) { res.redirect(`/light?ask=${encodeURIComponent(ask.slice(0, flows.ASK_MAX))}&err=${encodeURIComponent(e.message)}`); }
+  } catch (e) { back(e); }
 });
 
 // ---------------------------------------------------------------- /flows/talk/:id
@@ -137,15 +182,16 @@ const wayMeta = w => [`${w.count} ${w.count === 1 ? 'piece' : 'pieces'}`, `stops
   w.usd ? `about ${money(w.usd)}, only after your yes` : 'nothing to pay'].join(' · ');
 const sayForm = (t, text, label, cls = '') => html`<form method="post" action="/flows/talk/${t.id}/say" class="tk-say-one"><input type="hidden" name="text" value="${text}"><button type="submit" class="${cls}">${label}</button></form>`;
 const talkBody = (req, t) => {
-  const r = t.reply || {}, open = t.status !== 'made';
+  const r = t.reply || {}, open = t.status !== 'made', files = att.list(t.id, { removed: true });
   return html`<main class="tk" id="tk">
     <h1 class="tk-h">Before Vetto draws anything</h1>
-    <ol class="tk-msgs">${t.messages.map(m => html`<li class="tk-msg ${m.who}"><span class="sr-only">${m.who === 'person' ? 'You' : 'Vetto'}: </span>${m.text}</li>`)}</ol>
+    <ol class="tk-msgs">${t.messages.map(m => html`<li class="tk-msg ${m.who}"><span class="sr-only">${m.who === 'person' ? 'You' : 'Vetto'}: </span>${m.text}${m.attachments?.length ? html` <small>with ${m.attachments.join(', ')}</small>` : ''}</li>`)}</ol>
     ${msg(req)}
     ${open ? html`<section class="tk-reply" aria-label="Vetto's turn">
       ${r.understood ? html`<p class="tk-line"><b>What I understood</b> ${r.understood}</p>` : ''}
       ${r.have?.length ? html`<div class="tk-line"><b>What I already know</b><ul class="tk-have">${r.have.map(h => html`<li>${h.text} <small>${h.source}</small></li>`)}</ul></div>`
         : html`<p class="tk-line"><b>What I already know</b> Nothing about this yet.</p>`}
+      ${r.sent?.length ? html`<div class="tk-line"><b>From what you sent</b><ul class="tk-have">${r.sent.map(x => html`<li>${[x.shows || 'Seen.', x.colours?.length ? `Colours: ${x.colours.join(', ')}.` : '', x.text ? `Words on it: “${x.text}”.` : '', x.person ? 'A real person is in it: Vetto asks for their consent before changing or reusing them.' : ''].filter(Boolean).join(' ')} <small>${x.source}</small></li>`)}</ul></div>` : ''}
       ${r.missing?.length ? html`<p class="tk-line"><b>Still missing</b> ${r.missing.join(', ')}</p>` : ''}
       ${r.note ? html`<p class="tk-note">${r.note}${r.kit?.href ? html` <a href="${r.kit.href}">Fill in the brand kit</a>` : ''}</p>` : ''}
       ${r.link?.href ? html`<p><a class="button primary" href="${r.link.href}">${r.link.label}</a></p>` : ''}
@@ -165,11 +211,15 @@ const talkBody = (req, t) => {
         <form method="post" action="/flows/talk/${t.id}/pick"><input type="hidden" name="way" value="${w.key}"><button type="submit" class="${i === 0 ? 'primary' : ''}">Use this way</button></form>
       </li>`)}</ul>` : ''}
     </section>
-    <form method="post" action="/flows/talk/${t.id}/say" class="tk-answer">
+    ${fileChips(t, files, req.user.id)}
+    <form method="post" action="/flows/talk/${t.id}/say" class="tk-answer" id="tk-answer" enctype="multipart/form-data">
       <label class="sr-only" for="tk-text">Your answer</label>
       <input id="tk-text" name="text" maxlength="${flows.ASK_MAX}" required autocomplete="off" placeholder="${r.ways?.length ? 'Or say what to change' : 'Your answer, in your words'}">
+      ${files.filter(a => !a.removed_at).length < att.TALK_MAX ? attachControl('tk-attach') : ''}
       <button type="submit">Send</button>
     </form>
+    <ul class="tk-files" data-picked-for="tk-answer" aria-label="Pictures to send" hidden></ul>
+    ${readingLine(files) ? html`<p class="tk-note">${readingLine(files)}</p>` : ''}
     ${r.cost?.line ? html`<p class="tk-note">${r.cost.line}</p>` : ''}
     <p class="tk-wait" id="tk-wait" role="status" aria-live="polite" hidden></p>`
     : html`<p class="tk-line">The plan is drawn. <a class="button primary" href="/flows/${t.flow_id}">Open the plan</a></p>`}
@@ -180,16 +230,40 @@ const talkBody = (req, t) => {
       document.querySelectorAll('#tk button').forEach(b => { b.disabled = true; });
       let i = Math.floor(Math.random() * tips.length); w.hidden = false;
       const say = () => { w.textContent = (f.action.endsWith('/pick') ? 'Drawing the steps of the way you picked… ' : 'Vetto is reading what it already knows… ') + tips[i++ % tips.length]; };
-      say(); setInterval(say, 3500); })); })();</script>`;
+      say(); setInterval(say, 3500); })); })();</script>${pickScript}`;
 };
 flowsRouter.get('/flows/talk/:id', requireUser, numeric, (req, res, next) => {
   const t = talk.get(req.params.id);
   if (!t) return next();
   res.send(lightPage(req, 'Talk it through', talkBody(req, t)));
 });
-flowsRouter.post('/flows/talk/:id/say', requireUser, numeric, async (req, res) => {
-  try { await talk.say(req.params.id, String(req.body?.text || ''), { userId: req.user.id }); res.redirect(`/flows/talk/${req.params.id}`); }
-  catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
+flowsRouter.post('/flows/talk/:id/say', requireUser, numeric, takeFiles, async (req, res) => {
+  try {
+    if (req.fileErr) throw req.fileErr;
+    if (sent(req).length) {
+      const t = talk.get(req.params.id);
+      if (!t) throw new Error('That talk is gone.');
+      if (t.status === 'made') throw new Error('This talk already has its plan. Start a new one on Start.');
+      if (!String(req.body?.text || '').trim()) throw new Error('Write what you want first.');
+      att.add(t.id, sent(req), { userId: req.user.id });
+    }
+    await talk.say(req.params.id, String(req.body?.text || ''), { userId: req.user.id }); res.redirect(`/flows/talk/${req.params.id}`);
+  } catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
+});
+// One file a person sent, for its chip's link: only inside its brand and talk, and only while it is kept.
+flowsRouter.get('/flows/talk/:id/attachments/:ref', requireUser, numeric, (req, res, next) => {
+  if (!talk.get(req.params.id)) return next();
+  const f = att.fileOf(req.params.id, req.params.ref);
+  if (!f) return next();
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="${f.name.replace(/[^\w.-]+/g, '-')}"` }).sendFile(f.file);
+});
+// The person who sent a file removes it (D7): the file goes, its number stays.
+flowsRouter.post('/flows/talk/:id/attachments/:ref/remove', requireUser, numeric, (req, res) => {
+  try {
+    if (!talk.get(req.params.id)) throw new Error('That talk is gone.');
+    att.remove(req.params.id, req.params.ref, { userId: req.user.id });
+    res.redirect(`/flows/talk/${req.params.id}`);
+  } catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
 });
 flowsRouter.post('/flows/talk/:id/pick', requireUser, numeric, (req, res) => {
   try { const { flow } = talk.pick(req.params.id, String(req.body?.way || ''), { userId: req.user.id, tapped: 'Use this way' }); res.redirect(`/flows/${flow.id}`); }

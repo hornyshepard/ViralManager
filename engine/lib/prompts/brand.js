@@ -1,7 +1,7 @@
 // vetto-brand: how the brand enters every prompt (the brand brain as precedents, the playbook, the anchor and the
 // branding level), and the brand's own prompts: the swap test, "Make it more <brand>", account profiles and
 // comparisons, and the brand brain's suggested updates.
-import { config, modes } from '../config.js';
+import { modes } from '../config.js';
 import * as swaptest from '../swaptest.js';
 import { LINE_MAX_WORDS } from '../copylint.js';
 import { ask } from '../claude/client.js';
@@ -9,6 +9,7 @@ import { brandCtx } from '../brand-kit-store.js';
 import { demoWords } from './demo-words.js';
 import { brandVersionOf, whyForBrandOf } from '../legacy-names.js';
 import { mascotOf } from '../shots.js';
+import * as router from '../router.js';
 import { str, arr, TEAM_CHOICES, BRANDING_DEFAULT, brandingOf } from './shared.js';
 
 // Brand first (system/CONTENT-BRAIN.md, section 2). Skills test #1 found the lines written with the slip-box more generic
@@ -160,7 +161,7 @@ summary (2 sentences: who this account is and how it shows up),
 how_they_win (array of 3-6 {claim, ids (array of #id), evidence (the numbers or what is seen)}),
 playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), brand_version (how ${name} could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
 signature (what only this account does),
-never_do (what they never try: white space ${name} could own).`, { model: config.claude.synthModel, maxTokens: 8000, task: 'profile' });
+never_do (what they never try: white space ${name} could own).`, { model: router.route('profile', { asked: true }).model, maxTokens: 8000, task: 'profile' });
   return {
     summary: str(r.summary, 500),
     how_they_win: arr(r.how_they_win, 6).map(x => ({ claim: str(x.claim, 300), ids: refs(x.ids), evidence: str(x.evidence, 300) })).filter(x => x.claim),
@@ -199,7 +200,7 @@ Return a JSON object with keys:
 shared (array of {pattern, accounts}: what several of them do),
 divergences (array of {topic, positions: array of {account, stance}}: where they deliberately differ),
 unique (array of {account, move}: what only one of them does),
-take (array of 2-4 {move, from (array of account keys), why_for_brand}: the strongest moves for ${name}, remade, never copied).`, { model: config.claude.synthModel, maxTokens: 6000, task: 'compare' });
+take (array of 2-4 {move, from (array of account keys), why_for_brand}: the strongest moves for ${name}, remade, never copied).`, { model: router.route('compare', { asked: true }).model, maxTokens: 6000, task: 'compare' });
   return {
     shared: arr(r.shared, 8).map(x => ({ pattern: str(x.pattern, 300), accounts: ks(x.accounts) })).filter(x => x.pattern),
     divergences: arr(r.divergences, 6).map(x => ({ topic: str(x.topic, 200), positions: arr(x.positions, 4).map(p => ({ account: ks([p.account])[0] || '', stance: str(p.stance, 300) })).filter(p => p.account) })).filter(x => x.topic),

@@ -4,6 +4,10 @@
 // Chart labels (public/r16/spaces/lens.js:25 SHORT); a territory not listed has none.
 const TERRITORY_SHORT = { 'Indecision: what do we eat?': 'What do we eat?', 'Food as mood / identity': 'Food as mood', 'Life in Amsterdam / NL': 'Amsterdam', 'Exams and deadlines': 'Exams' };
 
+// The board's angles the team had written in the Batches artifact (26 Oct 2026), seeded once for brand 1 (lib/board.js).
+// Not a kit group: the board keeps them in board_angles, where the team adds and removes them.
+export const BRAND1_BOARD_ANGLES = ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that'];
+
 export const BRAND1_KIT = {
   market: {
     country: 'NL',                       // brief; the TARGETS/links and the App Store country 'nl' (store-page.js:30)

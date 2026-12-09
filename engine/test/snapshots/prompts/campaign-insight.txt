@@ -72,10 +72,10 @@ Return a JSON object with keys: truth (one sentence, in the audience's own voice
 === demo result ===
 {
   "data": {
-    "truth": "[demo] \"We all want to eat together, nobody wants to choose.\"",
+    "truth": "[demo] \"We all want to do it together, nobody wants to choose.\"",
     "tension": "[demo] Wanting company against hating the decision.",
     "evidence": "[demo] The comments tag friends.",
-    "avoid": "[demo] \"Hungry? Order now.\""
+    "avoid": "[demo] \"Need it? Buy now.\""
   },
   "kb_refs": [
     "adc-101",

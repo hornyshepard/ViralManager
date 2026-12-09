@@ -1,6 +1,6 @@
 // The content method's tests (method/TESTS.md) as proposed experiments on the Brand brain (lib/methodtests.js).
-//   npm run method:tests -- --brand feedme --dry-run   says what it would add, and adds nothing
-//   npm run method:tests -- --brand feedme             adds each test that is not there yet, Open; updates a changed question
+//   npm run method:tests -- --brand <slug> --dry-run   says what it would add, and adds nothing
+//   npm run method:tests -- --brand <slug>             adds each test that is not there yet, Open; updates a changed question
 // --brand names the brand whose Brand brain gets them, by its slug. Required.
 // Safe to run any number of times: nothing is added twice, and a strength or a result is never touched. It runs nothing
 // and pays nothing. On the live database it runs only after the team's yes (it writes 16 new precedents).

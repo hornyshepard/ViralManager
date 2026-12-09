@@ -26,6 +26,7 @@ import { mascotCode } from './prompts/production.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
+import * as router from './router.js';
 import * as playbook from './playbook.js';
 import * as shotlist from './shots.js';
 import * as hypitSource from './hypit-source.js';
@@ -129,10 +130,10 @@ export const REWRITABLE = ['draft', 'error', 'pictures'];
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
 export const MONTHLY_CAP_USD = Number(process.env.ENGINE_PRODUCE_MONTHLY_USD ?? 30);
-// Published rates on 4 Oct 2026 (production/hypit/packages/provider-cloudflare): about $0.14 a 2K Nano Banana Pro image,
-// Seedance 2.0 Mini per second at 720p. Its own sound (generate_audio) has no separate price on the model page (checked
-// 4 Oct 2026). Cloudflare bills from prepaid credits; this token cannot read the real spend.
-export const RATES = { image: 0.14, second: 0.09 };
+// A 2K Nano Banana Pro image, and a second of the video Productions make (Seedance 2.0 Mini from pictures, at 720p), from
+// the one model table through the router (lib/models.js, lib/router.js). Its own sound (generate_audio) has no separate
+// price on the model page (checked 4 Oct 2026). Cloudflare bills from prepaid credits; this token cannot read the real spend.
+export const RATES = { image: router.route('image.picture').usd, second: router.made('video.from_brief', { seconds: 1, input: 'image' }).usd };
 // How much of an uploaded video a piece keeps: 15 s unless its maker asks for more (createUpload's maxSeconds, such as an
 // account's length: a twin 30 s, the person on camera 60 s), up to UPLOAD_LONGEST_SECONDS.
 export const UPLOAD_MAX_SECONDS = 15;

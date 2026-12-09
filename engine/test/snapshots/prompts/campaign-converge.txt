@@ -125,7 +125,7 @@ Return a JSON object with keys: scores (array of {n: the idea's number; strategy
       ],
       "title": "[demo] Route A",
       "idea": "[demo] Route A grows \"nobody picks dinner in this flat\" into a campaign.",
-      "line": "[demo] dinner, decided.",
+      "line": "[demo] decided, together.",
       "extends": "[demo] the same tension, bigger",
       "why": "[demo] it keeps what worked",
       "risk": "[demo] it may feel like an ad"
@@ -136,7 +136,7 @@ Return a JSON object with keys: scores (array of {n: the idea's number; strategy
       ],
       "title": "[demo] Route B",
       "idea": "[demo] Route B grows \"nobody picks dinner in this flat\" into a campaign.",
-      "line": "[demo] the group swipes.",
+      "line": "[demo] the group stops debating.",
       "extends": "[demo] the same tension, bigger",
       "why": "[demo] it keeps what worked",
       "risk": "[demo] it may feel like an ad"

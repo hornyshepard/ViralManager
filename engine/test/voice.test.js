@@ -387,3 +387,11 @@ test('pronounce is per brand: brand 1 is the table it was (key order too), Test 
     assert.equal(voice.spokenText('testbrand'), 'test brand', 'with no ctx it is the brand of the request');
   });
 });
+
+test('word timings: the Provider writes the vetto-words: tag; the engine reads it and the old feedme-words: tag of earlier files', () => {
+  assert.equal(speech.WORDS_TAG, voice.WORDS_TAG);
+  const words = [{ w: 'hi', s: 0, e: 0.4 }];
+  assert.deepEqual(voice.taggedWords(`vetto-words:${JSON.stringify(words)}`), words);
+  assert.deepEqual(voice.taggedWords(`feedme-words:${JSON.stringify(words)}`), words, 'a file made before the rename');
+  assert.equal(voice.taggedWords('other comment'), null);
+});

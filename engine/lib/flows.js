@@ -23,6 +23,8 @@ import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import * as goals from './goals.js';
 import * as decisions from './decisions.js';
+import * as models from './models.js';
+import * as router from './router.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS flows (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, ask TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'scratch',
@@ -77,33 +79,27 @@ export const CATALOG = {
 export const kindOf = k => CATALOG[k] || null;
 
 // ---------------------------------------------------------------- the price of a second of video: one table
-// Prices per second at 720p, from the repo (9 Dec 2026). confirmed: the provider's page gives it. Seedance 2.0 has no rate
-// on its Cloudflare page: studio.py's 0.15 USD/s, which Hypit's gate.js takes too, is marked unconfirmed. Kling V3 Omni's
-// 0.168 USD/s was measured on a Replicate bill for a swap with a video as its base (lib/character-swap.js RATES), not read
-// from a price page. best: the model Vetto recommends first for that kind of piece (VETTO.md §3.7 and §12: quality first, a
-// cheaper choice next to it, never picked for the person).
-export const VIDEO_MODELS = {
-  'seedance-2.0': { id: 'bytedance/seedance-2.0', label: 'Seedance 2.0', usd_s: 0.15, confirmed: false,
-    source: 'studio.py and production/hypit gate.js; no rate on its Cloudflare page', why: 'the best Seedance: the most detail and the steadiest motion' },
-  'seedance-2.0-fast': { id: 'bytedance/seedance-2.0-fast', label: 'Seedance 2.0 fast', usd_s: 0.12, confirmed: true,
-    source: 'its Cloudflare model page; production/hypit gate.js', why: 'between the two' },
-  'seedance-2.0-mini': { id: 'bytedance/seedance-2.0-mini', label: 'Seedance 2.0 mini', usd_s: 0.09, confirmed: true,
-    source: 'its Cloudflare model page; lib/production.js RATES.second', why: 'cheaper, with less detail and simpler motion' },
-  'kling-v3-omni': { id: 'kwaivgi/kling-v3-omni-video', label: 'Kling V3 Omni', usd_s: 0.168, confirmed: false,
-    source: 'measured on a Replicate bill for a swap (lib/character-swap.js RATES)', why: 'keeps the moves of the clip under the character' },
-};
+// The video models a cost stop can offer, by the short key a plan stores, priced per second at 720p from a picture (a
+// character: from a video). Since the model router (PR 2, research/model-router/PLAN.md) they come from the one table,
+// lib/models.js, and what a stop offers, best first, from lib/router.js (VETTO.md §3.7 and §12: quality first, a cheaper
+// choice next to it, never picked for the person). confirmed: the provider's page gives the rate.
+const videoModel = id => { const m = models.get(id); return { id, label: m.label, usd_s: models.unitRate(id, m.short === 'kling-v3-omni' ? 'video' : 'image'), confirmed: m.confirmed, source: m.source, why: m.why }; };
+export const VIDEO_MODELS = Object.fromEntries(['bytedance/seedance-2.0', 'bytedance/seedance-2.0-fast', 'bytedance/seedance-2.0-mini', 'kwaivgi/kling-v3-omni-video']
+  .map(id => [models.get(id).short, videoModel(id)]));
+// The task kind of the router each paid step with models is priced as.
+const ROUTE_OF = { video: 'video.from_brief', character: 'video.character' };
 // What a paid step offers, best first. A character goes in with Kling only (the team's pick of 15 Oct 2026).
-export const MODEL_CHOICES = { video: ['seedance-2.0', 'seedance-2.0-mini'], character: ['kling-v3-omni'] };
-// The model the deep app makes each with today: Productions through Hypit's seedance-2-mini (hypit.runtime, production.js
-// RATES.second 0.09), the character page with Kling (lib/character-swap.js). The pick in a plan is not passed on yet: said.
-export const MADE_WITH = { video: 'seedance-2.0-mini', character: 'kling-v3-omni' };
+export const MODEL_CHOICES = Object.fromEntries(Object.entries(ROUTE_OF).map(([k, task]) => [k, router.offer(task).map(m => m.short)]));
+// The model the deep app makes each with today: Productions through Hypit's seedance-2-mini (hypit.runtime), the
+// character page with Kling (lib/character-swap.js). The pick in a plan is not passed on yet: said.
+export const MADE_WITH = Object.fromEntries(Object.entries(ROUTE_OF).map(([k, task]) => { const r = router.route(task); return [k, models.get(r.makes || r.model).short]; }));
 export const DEFAULT_LENGTH = 8; // seconds, when the ask names none (said as an assumption)
 const r2 = x => Math.round(x * 100) / 100;
 // The offer of a paid step: each model with its price for count pieces of length seconds.
 export function offerOf(kind, count, length = DEFAULT_LENGTH) {
   const k = kindOf(kind);
   if (!k?.models) return [];
-  return MODEL_CHOICES[k.models].map((key, i) => ({ key, ...VIDEO_MODELS[key], best: i === 0, usd: r2(VIDEO_MODELS[key].usd_s * length * count) }));
+  return router.offer(ROUTE_OF[k.models], { count, seconds: length }).map(m => ({ key: m.short, ...VIDEO_MODELS[m.short], best: m.best, usd: r2(m.usd) }));
 }
 // What a paid step costs, at the model recommended first (or the one picked).
 export function stepUsd(kind, count, length = DEFAULT_LENGTH, model = null) {

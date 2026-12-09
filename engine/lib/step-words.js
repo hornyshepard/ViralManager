@@ -7,6 +7,12 @@ const SAY = {
   'POST /stage/spend/standing': 'Set the daily sum for automatic paid work',
   'GET /api/v1/links': 'Read the tracked links and their taps',
   'POST /api/v1/links': 'Made a tracked link',
+  'GET /api/v1/outreach': 'Read the outreach lists',
+  'GET /api/v1/outreach/:id': 'Read an outreach list',
+  'POST /api/v1/outreach': 'Made an outreach list',
+  'POST /api/v1/outreach/:id': 'Changed an outreach list',
+  'POST /api/v1/outreach/:id/people': 'Added people to an outreach list',
+  'POST /api/v1/outreach/people/:id': 'Marked where someone on an outreach list stands',
   'GET /api/v1/experiments': 'Read the experiments and their numbers',
   'POST /api/v1/experiments': 'Started an experiment',
   'POST /api/v1/experiments/:id': 'Changed an experiment',
@@ -72,6 +78,9 @@ const SAY = {
   'POST /api/v1/talks': 'Talked a request through with Vetto',
   'GET /api/v1/talks/:id': 'Read a talk',
   'POST /api/v1/talks/:id/pick': 'Picked a way, and Vetto drew its plan',
+  'POST /api/v1/attachments': 'Sent a picture to a talk',
+  'GET /api/v1/talks/:id/attachments': 'Read what was sent in a talk',
+  'POST /api/v1/talks/:id/attachments/:ref/remove': 'Took out a file sent in a talk',
   // Vetto Design
   'GET /api/v1/design/questions': 'Read the design questions',
   'POST /api/v1/design/review': 'Asked Vetto to review a page\'s design',
@@ -90,6 +99,10 @@ export const TWINS = {
   'POST /core/scan/:id/mark': 'POST /api/v1/scan/:id/mark',
   'POST /core/scan/:id/update': 'POST /api/v1/scan/:id/update',
   'POST /links': 'POST /api/v1/links',
+  'POST /outreach': 'POST /api/v1/outreach',
+  'POST /outreach/:id': 'POST /api/v1/outreach/:id',
+  'POST /outreach/:id/people': 'POST /api/v1/outreach/:id/people',
+  'POST /outreach/people/:id': 'POST /api/v1/outreach/people/:id',
   'POST /experiments': 'POST /api/v1/experiments',
   'POST /experiments/:id': 'POST /api/v1/experiments/:id',
   'POST /experiments/:id/arms': 'POST /api/v1/experiments/:id/arms',
@@ -109,6 +122,7 @@ export const TWINS = {
   'POST /batches/api/piece/:uid/state': 'POST /api/v1/pieces/:id/state',
   'POST /flows/talk/:id/say': 'POST /api/v1/talks',
   'POST /flows/talk/:id/pick': 'POST /api/v1/talks/:id/pick',
+  'POST /flows/talk/:id/attachments/:ref/remove': 'POST /api/v1/talks/:id/attachments/:ref/remove',
 };
 for (const [app, api] of Object.entries(TWINS)) SAY[app] = SAY[api];
 // Whether a step has its own sentence in the table (test/step-words.test.js: every API route has one).

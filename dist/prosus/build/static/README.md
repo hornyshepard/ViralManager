@@ -1,4 +1,4 @@
-# Vetto for Prosus colleagues (plugin `vetto`, 0.24.1)
+# Vetto for Prosus colleagues (plugin `vetto`, 0.26.0)
 
 The creative and marketing skills the Vetto team uses every day, for your own brands and tests: ideas on an ad
 ladder, research in two directions, a brand's identity read from public material, brand design in Figma, video study,
@@ -91,6 +91,12 @@ posted anywhere by these skills.
 - You decide and can veto every proposal; a "no" with its reason is kept and the next job reads it.
 - Nothing is posted or published for you.
 
+## Feedback
+
+Tell us in the Slack channel **#vetto-world**: which skill, what you asked, what came back, and what you expected
+instead. A "no" with its reason helps most. (The channel is private while the plugin is first tried; ask the Vetto
+team to be added.)
+
 ## Usage counter (next step, not in this version)
 
 We want to know which skills help: installs, runs per skill, and each "no" with its reason. This version sends
@@ -101,4 +107,4 @@ nothing anywhere. The plan, when Vetto has an endpoint for it: off by default, s
 ## Updates
 
 This plugin is generated from the Vetto team's own skills by `dist/prosus/build.mjs` in the Vetto repository, never
-edited by hand (`GENERATED.md` says from which version). Ask the Vetto team for changes.
+edited by hand (`GENERATED.md` says from which version). Ask for changes in #vetto-world.

@@ -41,7 +41,7 @@ export const DIMENSIONS = {
     dialogue: 'people talking or a quoted line', visual_action: 'an action or image without words', reaction: 'someone reacting',
     text_overlay: 'on-screen text carries it while nobody speaks' }),
   emotion: d('Emotion', 'The feeling the video asks for most explicitly (not how viewers actually felt)', {
-    amusement: 'humour, entertainment', recognition: '"same", relief at being seen', craving: 'appetite, food you want now',
+    amusement: 'humour, entertainment', recognition: '"same", relief at being seen', craving: 'appetite, something you want now',
     aspiration: 'a better self or life', surprise: 'an unexpected reveal', concern: 'worry, risk, loss', neutral: 'mostly informative' }),
   humor: d('Humour device', 'The main comic device, if any', {
     none: 'not trying to be funny', exaggeration: 'a relatable thing blown up', irony: 'saying the opposite of what is meant',
@@ -59,7 +59,7 @@ export const DIMENSIONS = {
     brand_voice: 'the brand account talks in its own voice, often about culture, not the product' }),
   offer: d('Offer', 'The commercial offer, if any ({brand} runs none; competitors do)', {
     none: 'no offer', discount: 'a price cut, code or % off', free_delivery: 'free or cheaper delivery',
-    bundle: 'a combo, meal deal or multi-buy', new_item: 'a new or limited product', giveaway: 'a contest, freebie or sample',
+    bundle: 'a combo, bundle deal or multi-buy', new_item: 'a new or limited product', giveaway: 'a contest, freebie or sample',
     loyalty: 'points, a membership or a pass' }),
   proof: d('Proof', 'How it supports what it says (the support offered, not whether it is true)', {
     none: 'no support offered', demo: 'the product shown doing its job', testimonial: 'a customer or creator vouches for it',
