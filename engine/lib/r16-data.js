@@ -2,7 +2,7 @@
 // window.VETTO_DATA (creative/brand-book/round16/data.js) from the live database, so the seven space files
 // (public/r16/spaces/*.js) draw real numbers. A value the engine does not hold is zero or empty, never a sample: the
 // blocks say zero as zero. Read by GET /r16/data.json (routes/dashboards.js), signed-in only.
-import { one, all, run, today } from './db.js';
+import { one, all, run, today, pieceRows } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { goalOf, progress, todayOf } from './downloads.js';
@@ -108,7 +108,7 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   const dlOn = page.on && page.mode === 'days';
   const dl = g && dlOn && has('daily_downloads') ? safe(() => one('SELECT COUNT(*) AS rows, SUM(downloads) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, g.until), null) : null;
   const metrics = {
-    postsMeasured: has('metric_snapshots') ? n1('SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots WHERE brand_id = ? AND production_id IS NOT NULL', B()) : 0,
+    postsMeasured: has('metric_snapshots') ? n1(`SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots WHERE brand_id = ? AND production_id IS NOT NULL AND ${pieceRows()}`, B()) : 0,
     downloads: dl && dl.rows ? Number(dl.n) || 0 : null,
     // null for a brand with no goal of its own: the pages say "No goal yet" and offer to set one, never another brand's
     goal: g?.target ?? null, goalDay: g?.until ?? null, goalFrom: g?.from ?? null,

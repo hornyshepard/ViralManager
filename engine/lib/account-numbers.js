@@ -3,7 +3,7 @@
 // link in bio is clicked, whose vouchers are used. The posts' own numbers (views, likes, shares) stay in
 // metric_snapshots (lib/posted.js). Both are typed on one page, with one Save (routes/posting.js, /to-post/tonight).
 // An empty field is unknown, never 0. A day typed again replaces that day's numbers.
-import { db, one, all, run, today } from './db.js';
+import { db, one, all, run, today, pieceRows } from './db.js';
 import { B } from './brand-context.js';
 import { parseCount } from './platforms.js';
 import './social-accounts.js';
@@ -57,7 +57,7 @@ export function totals() {
       SELECT account_id, production_id FROM manual_posts WHERE account_id IS NOT NULL AND brand_id = ?
       UNION SELECT account_id, id FROM productions WHERE tiktok_video_id IS NOT NULL AND account_id IS NOT NULL AND brand_id = ?) x
     LEFT JOIN (SELECT production_id, MAX(views) AS views, MAX(likes) AS likes FROM metric_snapshots
-      WHERE production_id IS NOT NULL AND brand_id = ? GROUP BY production_id) m
+      WHERE production_id IS NOT NULL AND brand_id = ? AND ${pieceRows()} GROUP BY production_id) m
       ON m.production_id = x.production_id
     GROUP BY x.account_id`, brand, brand, brand);
   const out = new Map(posts.map(r => [r.account_id, { posts: r.posts, views: r.views, likes: r.likes, followers: null, followersDay: null }]));

@@ -11,7 +11,7 @@
 // A token is never logged and never in an error message.
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { all, one, run } from './db.js';
+import { all, one, run, sqlTime } from './db.js';
 import { withBrand } from './brand-context.js';
 import * as conns from './connections.js';
 import * as store from './tiktok-store.js';
@@ -71,11 +71,12 @@ const productionOf = (brandId, videoId) =>
   one('SELECT id FROM productions WHERE brand_id = ? AND tiktok_video_id = ? ORDER BY id LIMIT 1', Number(brandId), String(videoId))?.id ?? null;
 
 function saveVideo(brandId, ref, v, snap, sink) {
+  const piece = productionOf(brandId, v.id);
   store.upsertVideo(brandId, {
     video_id: v.id, account_ref: ref, created_at: v.at, duration_s: v.duration, caption: v.caption, share_url: v.url,
-    format: v.kind ? formatOf(v.kind) : null, production_id: productionOf(brandId, v.id),
+    format: v.kind ? formatOf(v.kind) : null, production_id: piece,
   });
-  store.addSnapshot(brandId, v.id, snap);
+  store.addSnapshot(brandId, v.id, { ...snap, production_id: piece });
   sink.videos++; sink.snapshots++;
 }
 
@@ -182,12 +183,13 @@ function pullDemo(brandId, ref, name, sink, now) {
     const at48 = Math.round(base * mult), age = Math.min(1, (now - created) / (2 * DAY));
     const mk = views => ({ views, likes: Math.round(views * 0.07), comments: Math.round(views * 0.008), shares: Math.round(views * 0.01), saves: Math.round(views * 0.015),
       reach: Math.round(views * 0.8), avg_watch_s: 4 + (h % 50) / 10, completion_rate: 0.15 + (h % 30) / 100, for_you_share: 0.6 + (h % 35) / 100 });
-    store.upsertVideo(brandId, { video_id: id, account_ref: ref, created_at: iso(created), duration_s: 9 + (h % 20), caption: `Demo video ${i + 1}`, share_url: null, format: 'video', production_id: productionOf(brandId, id) });
+    const piece = productionOf(brandId, id);
+    store.upsertVideo(brandId, { video_id: id, account_ref: ref, created_at: iso(created), duration_s: 9 + (h % 20), caption: `Demo video ${i + 1}`, share_url: null, format: 'video', production_id: piece });
     sink.videos++;
-    if (created + 2 * DAY <= now && !one('SELECT 1 AS x FROM tiktok_video_snapshots WHERE brand_id = ? AND video_id = ? AND taken_at = ?', brandId, id, iso(created + 2 * DAY))) {
-      store.addSnapshot(brandId, id, { ...mk(at48), taken_at: iso(created + 2 * DAY), source: 'demo' }); sink.snapshots++;
+    if (created + 2 * DAY <= now && !one(`SELECT 1 AS x FROM metric_snapshots WHERE brand_id = ? AND video_id = ? AND source = 'demo' AND taken_at = ?`, brandId, id, sqlTime(created + 2 * DAY))) {
+      store.addSnapshot(brandId, id, { ...mk(at48), taken_at: iso(created + 2 * DAY), source: 'demo', production_id: piece }); sink.snapshots++;
     }
-    store.addSnapshot(brandId, id, { ...mk(Math.round(at48 * (age < 1 ? age : 1 + ((now - created) / DAY - 2) * 0.03))), taken_at: iso(now), source: 'demo' }); sink.snapshots++;
+    store.addSnapshot(brandId, id, { ...mk(Math.round(at48 * (age < 1 ? age : 1 + ((now - created) / DAY - 2) * 0.03))), taken_at: iso(now), source: 'demo', production_id: piece }); sink.snapshots++;
   }
   return { ref, name, source: 'demo', followers };
 }

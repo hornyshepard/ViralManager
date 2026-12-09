@@ -16,7 +16,7 @@
 //   (attachResult). The linked posts and metric_snapshots are read as they are: numbers already measured count with no
 //   second call.
 // A new precedent starts as an experiment. Vetto never changes a strength by itself: a person sets it on the Brand brain.
-import { db, one, all, run, tx, json, strengthOf, brandVersion } from './db.js';
+import { db, one, all, run, tx, json, strengthOf, brandVersion, pieceRows } from './db.js';
 import { B, currentBrand } from './brand-context.js';
 import { mascotOf } from './shots.js';
 import { itemsOfProduction, styleOf } from './textcheck.js';
@@ -390,11 +390,11 @@ function piecesInfo(ids, posted) {
   if (hasTable('manual_posts')) for (const m of all(`SELECT production_id, url FROM manual_posts WHERE brand_id = ? AND production_id IN (${marks(found)}) AND url IS NOT NULL`, B(), ...found)) out.get(m.production_id).posts.push(m.url);
   if (hasTable('metric_snapshots') && columns('metric_snapshots').has('production_id')) {
     for (const s of all(`SELECT s.* FROM metric_snapshots s WHERE s.brand_id = ? AND s.production_id IN (${marks(found)})
-      AND s.id = (SELECT MAX(id) FROM metric_snapshots x WHERE x.brand_id = s.brand_id AND x.production_id = s.production_id)`, B(), ...found)) {
+      AND s.id = (SELECT MAX(id) FROM metric_snapshots x WHERE x.brand_id = s.brand_id AND x.production_id = s.production_id AND ${pieceRows('x')})`, B(), ...found)) {
       const x = out.get(s.production_id);
       for (const k of ['views', 'likes', 'comments', 'shares', 'saves', 'clicks', 'results']) if (s[k] !== null && s[k] !== undefined) x.numbers[k] = s[k];
     }
-    for (const s of all(`SELECT production_id, MAX(views) AS v FROM metric_snapshots WHERE brand_id = ? AND production_id IN (${marks(found)}) GROUP BY production_id`, B(), ...found)) out.get(s.production_id).views = s.v;
+    for (const s of all(`SELECT production_id, MAX(views) AS v FROM metric_snapshots WHERE brand_id = ? AND production_id IN (${marks(found)}) AND ${pieceRows()} GROUP BY production_id`, B(), ...found)) out.get(s.production_id).views = s.v;
   }
   for (const r of all(`SELECT * FROM piece_results WHERE brand_id = ? AND production_id IN (${marks(found)})`, B(), ...found)) {
     const x = out.get(r.production_id);

@@ -5,7 +5,7 @@
 //   red     nothing came back           orange  some came back          green  all of it came back
 //   none    nothing went out, so there was nothing to measure (no fault, no colour)
 // Read-only: it counts what other modules wrote. The week is the 7 days before today; today is typed tonight.
-import { one, all, today } from './db.js';
+import { one, all, today, pieceRows } from './db.js';
 import { B } from './brand-context.js';
 import './posted.js';
 import './account-numbers.js';
@@ -50,7 +50,7 @@ export function week({ now = new Date() } = {}) {
     line: !posts.length ? 'No post was marked as posted this week.' : linked === posts.length ? 'Every post can be read.' : 'A post without its link cannot pull its numbers.',
     href: '/to-post/posted', action: 'Add links' });
   const old = posts.filter(p => p.posted_at && p.posted_at <= `${daysAgo(1, now)} 23:59:59`);
-  const measured = old.filter(p => safe(() => one('SELECT 1 FROM metric_snapshots WHERE production_id = ? AND brand_id = ? LIMIT 1', p.production_id, B()), null)).length;
+  const measured = old.filter(p => safe(() => one(`SELECT 1 FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND ${pieceRows()} LIMIT 1`, p.production_id, B()), null)).length;
   rows.push({ key: 'measured', label: 'Posts with numbers', got: measured, of: old.length,
     value: old.length ? `${measured} of ${old.length}` : 'Nothing to measure', state: share(measured, old.length),
     line: !old.length ? 'No post of this week is a day old yet.' : measured === old.length ? 'Every post has its views and likes.' : 'Linked TikTok posts get numbers every 6 hours; the others are typed on Numbers.',

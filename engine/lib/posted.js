@@ -10,7 +10,7 @@
 // Every post is on an account (lib/social-accounts.js): picked when it is marked, or read from the link's @handle. A
 // TikTok video on an account with no API connection is a post made by hand too: its numbers are typed, not pulled.
 // A TikTok post made outside Vetto comes in the same way, with its numbers, from a stats file (lib/stats-import.js).
-import { db, one, all, run, addColumn, json } from './db.js';
+import { db, one, all, run, addColumn, json, pieceRows, stampPiece, SNAPSHOT_ROW } from './db.js';
 import { B } from './brand-context.js';
 import * as ledger from './ledger.js';
 import * as tiktok from './tiktok.js';
@@ -37,8 +37,10 @@ export const NUMBERS = { views: 'Views', likes: 'Likes', comments: 'Comments', s
 export const IMPORTED = 'import:tiktok';
 // The same for an Instagram post: its likes and comments as the public page shows them (no views without a login).
 export const IMPORTED_INSTAGRAM = 'import:instagram';
-// A platform's numbers: TikTok's pulled, typed and imported ones; Instagram's typed and imported ones.
-const sourcesOf = platform => (platform === 'instagram' ? ['typed:instagram', IMPORTED_INSTAGRAM] : ['tiktok', 'typed:tiktok', IMPORTED]);
+// A platform's numbers: TikTok's pulled, typed and imported ones; Instagram's typed and imported ones. TikTok's pulled
+// ones are the 6-hour pull's ('tiktok'), or the dashboard's ('business', 'display') for a post the 6-hour pull has no
+// row of: the clash rule (lib/db.js pieceRows).
+const sourcesOf = platform => (platform === 'instagram' ? ['typed:instagram', IMPORTED_INSTAGRAM] : ['tiktok', 'typed:tiktok', IMPORTED, 'business', 'display']);
 
 const POST_ID = /tiktok\.com\/.*\/(?:video|photo)\/(\d+)/i;
 const SHORT = /^https:\/\/(vm|vt)\.tiktok\.com\//i;
@@ -66,9 +68,9 @@ export async function postOf(text, { follow = followShort } = {}) {
   throw new Error('This link has no video id. Open the post in a browser and paste the link from the address bar.');
 }
 
-function saveSnapshot(productionId, vid) {
-  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, likes, comments, shares) VALUES (?, ?, 'tiktok', ?, ?, ?, ?)`,
-    B(), productionId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
+function saveSnapshot(productionId, vid, videoId = vid.id) {
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, video_id, source, views, likes, comments, shares) VALUES (?, ?, ?, 'tiktok', ?, ?, ?, ?)`,
+    B(), productionId, videoId == null ? null : String(videoId), vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
 }
 
 // Links the post to the production. With accounts connected, the post must be on one of them (the draft's account is
@@ -93,7 +95,8 @@ export async function link(id, text, { follow, accountId = null, userId = null, 
   run(`UPDATE productions SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_linked_at = CURRENT_TIMESTAMP,
        tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?`,
     post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id, B());
-  if (vid) saveSnapshot(p.id, vid);
+  stampPiece(B(), p.id, post.id);   // the dashboard's readings of the new post are this piece's; those of an earlier post no longer
+  if (vid) saveSnapshot(p.id, vid, post.id);
   // The caption the video went out with against the one live on TikTok (null when TikTok gave none to compare).
   const sent = captionOf(p), live = vid?.video_description ?? null;
   recordPosted(p.id, userId, 'link', `productions:${p.id}:posted:${post.id}`, { caption_sent: sent, caption_live: live, caption_changed: live == null ? null : sent.trim() !== String(live).trim(), ...(supersedes ? { supersedes: 'manual' } : {}) }, supersedes?.id ?? null);
@@ -123,7 +126,7 @@ const recordPosted = (productionId, userId, how, dedupeKey, extra = {}, parent =
 // new numbers.
 export async function pullAll() {
   const rows = all('SELECT id, tiktok_video_id, tiktok_account_id FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL ORDER BY id', B());
-  return accounts.pullGrouped(rows, (r, vid) => saveSnapshot(r.id, vid));
+  return accounts.pullGrouped(rows, (r, vid) => saveSnapshot(r.id, vid, r.tiktok_video_id));
 }
 
 export async function pullOne(id) {
@@ -134,21 +137,21 @@ export async function pullOne(id) {
   if (!acct) throw new Error(`This post is on ${accounts.accountLine(p)}. Connect that account again to pull its numbers.`);
   const [vid] = await tiktok.queryVideos([p.tiktok_video_id], acct);
   if (!vid) throw new Error('TikTok did not return the post.');
-  saveSnapshot(p.id, vid);
+  saveSnapshot(p.id, vid, p.tiktok_video_id);
 }
 
 // The last numbers of a production's post on a platform, pulled or typed, with its share rate (shares / views), or null.
 export function latest(id, platform = 'tiktok') {
   const src = sourcesOf(platform);
-  const s = one(`SELECT * FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (${src.map(() => '?').join(', ')})
-    ORDER BY taken_at DESC, id DESC LIMIT 1`, Number(id), B(), ...src);
+  const s = one(`SELECT ${SNAPSHOT_ROW.join(', ')} FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (${src.map(() => '?').join(', ')})
+    AND ${pieceRows()} ORDER BY taken_at DESC, id DESC LIMIT 1`, Number(id), B(), ...src);
   return s ? { ...s, share_rate: s.views && s.shares !== null ? s.shares / s.views : null } : null;
 }
 // Each number's last known value on a platform (a snapshot may hold only some of them), or null with none at all.
 export function lastKnown(id, platform = 'tiktok') {
   const src = sourcesOf(platform);
-  const rows = all(`SELECT * FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (${src.map(() => '?').join(', ')})
-    ORDER BY taken_at DESC, id DESC`, Number(id), B(), ...src);
+  const rows = all(`SELECT ${SNAPSHOT_ROW.join(', ')} FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (${src.map(() => '?').join(', ')})
+    AND ${pieceRows()} ORDER BY taken_at DESC, id DESC`, Number(id), B(), ...src);
   if (!rows.length) return null;
   return Object.fromEntries(Object.keys(NUMBERS).map(k => [k, rows.find(r => r[k] !== null && r[k] !== undefined)?.[k] ?? null]));
 }

@@ -396,13 +396,19 @@ export function realOrDemo(rows) {
   return real.length ? { rows: real, demo: false } : { rows, demo: rows.length > 0 };
 }
 
-// The snapshots to read: real or demo (realOrDemo), and for a video that has Business snapshots, those only (the
-// Display API counts the same video a little differently; mixing the two in one chain would count drops and re-gains).
+// The snapshots to read: the dashboard's own, real or demo (realOrDemo), and for a video that has Business snapshots,
+// those only (the Display API counts the same video a little differently; mixing the two in one chain would count drops
+// and re-gains). The 6-hour pull's readings of a linked piece ('tiktok') come in only for a video the dashboard's own
+// rows do not cover, and never next to demo rows: the clash rule of lib/db.js (one pull per video, never two).
 // Videos left with no snapshot because their demo snapshots were set aside are dropped too. { videos, snapshots, demo }.
 export function pickSnapshots(videos, snapshots) {
-  const { rows, demo } = realOrDemo(snapshots);
+  const { rows, demo } = realOrDemo(snapshots.filter(s => s.source !== 'tiktok'));
   const business = new Set(rows.filter(s => s.source === 'business').map(s => String(s.video_id)));
-  const kept = rows.filter(s => s.source === 'business' || !business.has(String(s.video_id)));
+  const own = rows.filter(s => s.source === 'business' || !business.has(String(s.video_id)));
+  const ownIds = new Set(own.map(s => String(s.video_id)));
+  const keep = new Set(own);
+  if (!demo) for (const s of snapshots) if (s.source === 'tiktok' && !ownIds.has(String(s.video_id))) keep.add(s);
+  const kept = snapshots.filter(s => keep.has(s));
   const keptIds = new Set(kept.map(s => String(s.video_id)));
   const setAside = new Set(snapshots.filter(s => s.source === 'demo' && !keptIds.has(String(s.video_id))).map(s => String(s.video_id)));
   return { videos: videos.filter(v => !setAside.has(String(v.video_id))), snapshots: kept, demo };
@@ -445,19 +451,25 @@ export function build({ videos: allVideos = [], snapshots: allSnapshots = [], ac
 //   (the starting point of each field's gains);
 // - the snapshots within a day around the 48 h mark (views48 then picks the nearest within NEAR_48H_MS).
 // Days before `from` may then hold wrong gains; nothing reads them. Sorted as the full read: video, time, id.
-const SOURCES = ['business', 'display', 'demo'];
+// A video's readings are rows of metric_snapshots (phase 6, M1): the dashboard's pull ('business', 'display', 'demo') and
+// the 6-hour pull of a linked piece ('tiktok'), each with video_id. They are read in the columns and the ISO time the
+// dashboard's own table had, so the page and its answers keep their shape.
+const SOURCES = ['business', 'display', 'demo', 'tiktok'];
 const FIELDS = ['views', 'reach', 'likes', 'comments', 'shares', 'saves'];
-const SNAP = 'SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? AND video_id = ?';
+const COLUMNS = `id, brand_id, video_id, strftime('%Y-%m-%dT%H:%M:%fZ', taken_at) AS taken_at, source, views, likes, comments, shares, saves, reach,
+  avg_watch_s, completion_rate, for_you_share`;
+const PULLED = `source IN (${SOURCES.map(s => `'${s}'`).join(', ')})`;
+const SNAP = `SELECT ${COLUMNS} FROM metric_snapshots WHERE brand_id = ? AND video_id = ? AND ${PULLED}`;
 function snapshotsFrom(b, from, videos, now) {
   const q = {
-    start: db.prepare('SELECT MIN(video_id) AS id FROM tiktok_video_snapshots WHERE brand_id = ?'),
-    next: db.prepare('SELECT MIN(video_id) AS id FROM tiktok_video_snapshots WHERE brand_id = ? AND video_id > ?'),
-    after: db.prepare(`${SNAP} AND taken_at >= ?`),
-    first: db.prepare(`${SNAP} AND source = ? ORDER BY taken_at, id LIMIT 1`),
-    last: db.prepare(`${SNAP} AND source = ? ORDER BY taken_at DESC, id DESC LIMIT 1`),
-    before: db.prepare(`${SNAP} AND source = ? AND taken_at < ? ORDER BY taken_at DESC, id DESC LIMIT 1`),
-    known: Object.fromEntries(FIELDS.map(f => [f, db.prepare(`${SNAP} AND source = ? AND taken_at < ? AND ${f} IS NOT NULL ORDER BY taken_at DESC, id DESC LIMIT 1`)])),
-    near: db.prepare(`${SNAP} AND taken_at >= ? AND taken_at < ?`),
+    start: db.prepare('SELECT MIN(video_id) AS id FROM metric_snapshots WHERE brand_id = ? AND video_id IS NOT NULL'),
+    next: db.prepare('SELECT MIN(video_id) AS id FROM metric_snapshots WHERE brand_id = ? AND video_id > ?'),
+    after: db.prepare(`${SNAP} AND metric_snapshots.taken_at >= ?`),
+    first: db.prepare(`${SNAP} AND source = ? ORDER BY metric_snapshots.taken_at, id LIMIT 1`),
+    last: db.prepare(`${SNAP} AND source = ? ORDER BY metric_snapshots.taken_at DESC, id DESC LIMIT 1`),
+    before: db.prepare(`${SNAP} AND source = ? AND metric_snapshots.taken_at < ? ORDER BY metric_snapshots.taken_at DESC, id DESC LIMIT 1`),
+    known: Object.fromEntries(FIELDS.map(f => [f, db.prepare(`${SNAP} AND source = ? AND metric_snapshots.taken_at < ? AND ${f} IS NOT NULL ORDER BY metric_snapshots.taken_at DESC, id DESC LIMIT 1`)])),
+    near: db.prepare(`${SNAP} AND metric_snapshots.taken_at >= ? AND metric_snapshots.taken_at < ?`),
   };
   const posted = new Map(videos.map(v => [String(v.video_id), ms(v.created_at)]));
   const rows = new Map();
@@ -490,7 +502,7 @@ function snapshotsFrom(b, from, videos, now) {
 // window's previous period, or before this month (the target's), whichever is earlier.
 function videosAndSnapshots(b, win, now, timeZone, { target = true } = {}) {
   const videos = all('SELECT * FROM tiktok_videos WHERE brand_id = ?', b);
-  if (!win.previous) return { videos, snapshots: all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? ORDER BY video_id, taken_at, id', b) };
+  if (!win.previous) return { videos, snapshots: all(`SELECT ${COLUMNS} FROM metric_snapshots WHERE brand_id = ? AND video_id IS NOT NULL AND ${PULLED} ORDER BY video_id, metric_snapshots.taken_at, id`, b) };
   const month = `${localDay(now, timeZone).slice(0, 7)}-01`;
   const from = addDays(target && month < win.previous.from ? month : win.previous.from, -1);
   return { videos, snapshots: snapshotsFrom(b, from, videos, now) };

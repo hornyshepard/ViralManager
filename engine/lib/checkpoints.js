@@ -118,6 +118,9 @@ export function capture({ now = Date.now() } = {}) {
   for (const p of pieces) {
     const have = new Set(all('SELECT mark FROM post_checkpoints WHERE brand_id = ? AND pulled = 1 AND production_id = ?', B(), p.id).map(r => r.mark));
     const start = ms(p.posted);
+    // The 6-hour pull's readings only (phase 6, M1): the dashboard's readings of a post the 6-hour pull has none of fill
+    // the piece's numbers (lib/db.js pieceRows), not its checkpoints. A Business reading lags 24-48 h, so it would land
+    // late, and a new checkpoint would move the rolling median of every other post of the account.
     const snaps = all(`SELECT id, views, likes, comments, shares, taken_at FROM metric_snapshots WHERE brand_id = ? AND production_id = ? AND source = 'tiktok'`, B(), p.id)
       .map(s => ({ ...s, at: ms(s.taken_at) })).filter(s => Number.isFinite(s.at) && s.at <= now).sort((a, b) => a.at - b.at);
     for (const [mark, h] of Object.entries(MARKS)) {

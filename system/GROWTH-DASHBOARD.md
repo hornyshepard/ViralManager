@@ -113,7 +113,8 @@ The page is `/tiktok`. The Hub shows a summary card. Everything is stored per br
 **Tables**
 - `brand_connections`: one row per brand and kind (`tiktok_ads`, `tiktok_business`). The secret is sealed. Also the last sync time and the last error.
 - `tiktok_videos`: one row per video.
-- `tiktok_video_snapshots`: one row per video per pull. The numbers are lifetime totals. The `source` is `business`, `display` or `demo`.
+- `metric_snapshots` (since 9 Dec 2026, phase 6 M1; before, `tiktok_video_snapshots`, kept unwritten): one row per video per pull, with `video_id`. The numbers are lifetime totals. The `source` is `business`, `display` or `demo` for this pull, and `tiktok` for the 6-hour pull of a piece's linked post, which the dashboard reads only for a video its own pull has no row of. The same table holds a piece's typed and imported numbers (`typed:<platform>`, `import:<platform>`), which the dashboard never reads.
+- The clash rule (`engine/lib/db.js`, `pieceRows`): when both pulls read one post, each reader keeps its own pull. A piece's numbers (Signal, the goal view, Numbers) use the 6-hour pull, and the dashboard's rows only for a piece with no 6-hour row (Business before Display, never demo). The dashboard and the judges use the dashboard's rows, and the 6-hour pull's only for a video the dashboard has none of. Checkpoints use the 6-hour pull only.
 - `tiktok_account_days`: one row per account per day (followers, profile views).
 - `brand_targets`: the views target per brand and month.
 - `paid_ad_days`: one row per ad per day (the table of the old Paid page).
