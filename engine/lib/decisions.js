@@ -102,6 +102,7 @@ export function collect({ limit = 6 } = {}) {
 // taste game proposed (lib/taste-play.js), as its leans: a preference for how the content feels, never a rule. Read
 // here from brand_stages, so this file needs no other module; a vetoed or only proposed version says nothing.
 function tasteLeans() {
+  if (!hasTable('brand_stages')) return [];
   const r = one(`SELECT version, body, vetto FROM brand_stages WHERE brand_id = ? AND stage = 'look' AND status = 'approved' ORDER BY version DESC LIMIT 1`, B());
   if (!r || json(r.vetto, {})?.from !== 'taste_game') return [];
   const b = json(r.body, {}) || {};
