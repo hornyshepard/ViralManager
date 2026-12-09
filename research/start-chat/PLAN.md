@@ -205,6 +205,31 @@ Claude client does.
 
 ---
 
+### 2.4 Writing into Figma from the platform (added 9 Dec 2026, DECIZII.md)
+
+Dumitru said yes on 9 Dec 2026 to route A after phase 6, and to checking route B first.
+
+- **Route A, the person's Claude does the writing.** A "Make it in Figma" button on a piece (a template frame, the copy,
+  the sizes) creates a Figma job in Vetto. The person's Claude takes it through the Vetto MCP (a new
+  `vetto_figma_jobs` / `vetto_figma_job_done` pair). It builds the editable frame in the brand's file through the
+  official Figma MCP (`use_figma`, `upload_assets`) or the DesignAgent bridge in the Figma desktop app. It saves back
+  with `vetto_piece_files` (`made_in: figma`, the frame link). It is the same pattern as the Hypit worker: the platform
+  asks, the person's machine runs it. No Vetto Figma plugin is needed (D3).
+  - Limits:
+    - It works only while the person's Claude, and for the bridge the Figma desktop app, are open.
+    - The bridge has known quirks: HTML text lands in Inter, and it jumps between two open files.
+    - The official MCP's `use_figma` is in beta. It needs a Pro, Org or Enterprise plan with a Full seat, and its use
+      is "usage-based paid" after the beta.
+  - It stays off the new person's required path.
+- **Route B, the Vetto server writes through Figma's official MCP. Checked on 9 Dec 2026: no, not today.** Only clients
+  listed in Figma's MCP catalog may connect (VS Code, Cursor, Claude Code…). Others join a waitlist, and approval is not
+  guaranteed:
+  - developers.figma.com/docs/figma-mcp-server/remote-server-installation;
+  - Figma staff on the forum, Oct 2025.
+  The REST API has no endpoint that creates frames. Variables can be written only on Enterprise, and plugins run only in
+  an open editor. Figma's developer terms do not forbid a backend acting for its users, but every client is reviewed.
+  **Open:** apply for Vetto as an MCP client. If Figma approves, B replaces A.
+
 ## 3. Nodes shaped by the task
 
 ### 3.1 What changes in the model
@@ -391,6 +416,7 @@ over 500 (code and tests).
 | 8 | **Editing and the plan in the MCP.** Param sheet; change in words; `vetto_plan`, `vetto_plan_edit`, `vetto_plan_change`, `vetto_plan_run`, `vetto_plan_answer`; parity list | M | 7a | C81, C83; the parity test green |
 | ~~9~~ | **Landing page. Dropped (D1, 9 Dec 2026).** `brief_page`, `make_landing` (route D in Claude; in the platform, the brief and the hand-over to Claude) | M | 7b, [D1] | C42: the brief approved before any page file |
 | 10 | **Statics from a Figma frame** in the platform (export, copy, link back); the Claude path documented in `brand-design` | M | 6, 7a, [D3] | Three statics from a Café Bica frame, each with its cost stop and its link to the frame |
+| 10b | **Figma jobs (route A, 2.4).** Job table, the "Make it in Figma" button, `vetto_figma_jobs` / `vetto_figma_job_done`, the save back | M | 6, 7a | One Café Bica static built as an editable frame by Claude from a platform job, linked back to its piece |
 | 11 | **Test set.** C69-C84 into the test set and the two judges' checks; the six fixed cases moved from EF to reg | S | all | Judge A green on the new cases; Dumitru's sample |
 
 1 to 4 (attachments) and 7a (nodes) can run side by side; Figma (5, 6) can start as soon as the Figma app exists.
