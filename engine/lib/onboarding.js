@@ -35,7 +35,7 @@ if (!userCols().includes('onboarded_at')) {
   db.exec('UPDATE users SET onboarded_at = CURRENT_TIMESTAMP');
 }
 for (const [c, type] of [['photo', 'TEXT'], ['work', 'TEXT']]) if (!userCols().includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${type}`);
-// FeedMe existed before brand onboarding: the team never sees it for FeedMe
+// Brand 1 existed before brand onboarding: the team never sees it for brand 1
 run('UPDATE brands SET onboarded_at = COALESCE(created_at, CURRENT_TIMESTAMP) WHERE id = ? AND onboarded_at IS NULL', FEEDME_BRAND_ID);
 
 // ---------------------------------------------------------------- what the steps say

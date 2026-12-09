@@ -1,12 +1,12 @@
 // Text looks: how the words on screen are drawn, in the videos (lib/hypit-source.js), the carousels (lib/carousel.js) and
 // the statics (lib/statics.js). This file is the one registry of the looks, their faces and their shortcuts.
-// The starting point (Dumitru, 7 Oct 2026): about 90% of the content should feel made by a person, in the text TikTok and
-// Instagram draw themselves, without FeedMe's typefaces and colours. So the words start as TikTok Classic: TikTok Sans,
+// The starting point (the team, 7 Oct 2026): about 90% of the content should feel made by a person, in the text TikTok and
+// Instagram draw themselves, without the brand's typefaces and colours. So the words start as TikTok Classic: TikTok Sans,
 // white, with a black outline, no shadow and no animation, the end line on a plain white box. The brand look (Lilita One,
 // the pink accent, the cream end card) is the default for the pieces the team marks "Branded" (campaigns and elaborate
 // pieces). These are defaults, not limits: any piece, and any text in it, can take any look.
 // The font kit (production plan, step 1.8): TikTok's in-app styles (Classic, Typewriter, Handwriting, Neon, Serif), the
-// 14 Instagram styles, and presets made from the GRWM examples Dumitru sent. Each face is the original when it is freely
+// 14 Instagram styles, and presets made from the GRWM examples the team sent. Each face is the original when it is freely
 // licensed, else the closest free look-alike, compared by eye on rendered samples. Every file is from github.com/google/fonts
 // and its licence is next to it in public/fonts. Each look has a one-key shortcut (`key`): 1-8 the TikTok ones, a letter
 // the Instagram ones, 0 the brand look. A look can also take one of TikTok's backgrounds (`look@box`, BACKGROUNDS).
@@ -172,8 +172,8 @@ function brandLook({ ink: INK, pink: PINK, cream: CREAM, display, reading }) {
 export const LOOKS = {
   // TikTok's in-app styles. Classic is TikTok Sans itself; the four others are the closest free faces (the table in PR #82).
   'tiktok-classic': {
-    // The outline is about a ninth of the letter size (8 px at 72 px), as thick as in Dumitru's "get ready with me in
-    // silence" example (his pick, 7 Oct 2026); the counters of e, a and o stay open, on carousels and statics too.
+    // The outline is about a ninth of the letter size (8 px at 72 px), as thick as in the team's "get ready with me in
+    // silence" example (the team's pick, 7 Oct 2026); the counters of e, a and o stay open, on carousels and statics too.
     id: 'tiktok-classic', label: 'TikTok Classic', group: 'tiktok', key: '1', preset: true, why: 'TikTok Sans is TikTok\'s own typeface, under the OFL.',
     face: 'native', size: 0.067, lineHeight: 1.12, fill: '#FFFFFF', stroke: { color: '#000000', width: 8 }, shadow: null, glow: null, box: null, outline: '#000000',
     beat: { face: 'native', size: 0.067, room: 10.4, lineHeight: 1.12, tracking: 0, fill: '#FFFFFF', accent: '#FFFFFF', stroke: { color: '#000000', width: 8 }, shadow: null, motion: null },
@@ -192,7 +192,7 @@ export const LOOKS = {
     why: 'TikTok\'s Neon is a condensed sans with a glow in the picked colour; Barlow Condensed SemiBold has its narrow, rounded build.' }),
   'tiktok-serif': tt('5', 'tiktok-serif', 'TikTok Serif', { face: 'serif', size: 0.064, lineHeight: 1.15, shadow: SOFT,
     why: 'TikTok\'s Serif is Georgia Bold; Gelasio is made metric-compatible with Georgia.' }),
-  // Presets made from Dumitru's GRWM examples (7 Oct 2026). TikTok Classic (key 1) is the first: white with a black outline.
+  // Presets made from the team's GRWM examples (7 Oct 2026). TikTok Classic (key 1) is the first: white with a black outline.
   'grwm-serif-shadow': tt('6', 'grwm-serif-shadow', 'GRWM serif shadow', { preset: true, face: 'grwm', size: 0.075, lineHeight: 1.12,
     stroke: { color: '#000000', width: 7 }, shadow: { color: '#00000073', y: 4, blur: 8 },
     why: 'The "GRWM secret event" example: a heavy, soft italic; Sansita Black Italic matched it letter by letter.' }),

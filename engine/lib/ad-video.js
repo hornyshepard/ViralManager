@@ -3,8 +3,8 @@
 // - The ad's creative is "new": a generated production from the ad. One Claude call writes its shot list
 //   (claude.writeScript, as a Radar adaptation's does) from the ad's hook, primary text, headline, button, funnel stage,
 //   objection or pain, its brief, the winning ads it is based on (their mechanism only) and the formats. Then the
-//   production page's estimate, Dumitru's approval and the Hypit build take over. Branded for a BOFU ad, light otherwise,
-//   unless a person picks another level. BLOB only when a person ticks it.
+//   production page's estimate, the approver's yes and the Hypit build take over. Branded for a BOFU ad, light otherwise,
+//   unless a person picks another level. The mascot only when a person ticks it.
 // - The ad runs on a finished piece: a variant of it with the ad's hook in place of its first words and the ad's button as
 //   the end card, over the piece's footage without text, rendered on this laptop at no charge (production.givenVariant).
 //   Then its 4:5 and 1:1 (lib/reframe.js), free too, since an ad needs them. No Claude call.
@@ -85,7 +85,7 @@ ${based.length ? based.map(w => `  ${[w.channel, w.format, (w.categories || []).
 export function develop(setId, n, { mascot = false, duration = null, branding = null, endClip, userId = null } = {}) {
   const { set, ad } = adAt(setId, n);
   const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
-  // BLOB only when a person ticks it, never from the ad's brief.
+  // The mascot only when a person ticks it, never from the ad's brief.
   const m = mascot === true ? 1 : 0;
   const level = Object.hasOwn(claude.BRANDING, String(branding ?? '')) ? String(branding) : brandingFor(ad);
   const clip = production.endClipChoice(endClip, level) ? 1 : 0;

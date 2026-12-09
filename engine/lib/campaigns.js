@@ -1,4 +1,4 @@
-// The campaign room (Dumitru, 26 Oct 2026). Content is plentiful, varied and fast; a campaign is rarer, has a fixed
+// The campaign room (the team, 26 Oct 2026). Content is plentiful, varied and fast; a campaign is rarer, has a fixed
 // structure and spans several channels. A campaign starts ONLY from a posted piece the team marked by hand as "it
 // worked" (worked below), never the reverse. Vetto detects no winner: the room shows the numbers when they exist, and
 // people decide.

@@ -210,8 +210,8 @@ export const PERSON_SETTING_KEYS = [
   { re: /^last_seen:(\d+)$/, key: () => 'last_seen' },
 ];
 
-// The machine's own keys, which stay in settings only. The first three were FeedMe's scheduler record; since PR1f each
-// brand keeps its own in brand_settings (lib/scheduler.js), and FeedMe's old ones are read until its first write there.
+// The machine's own keys, which stay in settings only. The first three were brand 1's scheduler record; since PR1f each
+// brand keeps its own in brand_settings (lib/scheduler.js), and brand 1's old ones are read until its first write there.
 // last_dashboard_pull is one timer for the machine: each brand's pull records its own sync.
 export const MACHINE_SETTING_KEYS = ['last_metrics_pull', 'last_metrics_error', 'last_dashboard_pull', 'last_tensions_week', 'last_kb_sync',
   'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup', 'brand_cap_default_200'];

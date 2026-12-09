@@ -1,8 +1,8 @@
-// The four parts of an ad or a piece (Dumitru, 6 Oct 2026). Every original has a style (the art direction), a layout
+// The four parts of an ad or a piece (the team, 6 Oct 2026). Every original has a style (the art direction), a layout
 // (the visual structure), copy (the words) and a strategy (what it is for: the goal, the audience, the pain point, what
 // it sells, the output). Each can be adapted on its own: one piece changes only its style, another only its message.
 // - Claude reads the four parts from the original: with the analysis (claude.analyzeRadarItem), or on its own for a
-//   save analysed before this (claude.readParts). A description only: what is there, never a FeedMe version.
+//   save analysed before this (claude.readParts). A description only: what is there, never a brand version.
 // - The team gives a direction for every part (keep it, Vetto proposes, or their own words) and says what to make.
 //   Nothing is adapted before all four have one. The directions go to the adaptation chat as one message
 //   (lib/adapt.js sayParts), so the plan and every change after it stay in one place.

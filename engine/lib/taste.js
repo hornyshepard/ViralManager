@@ -1,5 +1,5 @@
-// The taste log (20 Oct 2026). Vetto saw what the team chose, almost never why they said no. Every time Dumitru or
-// Alina say no to something the platform proposed (a suggestion dismissed, a save archived, a remix passed over…), the
+// The taste log (20 Oct 2026). Vetto saw what the team chose, almost never why they said no. Every time someone in
+// the team says no to something the platform proposed (a suggestion dismissed, a save archived, a remix passed over…), the
 // no is recorded here, and they can add one optional line of why: after the action, never before it, so it never
 // blocks. The recent reasons reach the prompts as precedents, never as rules (decisions.teamChoices, "What they said no
 // to, and why"), and the Brand brain shows them under "What we're learning".

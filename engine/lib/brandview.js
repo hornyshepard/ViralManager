@@ -1,9 +1,9 @@
-// The Brand brain as people read it (Option B, 8 Oct 2026: Dumitru, "perfect"; vetto-brand text.md §4). Display only:
+// The Brand brain as people read it (Option B, 8 Oct 2026, approved by the team; vetto-brand text.md §4). Display only:
 // the entries' names, text and examples in the database stay word for word, so the prompts do not change.
 // - GROUPS: 8 groups with plain names instead of one list of 31 entries; one group on screen.
 // - place(): the group and the plain name an entry shows under ("ICP: who we talk to" reads "Audience").
 // - splitSource(): "(Source: <Brand> Brand deck.)" leaves the text and becomes one "From: Brand deck" note under an "i".
-// - people(): the Audience entry's persons ("Jane, 19, student. Channel: … Goal: …") as small cards.
+// - people(): the Audience entry's persons ("Jane, 19, nurse. Channel: … Goal: …") as small cards.
 // - example(): a No example's reason "(Any app could post it…)" becomes a short label, the same words as the swap test.
 // - shows(): "What our pieces show", one line per thing with the figure first.
 // - Tests: the content method's proposed experiments (lib/methodtests.js), their own group after the brand's own groups.

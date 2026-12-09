@@ -192,7 +192,7 @@ export function routeOf(p, ai = ailabel.isAi(p)) {
   }
   return ai ? 'ai' : 'own';
 }
-// An offer variant (€5, €10, €15), or a static with a voucher.
+// An offer variant (5, 10, 15 in the brand's money), or a static with a voucher.
 export const isVoucher = p => p?.variant_axis === 'offer' || Number(json(p?.design, null)?.words?.voucher) > 0;
 // The post caption: a video's or a variant's words, else a static's ad text. Empty when none was written.
 export const captionOf = p => production.wordsOf(p).caption || json(p.design, null)?.ad?.primary_text || '';

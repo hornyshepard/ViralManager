@@ -1,6 +1,6 @@
 // TikTok integration. Real mode uses the official Login Kit, Display API and Content Posting API (upload to drafts).
 // Demo mode simulates the same calls so the whole flow can be tested before any app approval.
-// Several accounts can be connected at once (the FeedMe account and a person's own, lib/tiktok-accounts.js). Every call
+// Several accounts can be connected at once (the brand's account and a person's own, lib/tiktok-accounts.js). Every call
 // takes the account it acts for: a row, its id, or nothing for the first connected account.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -178,7 +178,7 @@ export function connectDemo() {
     refresh_expires_in: 10 ** 8, scope: config.tiktok.scopes }, { mode: 'demo', display_name: 'Demo account' });
   if (!one('SELECT id FROM demo_videos WHERE brand_id = ? LIMIT 1', B())) {
     const base = Date.now() - 3 * 86400000;
-    // A video id is unique on the whole machine: each brand's demo videos get their own ids (FeedMe keeps the first ones).
+    // A video id is unique on the whole machine: each brand's demo videos get their own ids (brand 1 keeps the first ones).
     const first = 7000000000000000000n + BigInt(B() - 1) * 1000n;
     ['POV: it is 2am and the fridge is empty', 'The group chat when you ask what we eat', 'Same 3 orders, for 3 months']
       .forEach((t, i) => run('INSERT INTO demo_videos (brand_id, id, title, posted, created_ms) VALUES (?, ?, ?, 1, ?)',
@@ -289,7 +289,7 @@ export async function publishStatus(publishId, which) {
   return d.data;
 }
 
-// Demo only: what Alina does in the TikTok app after the draft notification.
+// Demo only: what a person does in the TikTok app after the draft notification.
 export function simulatePost(publishId) {
   const v = one('SELECT * FROM demo_videos WHERE publish_id = ? AND brand_id = ?', publishId, B());
   if (v) run('UPDATE demo_videos SET posted = 1, created_ms = ? WHERE id = ? AND brand_id = ?', Date.now(), v.id, B());

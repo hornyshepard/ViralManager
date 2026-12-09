@@ -1,4 +1,4 @@
-// Several TikTok accounts at once (Dumitru, 5 Oct 2026: "each account with its own drafts and posts"). The FeedMe
+// Several TikTok accounts at once (the team, 5 Oct 2026: "each account with its own drafts and posts"). The brand's
 // account and a person's own accounts are connected side by side on the TikTok page (routes/core.js). A draft
 // remembers the account it went to, who sent it and when; a post belongs to the account it is on, and its numbers are
 // read with that account's token (lib/posted.js, routes/sprints.js). A piece goes to one account.

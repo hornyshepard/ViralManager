@@ -90,7 +90,7 @@ export function takenOf(file, taken = null, { now = new Date() } = {}) {
 }
 
 // A file as { kind: 'posts' | 'followers', file, name, rows, taken }, by its columns. Its name keeps its folder, the
-// account's: feedmeplzthanks2/stats-2026-10-19.csv.
+// account's: nightshift2/stats-2026-10-19.csv.
 export function readFile(file, text, { taken = null, now = new Date() } = {}) {
   const rows = parseCsv(text);
   const cols = new Set(Object.keys(rows[0] || {}));

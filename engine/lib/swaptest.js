@@ -1,7 +1,7 @@
 // The swap test, after the quality gates of the Content Strategist kit (creative/SOURCES.md): copy that another brand
 // could post unchanged is generic. Claude judges it in a call of its own (claude.swapTest), every item the same way and
 // without being told who wrote it or how, so the skills test can compare its sides on it.
-// It measures how branded a piece is; it does not judge it (Dumitru, 5 Oct 2026: "Not all content needs to be branded").
+// It measures how branded a piece is; it does not judge it (the team, 5 Oct 2026: "Not all content needs to be branded").
 // The pages show the verdict as "How branded", and nothing is rewritten unless a person clicks "Make it more <brand>".
 // The judge reads the brand's name as [brand]: brand codes can be put on anything, so they do not make an idea ours.
 // Three verdicts: only the brand could post it, any food app could, any brand could. Like the hook audit, a "category" or

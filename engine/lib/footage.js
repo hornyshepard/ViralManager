@@ -1,4 +1,4 @@
-// The team's raw footage, sent from a phone (PLAN-CONTURI, 8 Oct 2026): Alina films, Dumitru edits the clips and picks
+// The team's raw footage, sent from a phone (PLAN-CONTURI, 8 Oct 2026): one person films, another edits the clips and picks
 // the account of each piece at "Make a piece" (27 Oct 2026: the accounts got their names, and none of them is the one
 // for footage). A send is one or more clips, with an optional note. No Radar save, no Claude, nothing paid: the files
 // are checked (each must hold a picture), kept as they are, with a small poster, and wait on /footage until someone

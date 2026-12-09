@@ -225,7 +225,7 @@ export function lexical(purpose, query, { slots = PURPOSES[purpose], k = 10 } = 
 
 // The notes for a content task: word matching (lexical), as before 20 Oct 2026. With ENGINE_KB_PICK=all Claude picks
 // them instead, from the catalogue of the task's skills (63% useful notes against 23% for the Opus judge on 25 real
-// tasks; Dumitru's own grades on a sample did not show that gap, so it stays off: scripts/kb-eval/README.md).
+// tasks; the team's own grades on a sample did not show that gap, so it stays off: scripts/kb-eval/README.md).
 export async function inspiration(purpose, query, { slots = PURPOSES[purpose], k = null, what = null } = {}) {
   const notes = zettels(slots);
   if (!notes.length) return [];
@@ -298,7 +298,7 @@ export function forStep(step, { limit = 12 } = {}) {
 }
 
 // The notes for one step of the campaign room and the room's actual question (for example "plan a one-evening street
-// activation in Amsterdam"): Claude picks the best k of the whole base (lib/kb-pick.js). In demo mode, with
+// activation in Lisbon"): Claude picks the best k of the whole base (lib/kb-pick.js). In demo mode, with
 // ENGINE_KB_PICK=off, or when the call fails or picks nothing, the base's own curated notes for the step (forStep).
 export async function forCampaign(step, question, { k = 10 } = {}) {
   const s = STEPS[step];

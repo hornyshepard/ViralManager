@@ -1,8 +1,8 @@
-// Each account's plan card and starting settings (Dumitru, 8 Oct 2026: "da la toate trei, contul se alege înainte").
+// Each account's plan card and starting settings (the team, 8 Oct 2026: "yes to all three, the account is chosen first").
 // - The account is chosen before a piece is made ("Make it") and stays on the piece until it is posted. The accounts
 //   are lib/social-accounts.js's (vetto-publish): the piece's account is productions.account_id (setPiece). This file
 //   adds no account of its own; it fills the two columns kept for it there, `plan` and `defaults` (setPlan, setDefaults).
-// - The plan card, written by Alina: for whom, what we test, formats, how often, how we measure. "How often" is the
+// - The plan card, written by the team: for whom, what we test, formats, how often, how we measure. "How often" is the
 //   account's daily_target, the pace on /to-post ("Meme 0/3"): one number, kept in one place.
 // - The starting settings (branding, look, length) are precedents, not rules: a piece starts from them and may change
 //   any of them; the change shows next to the piece.
@@ -54,7 +54,7 @@ export function startsFrom(accountId) {
     per_day: c?.account.daily_target ?? null };
 }
 
-// How much of the card is written, of the five fields; `written`: of Alina's four in words (the pace may come from the
+// How much of the card is written, of the five fields; `written`: of the team's four in words (the pace may come from the
 // Accounts page or its script).
 export const written = c => (c ? TEXTS.filter(k => c.plan[k]).length : 0);
 export const filled = c => written(c) + (c && c.account.daily_target !== null && c.account.daily_target !== undefined ? 1 : 0);
