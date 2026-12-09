@@ -18,6 +18,7 @@ const back = (res, url, msg, bad = false) => {
 };
 const plural = (n, one1, many) => `${n} ${n === 1 ? one1 : many}`;
 const SHOW = [['all', 'All'], ['mentions', 'Mentions'], ['to_check', 'To check'], ['off', 'Not about us']];
+const secs = ms => `${(ms / 1000).toFixed(1)} s`;
 const when = iso => (iso ? iso.slice(0, 16).replace('T', ' ') : 'never');
 
 function checkForm(i, show) {
@@ -33,7 +34,7 @@ function sovCard(sov, s) {
   return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Items, last 7 days</th></tr></thead><tbody>
     ${sov.rows.map(r => html`<tr><td>${r.ours ? html`<b>${r.term}</b> (us)` : r.term}</td><td>${r.n}</td></tr>`)}
   </tbody></table></div>
-  <p class="small muted">Counted on ${sov.day} from GDELT and Google News. An article both found counts twice, for everyone alike.</p>`;
+  <p class="small muted">Counted on ${sov.day} from ${s.share_sources.map(x => coverage.SOURCES[x]).join(' and ')}, the sources that answered for every name.${s.share_sources.length > 1 ? ' An article both found counts twice, for everyone alike.' : ''}</p>`;
 }
 
 coverageRouter.get('/coverage', requireUser, (req, res) => {
@@ -50,8 +51,8 @@ coverageRouter.get('/coverage', requireUser, (req, res) => {
         <div class="stat"><b>${c.to_check}</b><span>to check</span></div>
         <div class="stat"><b>${sov?.share ?? '–'}${sov?.share !== null && sov?.share !== undefined ? '%' : ''}</b><span>share of voice</span></div>
       </div>
-      <p class="small muted">${on ? `Collected each day. Last collect: ${when(s.last_run)}.` : 'Not collecting: turn it on below, or open an outreach list (Stage → Outreach).'}
-        ${s.last_error ? html` <span class="warn">${s.last_error}</span>` : ''}</p>
+      <p class="small muted">${on ? 'Collected each day.' : 'Not collecting each day: turn it on below, or open an outreach list (Stage → Outreach).'} Last collect: ${when(s.last_run)}.</p>
+      ${s.last_calls.length ? html`<p class="small muted">${s.last_calls.map((c, i) => html`${i ? ' · ' : ''}${coverage.SOURCES[c.source] || c.source}${c.source === 'rss' ? '' : ` for ${c.term}`}: ${c.error ? html`<span class="warn">${c.error}</span>` : plural(c.items, 'item', 'items')}, ${secs(c.ms)}${c.tries > 1 ? ', on the second try' : ''}`)}</p>` : ''}
       <form method="post" action="/coverage/collect"><button class="primary">Collect now</button> <span class="small muted">Free; it can take a minute with competitors.</span></form>
     </section>
     <section class="card" id="items">

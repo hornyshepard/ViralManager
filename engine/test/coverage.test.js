@@ -53,12 +53,14 @@ const ALERT = `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.
     <link href="https://www.google.com/url?rct=j&amp;sa=t&amp;url=https://guide.example.org/feedme&amp;ct=ga"/>
     <published>2026-12-08T12:00:00Z</published><content type="html">The guide lists &lt;b&gt;FeedMe&lt;/b&gt;</content></entry>
 </feed>`;
-function stub({ failGdelt = false } = {}) {
+function stub({ failGdelt = false, gdelt429 = 0, gdelt429For = null } = {}) {
   const asked = [];
+  let refused = 0;
   const fetchFn = async url => {
     asked.push(url);
     const u = String(url);
     if (u.startsWith('https://api.gdeltproject.org/')) {
+      if (refused < gdelt429 || (gdelt429For && decodeURIComponent(u).includes(`"${gdelt429For}"`))) { refused += 1; return { ok: false, status: 429, json: async () => ({}), text: async () => '' }; }
       if (failGdelt) return { ok: false, status: 429, json: async () => ({}), text: async () => '' };
       const isOther = decodeURIComponent(u).includes('"Rival"');
       return { ok: true, status: 200, json: async () => (isOther ? { articles: [{ url: 'https://a.example/rival-1', title: 'Rival 1', domain: 'a.example' }, { url: 'https://a.example/rival-2', title: 'Rival 2', domain: 'a.example' }, { url: 'https://a.example/rival-3', title: 'Rival 3', domain: 'a.example' }, { url: 'https://a.example/rivalry', title: 'A rivalry in football', domain: 'a.example' }] } : GDELT) };
@@ -123,6 +125,35 @@ test('one source failing does not stop the others; its error is kept on the run'
   assert.match(r.errors[0], /GDELT news: api\.gdeltproject\.org answered 429/);
   assert.equal(r.new, 2, 'the two Google News items');
   assert.match(coverage.settings().last_error, /429/);
+});
+
+test('GDELT answering 429 gets one more try after its window; each call is kept with its time', async () => {
+  coverage.saveSettings({ terms: ['FeedMe'] });
+  let slept = 0;
+  const s = stub({ gdelt429: 1 });
+  const r = await coverage.collect({ fetchFn: s.fetchFn, sleep: async ms => { slept += ms; } });
+  assert.deepEqual(r.errors, []);
+  assert.ok(slept >= 8000, 'waited past the 5-second window');
+  const g = r.calls.find(c => c.source === 'gdelt');
+  assert.equal(g.tries, 2);
+  assert.equal(g.items, 2);
+  assert.equal(r.calls.find(c => c.source === 'google_news').items, 2);
+  assert.deepEqual(coverage.settings().last_calls.map(c => c.source), ['gdelt', 'google_news']);
+  const page = await (await fetch(`${base}/coverage`, { headers: { cookie } })).text();
+  assert.match(page, /GDELT news for FeedMe: 2 items, [\d.]+ s, on the second try/);
+  assert.match(page, /Google News for FeedMe: 2 items/);
+});
+
+test('share of voice counts only the sources that answered for every name', async () => {
+  coverage.saveSettings({ terms: ['FeedMe'], competitors: ['Rival'] });
+  const r = await coverage.collect({ ...stub({ gdelt429For: 'Rival' }), now: new Date('2026-12-09T09:00:00Z') });
+  assert.deepEqual(r.share_sources, ['google_news']);
+  const sov = coverage.shareOfVoice();
+  assert.equal(sov.rows.find(x => x.ours).n, 2, 'our Google News titles only, not our GDELT URLs');
+  assert.equal(sov.rows.find(x => x.term === 'Rival').n, 0);
+  assert.equal(r.calls.filter(c => c.source === 'gdelt' && c.term === 'Rival')[0].tries, 2);
+  const page = await (await fetch(`${base}/coverage`, { headers: { cookie } })).text();
+  assert.match(page, /from Google News, the sources that answered for every name/);
 });
 
 test('share of voice: the same search and the same gate for each competitor, ours ÷ all', async () => {

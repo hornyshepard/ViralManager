@@ -27,6 +27,7 @@ export const SOURCES = { gdelt: 'GDELT news', google_news: 'Google News', rss: '
 export const NOT_SEARCHED = 'Instagram and TikTok mentions, paywalled print and broadcast are not searched: paste them by hand.';
 const MAX_TERMS = 3, MAX_COMPETITORS = 4, MAX_FEEDS = 5;
 const GDELT_GAP_MS = 5500;   // GDELT asks for one call every 5 seconds
+const GDELT_RETRY_MS = 8000; // after a 429, one more try once its window has passed
 
 const fail = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -60,7 +61,8 @@ export function settings(brandId = B()) {
   const s = parse(sget('coverage_settings', brandId), {});
   const name = brandName(brandId);
   return { on: Boolean(s.on), terms: s.terms?.length ? s.terms : name ? [name] : [], competitors: s.competitors || [], feeds: s.feeds || [],
-    last_run: sget('coverage_last_run', brandId), last_error: sget('coverage_last_error', brandId) };
+    last_run: sget('coverage_last_run', brandId), last_error: sget('coverage_last_error', brandId), last_calls: parse(sget('coverage_last_calls', brandId), []),
+    share_sources: parse(sget('coverage_share_sources', brandId), ['gdelt', 'google_news']) };
 }
 // { on?, terms?, competitors?, feeds? }: what is not sent stays.
 export function saveSettings(b = {}, brandId = B()) {
@@ -165,13 +167,16 @@ function keep(item, terms, brandId, { listId = null, userId = null, hand = false
 const openList = brandId => one('SELECT id FROM outreach_lists WHERE brand_id = ? AND archived_at IS NULL ORDER BY id DESC LIMIT 1', brandId)?.id ?? null;
 
 // One collect: our terms from every source, then each competitor's count for share of voice. Free; fetchFn and
-// sleep are the tests' stand-ins. One source failing does not stop the others; its error is kept on the run.
+// sleep are the tests' stand-ins. One source failing does not stop the others; its error is kept on the run, and
+// each call's time and answer too (coverage_last_calls), so the page says which source came back and how fast.
+// GDELT answers 429 when its one-call-every-5-s limit is passed, which a shared address (a Cloudflare container) can
+// hit with no call of ours before it: one more try after GDELT_RETRY_MS, then it is skipped for that name.
 export async function collect({ now = new Date(), fetchFn = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), brandId = B() } = {}) {
   const s = settings(brandId);
   if (!s.terms.length) fail('No name to search for: give the brand\'s name as people write it.');
   const day = today(now);
   const listId = openList(brandId);
-  const got = { new: 0, seen: 0, unsure: 0, sources: {}, errors: [] };
+  const got = { new: 0, seen: 0, unsure: 0, sources: {}, errors: [], calls: [] };
   const take = (items, src) => {
     got.sources[src] = (got.sources[src] || 0) + items.length;
     for (const it of items) {
@@ -179,36 +184,60 @@ export async function collect({ now = new Date(), fetchFn = globalThis.fetch, sl
       got[r] = (got[r] || 0) + 1;
     }
   };
-  const tryIt = async (src, f) => { try { return await f(); } catch (e) { got.errors.push(`${SOURCES[src] || src}: ${String(e.message).slice(0, 160)}${e.cause?.code ? ` (${e.cause.code})` : ''}`); return null; } };
+  const ask = async (src, term, f) => {
+    const t0 = Date.now();
+    let tries = 0;
+    for (;;) {
+      tries += 1;
+      try {
+        const items = await f();
+        got.calls.push({ source: src, term, ms: Date.now() - t0, items: items.length, tries });
+        return items;
+      } catch (e) {
+        if (src === 'gdelt' && tries === 1 && /answered 429/.test(e.message)) { await sleep(GDELT_RETRY_MS); continue; }
+        const why = `${String(e.message).slice(0, 160)}${e.cause?.code ? ` (${e.cause.code})` : ''}`;
+        got.errors.push(`${SOURCES[src] || src}: ${why}`);
+        got.calls.push({ source: src, term, ms: Date.now() - t0, error: why, tries });
+        return null;
+      }
+    }
+  };
+  const gdelt = terms => ask('gdelt', terms[0], async () => parseGdelt(await get(gdeltUrl(terms), fetchFn, 'json')));
+  const news = terms => ask('google_news', terms[0], async () => parseFeed(await get(newsUrl(terms), fetchFn, 'text'), 'google_news'));
 
-  const ours = new Set();
-  const g = await tryIt('gdelt', async () => parseGdelt(await get(gdeltUrl(s.terms), fetchFn, 'json')));
-  if (g) { take(g, 'gdelt'); g.filter(i => names(i, s.terms)).forEach(i => ours.add(canonical(i.url))); }
-  const n = await tryIt('google_news', async () => parseFeed(await get(newsUrl(s.terms), fetchFn, 'text'), 'google_news'));
-  if (n) { take(n, 'google_news'); n.filter(i => names(i, s.terms)).forEach(i => ours.add(titleKey(i.title, i.outlet))); }
+  // share of voice: each name's items of the 7 days, per source, through the same gate for everyone: only items whose
+  // title or snippet names it (a search for a short brand name also brings a newspaper column with the same words).
+  // Only the sources that answered for every name are counted, so a GDELT refusal for one name cannot tilt the share.
+  const sov = [];
+  const tally = (term, ours, terms, g, n) => sov.push({ term, ours, by: {
+    gdelt: g ? new Set(g.filter(i => names(i, terms)).map(i => canonical(i.url))).size : null,
+    google_news: n ? new Set(n.filter(i => names(i, terms)).map(i => titleKey(i.title, i.outlet))).size : null } });
+
+  const g = await gdelt(s.terms);
+  if (g) take(g, 'gdelt');
+  const n = await news(s.terms);
+  if (n) take(n, 'google_news');
+  tally(s.terms[0], 1, s.terms, g, n);
   for (const f of s.feeds) {
-    const items = await tryIt('rss', async () => parseFeed(await get(f, fetchFn, 'text'), 'rss'));
+    const items = await ask('rss', f, async () => parseFeed(await get(f, fetchFn, 'text'), 'rss'));
     if (items) take(items, 'rss');
   }
   got.unsure = one('SELECT COUNT(*) AS n FROM coverage_items WHERE brand_id = ? AND gate = \'unsure\' AND checked IS NULL', brandId).n;
 
-  // share of voice: the 7 days' count of each name, from the same two sources (GDELT spaced 5 s apart), through the
-  // same gate for everyone: only items whose title or snippet names it (a search for a short brand name also
-  // brings a newspaper column with the same words). An article both sources found counts twice, for us and each competitor alike.
-  const counts = [{ term: s.terms[0], ours: 1, n: g || n ? ours.size : null }];
   for (const c of s.competitors) {
     await sleep(GDELT_GAP_MS);
-    const seen = new Set();
-    const cg = await tryIt('gdelt', async () => parseGdelt(await get(gdeltUrl([c]), fetchFn, 'json')));
-    cg?.filter(i => names(i, [c])).forEach(i => seen.add(canonical(i.url)));
-    const cn = await tryIt('google_news', async () => parseFeed(await get(newsUrl([c]), fetchFn, 'text'), 'google_news'));
-    cn?.filter(i => names(i, [c])).forEach(i => seen.add(titleKey(i.title, i.outlet)));
-    counts.push({ term: c, ours: 0, n: cg || cn ? seen.size : null });
+    tally(c, 0, [c], await gdelt([c]), await news([c]));
   }
-  for (const c of counts.filter(x => x.n !== null)) {
-    run('INSERT INTO coverage_counts (brand_id, day, term, ours, n) VALUES (?, ?, ?, ?, ?) ON CONFLICT(brand_id, day, term) DO UPDATE SET n = excluded.n, ours = excluded.ours',
-      brandId, day, c.term, c.ours, c.n);
+  const both = ['gdelt', 'google_news'].filter(src => sov.every(r => r.by[src] !== null));
+  got.share_sources = both;
+  if (both.length) sset('coverage_share_sources', JSON.stringify(both), brandId);
+  if (both.length) {
+    for (const c of sov) {
+      run('INSERT INTO coverage_counts (brand_id, day, term, ours, n) VALUES (?, ?, ?, ?, ?) ON CONFLICT(brand_id, day, term) DO UPDATE SET n = excluded.n, ours = excluded.ours',
+        brandId, day, c.term, c.ours, both.reduce((t, src) => t + c.by[src], 0));
+    }
   }
+  sset('coverage_last_calls', JSON.stringify(got.calls), brandId);
   sset('coverage_last_run', now.toISOString(), brandId);
   got.errors = [...new Set(got.errors)];
   sset('coverage_last_error', got.errors.join(' · '), brandId);
