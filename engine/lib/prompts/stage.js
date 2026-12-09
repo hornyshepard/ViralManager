@@ -9,9 +9,10 @@ import * as trace from '../trace.js';
 import * as spend from '../spend.js';
 import * as openrouter from '../claude/openrouter.js';
 import { parseJson } from '../claude/client.js';
+import * as router from '../router.js';
 
 export const TASK = 'stage_recommend';
-export const MODEL = () => process.env.ENGINE_STAGE_MODEL || config.claude.model;
+export const MODEL = () => router.route(TASK, { asked: true }).model;   // ENGINE_STAGE_MODEL, else the router's (lib/router.js)
 const MATERIAL_MAX = 40000;
 
 const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };

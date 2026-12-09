@@ -54,6 +54,7 @@ import * as realbg from './real-background.js';
 import * as production from './production.js';
 import * as footage from './footage.js';
 import * as spend from './spend.js';
+import * as router from './router.js';
 import * as qa from './qa.js';
 import * as loudness from './loudness.js';
 import { bin, photoPostId } from './videopack.js';
@@ -83,12 +84,14 @@ export const forCharacter = id => all('SELECT * FROM character_swaps WHERE chara
 export const forSource = (kind, ref) => all('SELECT * FROM character_swaps WHERE source_kind = ? AND source_ref = ? AND brand_id = ? ORDER BY id DESC LIMIT 10', kind, String(ref), B());
 
 // ---------------------------------------------------------------- routes and money
-// Published rates (Cloudflare model pages): Nano Banana Pro about $0.14 a 2K picture (production.RATES.image); Pruna
-// p-video-animate and p-video-replace $0.03 a second at 720p (8 Oct 2026); Seedance 2.0 Mini $0.182 a second at 720p with a
-// video input (the 60 s gameplay, 8 Oct 2026); Kling V3 Omni about $0.168 a second at 1080p with a video as the base
-// (Replicate, the House of Errors reel, 14 Oct 2026). Calls refused at validation appeared not to be billed.
-export const RATES = { image: production.RATES.image, pruna: 0.03, seedance: 0.182, kling: 0.168 };
-export const MODELS = { nano: 'google/nano-banana-pro', animate: 'pruna/p-video-animate', replace: 'pruna/p-video-replace', seedance: 'bytedance/seedance-2.0-mini', kling: 'kwaivgi/kling-v3-omni-video' };
+// The models and rates of a swap, from the one model table through the router (lib/models.js, lib/router.js, PR 2):
+// Nano Banana Pro a 2K picture; with a real person, Kling V3 Omni (measured on a Replicate bill, 14 Oct 2026) or the two
+// Pruna modes, per second with the video as the base; with no real person, Seedance 2.0 Mini with the video as input
+// (measured on the 60 s gameplay, 8 Oct 2026). Calls refused at validation appeared not to be billed.
+const sec = (task, i = 0) => { const o = router.offer(task, { seconds: 1, input: 'video' }); return o[i]; };
+export const MODELS = { nano: router.route('image.picture').model, kling: sec('video.swap_real').model, animate: sec('video.swap_real', 1).model,
+  replace: sec('video.swap_real', 2).model, seedance: sec('video.swap_other').model };
+export const RATES = { image: production.RATES.image, pruna: sec('video.swap_real', 1).usd, seedance: sec('video.swap_other').usd, kling: sec('video.swap_real').usd };
 export const MAX_SECONDS = 15;          // what a swap keeps of a video, as an upload keeps (production.UPLOAD_MAX_SECONDS)
 export const SEGMENT_MAX = 10;          // seconds per Seedance call: it takes 4-12; the gameplay went in parts of 6-11 s
 export const KLING_MIN = 3;             // Kling takes a reference video of 3-10 s: a shorter part is held on its last frame, a longer one split

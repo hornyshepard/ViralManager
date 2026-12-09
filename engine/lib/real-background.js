@@ -26,10 +26,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { bin } from './videopack.js';
+import * as router from './router.js';
 
-export const MODEL = 'bria/v-rmbg-3.0';
-// Published rate, per second of video (Cloudflare model page; Noah's 11 s cut-out was about $0.25, 11 Oct 2026).
-export const RATE = 0.0225;
+// The cut-out model and its rate per second of video (Cloudflare model page; Noah's 11 s cut-out was about $0.25,
+// 11 Oct 2026), from the one model table through the router (lib/models.js, lib/router.js).
+export const MODEL = router.route('cutout').model;
+export const RATE = router.route('cutout', { seconds: 1 }).usd;
 // The request that gave the transparent ProRes on Noah's dance. A data URI failed: the video goes as an https URL.
 export const matteRequest = url => ({ video: url, background_color: 'Transparent', output_container_and_codec: 'mov_proresks', auto_zoom: false, preserve_audio: false, spill_suppression: 0 });
 // How the generated person is finished, by the character's look. Realistic: Noah's numbers (unsharp 0.6, grain 1.4).
