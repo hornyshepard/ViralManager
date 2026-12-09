@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.27.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.28.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -89,6 +89,8 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, about $0.15, under the cap; `confirm: true` after the person's yes) |
 | `vetto_talk` | before anything is drawn: Vetto reads a request, says what it already knows, asks the one thing missing (answers to tap) or recommends 1-2 ways of working (why, steps, stops, cost); "how are we doing", "what next" and "post it now" are answered from Vetto's data with a link; two requests in one message get "which first?". It thinks with Claude under the brand's content cap with a cost line and no stop, and says so when it answers by plain words instead; `said_by` marks whose words they are |
 | `vetto_pick_way` | the person's pick of a way: only now is the plan drawn on Start, and the pick goes into the decision log |
+| `vetto_attach` | the person sends a picture (a path on this machine, up to 6; PNG, JPG, WebP, HEIC, 10 MB each): kept with the brand as A1, A2… in the talk and read with the next `vetto_talk` turn (pass `attachments`), about $0.003 a picture on top of the turn, under the content cap, no stop. Kept 30 days; the person who sent it may take it out. Links are not read yet |
+| `vetto_attachments` | what was sent in a talk: each file's number, its exact state (uploaded, read, held and why, could not read) and what Vetto read from it, with its source |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
 | `lens_trends`, `lens_saves`, `lens_patterns` | TikTok videos rising in the niche, best score first; the team's saves as Claude read them (one in full by `id`); what the saves share, grouped by a label (free) |
