@@ -11,7 +11,7 @@
 // click turns it into suggestions.
 // Tests (12 Oct 2026): the content method's small experiments (method/TESTS.md) as proposed precedents, each with its
 // question, what changes, the notes it feeds, its cost and a place to record what came out (lib/methodtests.js).
-// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; the brand's own book is the Brand book.
+// One name (proposed 7 Oct 2026; the brand owner can change it): the page is the Brand brain; the brand's own book is the Brand book.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -67,7 +67,7 @@ function strengthOptions(r) {
   const value = { strong: STRONG.includes(r.status) ? r.status : 'ok', experiment: 'to confirm', open: OPEN.includes(r.status) ? r.status : 'to fill', didnt_work: 'did not work' };
   return precedents.STRENGTH_ORDER.map(k => html`<option value="${value[k]}" ${k === now ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`);
 }
-// Dumitru changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
+// The approver changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
 function ruleStrength(r, name, admin, g) {
   if (!admin) return html`<span class="pill">${strengthLabel(r.status)}</span>`;
   return html`<form method="post" action="/brand/rules/${r.id}/strength" class="bb-strength"><input type="hidden" name="g" value="${g}">
@@ -123,7 +123,7 @@ function textBlock(body, summed = false) {
   if (summed) return html`<div class="bb-text" data-folded>${ps}</div>${readAll(n)}`;
   return n > LONG ? html`<div class="bb-text" data-long>${ps}</div>${readAll(n)}` : html`<div class="bb-text">${ps}</div>`;
 }
-// A summary Dumitru used (or wrote): one line on top; the full text one tap away. Said when the text changed after it.
+// A summary the approver used (or wrote): one line on top; the full text one tap away. Said when the text changed after it.
 const summaryLine = r => (r.summary ? html`<p class="bb-summary">${r.summary}${proposals.summaryStale(r) ? html` <span class="pill">may be out of date</span>` : ''}</p>` : '');
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // The Audience: one small card per person, their own words in it.
@@ -378,7 +378,7 @@ brand.get('/brand', requireUser, (req, res) => {
   const editing = admin ? rules.find(r => r.id === (from ? from.rule_id : Number(req.query.entry))) || null : null;
   const fresh = (open.get(null) || []).map(p => ({ p, group: view.place(p.section, p.text).group }));
   const pending = admin ? reviewOrder(proposals.pending(), rules) : [];
-  // Alina reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for Dumitru.
+  // Alina reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for the approver.
   const waitFor = admin ? 0 : proposals.pending().length;
   const g = editing?.place.group || (from && from.rule_id === null ? view.place(from.section, from.text).group : '')
     || (req.query.g === 'review' && pending.length ? 'review' : '') || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
@@ -520,7 +520,7 @@ brand.post('/brand/suggest', requireUser, requireApprover, (req, res) => {
   } catch (e) { back(res, e.message, { bad: true, g: 'shows', at: '#learning' }); }
 });
 
-// "Yes, learn it": the tallest stack's proposal, with Dumitru's yes. Checked again here, so it is made once.
+// "Yes, learn it": the tallest stack's proposal, with the approver's yes. Checked again here, so it is made once.
 brand.post('/brand/vetoes/learn', requireUser, requireApprover, (req, res) => {
   const at = { g: 'shows', at: '#vetoes' };
   try {

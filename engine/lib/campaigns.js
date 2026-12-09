@@ -7,7 +7,7 @@
 // routes), channels (the slots below) and measurement. Each step is a card: Vetto proposes it on a person's click (its
 // rough cost on the button; lib/prompts/campaign.js), people edit or approve it, and it cites the ADC notes it used
 // (kb.forStep, the base's own list for the step, free; kb.forCampaign, Claude's pick for the room's question).
-// Either Dumitru or Alina approves a gate; the other can veto it later (Reopen). Every no (a brief turned down, a route
+// Either of the brand's approvers approves a gate; another can veto it later (Reopen). Every no (a brief turned down, a route
 // killed, a slot skipped, a gate reopened) goes to the taste log (lib/taste.js) with its optional why.
 // Nothing here is published or paid by itself: the "Make it" of each slot (routes/campaigns.js) hands the campaign's
 // words to the producer that already exists (ads, remixes, statics, drops), and records what was made.

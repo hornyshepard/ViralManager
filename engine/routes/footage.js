@@ -99,7 +99,7 @@ footageRouter.get('/footage', requireUser, (req, res) => {
         <p class="small muted">Up to ${footage.FILES_MAX} clips, ${footage.FILE_MAX_MB} MB each. On mobile data, send 2-3 at a time.</p>
       </form>
     </section>`;
-  // Dumitru edits: the clips first, each with its piece. The others send: the form first, then what waits, in short.
+  // The admin edits: the clips first, each with its piece. The others send: the form first, then what waits, in short.
   const editor = canApprove(req) || req.query.all === '1';
   const toEdit = editor ? html`<section id="waiting">
       <h2>To edit${n ? html` <span class="count">${n}</span>` : ''}</h2>

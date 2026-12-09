@@ -79,6 +79,14 @@ test('one Test Brand request per route file holds no brand 1 word', async () => 
   assert.match(panel.text, /Test Brand panel/);
 });
 
+test('the design page shows role names in its avatar sample, not the team names', async () => {
+  const r = await get('/design');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /data-avatar="Brand owner"/);
+  assert.match(r.text, /data-avatar="Editor"/);
+  assert.doesNotMatch(r.text, /Dumitru|Alina/);
+});
+
 test('method manifest download is named for the brand', async () => {
   const r = await get(`/b/testbrand/productions/${ids.done}/manifest.json`);
   assert.equal(r.status, 200);

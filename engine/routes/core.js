@@ -369,8 +369,8 @@ const usd = x => `$${Number(x || 0).toFixed(2)}`;
 
 // ---------------------------------------------------------------- Now (was Home; Option B, 8 Oct 2026)
 // One next step (a single primary button), the day on each account, what needs a person (one action per row), the
-// month's target from today, and where the work is. Different for Dumitru and Alina: the spend, the pictures' yes and
-// the footage to edit are his; the plan cards and the footage to film show for both. Every number is read from the
+// month's target from today, and where the work is. Different for the admin and the others: the spend, the pictures' yes
+// and the footage to edit are the admin's; the plan cards and the footage to film show for both. Every number is read from the
 // list its link opens (lib/next.js contentFlow), so a count and its page agree; nothing is a placeholder.
 const fmt = n => Number(n).toLocaleString('en-GB');
 const dayOf = ms => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
