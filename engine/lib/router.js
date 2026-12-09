@@ -6,9 +6,8 @@
 // The router never calls a model and never spends: the brand's cap (lib/spend.js guard) is still asked before every
 // paid call, by the code that makes it. Prices come from one table, lib/models.js.
 //
-// PR 1 of the router: nothing calls route() yet, and its answers are today's choices, model by model (the day-one rule:
-// no behaviour change). test/router.test.js pins them. Later PRs move the callers here (PR 2), add the records and the MCP
-// (PR 3), the cost stop for every paid step (PR 4) and the new text defaults approved on 9 Dec 2026 (PR 5).
+// PR 1 put the router in with today's choices; PR 2 moved the callers here, PR 3 added the records and the MCP, PR 4 the
+// cost stop for the clips, and PR 5 the text tiers' own defaults approved on 9 Dec 2026 (TIER_MODELS).
 import { config } from './config.js';
 import * as models from './models.js';
 
@@ -58,27 +57,34 @@ export function kindOf(task) {
 }
 
 const r6 = x => Math.round(x * 1e6) / 1e6;   // to a millionth of a dollar: a voice character is 0.000025
-const env = name => (process.env[name] ? { model: process.env[name], source: 'env', why: `set by ${name}` } : null);
+const env = name => (name && process.env[name] ? { model: process.env[name], source: 'env', why: `set by ${name}` } : null);
 
-// Today's text model for a task, before PR 5 (the day-one rule): the engine default, CLAUDE_MODEL, for every task but
-// those that chose their own. Through OpenRouter every call goes to its one model, the learning ranker to its own.
+// The default model of each text tier (PLAN.md section 3, approved 9 Dec 2026, PR 5): checking, sorting and short answers
+// on Haiku 5.5; the talk and writing on Sonnet 5.5; thinking (profiles, comparisons, strategy) on Opus 5.5. Fable 5.2 only
+// where a bake-off or the person asks for it. A task moves to a cheaper tier only after a bake-off shows the same quality.
+export const TIER_MODELS = {
+  'text.check': 'claude-haiku-5-5',
+  'text.talk': 'claude-sonnet-5-5',
+  'text.write': 'claude-sonnet-5-5',
+  'text.think': 'claude-opus-5-5',
+  'text.top': 'claude-fable-5-2',
+};
+// What a setting on the machine can still choose, before the tier's default: one task's own model, or the model of the
+// talk and writing (CLAUDE_MODEL) or of thinking (CLAUDE_SYNTH_MODEL). A setting wins over the default (source: env).
+const TASK_ENV = { proofread: 'CLAUDE_PROOFREAD_MODEL', kb_pick: 'ENGINE_KB_PICK_MODEL', stage_recommend: 'ENGINE_STAGE_MODEL' };
+const TIER_ENV = { 'text.talk': 'CLAUDE_MODEL', 'text.write': 'CLAUDE_MODEL', 'text.think': 'CLAUDE_SYNTH_MODEL' };
+
+// The text model for a task: through OpenRouter every call goes to its one model, the learning ranker to its own;
+// otherwise a setting on the machine, else the tier's default.
 // asked: the model the code asks for, before OpenRouter replaces it (a module's MODEL, the key of a cached answer).
 function textChoice(task, asked = false) {
   if (config.openrouter.apiKey && !asked) {
     if (task === 'learning_rank') return { model: 'anthropic/claude-haiku-5.5', source: 'env', why: 'through OpenRouter, the ranker\'s own model' };
     return { model: config.openrouter.model, source: 'env', why: 'through OpenRouter, on its one model (OPENROUTER_MODEL)' };
   }
-  const byTask = {
-    proofread: () => env('CLAUDE_PROOFREAD_MODEL') || { model: 'claude-haiku-4-5', source: 'default' },
-    kb_pick: () => env('ENGINE_KB_PICK_MODEL') || { model: 'claude-sonnet-5-5', source: 'default' },
-    stage_recommend: () => env('ENGINE_STAGE_MODEL'),
-    profile: () => synth(), compare: () => synth(), tensions: () => synth(),
-  };
-  const own = byTask[task]?.();
-  if (own) return own;
-  return process.env.CLAUDE_MODEL ? env('CLAUDE_MODEL') : { model: config.claude.model, source: 'default' };
+  const tier = kindOf(task);
+  return env(TASK_ENV[task]) || env(TIER_ENV[tier]) || { model: TIER_MODELS[tier], source: 'default' };
 }
-const synth = () => (process.env.CLAUDE_SYNTH_MODEL ? env('CLAUDE_SYNTH_MODEL') : { model: config.claude.synthModel, source: 'default' });
 
 // How much of the unit one call uses: seconds × count for video, pictures for a picture, characters for a voice.
 function units(unit, { count = 1, seconds = 0, characters = 0 }) {
