@@ -104,11 +104,11 @@ Return a JSON object: {"remixes": [{"axis": "brand" | "odd" | "audience", "title
 [
   {
     "axis": "brand",
-    "title": "[demo] The swipe decides (after: stranger; for people over 30)",
-    "hook": "[demo] the swipe picked tonight",
+    "title": "[demo] FeedMe decides (after: stranger; for people over 30)",
+    "hook": "[demo] FeedMe picked tonight",
     "keeps": "[demo] The silent group chat: its beats, its sound, its layout",
-    "twist": "[demo] the group chat never decides, so one swipe does it for them",
-    "for_whom": "[demo] students who order with friends",
+    "twist": "[demo] the group chat never decides, so FeedMe does it for them",
+    "for_whom": "[demo] people who use FeedMe with friends",
     "why_now": "[demo] the trend is still rising this week",
     "from": "[demo] Positioning",
     "avoids": "[demo] the same video with our logo at the end"
@@ -118,9 +118,9 @@ Return a JSON object: {"remixes": [{"axis": "brand" | "odd" | "audience", "title
     "title": "[demo] A nature film (after: stranger; for people over 30)",
     "hook": "[demo] the great 3am migration",
     "keeps": "[demo] The silent group chat: the same cuts on the same beat",
-    "twist": "[demo] told like a wildlife film: students cross the kitchen to the fridge",
-    "for_whom": "[demo] night owls in student housing",
-    "why_now": "[demo] exams start, nights get longer",
+    "twist": "[demo] told like a wildlife film: people cross the room to the screen",
+    "for_whom": "[demo] night owls",
+    "why_now": "[demo] the nights get longer",
     "from": "[demo] a wildlife documentary narrator",
     "avoids": "[demo] the creator's own joke, retold"
   },
@@ -129,10 +129,10 @@ Return a JSON object: {"remixes": [{"axis": "brand" | "odd" | "audience", "title
     "title": "[demo] The flatmate council (after: stranger; for people over 30)",
     "hook": "[demo] flat meeting: who orders",
     "keeps": "[demo] The silent group chat: the layout and the pace",
-    "twist": "[demo] the flat group chat runs a vote, and the swipe breaks the tie",
-    "for_whom": "[demo] students sharing a flat in Amsterdam",
+    "twist": "[demo] the flat group chat runs a vote, and FeedMe breaks the tie",
+    "for_whom": "[demo] people sharing a flat in Amsterdam",
     "why_now": "[demo] new flatmates in October",
-    "from": "[demo] the ICP: they order with friends",
-    "avoids": "[demo] a generic \"when you are hungry\" POV"
+    "from": "[demo] the ICP: they decide with friends",
+    "avoids": "[demo] a generic \"when you need it\" POV"
   }
 ]

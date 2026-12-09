@@ -167,8 +167,8 @@ kb_refs (array of knowledge-base ids the variant is built on).
     "cta": "Stop scrolling. Just eat.",
     "caption": "[demo] variant 1. #FeedMe",
     "variant_note": "",
-    "anchor": "[demo] the swipe",
-    "anchor_words": "[demo] swipe",
+    "anchor": "[demo] FeedMe",
+    "anchor_words": "[demo] FeedMe",
     "axis": "caption",
     "voucher": null,
     "kb_refs": [
@@ -202,8 +202,8 @@ kb_refs (array of knowledge-base ids the variant is built on).
     "cta": "Stop scrolling. Just eat.",
     "caption": "[demo] variant 2. #FeedMe",
     "variant_note": "",
-    "anchor": "[demo] the swipe",
-    "anchor_words": "[demo] swipe",
+    "anchor": "[demo] FeedMe",
+    "anchor_words": "[demo] FeedMe",
     "axis": "caption",
     "voucher": null,
     "kb_refs": [
@@ -237,8 +237,8 @@ kb_refs (array of knowledge-base ids the variant is built on).
     "cta": "Stop scrolling. Just eat.",
     "caption": "[demo] variant 3. #FeedMe",
     "variant_note": "",
-    "anchor": "[demo] the swipe",
-    "anchor_words": "[demo] swipe",
+    "anchor": "[demo] FeedMe",
+    "anchor_words": "[demo] FeedMe",
     "axis": "caption",
     "voucher": null,
     "kb_refs": [

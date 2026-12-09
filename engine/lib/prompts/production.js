@@ -7,6 +7,7 @@ import * as characters from '../characters.js';
 import { ask, ClaudeError } from '../claude/client.js';
 import { str, arr, kbBlock, validRefs, teamBlock, BRANDING_DEFAULT, brandingOf, SCRIPT_DURATIONS, VOUCHERS, voucherList } from './shared.js';
 import { brandCtx } from '../brand-kit-store.js';
+import { demoWords } from './demo-words.js';
 import { money, currencySymbol, currencyName } from '../market.js';
 import { RULEBOOK, PLAYBOOK, ANCHOR_SPEC, cleanAnchor, anchorRule } from './brand.js';
 
@@ -55,27 +56,29 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
   const ready = characters.ready();
   const cast = ready.length ? ready.filter(c => keep.includes(c.id) || characters.mentioned([concept?.hook, concept?.angle, concept?.mechanism, concept?.format, concept?.codes_used, source, anchor?.anchor, anchor?.anchor_words].join('\n'), [c]).length) : [];
   if (modes.claude === 'demo') {
+    const w = demoWords(ctx);
+    const withMascot = mascot !== false && w.mascot;
     const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
     return cleanScript({
       framework: 'setup-payoff', hook: first,
       beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'pink' }],
       voice: [{ start: 0.4, end: 2.2, text: '[demo] spoken line' }],
       locked: { capture: 'handheld', light: '[demo] one warm desk lamp from camera-left',
-        cast: [...cast.map(c => ({ name: c.name })), { name: 'Sam', look: '[demo] a man in his early twenties with curly dark hair and an oversized grey hoodie' }, ...(mascot === false ? [] : [{ name: 'BLOB' }])],
-        scene: { place: '[demo] a student kitchen at night', palette: 'cream walls, a coral mug', props: ['a coral mug', 'a phone charger cable', 'a folded tea towel'] },
-        food: [{ name: 'fries', look: '[demo] a paper cone of thick-cut fries' }] },
+        cast: [...cast.map(c => ({ name: c.name })), { name: 'Sam', look: '[demo] a man in his early twenties with curly dark hair and an oversized grey hoodie' }, ...(withMascot ? [{ name: w.mascot }] : [])],
+        scene: { place: '[demo] a small room at night', palette: 'cream walls, a coral mug', props: ['a coral mug', 'a phone charger cable', 'a folded tea towel'] },
+        food: [{ name: 'mug', look: '[demo] a coral mug of tea' }] },
       shots: [
-        { start: 0, end: 4, action: '[demo] Sam stares into a nearly empty fridge', camera: 'medium shot, static', emotion: 'bored, heavy eyelids, mouth flat',
-          opening: '[demo] Sam already stands at the open fridge, one hand on the door, seen from the counter at chest height', uses: [...cast.map(c => c.name), 'Sam'],
-          prompt: '[demo] Sam stares into an open, nearly empty fridge, shoulders dropping slowly',
-          end_state: '[demo] Sam still at the open fridge, shoulders low, bored' },
-        { start: 4, end: d, action: '[demo] the fries arrive; Sam grins', camera: 'medium shot, slow push-in', emotion: 'delighted, eyes widen, a wide grin', uses: ['Sam', 'fries', ...(mascot === false ? [] : ['BLOB'])],
-          opening: `[demo] Sam turns toward the cone of fries on the counter, lit by the lamp${mascot === false ? '' : ', BLOB sitting on the counter beside the cone'}`,
-          prompt: `[demo] Sam leans in toward the cone of fries, grinning${mascot === false ? '' : ', BLOB peeking over the cone'}`,
-          end_state: '[demo] Sam close to the cone, grinning, the fridge closed behind him' },
+        { start: 0, end: 4, action: '[demo] Sam stares at a blank desk', camera: 'medium shot, static', emotion: 'bored, heavy eyelids, mouth flat',
+          opening: '[demo] Sam already sits at the desk, one hand on his cheek, seen from the side at chest height', uses: [...cast.map(c => c.name), 'Sam'],
+          prompt: '[demo] Sam stares at an empty desk, shoulders dropping slowly',
+          end_state: '[demo] Sam still at the desk, shoulders low, bored' },
+        { start: 4, end: d, action: `[demo] ${w.name} arrives; Sam grins`, camera: 'medium shot, slow push-in', emotion: 'delighted, eyes widen, a wide grin', uses: ['Sam', 'mug', ...(withMascot ? [w.mascot] : [])],
+          opening: `[demo] Sam turns toward the mug on the desk, lit by the lamp${withMascot ? `, ${w.mascot} sitting on the desk beside the mug` : ''}`,
+          prompt: `[demo] Sam leans in toward the mug, grinning${withMascot ? `, ${w.mascot} peeking over the mug` : ''}`,
+          end_state: '[demo] Sam close to the desk, grinning, the room still lit by the lamp' },
       ],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
-      caption: level === 'human' ? first : `${first} #FeedMe`, cta: level === 'human' ? '' : 'Stop scrolling. Just eat.',
+      caption: level === 'human' ? first : `${first} ${w.tag}`, cta: level === 'human' ? '' : w.cta,
     }, d, kbNotes, cast);
   }
   const mascotName = (shotlist.mascotOf(ctx)?.name || '');
@@ -124,10 +127,11 @@ export function cleanOverlay(r, duration, kbNotes = []) {
 export async function writeOverlay({ brand, kind, duration, images = [], adaptation = null, source = '', transcript = '', anchor = null, kbNotes = [], learnings = '', branding = BRANDING_DEFAULT, ctx = brandCtx() }) {
   const level = brandingOf(branding);
   if (modes.claude === 'demo') {
+    const w = demoWords(ctx);
     return cleanOverlay({ title: `[demo] ${adaptation?.title || `Your ${kind}`}`,
-      beats: [{ start: 0.2, end: Math.min(3, duration - 2), text: adaptation?.hook || '[demo] The fridge won\'t decide.' },
-        { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: level === 'human' ? '[demo] same every night.' : '[demo] SWIPE. EAT.', style: 'pink' }],
-      cta: level === 'human' ? '' : 'Stop scrolling. Just eat.', caption: level === 'human' ? '[demo] the fridge decides.' : '[demo] the thumb decides. #FeedMe' }, duration, kbNotes);
+      beats: [{ start: 0.2, end: Math.min(3, duration - 2), text: adaptation?.hook || '[demo] Nobody decides.' },
+        { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: level === 'human' ? '[demo] same every night.' : `[demo] ${w.name.toUpperCase()}.`, style: 'pink' }],
+      cta: level === 'human' ? '' : w.cta, caption: level === 'human' ? '[demo] the desk decides.' : `[demo] ${w.name} decides. ${w.tag}` }, duration, kbNotes);
   }
   const r = await ask(`${RULEBOOK(ctx)}
 ${brand}
@@ -265,11 +269,11 @@ export function cleanHook(r, { parent, duration, kbNotes = [], ctx = brandCtx() 
 // order; `taken` what its other variants already use (a pain point, a tone or a style), when one variant is written again.
 // Returns one variant per position, in order; a variant with no words is null, so each keeps its place and its voucher.
 // An offer variant without an offer line or an end card is null too: it would be its parent again.
-const DEMO_NOTES = {
-  pain: ['[demo] "choosing is part of the fun"', '[demo] the group chat never decides', '[demo] all delivery apps are the same', '[demo] endless menus', '[demo] the same three orders'],
+const DEMO_NOTES = w => ({
+  pain: ['[demo] "choosing is part of the fun"', '[demo] the group chat never decides', `[demo] every ${w.category} is the same`, '[demo] endless options', '[demo] the same three choices'],
   tov: ['lowercase meme', 'deadpan', 'hype', 'wholesome', 'chaotic group chat'],
-  style: ['[demo] a phone POV at night with the flash on', '[demo] stop-motion on a kitchen table', '[demo] a doodle drawn over a real student kitchen', '[demo] a flash-lit photo dump', '[demo] one top-down shot of the table'],
-};
+  style: ['[demo] a phone POV at night with the flash on', '[demo] stop-motion on a table', '[demo] a doodle drawn over a real room', '[demo] a flash-lit photo dump', '[demo] one top-down shot of the table'],
+});
 // `branding` is the parent's level (a variant inherits it), and `anchor` the parent's, when it has one.
 export async function writeVariants({ brand, axis, count = 3, note = '', parent, kind = 'video', duration, images = [], adaptation = null, source = '', vouchers = [], taken = [], kbNotes = [], learnings = '', teamChoices = '',
   branding = BRANDING_DEFAULT, anchor = null, ctx = brandCtx() }) {
@@ -287,18 +291,19 @@ export async function writeVariants({ brand, axis, count = 3, note = '', parent,
     .map(v => ((axis === 'offer' ? v.offer_beat || v.cta : axis === 'hook' ? v.changed : v.beats.length || v.cta) ? v : null));
   if (modes.claude === 'demo') {
     const timing = own.length ? own : [{ start: 0.2, end: Math.min(3, until), style: 'white' }, { start: Math.min(3.2, until - 0.6), end: until, style: 'pink' }];
-    const notes = (DEMO_NOTES[axis] || []).filter(x => !taken.includes(x));
+    const w = demoWords(ctx);
+    const notes = (DEMO_NOTES(w)[axis] || []).filter(x => !taken.includes(x));
     const name = i => `[demo] ${parent?.title?.replace(/^\[demo\]\s*/, '') || 'Variant'} · ${spec.label.toLowerCase()} ${i + 1}`;
     return clean(Array.from({ length: n }, (_, i) => (axis === 'hook'
-      ? { title: name(i), hook: `[demo] hook ${i + 1}: ${['who decides tonight?', 'i lied about dinner', 'pov: nobody picks', '3 people, 0 answers', 'the fridge is lying'][i % 5]}`,
-        variant_note: ['a question', 'a confession', 'a POV', 'a number', 'a bold claim'][i % 5], anchor: '[demo] the swipe', anchor_words: '[demo] swipe' }
+      ? { title: name(i), hook: `[demo] hook ${i + 1}: ${['who decides tonight?', 'i lied about it', 'pov: nobody picks', '3 people, 0 answers', 'the desk is lying'][i % 5]}`,
+        variant_note: ['a question', 'a confession', 'a POV', 'a number', 'a bold claim'][i % 5], anchor: `[demo] ${w.name}`, anchor_words: `[demo] ${w.name}` }
       : axis === 'offer'
-      ? { title: name(i), offer_line: `[demo] €${voucherAt(i)} when you sign up`, cta: `sign up, get €${voucherAt(i)}`, caption_line: `[demo] €${voucherAt(i)} off when you sign up.`,
-        anchor: '[demo] the sign-up voucher', anchor_words: `€${voucherAt(i)}` }
+      ? { title: name(i), offer_line: `[demo] ${w.cash(voucherAt(i))} when you sign up`, cta: `sign up, get ${w.cash(voucherAt(i))}`, caption_line: `[demo] ${w.cash(voucherAt(i))} off when you sign up.`,
+        anchor: '[demo] the sign-up voucher', anchor_words: w.cash(voucherAt(i)) }
       : { title: name(i), beats: timing.map((b, k) => ({ start: b.start, end: b.end, style: b.style,
-        text: `[demo] ${spec.label.toLowerCase()} ${i + 1}: ${(own[k]?.text || 'swipe. eat.').replace(/^\[demo\]\s*/, '')}` })),
-      cta: parent?.cta || 'Stop scrolling. Just eat.', caption: `[demo] variant ${i + 1}. #FeedMe`, variant_note: notes[i % Math.max(1, notes.length)] || '',
-      anchor: '[demo] the swipe', anchor_words: '[demo] swipe' })));
+        text: `[demo] ${spec.label.toLowerCase()} ${i + 1}: ${(own[k]?.text || 'one step.').replace(/^\[demo\]\s*/, '')}` })),
+      cta: parent?.cta || w.cta, caption: `[demo] variant ${i + 1}. ${w.tag}`, variant_note: notes[i % Math.max(1, notes.length)] || '',
+      anchor: `[demo] ${w.name}`, anchor_words: `[demo] ${w.name}` })));
   }
   const timed = own.map(b => `  ${b.start}-${b.end} s (${accent(b.style)}): "${b.text}"`).join('\n') || '  -';
   const plan = axis === 'offer' ? offerPlan(parent, duration, ctx) : null;
@@ -345,8 +350,9 @@ export async function writeHeadlines({ brand, words = {}, ad = null, count = 5, 
     .map(h => ({ headline: str(typeof h === 'string' ? h : h?.headline, 120).replace(/\s+/g, ' ').trim(), angle: str(h?.angle, 120).trim() }))
     .filter(h => h.headline && h.headline.toLowerCase() !== String(words.headline || '').trim().toLowerCase());
   if (modes.claude === 'demo') {
-    return clean(Array.from({ length: n }, (_, i) => ({ headline: `[demo] ${['Dinner, decided.', 'One swipe. Done.', 'Nobody picks? You do.', 'The group chat gave up.', 'Hungry? Swipe.'][i % 5]}`,
-      angle: ['short', 'the swipe', 'a question', 'the group chat', 'the impulse'][i % 5] })));
+    const w = demoWords(ctx);
+    return clean(Array.from({ length: n }, (_, i) => ({ headline: `[demo] ${[`${w.name}, decided.`, 'One step. Done.', 'Nobody picks? You do.', 'The group chat gave up.', `Try ${w.name}.`][i % 5]}`,
+      angle: ['short', 'the name', 'a question', 'the group chat', 'the impulse'][i % 5] })));
   }
   const v = hasVouchers(ctx) ? Number(words.voucher) || null : null;
   const w = v && money(v, ctx.market);

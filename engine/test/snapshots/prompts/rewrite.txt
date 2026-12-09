@@ -37,21 +37,21 @@ Return a JSON array with one object per piece: n (its number), text (the new ver
 === demo result ===
 [
   {
-    "text": "[demo] swipe: Dinner, decided.",
-    "anchor": "[demo] the swipe",
-    "anchor_words": "[demo] swipe",
-    "changed": "[demo] Built on the swipe."
+    "text": "[demo] FeedMe: Dinner, decided.",
+    "anchor": "[demo] FeedMe",
+    "anchor_words": "[demo] FeedMe",
+    "changed": "[demo] Built on FeedMe."
   },
   {
-    "text": "[demo] swipe: pov: hungry",
-    "anchor": "[demo] the swipe",
-    "anchor_words": "[demo] swipe",
-    "changed": "[demo] Built on the swipe."
+    "text": "[demo] FeedMe: pov: hungry",
+    "anchor": "[demo] FeedMe",
+    "anchor_words": "[demo] FeedMe",
+    "changed": "[demo] Built on FeedMe."
   },
   {
-    "text": "[demo] swipe: x",
-    "anchor": "[demo] the swipe",
-    "anchor_words": "[demo] swipe",
-    "changed": "[demo] Built on the swipe."
+    "text": "[demo] FeedMe: x",
+    "anchor": "[demo] FeedMe",
+    "anchor_words": "[demo] FeedMe",
+    "changed": "[demo] Built on FeedMe."
   }
 ]

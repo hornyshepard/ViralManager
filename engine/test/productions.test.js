@@ -179,8 +179,8 @@ test('realism checks show with the copy checks on the production page, as warnin
   assert.match(page, /<li>shot 1: &quot;then&quot; chains actions; one action per shot<\/li>/);
   assert.match(page, /<dt>Light<\/dt><dd>\[demo\] one warm desk lamp from camera-left<\/dd>/);
   assert.match(page, /<dt>Props<\/dt><dd>a coral mug, a phone charger cable, a folded tea towel<\/dd>/);
-  assert.match(page, /Opens on: \[demo\] Sam already stands at the open fridge/);
-  assert.match(page, /Ends: \[demo\] Sam still at the open fridge/);
+  assert.match(page, /Opens on: \[demo\] Sam already sits at the desk/);
+  assert.match(page, /Ends: \[demo\] Sam still at the desk/);
   assert.match(page, /<b>Clip \(Seedance 2\.0 Mini\)<\/b>/);
   run('DELETE FROM productions WHERE id = ?', id);
 });
