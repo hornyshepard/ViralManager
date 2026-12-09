@@ -389,7 +389,7 @@ over 500 (code and tests).
 | 7a | **Node model.** `params`, `needs`, `checkPlan` used by the talk, the canvas and the run; the new kinds of 3.2 except the make ones | L | — (can start after 1) | A plan from an attached PDF; removing the approval refused; C80, C84 |
 | 7b | **Claude proposes typed nodes and parts.** Prompt, `cleanClaude`, lanes; words-way learns the read kinds | M | 7a | C63, C64, C36 from the platform and the MCP |
 | 8 | **Editing and the plan in the MCP.** Param sheet; change in words; `vetto_plan`, `vetto_plan_edit`, `vetto_plan_change`, `vetto_plan_run`, `vetto_plan_answer`; parity list | M | 7a | C81, C83; the parity test green |
-| 9 | **Landing page.** `brief_page`, `make_landing` (route D in Claude; in the platform, the brief and the hand-over to Claude) | M | 7b, [D1] | C42: the brief approved before any page file |
+| ~~9~~ | **Landing page. Dropped (D1, 9 Dec 2026).** `brief_page`, `make_landing` (route D in Claude; in the platform, the brief and the hand-over to Claude) | M | 7b, [D1] | C42: the brief approved before any page file |
 | 10 | **Statics from a Figma frame** in the platform (export, copy, link back); the Claude path documented in `brand-design` | M | 6, 7a, [D3] | Three statics from a Café Bica frame, each with its cost stop and its link to the frame |
 | 11 | **Test set.** C69-C84 into the test set and the two judges' checks; the six fixed cases moved from EF to reg | S | all | Judge A green on the new cases; Dumitru's sample |
 
@@ -398,6 +398,8 @@ over 500 (code and tests).
 ---
 
 ## 7. Decisions for Dumitru
+
+**Answered on 9 Dec 2026** (DECIZII.md): D1 **no**: for now Vetto makes no web pages, so the talk keeps saying "cannot" for a landing page and PR 9 is dropped from the build order. D2-D9 as proposed. The build starts after phase 6 closes.
 
 | | Question | Proposed answer |
 |---|---|---|

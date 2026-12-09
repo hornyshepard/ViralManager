@@ -48,7 +48,7 @@ Engineers who prefer to work in Claude or another agent use the same Vetto throu
 - Make anything without the person's input (see 3.3).
 - Launch, post or publish on its own.
 - Put real people in video, or change them, without consent.
-- Build products for clients (apps, shops, websites). Design pieces (a landing page, for example) only after a full brief: purpose, what it must do, how it looks, which blocks.
+- Build products for clients (apps, shops, websites). For now this includes web pages: no landing page either (Dumitru, 9 Dec 2026). Other design pieces only after a full brief: purpose, what it must do, how it looks, which blocks.
 
 ## 5. The model: how things hang together
 
