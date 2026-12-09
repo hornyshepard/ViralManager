@@ -1,7 +1,7 @@
 # Knowledge-base eval (20 Oct 2026)
 
 Which way of choosing ADC notes (github.com/hornyshepard/adc-knowledge-base, 778 Romanian zettels) gives a task
-the notes that actually help it. Offline: `scripts/kb-eval.js` (how to run it is at the top of that file), on a copy of
+the notes that actually help it. Offline: `run.js` (here) (how to run it is at the top of that file), on a copy of
 the live database. The numbers are in `results/REPORT.md`; the queries in `queries.json`.
 
 ## Why
@@ -66,7 +66,7 @@ helped some (33%); vectors alone reached 41%.
   highest; on content he does not separate Claude (56-67%) from vectors (70%) or the English index (60%).
   **Decision (26 Oct 2026): campaigns only.** The campaign room gets Claude's pick (`kb.forCampaign`) with the curated
   notes as the fallback (`kb.forStep`); content keeps word matching, with Claude's pick behind `ENGINE_KB_PICK=all`.
-  Check it: `node scripts/kb-eval.js agreement results/human-grades.json`.
+  Check it: `node research/evals/kb-eval/run.js agreement results/human-grades.json`.
 - **Pooled.** nDCG is measured against the best notes any approach found, not the whole base.
 - **The real tasks are mostly meme videos**, because that is what the team made in October. Reach is lower with
   Claude (73 distinct notes over 25 tasks, against 112 for bm25): it keeps choosing the notes that fit these tasks

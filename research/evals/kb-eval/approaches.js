@@ -15,12 +15,12 @@
 // Real tasks use the caller's slots (the same mix of skills as today, lib/knowledge.js PURPOSES); campaign steps take the
 // best 10 of the whole base, except bm25, which shows what today's code would return ('concepts' slots).
 import crypto from 'node:crypto';
-import * as kb from '../../lib/knowledge.js';
+import * as kb from '../../../engine/lib/knowledge.js';
 import * as vectors from './vectors.js';
-import { KB_SLOTS as ADS_SLOTS } from '../../lib/ads.js';
-import { db, all, one, run, tx } from '../../lib/db.js';
+import { KB_SLOTS as ADS_SLOTS } from '../../../engine/lib/ads.js';
+import { db, all, one, run, tx } from '../../../engine/lib/db.js';
 import * as claude from './claude.js';
-import * as kbPick from '../../lib/kb-pick.js';
+import * as kbPick from '../../../engine/lib/kb-pick.js';
 
 export const STEP_K = 10;
 export const HAIKU = 'claude-haiku-5-5', SONNET = 'claude-sonnet-5-5';

@@ -4,38 +4,39 @@
 //   export ENGINE_DATA_DIR=/tmp/kb-eval ENGINE_KB_DIR=<main checkout>/engine/data/knowledge/adc-knowledge-base ENGINE_KB_SYNC=off
 //   export ENGINE_ENV_FILE=<main checkout>/engine/.env      (the keys, for the paid steps only; never printed)
 //   export KB_EVAL_EN_DIR=<a clone of hornyshepard/adc-knowledge-base-en>   (bm25-en, bm25-en-bi: the English edition)
-// Then, from the engine folder:
+// Then, from the repo root (every path below is relative to it):
 //   (every command takes --brand <slug>; the picks are written for that brand)
-//   node scripts/kb-eval.js estimate           what each paid step would cost, from the real texts (free)
-//   node scripts/kb-eval.js prepare --yes      once: the English index (Claude Haiku 5.5) and the note vectors (bge-m3)
-//   node scripts/kb-eval.js run [--yes]        every approach on every query -> kb-eval/results/runs.json
+//   node research/evals/kb-eval/run.js estimate           what each paid step would cost, from the real texts (free)
+//   node research/evals/kb-eval/run.js prepare --yes      once: the English index (Claude Haiku 5.5) and the note vectors (bge-m3)
+//   node research/evals/kb-eval/run.js run [--yes]        every approach on every query -> results/runs.json
 //                                              (without --yes only the free approaches run)
-//   node scripts/kb-eval.js judge --yes        Claude Opus 5.5 grades every (query, note) pair, blind -> judgments.json
+//   node research/evals/kb-eval/run.js judge --yes        Claude Opus 5.5 grades every (query, note) pair, blind -> judgments.json
 //                                              (--query <id>: that query only, at once, to check the answer first;
 //                                              --sync: every pair still to grade, at once, at full price)
-//   node scripts/kb-eval.js report             precision, nDCG, reach, cost, time -> kb-eval/results/REPORT.md
-//   node scripts/kb-eval.js sample             40 blind pairs for a person to grade -> kb-eval/results/sample.json
-//   node scripts/kb-eval.js agreement <file>   a person's grades against the judge's
+//   node research/evals/kb-eval/run.js report             precision, nDCG, reach, cost, time -> results/REPORT.md
+//   node research/evals/kb-eval/run.js sample             40 blind pairs for a person to grade -> results/sample.json
+//   node research/evals/kb-eval/run.js agreement <file>   a person's grades against the judge's
 // Every paid step stops at the estimate unless --yes is given (AGENTS.md: the cost first, then a yes).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, ROOT } from '../lib/config.js';
+import { fileURLToPath } from 'node:url';
+import { DATA_DIR, ROOT } from '../../../engine/lib/config.js';
 
-const HERE = path.join(ROOT, 'scripts', 'kb-eval');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'results');
 if (!process.env.ENGINE_DATA_DIR || /ViralManager\/engine\/data\/?$/.test(DATA_DIR)) {
   console.log('Set ENGINE_DATA_DIR to a folder holding a COPY of engine.db (see the top of this file). The live database is never used.');
   process.exit(1);
 }
 // The notes are picked for one brand (lib/kb-pick.js reads its context): --brand <slug>, always said.
-const { enterBrand } = await import('../lib/brand-context.js');
-const { brandArg } = await import('./brand-arg.js');
+const { enterBrand } = await import('../../../engine/lib/brand-context.js');
+const { brandArg } = await import('../../../engine/scripts/brand-arg.js');
 enterBrand(await brandArg());
-const kb = await import('../lib/knowledge.js');
-const vectors = await import('./kb-eval/vectors.js');
-const A = await import('./kb-eval/approaches.js');
-const claude = await import('./kb-eval/claude.js');
+const kb = await import('../../../engine/lib/knowledge.js');
+const vectors = await import('./vectors.js');
+const A = await import('./approaches.js');
+const claude = await import('./claude.js');
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -176,7 +177,7 @@ if (cmd === 'estimate') {
   const runs = readJson('runs.json', {});
   const judgments = readJson('judgments.json', {});
   const sets = [['Real tasks (25, k = 15)', QUERIES.filter(q => q.kind === 'task')], ['Campaign steps (15, k = 10)', QUERIES.filter(q => q.kind === 'step')]];
-  const out = [`# Knowledge-base eval: results\n`, `${QUERIES.length} queries, ${Object.values(judgments).reduce((a, j) => a + Object.keys(j).length, 0)} graded (query, note) pairs. Judge: Claude Opus 5.5, rubric 0-3 (scripts/kb-eval.js). P@k = share of the k notes graded 2 or 3; P3@k = graded 3; nDCG@k against the best notes any approach found; reach = distinct notes over the set; top = how often the most offered note appears. Cost (eval) is what the run paid, with Claude's catalogue mostly read from the prompt cache; cost (cold cache) is the same call when the cache has expired, the app's usual case. Preparation (vectors, English index) is counted once, apart.\n`];
+  const out = [`# Knowledge-base eval: results\n`, `${QUERIES.length} queries, ${Object.values(judgments).reduce((a, j) => a + Object.keys(j).length, 0)} graded (query, note) pairs. Judge: Claude Opus 5.5, rubric 0-3 (research/evals/kb-eval/run.js). P@k = share of the k notes graded 2 or 3; P3@k = graded 3; nDCG@k against the best notes any approach found; reach = distinct notes over the set; top = how often the most offered note appears. Cost (eval) is what the run paid, with Claude's catalogue mostly read from the prompt cache; cost (cold cache) is the same call when the cache has expired, the app's usual case. Preparation (vectors, English index) is counted once, apart.\n`];
   for (const [title, qs] of sets) {
     out.push(`## ${title}\n`, '| Approach | P@k | P3@k | nDCG@k | mean grade | reach | top | cost / query (eval) | cost / query (cold cache) | median time |', '|---|---|---|---|---|---|---|---|---|---|');
     for (const name of Object.keys(runs)) {

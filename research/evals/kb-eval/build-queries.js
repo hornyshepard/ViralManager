@@ -1,7 +1,7 @@
-// Builds queries.json for the knowledge-base eval (scripts/kb-eval.js): 25 real tasks from the generation log, plus the
+// Builds queries.json for the knowledge-base eval (research/evals/kb-eval/run.js): 25 real tasks from the generation log, plus the
 // campaign room's steps written by hand. Run once against a read-only COPY of the live database, never the live file:
 //   sqlite3 "file:<main>/engine/data/engine.db?mode=ro" ".backup /tmp/kb-eval-copy.db"
-//   node scripts/kb-eval/build-queries.js /tmp/kb-eval-copy.db
+//   node research/evals/kb-eval/build-queries.js /tmp/kb-eval-copy.db
 // A real task keeps only what is specific to it (the save's format, why it holds attention, the adaptation, the hook,
 // the team's last message), the way callers build the query for kb.inspiration(); the rulebook and playbook are the
 // same in every prompt, so they are left out.
@@ -68,7 +68,7 @@ export const STEPS = [
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const file = process.argv[2];
-  if (!file) { console.log('Usage: node scripts/kb-eval/build-queries.js <copy of engine.db>'); process.exit(1); }
+  if (!file) { console.log('Usage: node research/evals/kb-eval/build-queries.js <copy of engine.db>'); process.exit(1); }
   const db = new DatabaseSync(file, { readOnly: true });
   const queries = PICKS.map(([id, purpose]) => {
     const g = db.prepare('SELECT id, task, prompt, created_at FROM generations /* every brand */ WHERE id = ?').get(id);
@@ -77,5 +77,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   });
   STEPS.forEach(([step, text], i) => queries.push({ id: `s${String(i + 1).padStart(2, '0')}-${step}`, kind: 'step', task: 'campaign', step, text }));
   fs.writeFileSync(path.join(HERE, 'queries.json'), `${JSON.stringify(queries, null, 1)}\n`);
-  console.log(`${queries.length} queries: ${PICKS.length} real tasks, ${STEPS.length} campaign steps -> scripts/kb-eval/queries.json`);
+  console.log(`${queries.length} queries: ${PICKS.length} real tasks, ${STEPS.length} campaign steps -> research/evals/kb-eval/queries.json`);
 }
