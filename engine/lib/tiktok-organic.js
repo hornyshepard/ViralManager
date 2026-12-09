@@ -15,6 +15,7 @@ import { all, one, run } from './db.js';
 import { withBrand } from './brand-context.js';
 import * as conns from './connections.js';
 import * as store from './tiktok-store.js';
+import { noteHandle } from './followers.js';
 import { accessToken } from './tiktok.js';
 
 const BIZ = 'https://business-api.tiktok.com';
@@ -32,7 +33,7 @@ const BUSINESS = {
   infoPath: '/open_api/v1.3/business/get/',   // unconfirmed
   infoFields: ['username', 'display_name', 'followers_count', 'profile_views', 'new_followers', 'lost_followers'],   // unconfirmed
   readDays: d => (d.metrics || []).map(m => ({ day: String(m.date).slice(0, 10), followers: m.followers_count, gained: m.new_followers, lost: m.lost_followers, profileViews: m.profile_views })),   // unconfirmed
-  readInfo: d => ({ name: d.display_name || d.username || null, followers: d.followers_count }),   // unconfirmed
+  readInfo: d => ({ name: d.display_name || d.username || null, handle: d.username || null, followers: d.followers_count }),   // unconfirmed
   videoPath: '/open_api/v1.3/business/video/list/',   // unconfirmed
   videoFields: ['item_id', 'create_time', 'caption', 'share_url', 'video_duration', 'media_type', 'video_views', 'likes', 'comments', 'shares', 'favorites', 'reach', 'average_time_watched', 'full_video_watched_rate', 'impression_sources'],   // unconfirmed
   readVideo: v => ({   // unconfirmed
@@ -139,6 +140,7 @@ async function pullBusiness(brandId, cfg, entry, tokens, sink, fetchFn, now) {
     store.upsertAccountDay(brandId, ref, d.day, { source: 'business', followers: d.followers, followers_gained: d.gained, followers_lost: d.lost, profile_views: d.profileViews });
   }
   const meta = BUSINESS.readInfo(info.data || {});
+  noteHandle(brandId, ref, meta.handle);   // the @username, so the account can be tied to its social account (lib/followers.js)
   // Videos: every page.
   let cursor, pages = 0, hasMore = true;
   while (hasMore && pages++ < MAX_PAGES) {

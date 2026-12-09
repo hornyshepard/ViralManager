@@ -17,6 +17,7 @@
 import { db, all, one } from './db.js';
 import { listConnections } from './connections.js';
 import { getTarget } from './tiktok-store.js';
+import { pulledDays } from './followers.js';
 
 export const WINDOWS = { '7d': 7, '28d': 28, all: null };
 export const DEFAULT_WINDOW = '7d';
@@ -504,7 +505,7 @@ export function load(brandId, window = DEFAULT_WINDOW, now = Date.now(), { vetto
   const display = all('SELECT mode, pull_error, pull_error_at FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL', b);
   return build({
     ...videosAndSnapshots(b, windowOf(window, at), at, timeZone),
-    accountDays: all('SELECT * FROM tiktok_account_days WHERE brand_id = ?', b),
+    accountDays: pulledDays(b),   // the pulled days, through the one followers reader (lib/followers.js, M4)
     paidRows: all(`SELECT * FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok'`, b),
     target: getTarget(b, TARGET_METRIC, localDay(at, timeZone).slice(0, 7)), timeZone,
     connections: listConnections(b, at),

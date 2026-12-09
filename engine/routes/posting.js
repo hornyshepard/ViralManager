@@ -18,6 +18,8 @@ import * as downloads from '../lib/downloads.js';
 import * as production from '../lib/production.js';
 import * as social from '../lib/social-accounts.js';
 import * as accountNumbers from '../lib/account-numbers.js';
+import * as followers from '../lib/followers.js';
+import { B } from '../lib/brand-context.js';
 import * as plans from '../lib/account-plans.js';
 import { howItPosts } from './account-plans.js';
 import * as log from '../lib/results-log.js';
@@ -768,6 +770,13 @@ async function filesCard() {
   </section>`;
 }
 
+// The TikTok accounts Vetto pulls that are tied to no account here (lib/followers.js, M4): their followers count only on
+// the TikTok page until the account is linked to its connection below, or its @handle is set.
+function unmatchedLine() {
+  const rows = followers.unmatched(B());
+  return rows.length ? html`<p class="small muted" id="unmatched">Pulled from TikTok but not tied to an account here, so their followers do not count on Signal yet: ${rows.map(r => `${r.handle ? `@${r.handle}` : r.account_ref} (${r.why})`).join('; ')}. Link the account to its TikTok connection under Change, or give it the same @handle.</p>` : '';
+}
+
 posting.get('/to-post/accounts', requireUser, async (req, res) => {
   const rows = social.list({ archived: true });
   const apis = tiktok.accounts();
@@ -785,13 +794,14 @@ posting.get('/to-post/accounts', requireUser, async (req, res) => {
           <td>${a.archived_at ? 'archived' : social.howText(a)}</td>
           <td class="num">${todayBy.get(a.id) || 0}${a.daily_target ? ` / ${a.daily_target}` : ''}</td>
           <td class="num">${t.posts || 0}</td><td class="num">${fmtCount(t.views)}</td><td class="num">${fmtCount(t.likes)}</td>
-          <td class="num">${fmtCount(t.followers)}${t.followersDay ? html`<span class="meta">${t.followersDay}</span>` : ''}</td>
+          <td class="num">${fmtCount(t.followers)}${t.followersDay ? html`<span class="meta">${t.followersDay}${t.followersFrom === 'pulled' ? ' · from TikTok' : ''}</span>` : ''}</td>
           <td>${a.ct ? html`<code>${a.ct}</code>` : '–'}</td>
           <td>${a.archived_at ? '' : html`<a class="small" href="#how-${a.id}">How it posts</a>`}<details><summary class="small">Change</summary>
               <form method="post" action="/to-post/accounts/${a.id}" class="grid-form">${accountFields(a)}${a.platform === 'tiktok' ? apiSelect(a) : ''}
                 <div class="form-actions span2"><button class="primary">Save</button></div></form></details>
             <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`; })}
       </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts you post on.</p></div>`}
+      ${unmatchedLine()}
     </section>
     ${files}
     <section class="card" id="add"><h2>Add an account</h2>
@@ -946,7 +956,16 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
         return html`<fieldset class="card n-card"><legend class="sr-only">${a.name}</legend>
           <span class="n-who"><span class="av" aria-hidden="true">${initial(a.name)}</span><span><b>${a.name}${a.provisional ? html` <span class="pill prov">provisional</span>` : ''}</b>
           <span class="n-meta">${[a.handle && `@${a.handle}`, a.platform !== 'tiktok' && social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed ${downloads.dayLabel(last.day)}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></span></span>
-          ${Object.entries(accountNumbers.FIELDS).filter(([k]) => k !== 'vouchers' || ctx.capabilities.vouchers).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]))}</fieldset>`;
+          ${Object.entries(accountNumbers.FIELDS).filter(([k]) => k !== 'vouchers' || ctx.capabilities.vouchers).map(([k, label]) => {
+            // link clicks: an account with a tracked link shows the clicks Vetto counted, not a field (M4, 9 Dec 2026)
+            if (k === 'link_clicks') {
+              const c = followers.clicksOn(B(), a.id, day);
+              if (c.tracked !== null) return html`<p class="n-field small"><span>${label} <small>today</small></span> <b>${fmt(c.tracked)}</b> <span class="muted">counted on the tracked link${c.links === 1 ? '' : 's'} by Vetto, click by click, so this is the number shown.${c.typed !== null ? ` The ${fmt(c.typed)} typed before is kept, not used.` : ''}</span></p>`;
+            }
+            const f = field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]);
+            const p = k === 'followers' ? followers.followersOn(B(), a.id, day) : null;
+            return p?.source === 'pulled' ? html`${f}<p class="small muted">TikTok gave ${fmt(p.pulled)} followers for this day. That one counts, since it comes from TikTok itself; a number typed here is kept but not used.</p>` : f;
+          })}</fieldset>`;
       }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
       ${goalLink(dl)}
       <div class="n-foot"><span class="small muted">Only fill in what you know. Type 0 when it was zero; empty means not known.</span><button class="primary">Save tonight's numbers</button></div>
@@ -1007,7 +1026,9 @@ posting.post('/to-post/tonight', requireUser, (req, res) => {
         const pre = `acct-${a.id}-`;
         // Not on the form (an account added since the page opened): left as it is. Emptied on the form: cleared.
         if (!Object.keys(accountNumbers.FIELDS).some(k => body[`${pre}${k}`] !== undefined)) continue;
-        const n = accountNumbers.read(body, pre);
+        // a field not on the form (vouchers off, link clicks counted on a tracked link) keeps what was typed before
+        const had = accountNumbers.get(a.id, day) || {};
+        const n = Object.fromEntries(Object.entries(accountNumbers.read(body, pre)).map(([k, v]) => [k, body[`${pre}${k}`] === undefined ? had[k] ?? null : v]));
         if (accountNumbers.isEmpty(n) && !accountNumbers.get(a.id, day)) continue;
         accountNumbers.save(a.id, day, n, req.user.id);
         accs++;

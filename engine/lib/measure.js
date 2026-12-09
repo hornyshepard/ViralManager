@@ -13,6 +13,7 @@ import { goalDays } from './downloads.js';
 import { brandCtx } from './brand-kit-store.js';
 import { goalPageOf } from './goal-page.js';
 import './links.js';
+import { followerDays } from './followers.js';
 
 const daysAgo = (n, now) => { const d = new Date(now); d.setDate(d.getDate() - n); return today(d); };
 const safe = (f, d) => { try { return f(); } catch { return d; } };
@@ -57,10 +58,13 @@ export function week({ now = new Date() } = {}) {
 
   // each account's evening numbers (followers, link clicks, vouchers: lib/account-numbers.js)
   const accounts = safe(() => one('SELECT COUNT(*) AS n FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL', B()).n, 0);
-  const accDays = safe(() => one('SELECT COUNT(*) AS n FROM account_days WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), from, until).n, 0);
+  // an account's day counts once it has a typed row, or followers pulled from TikTok for a linked account (lib/followers.js, M4)
+  const accDays = safe(() => new Set([
+    ...all('SELECT account_id, day FROM account_days WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), from, until).map(r => `${r.account_id}|${r.day}`),
+    ...followerDays(B(), { from, to: until }).filter(r => r.source === 'pulled').map(r => `${r.account_id}|${r.day}`)]).size, 0);
   rows.push({ key: 'accounts', label: 'Account numbers', got: accDays, of: accounts * 7,
     value: accounts ? `${accDays} of ${accounts * 7} account days` : 'No account yet', state: share(accDays, accounts * 7),
-    line: 'Followers and vouchers per account, each evening.', href: '/to-post/tonight', action: 'Type tonight' });
+    line: 'Followers and vouchers per account, each evening. A linked TikTok account brings its followers by itself.', href: '/to-post/tonight', action: 'Type tonight' });
 
   // the tracked links: is there one, and does anyone tap it (lib/links.js)
   const links = safe(() => one('SELECT COUNT(*) AS n FROM tracked_links WHERE brand_id = ? AND archived_at IS NULL', B()).n, 0);

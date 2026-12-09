@@ -1,7 +1,7 @@
 // What happened after a pick, as ledger events the learning jobs read: the result checkpoints (24h/48h/7d against the
 // account's rolling median, owned by lib/checkpoints.js, which records outcome/checkpoint itself), the daily follower
 // count, and a pick that was never posted (ignore/abandoned). Each is written once: the dedupe keys make a rerun harmless.
-import { all } from '../db.js';
+import { pulledDays } from '../followers.js';
 import { B } from '../brand-context.js';
 import * as ledger from '../ledger.js';
 import * as cp from '../checkpoints.js';
@@ -22,8 +22,8 @@ export const checkpoints = (now = Date.now()) => cp.capture({ now: new Date(now)
 export function followers(now = Date.now()) {
   let added = 0;
   const since = day(new Date(now).getTime() - 14 * DAY);
-  for (const r of all('SELECT account_ref, day, followers, followers_gained FROM tiktok_account_days WHERE brand_id = ? AND day >= ? AND day <= ? ORDER BY day',
-    B(), since, day(now))) {
+  // the pulled days through the one followers reader (lib/followers.js, M4); the events keep their key and payload
+  for (const r of pulledDays(B(), { from: since, to: day(now), order: true })) {
     if (r.followers == null) continue;
     const id = ledger.record({ vetto: true }, { kind: 'outcome', action: 'followers', subject: { type: 'account', id: r.account_ref },
       dedupeKey: `followers:${r.account_ref}:${r.day}`, payload: { day: r.day, account_ref: r.account_ref, followers: r.followers, gained: r.followers_gained } });
