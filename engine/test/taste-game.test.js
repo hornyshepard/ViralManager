@@ -25,6 +25,8 @@ test('the deck: 12 pairs and a grid of 9, each pair changes two axes, every axis
     const diff = game.AXIS_KEYS.filter(k => p.left.axes[k] !== p.right.axes[k]);
     assert.deepEqual(diff.sort(), [...p.axes].sort(), `pair ${p.n} changes exactly its two axes`);
     if (!p.repeat_of) p.axes.forEach(k => count[k]++);
+    // the same space keeps the same layout, so only the two axes look different
+    if (!p.axes.includes('space')) assert.equal(p.left.layout, p.right.layout, `pair ${p.n} keeps its layout`);
   }
   for (const k of game.AXIS_KEYS) assert.ok(count[k] >= 3, `${k} is in at least 3 fresh pairs`);
   // the repeats are earlier pairs with the sides swapped
@@ -38,6 +40,8 @@ test('the deck: 12 pairs and a grid of 9, each pair changes two axes, every axis
   // every type shows in the grid, every binary value at least twice
   for (const t of game.AXES.type.values) assert.ok(d.grid.some(c => c.axes.type === t), `the grid shows ${t}`);
   for (const k of game.AXIS_KEYS.filter(x => game.AXES[x].values.length === 2)) for (const v of game.AXES[k].values) assert.ok(d.grid.filter(c => c.axes[k] === v).length >= 2);
+  // the grid mixes: its axes are dealt apart, so it is not two looks repeated
+  for (const seed of ['cafe-bica', 'programo', 'x']) assert.ok(new Set(game.deck(seed).grid.map(c => c.palette)).size >= 4, `${seed}: 4+ palettes in the grid`);
   assert.deepEqual(game.deck('cafe-bica'), d);
   assert.notDeepEqual(game.deck('programo'), d);
 });

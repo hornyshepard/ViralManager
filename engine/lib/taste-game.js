@@ -81,10 +81,11 @@ const pickOne = (r, xs) => xs[Math.floor(r() * xs.length)];
 const other = (r, axis, v) => pickOne(r, AXES[axis].values.filter(x => x !== v));
 
 // The six values → a card: the palette, font and layout that carry them.
-function cardOf(id, ax, r) {
+// like: a card whose layout to keep when the space is the same (the two cards of a pair differ only on their two axes).
+function cardOf(id, ax, r, like = null) {
   const palette = PALETTES.find(p => p.warmth === ax.warmth && p.value === ax.value && p.chroma === ax.chroma);
   const font = FONTS.find(f => f.type === ax.type && f.energy === ax.energy);
-  const layout = pickOne(r, LAYOUTS.filter(l => l.space === ax.space));
+  const layout = like && like.axes.space === ax.space ? LAYOUTS.find(l => l.id === like.layout) : pickOne(r, LAYOUTS.filter(l => l.space === ax.space));
   return { id, source: 'drawn', axes: { ...ax }, palette: palette.id, font: font.id, layout: layout.id, title: `${palette.name}, ${font.name}, ${ax.space}` };
 }
 const randomAxes = r => Object.fromEntries(AXIS_KEYS.map(k => [k, pickOne(r, AXES[k].values)]));
@@ -95,7 +96,8 @@ export function deck(seed = 'taste') {
   SCHEDULE.forEach((axes, i) => {
     const a = randomAxes(r), b = { ...a };
     for (const k of axes) b[k] = other(r, k, a[k]);
-    pairs.push({ n: i + 1, axes: [...axes], left: cardOf(`p${i + 1}a`, a, r), right: cardOf(`p${i + 1}b`, b, r) });
+    const left = cardOf(`p${i + 1}a`, a, r);
+    pairs.push({ n: i + 1, axes: [...axes], left, right: cardOf(`p${i + 1}b`, b, r, left) });
   });
   REPEATS.forEach((i, j) => {
     const p = pairs[i];
@@ -103,13 +105,12 @@ export function deck(seed = 'taste') {
       left: { ...p.right, id: `p${FRESH + j + 1}a` }, right: { ...p.left, id: `p${FRESH + j + 1}b` } });
   });
   // the grid: 9 different cards, every value of every binary axis at least twice, every type at least once
+  // each axis is dealt on its own (a shuffled column of values), so the cards mix freely and no two axes move together
+  const shuffle = xs => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const column = k => shuffle(Array.from({ length: GRID }, (_, i) => AXES[k].values[i % AXES[k].values.length]));
+  const cols = Object.fromEntries(AXIS_KEYS.map(k => [k, column(k)]));
   const grid = [];
-  for (let i = 0; i < GRID; i++) {
-    const ax = randomAxes(r);
-    if (i < AXES.type.values.length) ax.type = AXES.type.values[i];
-    for (const k of AXIS_KEYS) if (AXES[k].values.length === 2) ax[k] = AXES[k].values[(i + hash(k)) % 2];
-    grid.push(cardOf(`g${i + 1}`, ax, r));
-  }
+  for (let i = 0; i < GRID; i++) grid.push(cardOf(`g${i + 1}`, Object.fromEntries(AXIS_KEYS.map(k => [k, cols[k][i]])), r));
   return { seed: String(seed), pairs, grid };
 }
 
@@ -250,3 +251,17 @@ export function lookBody(d, prof, { has_logo = false, voice = null } = {}) {
 
 // The summary a stage version carries (lib/stages.js save: summary).
 export const summaryOf = prof => `Taste game: ${prof.line}${prof.consistent === false ? ' Some picks disagreed with themselves, so those stay open.' : ''}`;
+
+// ---------------------------------------------------------------- a card in the shared reference shape
+// lib/references.js (shared with the visual brief) and public/fx/picker.js take one card shape. A drawn card maps its six
+// axes onto the shared ones and carries `draw`, what the picker needs to draw it: no image, no licence beyond our fonts'.
+// brand: { id, name, line } (the name and the sentence on the card).
+export function asReference(c, brand = {}) {
+  const pal = paletteOf(c.palette), font = fontOf(c.font);
+  return {
+    id: c.id, source: 'drawn', title: c.title, thumb: null, url: null, credit: 'Drawn by Vetto', licence: `Vetto's own; font ${font.name} (SIL OFL)`,
+    axes: { colour: `${c.axes.warmth} ${c.axes.value} ${c.axes.chroma}`, type: c.axes.type, layout: c.axes.space, picture: 'type', energy: c.axes.energy, era: null },
+    brand_id: brand.id ?? null, why: '',
+    draw: { bg: pal.bg, ink: pal.ink, accent: pal.accent, font: font.css, layout: c.layout, text: String(brand.name || 'Your brand').slice(0, 40), line: String(brand.line || '').slice(0, 80) },
+  };
+}
