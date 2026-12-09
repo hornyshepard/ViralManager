@@ -2,7 +2,7 @@
 // 24 h, 48 h and 7 days after it went up, however it went out: through social-mcp, by hand, on TikTok, on Instagram or
 // on any other channel. Where the numbers come from:
 //   pulled  a TikTok video linked to its piece while TikTok is connected: the 6-hour run pulls them (lib/checkpoints.js,
-//           result_checkpoints, with the account's rolling median)
+//           post_checkpoints rows with pulled = 1, with the account's rolling median)
 //   hand    every other post (a post made by hand, an Instagram post, a test account that exists only in Vetto, a post on
 //           LinkedIn…): Vetto cannot fetch them, so the checkpoint asks. It shows as due, and takes the numbers typed
 //           on Posting → Numbers, sent to /api/v1/checkpoints or through the MCP (vetto_checkpoint). Its source is "hand"
@@ -12,7 +12,7 @@
 // Numbers typed for a post on Numbers (metric_snapshots, "typed:<platform>") fill the checkpoint open at that time.
 // A taken checkpoint moves the post's piece to measured (24 h, 48 h, 7 days), forward only (lib/pieces.js).
 // The reader per piece (forPiece) is what the goal view reads: each post with its three checkpoints and numbers.
-import { db, one, all, run, tx } from './db.js';
+import { one, all, run, tx } from './db.js';
 import { B } from './brand-context.js';
 import { parseCount } from './platforms.js';
 import * as ledger from './ledger.js';
@@ -22,12 +22,7 @@ import * as pieces from './pieces.js';
 import * as checkpoints from './checkpoints.js';
 import { MARKS, LATE_AFTER } from './checkpoints.js';
 
-db.exec(`CREATE TABLE IF NOT EXISTS post_checkpoints (
-  brand_id INTEGER NOT NULL REFERENCES brands(id), post TEXT NOT NULL, mark TEXT NOT NULL CHECK (mark IN ('24h','48h','7d')),
-  production_id INTEGER, piece TEXT, platform TEXT NOT NULL, posted_at TEXT NOT NULL,
-  views INTEGER, likes INTEGER, comments INTEGER, shares INTEGER, saves INTEGER,
-  source TEXT NOT NULL, taken_at TEXT NOT NULL, age_h REAL NOT NULL, late INTEGER NOT NULL DEFAULT 0,
-  snapshot_id INTEGER, entered_by INTEGER, PRIMARY KEY (brand_id, post, mark))`);
+// post_checkpoints, the one table of every checkpoint (pulled and typed), is made and migrated by lib/checkpoints.js.
 
 export { MARKS };
 // Until when a checkpoint stays open, in hours after the post: until the next mark; the 7 days one for a week more.
@@ -98,16 +93,18 @@ function posts() {
 const NUMBER_COLS = Object.keys(NUMBERS);
 const numbersOf = r => Object.fromEntries(NUMBER_COLS.map(k => [k, r?.[k] ?? null]));
 
-// The row a checkpoint was taken with: pulled from TikTok, else typed (or imported).
+// The row a checkpoint was taken with: pulled from TikTok, else typed (or imported). A post can have both at one mark
+// (kept by hand while TikTok was not connected, pulled once it was): while it is pulled the pulled row wins, since it is
+// TikTok's own count and the one the learning jobs read; while it is kept by hand the typed row shows.
 function takenRow(post, mark) {
   if (post.how === 'pulled' && post.production_id) {
-    const r = one('SELECT * FROM result_checkpoints WHERE brand_id = ? AND production_id = ? AND mark = ?', B(), post.production_id, mark);
+    const r = one('SELECT * FROM post_checkpoints WHERE brand_id = ? AND pulled = 1 AND production_id = ? AND mark = ?', B(), post.production_id, mark);
     if (r) {
       return { source: 'tiktok', taken_at: iso(ms(r.taken_at)), age_h: r.age_h, late: Boolean(r.late), numbers: { ...numbersOf(r), saves: null },
         median_views: r.median_views, median_n: r.median_n, ratio: r.ratio };
     }
   }
-  const h = one('SELECT * FROM post_checkpoints WHERE brand_id = ? AND post = ? AND mark = ?', B(), post.key, mark);
+  const h = one('SELECT * FROM post_checkpoints WHERE brand_id = ? AND post = ? AND mark = ? AND pulled = 0', B(), post.key, mark);
   return h ? { source: h.source, taken_at: h.taken_at, age_h: h.age_h, late: Boolean(h.late), numbers: numbersOf(h), entered_by: h.entered_by } : null;
 }
 
@@ -152,10 +149,10 @@ function save(post, mark, n, { source, at, snapshotId = null, userId = null, vet
   const start = ms(post.posted_at);
   const age_h = hours(at, start);
   const late = age_h - MARKS[mark] > LATE_AFTER[mark] ? 1 : 0;
-  const had = one('SELECT 1 FROM post_checkpoints WHERE brand_id = ? AND post = ? AND mark = ?', B(), post.key, mark);
+  const had = one('SELECT 1 FROM post_checkpoints WHERE brand_id = ? AND post = ? AND mark = ? AND pulled = 0', B(), post.key, mark);
   run(`INSERT INTO post_checkpoints (brand_id, post, mark, production_id, piece, platform, posted_at, views, likes, comments, shares, saves, source, taken_at, age_h, late, snapshot_id, entered_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (brand_id, post, mark) DO UPDATE SET views = excluded.views, likes = excluded.likes, comments = excluded.comments, shares = excluded.shares,
+    ON CONFLICT (brand_id, post, mark, pulled) DO UPDATE SET views = excluded.views, likes = excluded.likes, comments = excluded.comments, shares = excluded.shares,
       saves = excluded.saves, source = excluded.source, taken_at = excluded.taken_at, age_h = excluded.age_h, late = excluded.late,
       snapshot_id = excluded.snapshot_id, entered_by = excluded.entered_by, piece = excluded.piece`,
   B(), post.key, mark, post.production_id, post.piece, post.platform, post.posted_at, n.views, n.likes, n.comments, n.shares, n.saves,

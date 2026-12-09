@@ -13,6 +13,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-learning-isolation-'))
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env') });
 
 const { run, one, all } = await import('../lib/db.js');
+const { writePulled } = await import('../lib/checkpoints.js');   // a pulled checkpoint in post_checkpoints, as capture writes it
 const { B, withBrand } = await import('../lib/brand-context.js');
 const { FEEDME_BRAND_ID } = await import('../lib/brand.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
@@ -40,8 +41,8 @@ function seed({ mark, pidBase, hooks }) {
     const options = ['a', 'b'].map((key, j) => ({ key, what: `${mark} option ${key}`, features: { hook_type: hooks[j] }, piece: { type: 'production', id: pidBase + 2 * i + j } }));
     ledger.record({ vetto: true }, { kind: 'predict', action: 'rank', subject, at: at(3 * DAY), payload: { set: 'x', top: 'a', options } });
     ledger.record({}, { kind: 'decide', action: 'pick', subject, at: at(3 * DAY - 3600e3), payload: { chosen: 'a', shown: [], losers: [], production_id: pidBase + 2 * i, what: `${mark} option a` } });
-    run(`INSERT INTO result_checkpoints (brand_id, production_id, video_id, tiktok_account_id, mark, posted_at, snapshot_id, taken_at, age_h, views, likes, shares, median_views, median_n, ratio)
-      VALUES (?, ?, 'v', 1, '7d', '2026-11-10 10:00:00', 0, '2026-11-17 10:00:00', 168, 1000, ?, ?, 100, 6, 1)`, B(), pidBase + 2 * i, 10 + i, 5 + i);
+    writePulled({ brand_id: B(), production_id: pidBase + 2 * i, video_id: 'v', tiktok_account_id: 1, mark: '7d', posted_at: '2026-11-10 10:00:00', snapshot_id: 0,
+      taken_at: '2026-11-17 10:00:00', age_h: 168, views: 1000, likes: 10 + i, shares: 5 + i, median_views: 100, median_n: 6, ratio: 1 });
   }
   ledger.record({}, { kind: 'decide', action: 'veto', subject: { type: 'iso_idea', id: mark }, at: at(2 * DAY), payload: { what: `${mark} vetoed idea` } });
   for (const [hook, outlier] of [[hooks[0], 4], [hooks[1], 1]]) for (let i = 0; i < 5; i++) {

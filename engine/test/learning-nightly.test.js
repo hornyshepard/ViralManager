@@ -12,6 +12,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-learning-nightly-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env') });
 
 const { run, one } = await import('../lib/db.js');
+const { writePulled } = await import('../lib/checkpoints.js');   // a pulled checkpoint in post_checkpoints, as capture writes it
 const { B, withBrand } = await import('../lib/brand-context.js');
 const { FEEDME_BRAND_ID } = await import('../lib/brand.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
@@ -116,8 +117,8 @@ test('report numbers match calibration()', async () => {
       ledger.record({ vetto: true }, { kind: 'predict', action: 'rank', subject: set, at: new Date(now - 10 * DAY).toISOString(), payload: { set: 'x', options, top: 'b' } });
       ledger.record({}, { kind: 'decide', action: 'pick', subject: set, at: new Date(now - 10 * DAY + H).toISOString(), payload: { chosen, shown: [], losers: [] } });
       for (const [mark, age] of [['48h', 48], ['7d', 168]]) {
-        run(`INSERT INTO result_checkpoints (brand_id, production_id, video_id, tiktok_account_id, mark, posted_at, snapshot_id, taken_at, age_h, views, median_views, median_n, ratio)
-          VALUES (?, ?, 'v', 1, ?, ?, 0, ?, ?, 100, 100, 6, ?)`, id, pid[chosen], mark, sql(now - 9 * DAY), sql(now - 9 * DAY + age * H), age, ratio);
+        writePulled({ brand_id: id, production_id: pid[chosen], video_id: 'v', tiktok_account_id: 1, mark, posted_at: sql(now - 9 * DAY), snapshot_id: 0,
+          taken_at: sql(now - 9 * DAY + age * H), age_h: age, views: 100, median_views: 100, median_n: 6, ratio });
       }
     }
     const r = await nightly.run(new Date(now));

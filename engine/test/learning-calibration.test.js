@@ -13,6 +13,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-learning-calibration-'
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env') });
 
 const { run, one } = await import('../lib/db.js');
+const { writePulled } = await import('../lib/checkpoints.js');   // a pulled checkpoint in post_checkpoints, as capture writes it
 const { B } = await import('../lib/brand-context.js');
 const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
 const ledger = await import('../lib/ledger.js');
@@ -39,8 +40,8 @@ function predicted({ p = { a: 0.2, b: 0.8, c: 0.4 }, chosen = null, at = NOW - 1
     payload: { chosen, production_id: pid[chosen], shown: options.map(o => ({ key: o.key, production_id: o.piece.id })), losers: keys.filter(k => k !== chosen) } });
   return { set, id, pid, pick };
 }
-const checkpoint = (pid, mark, { ratio, n = 6, views = 100 }) => run(`INSERT INTO result_checkpoints (brand_id, production_id, video_id, tiktok_account_id, mark, posted_at, snapshot_id, taken_at, age_h, views, median_views, median_n, ratio)
-  VALUES (?, ?, 'v', 1, ?, ?, 0, ?, 48, ?, 100, ?, ?)`, B(), pid, mark, sql(NOW - 9 * DAY), sql(NOW - 8 * DAY), views, n, ratio);
+const checkpoint = (pid, mark, { ratio, n = 6, views = 100 }) => writePulled({ brand_id: B(), production_id: pid, video_id: 'v', tiktok_account_id: 1, mark,
+  posted_at: sql(NOW - 9 * DAY), snapshot_id: 0, taken_at: sql(NOW - 8 * DAY), age_h: 48, views, median_views: 100, median_n: n, ratio });
 const scores = (id, checkpoint) => ledger.events({ kind: 'predict', action: 'score', limit: 1000 }).filter(e => e.parent_id === id && e.payload.checkpoint === checkpoint);
 
 test('checkpoints come from lib/checkpoints.js and are idempotent across two runs', () => withTestBrand(() => {
