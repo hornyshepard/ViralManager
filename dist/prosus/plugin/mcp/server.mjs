@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.34.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.35.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
@@ -364,6 +364,15 @@ const TOOLS = [
       verdict: { type: 'string', enum: ['yes', 'no', 'neither', 'more'] }, reason: { type: 'string', description: 'The person\'s own words' },
       said_by: { type: 'string', enum: ['person', 'agent'] } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/references/picks', b) },
+  { name: 'vetto_taste_game', description: 'The taste game: about two minutes in which the person picks the card that feels more like them, 12 times, then the 3 of 9 they would post, so Vetto learns their taste and proposes a look (Visual language) they approve or veto. Read where the game is (the next pair or the grid, each card with its colours, font and layout, and play_url to see them drawn in Vetto), or start: true for a new one. Free: nothing is generated or paid.',
+    inputSchema: { type: 'object', properties: { ...brandProp, start: { type: 'boolean', description: 'Start a new game (the older ones stay)' } } },
+    run: ({ brand, start }) => (start ? call(brand, 'POST', '/taste/start', {}) : call(brand, 'GET', '/taste')) },
+  { name: 'vetto_taste_pick', description: 'The person\'s pick in the taste game: for a pair, n and left or right, or neither with their reason; for the grid, the 3 card ids they would post. Only the person picks: said_by "person". After the last pick Vetto proposes a Visual language version: show it and record their yes or veto with vetto_decide. Free.',
+    inputSchema: { type: 'object', required: ['said_by'], properties: { ...brandProp, n: { type: 'number', description: 'The pair\'s number, from vetto_taste_game' },
+      pick: { type: 'string', enum: ['left', 'right', 'neither'] }, reason: { type: 'string', description: 'With neither: why, in the person\'s words' },
+      grid: { type: 'array', items: { type: 'string' }, description: 'The 3 card ids of the grid the person would post' },
+      said_by: { type: 'string', enum: ['person', 'agent'] } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/taste/pick', b) },
   { name: 'vetto_piece_files', description: 'Add links to a piece\'s files: an https link, a Figma link, or a path on your machine for a large file (Vetto keeps the link, not the file). role: final, reference, source or other. Free.',
     inputSchema: { type: 'object', required: ['id', 'files'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, files: PIECE_FILES } },
     run: ({ brand, id, files }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/files`, { files }) },

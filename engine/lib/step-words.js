@@ -76,6 +76,9 @@ const SAY = {
   'GET /api/v1/references': 'Looked at references to pick from',
   'GET /api/v1/references/picks': 'Read the references picked',
   'POST /api/v1/references/picks': 'Kept a reference the person picked',
+  'GET /api/v1/taste': 'Looked at where the taste game is',
+  'POST /api/v1/taste/start': 'Started a taste game',
+  'POST /api/v1/taste/pick': 'Kept the person\'s pick in the taste game',
   // phase 5: the goal, its number, the checkpoints of a post, the talk before a plan
   'GET /api/v1/goals': 'Read the goals and where each stands',
   'GET /api/v1/goals/:id': 'Read a goal: its number, the decisions and the next step',
@@ -105,6 +108,8 @@ const SAY = {
 export const TWINS = {
   'POST /core/test/:stage/decide': 'POST /api/v1/stages/:stage/decide',
   'POST /core/scan': 'POST /api/v1/scan',
+  'POST /core/taste/start': 'POST /api/v1/taste/start',
+  'POST /core/taste/pick': 'POST /api/v1/taste/pick',
   'POST /core/scan/:id/mark': 'POST /api/v1/scan/:id/mark',
   'POST /core/scan/:id/update': 'POST /api/v1/scan/:id/update',
   'POST /links': 'POST /api/v1/links',

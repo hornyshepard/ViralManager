@@ -205,7 +205,7 @@ export const STAGES = {
     n: 6, label: 'Visual language', kb: ['creative_brief', 'banners_ooh'],
     asks: [
       'Is there a visual language already? Where: the website, a GitHub repo, a Figma file, a file?',
-      'If there is none: show options built from the brand\'s own material and let the owner pick.',
+      'If there is none: show options built from the brand\'s own material and let the owner pick, or offer the taste game (two minutes, free: vetto_taste_game, or Core → Your taste at /core/taste); its last pick proposes this stage as source picked.',
       'How does the brand talk: its tone, words it uses, words it never uses? Read it in its own posts and pages.',
       'Are the font files at hand? Fonts Vetto does not have are uploaded on the brand book, or the pieces use the native face.',
     ],

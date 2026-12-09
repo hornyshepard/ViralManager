@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.34.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.35.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -112,6 +112,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 | `vetto_piece_brief`, `vetto_brief` | the brief of a static or carousel before it is made, and of a brand's AI avatar: what is missing, the next question, the person's yes (see "Briefs") |
 | `vetto_references`, `vetto_reference_pick` | references for the person to pick from (with their source and why) and their yes / no, kept with their words; Pinterest only as pasted links |
+| `vetto_taste_game`, `vetto_taste_pick` | the taste game: 12 pairs of drawn cards and a grid of 9, the person's picks only; the last pick proposes a Visual language version to approve or veto; free |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
 | `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as the goal's page (its own name, such as Downloads or Orders a week) |
 
@@ -131,6 +132,8 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 | `vetto_brief` | `POST /api/v1/briefs` (`target: "avatar"`); `GET` / `POST /api/v1/briefs/:id` | `new: "avatar"` or `id`, `fields?`, `approve?`, `words?`, `said_by?` | `brief` |
 | `vetto_references` | `GET /api/v1/references` | `brief?`, `purpose?`, `ask?`, `q?`, `limit?` | `cards`, `ask`, `pinterest` |
 | `vetto_reference_pick` | `POST /api/v1/references/picks` | `verdict`, `card_id` / `url`, `source?`, `brief?`, `reason?`, `said_by` | `pick`, `brief?` |
+| `vetto_taste_game` | `GET /api/v1/taste` (`start: true`: `POST /api/v1/taste/start`) | `start?` | `playing`, `mode` (`pair`/`grid`), `n`, `of`, `cards`, `play_url`, `how`, `last` |
+| `vetto_taste_pick` | `POST /api/v1/taste/pick` | `n` + `pick` (`left`/`right`/`neither` + `reason`), or `grid` (3 ids); `said_by` | the next pair or the grid, or `done` with `proposed` (the Visual language version) |
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
 | `vetto_piece_post` | `POST /api/v1/pieces/:id/post` | `platform`, `account`, `url` (or `post_id`), `posted_at?`, `job_id?`, `source?` | `piece`, `post`, `moved`, `measurement`, and `numbers` for a TikTok/Instagram post (`already: true` when the job or link was recorded before) |
