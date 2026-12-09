@@ -10,6 +10,12 @@
 //   POST /api/v1/outreach/:id             { name?, messages?, goal?, link_code?, archived? }: change it
 //   POST /api/v1/outreach/:id/people      { name, outlet?, tier?, contact?, note? } or { people: [...] }: someone to write to
 //   POST /api/v1/outreach/people/:id      { state: to_write|written|answered|covered|declined, on?, note? }: where they stand
+// Coverage (lib/coverage.js, Signal → Coverage, 9 Dec 2026): what the press wrote, collected daily from free sources.
+//   GET  /api/v1/coverage                 the list (?show=mentions|to_check|off), counts, share of voice, what is searched
+//   POST /api/v1/coverage                 { url, title?, outlet?, published_on?, note? }: a pasted link (a mention)
+//   POST /api/v1/coverage/settings        { on?, terms?, competitors?, feeds? }: what is searched
+//   POST /api/v1/coverage/collect         collect now (free: GDELT, Google News, the alert feeds)
+//   POST /api/v1/coverage/items/:id       { keep: yes|no, note? }: the person's check
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -128,6 +134,7 @@ import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as outreach from '../lib/outreach.js';
+import * as coverage from '../lib/coverage.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
@@ -288,6 +295,12 @@ apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
   ok(res, { added, list: outreach.get(req.params.id) });
 }));
 apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
+// Coverage (lib/coverage.js): what the press wrote, the person's checks, the share of voice.
+apiRouter.get('/api/v1/coverage', (req, res) => ok(res, coverage.list({ show: String(req.query.show || 'all'), limit: req.query.limit })));
+apiRouter.post('/api/v1/coverage', wrap((req, res) => ok(res, { item: coverage.add(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/coverage/settings', wrap((req, res) => ok(res, { settings: coverage.saveSettings(req.body || {}) })));
+apiRouter.post('/api/v1/coverage/collect', wrap(async (req, res) => ok(res, { collected: await coverage.collect(), ...coverage.list({ limit: 50 }) })));
+apiRouter.post('/api/v1/coverage/items/:id', wrap((req, res) => ok(res, { item: coverage.check(req.params.id, req.body || {}) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
 apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));

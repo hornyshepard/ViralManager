@@ -68,6 +68,8 @@ export const BRAND_TABLES = [
   'tracked_links',   // the code stays unique across brands: it is a public address (/go/<code>)
   'outreach_lists',  // lib/outreach.js: Stage → Outreach, the people a push writes to and its key messages
   'outreach_people',
+  'coverage_items',  // lib/coverage.js: Signal → Coverage, what the press wrote, collected daily from free sources
+  'coverage_counts', // share of voice: each name's 7-day count per collect day
   'demo_videos',
   'footage',
   'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)

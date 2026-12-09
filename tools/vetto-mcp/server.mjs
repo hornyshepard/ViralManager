@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.29.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.30.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -209,6 +209,18 @@ const TOOLS = [
     run: ({ brand, list, people, person, ...b }) => (person ? call(brand, 'POST', `/outreach/people/${Number(person)}`, b)
       : list ? call(brand, 'POST', `/outreach/${Number(list)}/people`, { people: people || [] })
         : Promise.reject(new Error('Name the list to add people to, or the person whose state changes.'))) },
+  { name: 'vetto_coverage', description: 'The coverage of a brand (Signal → Coverage): what the press and the web wrote about it, collected once a day from free sources (GDELT news, Google News, the alert feeds the team gave, links pasted by hand) while an outreach list is open or coverage is on. Each item with its outlet, day and source; mention = it names the brand or the person kept it; to_check = a source matched but the title does not name the brand, waiting for the person. Also the 7-day mentions, the share of voice against the named competitors, and what is not searched (Instagram, TikTok, paywalled print, broadcast). show filters; collect: true collects now (free, takes a few seconds per competitor).',
+    inputSchema: { type: 'object', properties: { ...brandProp, show: { type: 'string', enum: ['all', 'mentions', 'to_check', 'off'] }, limit: { type: 'integer' }, collect: { type: 'boolean', description: 'Collect now before reading' } } },
+    run: ({ brand, show, limit, collect }) => (collect ? call(brand, 'POST', '/coverage/collect', {})
+      : call(brand, 'GET', `/coverage?show=${encodeURIComponent(show || 'all')}${limit ? `&limit=${Number(limit)}` : ''}`)) },
+  { name: 'vetto_coverage_add', description: 'Put a link on the coverage list (an article, a post, a print piece the sources do not see: url, title, outlet, published_on YYYY-MM-DD, note); it counts as a mention. Or, with item and keep, record the person\'s own check of a found item: yes (it is about the brand) or no (it is not, kept out of the counts). Only the person\'s words.',
+    inputSchema: { type: 'object', properties: { ...brandProp, url: { type: 'string' }, title: { type: 'string' }, outlet: { type: 'string' }, published_on: { type: 'string' }, note: { type: 'string' },
+      item: { type: 'integer', description: 'A found item to check' }, keep: { type: 'string', enum: ['yes', 'no'] } } },
+    run: ({ brand, item, keep, note, ...b }) => (item ? call(brand, 'POST', `/coverage/items/${Number(item)}`, { keep, note }) : call(brand, 'POST', '/coverage', { ...b, note })) },
+  { name: 'vetto_coverage_search', description: 'What coverage searches for a brand: terms (its name as people write it, at most 3; the brand name by default), competitors (at most 4, for the share of voice), feeds (at most 5 https RSS links of Google Alerts or Talkwalker Alerts), on (collect each day even with no open outreach list). What is not sent stays. Free sources only.',
+    inputSchema: { type: 'object', properties: { ...brandProp, terms: { type: 'array', items: { type: 'string' } }, competitors: { type: 'array', items: { type: 'string' } },
+      feeds: { type: 'array', items: { type: 'string' } }, on: { type: 'boolean' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/coverage/settings', b) },
 
   // ---------------------------------------------------------------- the test file: eight stages, research to content
   { name: 'vetto_test_file', description: 'Where a brand\'s test stands: each of the eight stages (research, profile, goals, channels, sale, look, system, content) with its state (empty, proposed, approved, vetoed) and what it still lacks, first_open_stage (the first stage not approved), next_step (THE brand\'s one next step, the same as the platform\'s: follow it), the content money (planned budget against what each batch\'s arm spent) and this month\'s spend against the cap. Start every session here.',

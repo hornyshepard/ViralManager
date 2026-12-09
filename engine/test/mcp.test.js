@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 65);
+    assert.equal(names.length, 68);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -225,6 +225,15 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal(renamed.name, 'Opening week, food press');
     const ors = await t('vetto_outreach', {});
     assert.equal(ors.lists.find(x => x.id === ol.id).counts.written, 1);
+    // coverage: what is searched, a pasted article (a mention), the person's no on it, the list read back (no collect: free but online)
+    const cs = (await t('vetto_coverage_search', { terms: ['Pizza Place'], competitors: ['Other Pizza'] })).settings;
+    assert.deepEqual(cs.competitors, ['Other Pizza']);
+    const ci = (await t('vetto_coverage_add', { url: 'https://example.com/news/pizza-place-opens', title: 'Pizza Place opens', outlet: 'Example News' })).item;
+    assert.equal(ci.mention, true);
+    assert.equal((await t('vetto_coverage_add', { item: ci.id, keep: 'no' })).item.checked, 'no');
+    const cov = await t('vetto_coverage', { show: 'off' });
+    assert.ok(cov.items.some(i => i.id === ci.id));
+    assert.match(cov.not_searched, /Instagram/);
     const e = (await t('vetto_start_experiment', { name: 'Pizza · two for one', outcome: 'Order', value_each: 12 })).experiment;
     const changed = (await t('vetto_update_experiment', { id: e.id, question: 'Does two for one sell?', status: 'paused' })).experiment;
     assert.equal(changed.status, 'paused');
