@@ -28,16 +28,18 @@ Talk to the team in plain Romanian, short, no jargon. Everything saved in Vetto 
    6-digit code from the email, then `vetto_verify` (with a brand name, website and accounts when they have a new brand).
    The keys are kept by the MCP server. Another error: say which setup step is missing (README). Never ask for a key in the chat.
 2. A new brand (a restaurant, a shop, an app): `vetto_brand_questions`, ask the person the questions marked first in
-   their own words, then only those whose `asked_only_when` their answers meet (each can be skipped). Then
+   their own words, then only those whose `asked_only_when` their answers meet (each can be skipped). Ask at most 8:
+   those with the lowest `rank`; offer the rest as more questions, asked only if the person wants. Then
    `vetto_brand_questions` with the answers: Vetto proposes the goal (the number, where it starts, the target, the last
    day), the monthly and ads caps and 1-3 ways of working, each with why. Show each with its why; the person confirms or
    changes them and picks a way. Then `vetto_create_brand` with the name, the website, the accounts, the answers, the
-   goal, the caps, the way and `words`: what the person said when they confirmed them, quoted exactly (the decision
-   log keeps it). An Instagram or TikTok alone is enough for the scan. The new brand's key is kept by the MCP server;
+   goal, the caps, the way, `words`: what the person said when they confirmed them, quoted exactly (the decision
+   log keeps it), and `said_by: "person"`. An Instagram or TikTok alone is enough for the scan. The new brand's key is kept by the MCP server;
    use the slug it returns from then on.
 3. `vetto_insights` for the brand: Vetto speaks first (its block, worst first). Then `vetto_test_file`, and say in two
    lines where the test stands: which stages are approved, what the next one lacks, money planned against spent.
-4. Work the stage the person names, or the `next` one. One stage at a time.
+4. Work the stage the person names, or the one `next_step` names (THE next; `first_open_stage` is only the first
+   stage not approved). One stage at a time.
 
 ## 1. Every stage, the same loop
 

@@ -112,7 +112,7 @@ onboardingRouter.get('/onboarding/brand', requireUser, (req, res) => {
 onboardingRouter.get('/onboarding/brand.json', requireUser, (req, res) => {
   res.set('Cache-Control', 'no-store');
   const base = { kind: 'brand', inPlace: true, email: req.user.email || '' };
-  if (!req.query.brand) return res.json({ ...base, id: null, name: '', logo: '', answers: {}, fixes: {}, lineOff: onb.LINE_OFF, foundReasons: onb.FOUND_OFF, questions: onb.QUESTIONS });
+  if (!req.query.brand) return res.json({ ...base, id: null, name: '', logo: '', answers: {}, fixes: {}, lineOff: onb.LINE_OFF, foundReasons: onb.FOUND_OFF, questions: onb.QUESTIONS, shownMax: onb.SHOWN_MAX });
   const m = unfinishedOf(req.user, req.query.brand);
   if (!m) return res.status(404).json({ error: 'That brand is set up already, or it is not yours.' });
   res.json({ ...base, ...onb.brandState(req.user, { bid: m.brand_id }) });

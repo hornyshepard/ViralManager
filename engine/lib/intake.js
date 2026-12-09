@@ -187,21 +187,53 @@ export function fillKit(brandId, a = {}) {
 // caps: { monthly_usd, ads_usd }; way: a key of the ways proposed. Each is optional: what is not sent is not written.
 // words: what the person said when they confirmed, quoted (one line for all three, or { goal, caps, way }); each of the
 // three decisions keeps its words in the one decision log, as a piece's approval does. said_in: page, chat or api.
+// said_by: whose words they are, when an agent writes them (the API, the MCP): 'person' when the agent passes on the
+// person's own words, 'agent' when they are its own (lib/decisions.js words_by). On the page the person writes nothing:
+// their click on the button is their yes (the team's decision of 9 Dec 2026). yes: { goal, caps, way }, each { button, at }: the
+// button's text and when it was clicked; the words kept are the button's text and what it confirmed, as saved ("Yes,
+// confirm: orders a week 20 → 30 by 7 Mar 2027"), and they are the person's. The request id comes from the step log (a
+// brand made through the API logs its step in the new brand: lib/api-keys.js).
 // Returns what was written, with what could not be (a goal without a target is said, not invented).
 export const wordsFor = (words, part) => {
   const w = words && typeof words === 'object' ? words[part] : words;
   const t = String(w ?? '').replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, 500) : null;
 };
-export function confirm(brandId, a, { goal, caps, way, words = null, said_in = null, userId = null } = {}) {
+// The buttons whose click is a person's yes to the intake's proposal (public/onboarding.js).
+export const YES_BUTTONS = ['Yes, confirm'];
+const longDay = d => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+const usd = v => (v === null || v === undefined ? 'no cap' : `${Number(v)} USD`);
+// What a click confirmed, in words, from what was saved.
+export const confirmedLine = {
+  goal: g => `${String(g.label || g.name).toLowerCase()} ${g.baseline ?? 'not known yet'} → ${g.target} by ${longDay(g.until_day)}`,
+  caps: c => `${usd(c.monthly_usd)} a month for content, ${usd(c.ads_usd)} for ads`,
+  way: w => w.label || w.key,
+};
+// A click as sent by the page: { button, at }; null when it is not one of YES_BUTTONS. A time that is not in the last
+// day, or is ahead of now, is now.
+export function clickOf(c) {
+  if (!c || typeof c !== 'object') return null;
+  const button = String(c.button ?? '').trim();
+  if (!YES_BUTTONS.includes(button)) return null;
+  const t = Date.parse(c.at ?? ''), now = Date.now();
+  return { button, at: Number.isFinite(t) && t <= now && now - t < 864e5 ? new Date(t).toISOString() : new Date(now).toISOString() };
+}
+export function confirm(brandId, a, { goal, caps, way, words = null, said_in = null, said_by = null, yes = null, userId = null } = {}) {
   const out = { goal: null, caps: null, way: null, skipped: [] };
-  const said = part => ({ words: wordsFor(words, part), ...(said_in ? { said_in } : {}) });
+  if (said_by !== undefined && said_by !== null && !['person', 'agent'].includes(said_by)) throw Object.assign(new Error('said_by: person or agent.'), { status: 400 });
+  // the person's words, or their click: the button's text and what it confirmed
+  const said = (part, line) => {
+    const click = clickOf(yes?.[part]), quoted = wordsFor(words, part);
+    const base = said_in ? { said_in } : {};
+    if (!quoted && click) return { ...base, words: `${click.button}: ${line()}`, wordsBy: 'person', at: click.at };
+    return { ...base, words: quoted, ...(quoted && said_by ? { wordsBy: said_by } : {}) };
+  };
   if (goal && typeof goal === 'object') {
     try {
       const hasMain = Boolean(goals.main(brandId));
       out.goal = goals.add({ ...goal, by: goal.until ?? goal.by }, { brandId, source: 'intake', userId, isMain: !hasMain });
       const g = out.goal?.id ? one('SELECT * FROM goals WHERE id = ? AND brand_id = ?', out.goal.id, brandId) : null;
-      if (g) decisions.record({ ...decisions.goalRow(g), ...said('goal'), at: null, brandId });   // the one decision log (lib/decisions.js)
+      if (g) decisions.record({ ...decisions.goalRow(g), at: null, ...said('goal', () => confirmedLine.goal(g)), brandId });   // the one decision log (lib/decisions.js)
     } catch (e) { out.skipped.push(`goal: ${e.message}`); }
   }
   if (caps && typeof caps === 'object') {
@@ -210,15 +242,16 @@ export function confirm(brandId, a, { goal, caps, way, words = null, said_in = n
     try {
       spend.setLimits(brandId, { ...(monthly !== undefined ? { cap: monthly } : {}), ...(ads !== undefined ? { adsCap: ads } : {}) });
       out.caps = { monthly_usd: spend.limits(brandId).cap, ads_usd: spend.adsCap(brandId) };
-      decisions.record(decisions.capsRow({ brandId, ...out.caps, userId, ...said('caps') }));
+      decisions.record({ ...decisions.capsRow({ brandId, ...out.caps, userId }), ...said('caps', () => confirmedLine.caps(out.caps)) });
     } catch (e) { out.skipped.push(`caps: ${e.message}`); }
   }
   if (way) {
     const p = proposal(a), w = p.ways.find(x => x.key === way);
     if (!w) out.skipped.push(`way: not one of ${p.ways.map(x => x.key).join(', ')}`);
     else {
-      const chosen = { key: w.key, label: w.label, why: w.why, by: userId, at: new Date().toISOString() }, value = JSON.stringify(chosen);
-      decisions.record({ ...decisions.wayRow(chosen), ...said('way'), brandId });   // the one decision log (lib/decisions.js)
+      const s = said('way', () => confirmedLine.way(w));
+      const chosen = { key: w.key, label: w.label, why: w.why, by: userId, at: s.at || new Date().toISOString() }, value = JSON.stringify(chosen);
+      decisions.record({ ...decisions.wayRow(chosen), ...s, brandId });   // the one decision log (lib/decisions.js)
       run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'way', ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value`, brandId, value);
       out.way = { key: w.key, label: w.label };
     }

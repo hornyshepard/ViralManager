@@ -653,8 +653,11 @@ export async function say(id, text, { userId = null, by = 'auto', saidIn = 'page
   return get(tid);
 }
 
-// The person picks a way: only now are the steps drawn, as a plan. The pick is kept in the talk.
-export function pick(id, key, { userId = null } = {}) {
+// The person picks a way: only now are the steps drawn, as a plan. The pick is kept in the talk, and in the decision log
+// with the person's words: what they said (words; said_by: whose, when an agent passes them on), or on the page the label
+// of the button they tapped (tapped), kept with the way's name as theirs (round 1 of the phase 6 test set).
+export function pick(id, key, { userId = null, words = null, said_by = null, tapped = null } = {}) {
+  if (said_by !== null && said_by !== undefined && !['person', 'agent'].includes(said_by)) throw Object.assign(new Error('said_by: person or agent.'), { status: 400 });
   const t = get(id);
   if (!t) throw Object.assign(new Error('That talk is gone.'), { status: 404 });
   if (t.status === 'made' && t.flow_id) return { talk: t, flow: flows.get(t.flow_id) };
@@ -664,7 +667,9 @@ export function pick(id, key, { userId = null } = {}) {
   const f = flows.createPlan({ name: flows.nameFor(t.messages.find(m => m.who === 'person')?.text || said), ask: said, kinds: way.steps, count: way.count, userId });
   const messages = [...t.messages, { who: 'person', text: `I pick: ${way.name}`, at: new Date().toISOString(), way: way.key }];
   // the person's pick, in the one decision log (lib/decisions.js), like the way picked at onboarding
-  decisions.record({ about: 'way', kind: 'talk_way', subject: { type: 'talk', id: t.id }, what: `${way.name}: ${way.count} pieces, ${way.steps.length} steps`, verdict: 'yes', userId, origin: `talk:${t.id}:${way.key}` });
+  const quoted = String(words ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null;
+  const yes = quoted ? { words: quoted, ...(said_by ? { wordsBy: said_by } : {}) } : tapped ? { words: `${String(tapped).trim()}: ${way.name}`, wordsBy: 'person' } : {};
+  decisions.record({ about: 'way', kind: 'talk_way', subject: { type: 'talk', id: t.id }, what: `${way.name}: ${way.count} pieces, ${way.steps.length} steps`, verdict: 'yes', userId, origin: `talk:${t.id}:${way.key}`, ...yes });
   run(`UPDATE talks SET messages = ?, status = 'made', flow_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(messages), f.id, t.id, B());
   return { talk: get(t.id), flow: f };
 }
