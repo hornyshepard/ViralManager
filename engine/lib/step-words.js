@@ -23,6 +23,7 @@ const SAY = {
   'GET /api/v1/almanac': 'Read the brand\'s almanac',
   'GET /api/v1/spend': 'Read this month\'s spend against the cap',
   'POST /api/v1/spend/check': 'Checked whether the cap allows a paid call',
+  'GET /api/v1/route': 'Asked which model a task takes, and its price',
   'POST /api/v1/costs': 'Recorded a cost paid outside Vetto',
   'POST /api/v1/scan': 'Started a brand scan',
   'GET /api/v1/scan': 'Read the latest brand scan',
