@@ -29,8 +29,8 @@ html body.app main .hz h1, html.hz-night body.app main .hz h1 { margin: 0 0 var(
 .hz-locus { position: relative; display: flex; align-items: center; gap: var(--g1); width: min(680px, 100%); min-height: 64px; padding: 0 var(--g1) 0 var(--g3);
   border-radius: var(--r-pill); background: var(--white); box-shadow: var(--card-ring), var(--shadow-2); color: var(--ink); transition: box-shadow var(--dur-3) var(--ease); }
 .hz-locus:focus-within { box-shadow: var(--card-ring), var(--focus), var(--shadow-2); }
-.hz-locus input { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 48px; padding: 0; border: 0; box-shadow: none; background: transparent; font: var(--t-20); font-weight: 400; color: var(--ink); }
-.hz-locus input:focus { outline: none; box-shadow: none; }
+.hz-locus input:not([type=file]) { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 48px; padding: 0; border: 0; box-shadow: none; background: transparent; font: var(--t-20); font-weight: 400; color: var(--ink); }
+.hz-locus input:not([type=file]):focus { outline: none; box-shadow: none; }
 .hz.js .hz-locus input::placeholder { color: transparent; }
 .hz-ghost { position: absolute; left: var(--g3); right: 128px; top: 50%; transform: translateY(-50%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font: var(--t-20); font-weight: 400; color: var(--muted); pointer-events: none; transition: opacity var(--dur-2) var(--ease), transform var(--dur-4) var(--ease); }
@@ -40,6 +40,11 @@ html body.app main .hz h1, html.hz-night body.app main .hz h1 { margin: 0 0 var(
 .hz-read { min-height: 20px; margin: calc(var(--g1) * -1) 0 0; font: var(--t-14); color: var(--hz-fg-2); text-align: center; font-variant-numeric: tabular-nums; transition: opacity var(--dur-3) var(--ease); }
 .hz-read:empty { opacity: 0; }
 .hz-read b { font-weight: 500; color: var(--hz-fg); }
+/* the pictures picked on Start, before Make it sends them (lib/attachments.js) */
+.hz-attach { flex: none; }
+.hz-locus:has(.hz-attach) .hz-ghost { right: 216px; }
+.hz-files { justify-content: center; width: min(680px, 100%); }
+.hz-files .tk-files-note { text-align: center; color: var(--hz-fg-2); }
 
 /* the brand's one next step (lib/next.js brandNext), one quiet line under the starts */
 .hz-next { margin: 0; font: var(--t-14); color: var(--hz-fg-2); text-align: center; }

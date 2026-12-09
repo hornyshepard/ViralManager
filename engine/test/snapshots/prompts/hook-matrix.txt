@@ -134,7 +134,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     },
     {
@@ -143,7 +143,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     },
     {
@@ -152,7 +152,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     },
     {
@@ -161,7 +161,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     },
     {
@@ -170,7 +170,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": 10
     },
     {
@@ -179,7 +179,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     },
     {
@@ -188,7 +188,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     },
     {
@@ -197,7 +197,7 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     },
     {
@@ -206,12 +206,12 @@ Answer with JSON only:
       "see": "[demo] what you see in the first 3 seconds",
       "hear": "[demo] the first words",
       "read": "[demo] the words on screen",
-      "ad_text": "[demo] Everyone swipes, one order.",
+      "ad_text": "[demo] Everyone picks, one step.",
       "voucher": null
     }
   ],
   "hypotheses": [
-    "[demo] Group ordering beats \"learns what you like\" on 6-second views"
+    "[demo] The main feature beats the second one on 6-second views"
   ],
   "note": "[demo] the audience sheets are guesses"
 }

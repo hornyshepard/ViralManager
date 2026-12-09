@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 61);
+    assert.equal(names.length, 69);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -165,6 +165,12 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal(researched.talk.research.href, '/core/test?open=research');
     assert.equal(researched.talk.question, null);
     assert.match(researched.vetto_says, /vetto_method \{ stage: "research" \}/);
+    // a picture sent in the talk (lib/attachments.js; read in a turn: test/attachments.test.js)
+    const pic = path.join(dir, 'dish.png');
+    fs.writeFileSync(pic, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQWOAARAwQCgAbjgQBYGw5mAAAAABJRU5ErkJggg==', 'base64'));
+    const attached = await t('vetto_attach', { path: pic });
+    assert.equal(attached.attachments[0].ref, 'A1');
+    assert.equal((await t('vetto_attachments', { talk: attached.talk })).attachments[0].state, 'uploaded');
 
     // the test file: method, a version, the person's veto, Vetto's own version, the person's yes
     const method = await t('vetto_method', { stage: 'research' });
@@ -209,6 +215,18 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.match(link.link.url, /\/go\/pz_bio$/);
     const ls = await t('vetto_links', {});
     assert.ok(ls.links.some(l => l.code === 'pz_bio'));
+    // outreach: a list with its key messages and the pitch's link, two people, one written to; Vetto sends nothing
+    const ol = (await t('vetto_outreach_list', { name: 'Opening, food press', messages: ['Opens 7 March in Lisbon', 'Every pizza under 12 euros'], link_code: 'pz_bio' })).list;
+    assert.equal(ol.messages[0].main, true);
+    const added = await t('vetto_outreach_people', { list: ol.id, people: [{ name: 'Ana', outlet: 'Time Out', tier: 1 }, { name: 'Rui', outlet: 'Blog' , tier: 3 }] });
+    assert.equal(added.added.length, 2);
+    const wrote = (await t('vetto_outreach_people', { person: added.added[0].id, state: 'written' })).person;
+    assert.equal(wrote.state, 'written');
+    assert.ok(wrote.written_on);
+    const renamed = (await t('vetto_outreach_list', { list: ol.id, name: 'Opening week, food press' })).list;
+    assert.equal(renamed.name, 'Opening week, food press');
+    const ors = await t('vetto_outreach', {});
+    assert.equal(ors.lists.find(x => x.id === ol.id).counts.written, 1);
     const e = (await t('vetto_start_experiment', { name: 'Pizza · two for one', outcome: 'Order', value_each: 12 })).experiment;
     const changed = (await t('vetto_update_experiment', { id: e.id, question: 'Does two for one sell?', status: 'paused' })).experiment;
     assert.equal(changed.status, 'paused');
@@ -248,6 +266,22 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const acct = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'MCP pieces', 'tiktok', 'mcppieces')`).lastInsertRowid);
     const np = await t('vetto_new_piece', { kind: 'carousel', made_in: 'claude', made_with: 'brand-design', subject: 'Pizza night', account: String(acct), script: 'Slide 1: two pizzas', skill: 'vetto-studio' });
     assert.deepEqual([np.piece.code, np.piece.state], ['Pizza night #1', 'script_written'], 'a piece is named after its batch');
+    // a carousel is made only after its brief is approved (research/figma-plugin/PLAN.md §2)
+    await assert.rejects(s.tool('vetto_piece_state', { id: np.piece.id, state: 'generated' }), /brief is approved/);
+    const br = await t('vetto_piece_brief', { id: np.piece.id });
+    assert.equal(br.brief.next.key, 'purpose');
+    const filled = await t('vetto_piece_brief', { id: np.piece.id, fields: { purpose: 'Pizza night is Friday', funnel: 'TOFU', audience: 'Students', action: 'Order Friday', link: 'none', facts: 'none',
+      branded: true, look: 'The brand book', marks: { logo: true, face: false, mascot: false, character: false }, references: [{ ref: 'a' }, { ref: 'b' }, { ref: 'c' }],
+      format: '1080x1350', slides: 3, blocks: ['headline', 'picture'], copy: 'Slide 1: two pizzas', language: 'English', made_where: 'figma-claude' } });
+    assert.equal(filled.brief.state, 'written');
+    assert.equal((await t('vetto_piece_brief', { id: np.piece.id, approve: true, words: 'Yes, go', said_by: 'person' })).brief.state, 'approved');
+    const av = await t('vetto_brief', { new: 'avatar', fields: { who: 'A pizza chef' } });
+    assert.equal((await t('vetto_brief', { id: av.brief.id })).brief.fields.who, 'A pizza chef');
+    // the reference picker: cards to pick from, Pinterest only as a pasted link, the person's pick joins the avatar's brief
+    const refs = await t('vetto_references', { brief: av.brief.id, purpose: 'avatar', ask: 'Which chef feels like us?' });
+    assert.deepEqual([refs.ask, refs.pinterest.search], ['Which chef feels like us?', false]);
+    const pk = await t('vetto_reference_pick', { brief: av.brief.id, purpose: 'avatar', url: 'https://www.pinterest.com/pin/42/', verdict: 'yes', reason: 'that apron', said_by: 'person' });
+    assert.deepEqual([pk.pick.source, pk.brief.fields.references.length], ['pinterest', 1]);
     assert.equal((await t('vetto_piece_state', { id: np.piece.id, state: 'generated' })).piece.state_label, 'generated');
     // only a person approves: the agent's own approve is a proposal, the piece stays generated
     const pr = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'The checker passed it' });
@@ -716,7 +750,7 @@ const toolNames = async s => (await s.ask('tools/list', {})).result.tools.map(t 
 
 test('design tool sets: design shows design_* and sign-up, lens stays as it was, lens,design shows both', async () => {
   const keys = `feedme=${key}`;
-  const DESIGN = ['design_check', 'design_plan', 'design_questions', 'design_review', 'design_save_mock'];
+  const DESIGN = ['design_check', 'design_plan', 'design_questions', 'design_review'];
   const SIGNUP = ['vetto_brand_questions', 'vetto_brands', 'vetto_create_brand', 'vetto_signup', 'vetto_verify'];
   const lensOnly = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'lens' }), designOnly = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'design' });
   const both = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'lens,design' }), all = mcp({ VETTO_KEYS: keys });
@@ -727,25 +761,19 @@ test('design tool sets: design shows design_* and sign-up, lens stays as it was,
     assert.deepEqual([...b].sort(), [...new Set([...l, ...d])].sort());
     assert.ok(DESIGN.every(n => a.includes(n)) && a.includes('lens_overview') && a.includes('vetto_save_day'), 'the default is every tool');
     const init = await designOnly.ask('initialize', INIT({}));
-    assert.match(init.result.instructions, /design_questions.*design_review.*design_plan.*design_save_mock.*design_check/s);
+    assert.match(init.result.instructions, /make web pages yet.*design_questions.*design_review.*design_plan.*design_check/s);
     assert.doesNotMatch(init.result.instructions, /lens_overview/);
     assert.match((await designOnly.ask('tools/call', { name: 'lens_overview', arguments: {} })).error.message, /No tool/);
   } finally { for (const s of [lensOnly, designOnly, both, all]) s.close(); }
 });
 
-test('design_save_mock writes under ~/vetto/mocks/<host>/, names the file from the url, and refuses a path out', async () => {
-  const home = fs.mkdtempSync(path.join(dir, 'mockhome-'));
-  const s = mcp({ VETTO_KEYS: `feedme=${key}`, VETTO_TOOLS: 'design', HOME: home });
+test('no web pages yet (9 Dec 2026): design_save_mock is gone, the design tools say why', async () => {
+  const s = mcp({ VETTO_KEYS: `feedme=${key}`, VETTO_TOOLS: 'design' });
   try {
-    const a = await s.tool('design_save_mock', { url: 'https://Brand.com/pricing/plans?x=1', html: '<h1>pricing</h1>' });
-    assert.equal(a.path, path.join(home, 'vetto', 'mocks', 'brand.com', 'pricing-plans.html'));
-    assert.equal(fs.readFileSync(a.path, 'utf8'), '<h1>pricing</h1>');
-    assert.equal(a.url, `file://${a.path}`);
-    assert.equal((await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<p>home</p>' })).path, path.join(home, 'vetto', 'mocks', 'brand.com', 'index.html'));
-    assert.equal((await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<p>v2</p>', name: 'second.html' })).path, path.join(home, 'vetto', 'mocks', 'brand.com', 'second.html'));
-    for (const name of ['../x', 'a/b', '..', 'a\\b']) await assert.rejects(s.tool('design_save_mock', { url: 'https://brand.com/', html: 'x', name }), /plain file name/, name);
-    await assert.rejects(s.tool('design_save_mock', { url: 'not a url', html: 'x' }), /url/);
-    assert.ok(!fs.existsSync(path.join(home, 'vetto', 'mocks', 'x.html')) && !fs.existsSync(path.join(home, 'vetto', 'x.html')), 'nothing written outside the site folder');
+    const listed = (await s.ask('tools/list', {})).result.tools;
+    assert.ok(!listed.some(t => t.name === 'design_save_mock'), 'no tool writes a page');
+    assert.match((await s.ask('tools/call', { name: 'design_save_mock', arguments: { url: 'https://brand.com/', html: 'x' } })).error.message, /No tool/);
+    assert.match(listed.find(t => t.name === 'design_check').description, /no web pages yet/);
   } finally { s.close(); }
 });
 
@@ -806,8 +834,9 @@ test('design_review, design_plan and design_check send the contract bodies; chec
     await s.tool('design_review', { page });
     await s.tool('design_plan', { review_id: 'r1' });
     await s.tool('design_plan', { review_id: 'r1', request: 'bigger headline', look: 'bold' });
-    const saved = await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<main>mock</main>' });
-    assert.equal((await s.tool('design_check', { review_id: 'r1', path: saved.path })).pass, true);
+    const built = path.join(home, 'new-version.html');
+    fs.writeFileSync(built, '<main>mock</main>');
+    assert.equal((await s.tool('design_check', { review_id: 'r1', path: built })).pass, true);
     await s.tool('design_check', { review_id: 'r1', html: '<b>inline</b>' });
     await assert.rejects(s.tool('design_check', { review_id: 'r1' }), /html, or as path/);
     await assert.rejects(s.tool('design_check', { review_id: 'r1', path: path.join(home, 'none.html') }), /Could not read/);
@@ -854,7 +883,8 @@ test('the served design skill names only tools that exist, and the flow in order
     assert.ok(named.length >= 6);
     assert.match(skill, /look: "bold"[\s\S]*request/, 'the skill offers the bold look and revisions by request');
     for (const n of named) assert.ok(names.includes(n), `${n} is a tool of the design set`);
-    const order = ['design_questions', 'design_review', 'design_plan', 'design_save_mock', 'design_check'].map(n => skill.indexOf(`\`${n}\``));
+    assert.match(skill, /no web pages yet/i);
+    const order = ['design_questions', 'design_review', 'design_plan', 'design_check'].map(n => skill.indexOf(`\`${n}\``));
     assert.deepEqual([...order].sort((x, y) => x - y), order, 'the flow is in order');
   } finally { s.close(); }
 });

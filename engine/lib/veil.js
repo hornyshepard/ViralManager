@@ -82,6 +82,7 @@ export function veilData(d) {
     '/signal/diagnosis': { m: red ? `${red} to look at` : '', f: red > 0, s: red ? `${plural(red, 'row')} came back red this week${d.measure?.first ? `, first: ${d.measure.first}` : ''}.` : 'What worked this week and why, row by row.' },
     '/stage': { m: n(d.campaigns) ? String(d.campaigns) : '', s: `${plural(n(d.campaigns), 'campaign')}: posts that worked, grown into several channels.`, v: ['kpi', String(n(d.campaigns)), 'campaigns', null] },
     '/campaigns': { m: n(d.campaigns) ? String(d.campaigns) : '', s: 'A post that worked, grown into several channels.' },
+    '/outreach': { s: 'The people a push writes to, and the key messages coverage is checked against.' },
     '/drops': { s: 'Merch reservations for the winners.' },
     '/stage/store': { s: 'The App Store page and what we test on it.' },
     '/stage/spend': { s: 'What the boosts cost, day by day, against the limit.' },

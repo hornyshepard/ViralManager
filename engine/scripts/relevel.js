@@ -1,12 +1,12 @@
 // Brings the sound of videos exported before the loudness pass (lib/loudness.js) to TikTok's level, -14 LUFS: #7, #11-13
 // and their 4:5 and 1:1 versions measured about -24 LUFS (production plan step 0.7). Free and local: two ffmpeg passes
 // per file, the picture copied as it is. Run from the engine folder; it works on ENGINE_DATA_DIR (engine/data by default):
-//   node scripts/relevel.js --brand feedme                  says what it would change, file by file; changes nothing
-//   node scripts/relevel.js --brand feedme --apply          keeps a copy of each file it changes in data/backups/relevel-<date>/,
+//   node scripts/relevel.js --brand <slug>                  says what it would change, file by file; changes nothing
+//   node scripts/relevel.js --brand <slug> --apply          keeps a copy of each file it changes in data/backups/relevel-<date>/,
 //                                                           levels it, then checks it again (the production's Checks)
-//   node scripts/relevel.js --brand feedme --apply 7 11 12  only these productions
+//   node scripts/relevel.js --brand <slug> --apply 7 11 12  only these productions
 // --brand names the brand whose productions it levels, by its slug. Required.
-// On the live data it runs only after the merge, with Dumitru's yes, while nothing is being made: with a production
+// On the live data it runs only after the merge, with the brand owner's yes, while nothing is being made: with a production
 // running, --apply stops before touching anything.
 import fs from 'node:fs';
 import path from 'node:path';

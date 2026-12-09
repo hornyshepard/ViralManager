@@ -4,6 +4,12 @@
 // writes that brand only. The key is made on Signal → Experiments ("Claude's key"); making a new one ends the old.
 //   GET  /api/v1/brand                    who the key is, the brand, its money, the A/B rule
 //   GET  /api/v1/links                    the tracked links with their taps;  POST /api/v1/links  a new link
+// Outreach (lib/outreach.js, Stage → Outreach, 9 Dec 2026): the people a push writes to and its key messages. Vetto sends nothing.
+//   GET  /api/v1/outreach                 the open lists (?archived=1: all), each with its messages, people and counts;  GET /api/v1/outreach/:id  one
+//   POST /api/v1/outreach                 { name, messages: [main, …], goal?, link_code? }: a new list
+//   POST /api/v1/outreach/:id             { name?, messages?, goal?, link_code?, archived? }: change it
+//   POST /api/v1/outreach/:id/people      { name, outlet?, tier?, contact?, note? } or { people: [...] }: someone to write to
+//   POST /api/v1/outreach/people/:id      { state: to_write|written|answered|covered|declined, on?, note? }: where they stand
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -101,6 +107,12 @@
 //                                         a spend record each turn, no stop; plain words only without Claude, saying why
 //   GET  /api/v1/talks/:id                the talk: what was said, Vetto's last turn, its ways
 //   POST /api/v1/talks/:id/pick           { way, words?, said_by? }: the person's pick: the plan is drawn (a flow on Start), its link back
+// What a person sends in the talk (lib/attachments.js, research/start-chat/PLAN.md §1 and §4, 9 Dec 2026): pictures now.
+//   POST /api/v1/attachments              multipart: file (one or more, PNG/JPG/WebP/HEIC, 10 MB each), talk?, note?: kept in
+//                                         the talk as A1, A2… (a new talk with nothing said yet when talk is not given); read in
+//                                         the next turn, POST /api/v1/talks { talk, text, attachments?: ["A1"] }, under the cap
+//   GET  /api/v1/talks/:id/attachments    what was sent in a talk, each with its exact state and what was read from it
+//   POST /api/v1/talks/:id/attachments/:ref/remove  the person who sent it takes it out (the file goes, its number stays)
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
 // Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
@@ -117,6 +129,7 @@ import { B, withBrand } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
+import * as outreach from '../lib/outreach.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
@@ -142,9 +155,13 @@ import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
+import * as briefs from '../lib/briefs.js';
+import * as references from '../lib/references.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 import * as router from '../lib/router.js';
+import * as att from '../lib/attachments.js';
+import multer from 'multer';
 
 export const apiRouter = Router();
 
@@ -260,6 +277,22 @@ apiRouter.post('/api/v1/links', wrap((req, res) => {
   const l = links.add(req.body || {}, req.member.user_id);
   ok(res, { link: linkOut(l) });
 }));
+
+// Outreach (lib/outreach.js): the lists of the people a push writes to, with the key messages coverage is checked against.
+apiRouter.get('/api/v1/outreach', (req, res) => ok(res, { lists: outreach.lists({ archived: ['1', 'true'].includes(String(req.query.archived)) }), states: outreach.STATES }));
+apiRouter.get('/api/v1/outreach/:id', (req, res) => {
+  const l = outreach.get(req.params.id);
+  if (!l) return res.status(404).json({ ok: false, error: 'That outreach list is not in Vetto.' });
+  ok(res, { list: l });
+});
+apiRouter.post('/api/v1/outreach', wrap((req, res) => ok(res, { list: outreach.create(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/outreach/people/:id', wrap((req, res) => ok(res, { person: outreach.setState(req.params.id, req.body || {}) })));
+apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
+  const b = req.body || {};
+  const added = (Array.isArray(b.people) ? b.people : [b]).map(p => outreach.addPerson(req.params.id, p, req.member.user_id));
+  ok(res, { added, list: outreach.get(req.params.id) });
+}));
+apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
 apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));
@@ -427,7 +460,7 @@ apiRouter.post('/api/v1/pieces', wrap((req, res) => {
 }));
 apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
   const b = req.body || {};
-  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, skip_brief: b.skip_brief, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
 }));
 apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
   ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));
@@ -436,6 +469,31 @@ apiRouter.get('/api/v1/pieces/:id/measure', wrap((req, res) => ok(res, postCheck
 apiRouter.get('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.due())));
 apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.enter(req.body || {}, req.member.user_id, { said_in: saidIn(req) }))));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
+// The brief before a design piece, and a brand's AI avatar (lib/briefs.js): fields, what is missing, the next question,
+// and the person's yes. A page has none: Vetto makes no web pages yet.
+const briefTarget = r => (r.target === 'piece' ? { target: 'piece', piece: pieces.get(r.target_id, { history: false }) } : { target: r.target, id: r.id });
+apiRouter.get('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.ofPiece(pieces.get(req.params.id, { history: false })) })));
+apiRouter.post('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.write({ target: 'piece', piece: pieces.get(req.params.id, { history: false }) }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) })));
+apiRouter.post('/api/v1/briefs', wrap((req, res) => {
+  const t = String(req.body?.target || '').toLowerCase();
+  if (t === 'page') throw Object.assign(new Error(briefs.CANNOT_PAGE), { status: 422 });
+  if (t !== 'avatar') throw Object.assign(new Error('target: "avatar" (a piece\'s brief is at POST /api/v1/pieces/:id/brief).'), { status: 400 });
+  ok(res, { brief: briefs.write({ target: 'avatar' }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+apiRouter.get('/api/v1/briefs/:id', wrap((req, res) => ok(res, { brief: briefs.get(req.params.id) })));
+apiRouter.post('/api/v1/briefs/:id', wrap((req, res) => {
+  const b = briefs.get(req.params.id);
+  ok(res, { brief: briefs.write(briefTarget(b), req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+// The reference picker (lib/references.js): candidates from what Vetto holds, and the person's picks.
+apiRouter.get('/api/v1/references', wrap((req, res) => {
+  const q = req.query;
+  ok(res, references.candidates({ purpose: q.purpose || 'brief', brief: q.brief || null, set_id: q.set_id || null, ask: q.ask || '', q: q.q || '',
+    sources: q.sources ? String(q.sources).split(',').filter(Boolean) : null, limit: q.limit }));
+}));
+apiRouter.get('/api/v1/references/picks', wrap((req, res) => ok(res, { picks: references.picks({ brief: req.query.brief || null, set_id: req.query.set_id || null, purpose: req.query.purpose || null, limit: req.query.limit }) })));
+apiRouter.post('/api/v1/references/picks', wrap((req, res) => ok(res, references.recordPick(req.body || {}, req.member.user_id,
+  { said_in: saidIn(req), said_by: req.body?.said_by, request: res.get('X-Vetto-Request') || null }))));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));
@@ -555,8 +613,44 @@ const talkOut = t => ({ talk: talk.view(t), vetto_says: (t.reply?.kind === 'rese
 apiRouter.post('/api/v1/talks', wrap(async (req, res) => {
   const b = req.body || {};
   const t = await talk.say(b.talk ? Number(b.talk) : null, b.text, { userId: req.member.user_id, saidIn: saidIn(req), saidBy: b.said_by ?? null,
-    keyGuard: usd => keys.guard(req.member.membership_id, usd) });
+    keyGuard: usd => keys.guard(req.member.membership_id, usd), attachments: Array.isArray(b.attachments) ? b.attachments : null });
   ok(res, talkOut(t));
+}));
+
+// ---------------------------------------------------------------- what a person sends (lib/attachments.js)
+// A file comes as multipart (the MCP reads it on the person's machine and sends it); a link ({ url }) is read from a later
+// step of the build (sites, posts, Figma), and says so. Nothing is paid here: the file is read in the next turn.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.IMAGE_MB * 1024 * 1024, files: att.TURN_MAX } });
+const takeFiles = (req, res, next) => upload.array('file', att.TURN_MAX)(req, res, e => {
+  if (!e) return next();
+  const words = { LIMIT_FILE_SIZE: `A picture may be at most ${att.IMAGE_MB} MB.`, LIMIT_FILE_COUNT: `Send at most ${att.TURN_MAX} files at once.`, LIMIT_UNEXPECTED_FILE: 'Send the files as file.' };
+  res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ ok: false, error: words[e.code] || e.message });
+});
+const attachSays = (t, refs) => `Tell the person ${refs.join(', ')} ${refs.length === 1 ? 'is' : 'are'} in the talk. ${att.READ_BY} Then send their words as the next turn, POST /api/v1/talks { talk: ${t.id}, text, attachments: ${JSON.stringify(refs)} } (vetto_talk with talk and attachments); reading costs about $${att.estimate(att.forTurn(t.id), talk.TALK_USD).toFixed(3)} with that turn, under the content cap, no stop.`;
+apiRouter.post('/api/v1/attachments', takeFiles, wrap((req, res) => {
+  const b = req.body || {};
+  if (b.url && !(req.files || []).length) return res.status(415).json({ ok: false, error: 'Links (sites, TikTok and Instagram posts, Figma) are not read yet: Vetto reads pictures for now. Send the picture as a file.' });
+  const files = (req.files || []).map(f => ({ name: f.originalname, mime: f.mimetype, buffer: f.buffer }));
+  if (!files.length) return res.status(400).json({ ok: false, error: 'Send a picture as file (multipart).' });
+  const t0 = b.talk ? talk.get(Number(b.talk)) : null;
+  if (b.talk && !t0) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
+  if (t0?.status === 'made') return res.status(409).json({ ok: false, error: 'This talk already has its plan. Send the files without talk: a new talk starts.' });
+  att.check(files, { talkId: t0?.id ?? null });
+  const t = t0 || talk.open(req.member.user_id);
+  const rows = att.add(t.id, files, { userId: req.member.user_id, note: b.note || null });
+  ok(res, { talk: t.id, attachments: rows.map(att.view), vetto_says: attachSays(t, rows.map(a => a.ref)) });
+}));
+apiRouter.get('/api/v1/talks/:id/attachments', (req, res) => {
+  const t = talk.get(req.params.id);
+  if (!t) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
+  const rows = att.list(t.id, { removed: true });
+  ok(res, { talk: t.id, attachments: rows.map(att.view), keep_days: att.KEEP_DAYS,
+    vetto_says: `Show each file with its number and its state as it is (never "done"); what was read is in read, with its source. A file is deleted ${att.KEEP_DAYS} days after it was sent; what was read stays.` });
+});
+apiRouter.post('/api/v1/talks/:id/attachments/:ref/remove', wrap((req, res) => {
+  const t = talk.get(req.params.id);
+  if (!t) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
+  ok(res, { talk: t.id, attachment: att.remove(t.id, req.params.ref, { userId: req.member.user_id }) });
 }));
 apiRouter.get('/api/v1/talks/:id', (req, res) => {
   const t = talk.get(req.params.id);

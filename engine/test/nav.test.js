@@ -105,7 +105,7 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
   for (const [space, tabs] of [['core', ['/core', '/brand', '/core/almanac', '/characters', '/core/scan', '/core/test', '/core/steps']], ['studio', ['/studio', '/batches', '/productions', '/to-post', '/studio/judge', '/studio/hooks']],
-    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/experiments', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/spend']],
+    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/experiments', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/outreach', '/drops', '/stage/store', '/stage/spend']],
   ]) {
     const t = await get(`/${space}`, admin);
     assert.deepEqual(hrefs(topTabs(t)), tabs, space);
@@ -179,7 +179,7 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   assert.match(e, /<b>Team<\/b>/, 'Team holds the brand\'s own page: who is in it and who approves');
   // Drops is Stage's (in the bar)
   const drops = topTabs(await get('/drops', admin));
-  assert.deepEqual(hrefs(drops).slice(0, 3), ['/stage', '/campaigns', '/drops']);
+  assert.deepEqual(hrefs(drops).slice(0, 4), ['/stage', '/campaigns', '/outreach', '/drops']);
   assert.deepEqual(current(drops), ['/drops']);
 });
 

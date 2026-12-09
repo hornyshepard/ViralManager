@@ -8,6 +8,7 @@ import path from 'node:path';
 
 const game = await import('../lib/taste-game.js');
 const stages = await import('../lib/stages.js');
+const { FACES } = await import('../lib/text-looks.js');
 const FONT_DIR = path.join(import.meta.dirname, '..', 'public', 'fonts');
 
 // Always pick the card with this value on this axis when the pair changes it; otherwise the left.
@@ -25,6 +26,8 @@ test('the deck: 12 pairs and a grid of 9, each pair changes two axes, every axis
     const diff = game.AXIS_KEYS.filter(k => p.left.axes[k] !== p.right.axes[k]);
     assert.deepEqual(diff.sort(), [...p.axes].sort(), `pair ${p.n} changes exactly its two axes`);
     if (!p.repeat_of) p.axes.forEach(k => count[k]++);
+    // the same space keeps the same layout, so only the two axes look different
+    if (!p.axes.includes('space')) assert.equal(p.left.layout, p.right.layout, `pair ${p.n} keeps its layout`);
   }
   for (const k of game.AXIS_KEYS) assert.ok(count[k] >= 3, `${k} is in at least 3 fresh pairs`);
   // the repeats are earlier pairs with the sides swapped
@@ -38,6 +41,8 @@ test('the deck: 12 pairs and a grid of 9, each pair changes two axes, every axis
   // every type shows in the grid, every binary value at least twice
   for (const t of game.AXES.type.values) assert.ok(d.grid.some(c => c.axes.type === t), `the grid shows ${t}`);
   for (const k of game.AXIS_KEYS.filter(x => game.AXES[x].values.length === 2)) for (const v of game.AXES[k].values) assert.ok(d.grid.filter(c => c.axes[k] === v).length >= 2);
+  // the grid mixes: its axes are dealt apart, so it is not two looks repeated
+  for (const seed of ['cafe-bica', 'programo', 'x']) assert.ok(new Set(game.deck(seed).grid.map(c => c.palette)).size >= 4, `${seed}: 4+ palettes in the grid`);
   assert.deepEqual(game.deck('cafe-bica'), d);
   assert.notDeepEqual(game.deck('programo'), d);
 });
@@ -47,6 +52,8 @@ test('every font a card can show is one of ours, with its licence file next to i
     assert.ok(fs.existsSync(path.join(FONT_DIR, f.file)), `${f.file} is served`);
     assert.ok(fs.existsSync(path.join(FONT_DIR, f.licence)), `${f.licence} is there`);
   }
+  // each is an upright face of the text-look library, so an approved look sets it in the kit (lib/stage-handoff.js)
+  for (const f of game.FONTS) assert.ok(Object.values(FACES).some(x => x.family.toLowerCase() === f.name.toLowerCase() && !/italic/i.test(x.style) && x.name === f.file), `${f.name} (${f.file}) is a library face`);
   for (const c of [...game.deck('x').grid, ...game.deck('x').pairs.flatMap(p => [p.left, p.right])]) {
     assert.ok(game.FONTS.some(f => f.id === c.font));
     assert.ok(game.PALETTES.some(p => p.id === c.palette));
@@ -134,4 +141,24 @@ test('a brand with its own logo and colours: no colours and no fonts proposed, o
   assert.equal(body.logo, undefined);
   assert.match(body.dos[0], /own logo and colours/);
   assert.deepEqual(stages.missing('look', body), []);
+});
+
+test('approved, a game\'s look puts its colours and fonts in the kit and asks for no font file', async () => {
+  const handoff = await import('../lib/stage-handoff.js');
+  const { brandCtx } = await import('../lib/brand-kit-store.js');
+  for (const seed of ['a', 'b', 'c', 'd']) {
+    const d = game.deck(seed);
+    // the grid's first three, then every font of the deck once, so each one goes through the hand-off
+    const p = game.profile(d, [...pickBy(d, {}), { grid: ['g1', 'g2', 'g3'] }]);
+    const body = game.lookBody(d, p, { voice: { tone: 'Plain' } });
+    const r = handoff.apply('look', body, { version: 900 });
+    assert.equal(r.error, undefined, r.error);
+    assert.equal(r.fonts_needed, undefined, `${seed}: no font asked for (${JSON.stringify(r.fonts_needed)})`);
+    assert.equal(brandCtx().look.fonts.display.family, body.fonts[0].name);
+    assert.equal(brandCtx().look.colours[0].hex, body.colours[0].hex.toUpperCase());
+  }
+  for (const f of game.FONTS) {
+    const r = handoff.apply('look', { source: 'picked', colours: [], fonts: [{ name: f.name, use: 'display' }], voice: { tone: 'Plain' } }, { version: 901 });
+    assert.equal(r.fonts_needed, undefined, `${f.name}: no font asked for`);
+  }
 });

@@ -31,20 +31,20 @@ export const SPACES = {
 // machine's own logs (generations is the log of every Claude call, whatever it was for).
 const BY_SPACE = {
   hub: ['users', 'login_codes', 'sessions', 'settings', 'generations', 'steps', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
-    'brands', 'memberships', 'invitations', 'access_requests', 'brand_settings', 'user_settings', 'daily_sets', 'daily_options', 'flows', 'talks', 'outside_costs'],
+    'brands', 'memberships', 'invitations', 'access_requests', 'brand_settings', 'user_settings', 'daily_sets', 'daily_options', 'flows', 'talks', 'attachments', 'outside_costs'],
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'taste_forgotten', 'overrides', 'learning_events', 'decision_log',
     'learning_snapshots', 'learning_proposals', 'learning_prompts', 'brand_scans', 'brand_scan_marks', 'design_reviews', 'brand_stages', 'goals'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports',
     'trend_videos', 'trend_snapshots', 'trend_scans'],
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',
     'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'image_calls', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
-    'hook_matrices', 'hook_choices', 'cover_drafts', 'judge_runs', 'judge_scores'],
+    'hook_matrices', 'hook_choices', 'cover_drafts', 'judge_runs', 'judge_scores', 'briefs', 'reference_picks'],
   signal: ['posts', 'posts_copied', 'manual_posts', 'piece_posts', 'publications', 'result_checkpoints', 'post_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'goal_days', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads',
     'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'tiktok_account_links', 'brand_targets', 'experiments', 'experiment_arms', 'experiment_days'],
   stage: ['campaigns', 'standing_yes', 'auto_spend', 'campaign_steps', 'ad_suggestions', 'ad_launches', 'drops', 'reservations', 'store_reads', 'store_audits', 'store_choices',
-    'boost_tests', 'boost_test_reads'],
+    'boost_tests', 'boost_test_reads', 'outreach_lists', 'outreach_people'],
   atlas: ['social_accounts', 'tiktok_accounts', 'instagram_accounts', 'social_account_picks', 'brand_connections'],
 };
 export const TABLE_SPACE = Object.fromEntries(Object.entries(BY_SPACE).flatMap(([s, ts]) => ts.map(t => [t, s])));
