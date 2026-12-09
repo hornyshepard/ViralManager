@@ -24,6 +24,7 @@ import * as lens from './lens-api.js';
 import * as ledger from './ledger.js';
 import * as decisions from './decisions.js';
 import * as briefs from './briefs.js';
+import * as taste from './taste.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS reference_picks (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), set_id TEXT, purpose TEXT NOT NULL, brief_id TEXT, card_id TEXT NOT NULL,
@@ -150,7 +151,14 @@ export function recordPick({ purpose = 'brief', brief = null, set_id = null, car
   Number.isInteger(Number(round)) && round !== null ? Number(round) : null, str(ask, MAX.ask) || null, userId, where).lastInsertRowid);
   const lid = ledger.record({ userId }, { kind: 'change', action: 'reference_pick', subject: { type: 'reference', id: String(pickId) },
     payload: { purpose, brief, set_id, card: id, source: src, verdict: v, reason: why || null, said_in: where, request } });
-  if (v === 'yes' || v === 'no') decisions.record({ about: 'brief', kind: 'reference_pick', subject: { type: 'reference', id }, what: `${v === 'yes' ? 'Picked' : 'Not this'}: ${link || id}`.slice(0, 200),
+  // A taste-game pick is one tap of many: the person's word is their yes or veto on the look version the game proposes
+  // (lib/taste-play.js), so a pick is not a line of the decision log by itself. Its no or neither with a reason goes to
+  // the taste log (kind reference_pick), the way every no with a reason does (VETTO.md §12); taste.record keeps its line
+  // in the decision log. A brief's or an avatar's yes and no stay lines of the decision log, as below.
+  if (purpose === 'taste') {
+    if ((v === 'no' || v === 'neither') && why) taste.record({ kind: 'reference_pick', refId: pickId, verdict: 'no', reason: why, userId,
+      what: `Taste game: ${str(card_id, 80) || id}`, words: why, said_in: where, request });
+  } else if (v === 'yes' || v === 'no') decisions.record({ about: 'brief', kind: 'reference_pick', subject: { type: 'reference', id }, what: `${v === 'yes' ? 'Picked' : 'Not this'}: ${link || id}`.slice(0, 200),
     verdict: v, words: v === 'yes' ? why || null : null, reason: v === 'no' ? why : '', said_in: where, request, userId,
     origin: lid ? `learning_events:${lid}` : null, writtenBy: where === 'page' ? 'person' : 'agent', wordsBy: 'person' });
   const out = { pick: { id: pickId, purpose, brief, set_id, card_id: id, source: src, url: link, verdict: v, reason: why || null, embed: src === 'pinterest' ? 'pinterest' : null } };
