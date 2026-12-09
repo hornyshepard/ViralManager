@@ -94,7 +94,7 @@ const rows = [];
 const n = a => (Array.isArray(a) ? a.length : 0);
 console.log(`${BASE}: targets under 44 px matter on a touch screen (under 1024 px wide); on a mouse they are for information.`);
 for (const { w, h } of SIZES) {
-  const touch = w < 1024; // a phone or a tablet: (pointer: coarse) and (hover: none) hold, as on Alina's iPhone
+  const touch = w < 1024; // a phone or a tablet: (pointer: coarse) and (hover: none) hold, as on a team member's iPhone
   const label = `${w}x${h}${h <= 560 ? ' short' : ''}`;
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: touch ? 2 : 1, mobile: touch, screenWidth: w, screenHeight: h });
   await send('Emulation.setTouchEmulationEnabled', touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });

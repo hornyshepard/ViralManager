@@ -1,6 +1,6 @@
 ---
 name: vetto
-description: Vetto Lens in the chat - what a brand's audience already sees on TikTok (rising videos, saved videos and what they share, the audience's tensions, the creators, winning ads), every answer with its evidence, and widening the radar with sources. Use whenever the Vetto lens_* tools are available and the person asks about a brand's audience, trends, competitors, creators or ads, asks what Vetto can do, or wants to sign up, e.g. "what's trending for FeedMe", "what can I do with Vetto", "who should we follow", "widen the radar", "sign me up".
+description: Vetto Lens in the chat - what a brand's audience already sees on TikTok (rising videos, saved videos and what they share, the audience's tensions, the creators, winning ads), every answer with its evidence, and widening the radar with sources. Use whenever the Vetto lens_* tools are available and the person asks about a brand's audience, trends, competitors, creators or ads, asks what Vetto can do, or wants to sign up, e.g. "what's trending for my brand", "what can I do with Vetto", "who should we follow", "widen the radar", "sign me up".
 ---
 
 # Vetto Lens, in the chat

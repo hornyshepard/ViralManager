@@ -18,7 +18,7 @@ export const FIELDS = [
   // the example: the brand kit's main audience, read when the form is drawn
   { key: 'audience', label: 'For whom', hint: 'Who should watch, and download.', get placeholder() { return `e.g. ${brandCtx().audience.primary || 'who they are, their age, when they watch'}`; } },
   { key: 'testing', label: 'What we test', hint: 'The one question this account answers.', placeholder: 'e.g. can an account grow with no person on camera?' },
-  { key: 'formats', label: 'Formats', hint: 'What it posts, to start.', placeholder: 'e.g. food memes in native fonts, with the AI label' },
+  { key: 'formats', label: 'Formats', hint: 'What it posts, to start.', placeholder: 'e.g. memes in native fonts, with the AI label' },
   { key: 'per_day', label: 'How often', hint: 'Posts a day: the pace in To post.', number: true },
   { key: 'measure', label: 'How we measure', hint: 'The number that says it works.', placeholder: 'e.g. views and followers until 1,000, then link clicks and vouchers' },
 ];

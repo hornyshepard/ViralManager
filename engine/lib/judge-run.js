@@ -7,7 +7,6 @@
 // their outperformance, plays ÷ max(followers, 1000) (the brief's formula). Radar is the default until own posts reach MIN_POSTS.
 import fs from 'node:fs';
 import path from 'node:path';
-import { config } from './config.js';
 import { one, all, run as sql, addColumn } from './db.js';
 import { B, withBrand } from './brand-context.js';
 import * as spend from './spend.js';
@@ -20,6 +19,7 @@ import { spearman, engagement, pickWinner } from './judge.js';
 import { MIN_FOLLOWERS } from './trends.js';   // also makes trend_videos and trend_snapshots
 import * as shelf from './radar-archive.js';
 import { coverFile } from './radar-focus.js';
+import * as router from './router.js';
 import './tiktok-store.js';   // tiktok_videos and their snapshots
 
 sql(`CREATE TABLE IF NOT EXISTS judge_runs (
@@ -42,7 +42,7 @@ const MEDIA = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'
 // The models the person may test: the list in ENGINE_JUDGE_MODELS, or the configured one alone.
 export const CANDIDATES = () => {
   const list = String(process.env.ENGINE_JUDGE_MODELS || '').split(',').map(s => s.trim()).filter(Boolean);
-  return list.length ? [...new Set(list)] : [config.claude.model];
+  return list.length ? [...new Set(list)] : [router.route('judge', { asked: true }).model];
 };
 
 export const SOURCES = ['own', 'radar'];

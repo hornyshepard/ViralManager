@@ -13,6 +13,10 @@ Decided 4 Dec 2026 by Dumitru (verdict page: https://claude.ai/artifact/MLn8kAcY
 
 Never shared, in any package: `character-swap`, `new-person-remake`, `rea-video`.
 
+**Feedback** from colleagues goes to the Slack channel **#vetto-world** (Dumitru, 9 Dec 2026), named in the plugin's
+README. The channel stays private, with nobody invited, until Dumitru opens it; the publish to the Prosus org plugin
+library comes with that go, not before.
+
 ## Who owns what
 
 - **The skills themselves** stay with whoever works on them in `.agents/skills`, through PRs into `main`, as today.

@@ -1,6 +1,6 @@
 // Labels the analyzed Radar saves that have no labels from the current anatomy schema: the Patterns
 // "Label them" button, from the terminal. One Claude call per save, from the frames already measured; no download.
-// Run from the engine folder: npm run radar:relabel -- --brand feedme
+// Run from the engine folder: npm run radar:relabel -- --brand <slug>
 // Add --older to also relabel saves labelled with v1 (they lack offer, proof and objection).
 // --brand names the brand whose saves it labels, by its slug. Required.
 import { rows, outdated, older } from '../lib/patterns.js';
