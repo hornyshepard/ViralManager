@@ -1,5 +1,5 @@
 /* The space drawings in watercolour, painted as they are drawn (the space switch, public/fx/portal.js).
-   After Dumitru's artifact "Spațiile în tușe" (claude.ai/artifact/EYYUy6EhzcriTA9jX6W8os), watercolour only (24 Nov 2026):
+   After the team's artifact "Spațiile în tușe" (claude.ai/artifact/EYYUy6EhzcriTA9jX6W8os), watercolour only (24 Nov 2026):
    every ink line is a ribbon cut into cells with one to three short strokes each; the colour shape is a web of rings
    closing toward its centre, cut by 16 spokes; each stroke is pigment with its own coverage, laid on a transparent
    canvas (no paper, no square behind the drawing), so it sits straight on the dark of the switch with light ink.

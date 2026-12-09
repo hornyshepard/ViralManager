@@ -1,5 +1,5 @@
 /* Going from one space to another, and the opening logo (PLAN-ALIVE.md parts 1, 5 and 14).
-   - The space switch, "Hill" (picked by Dumitru on 24 Nov 2026 from the vetto-horizon demo, after annnimate's Gradient
+   - The space switch, "Hill" (picked by the team on 24 Nov 2026 from the vetto-horizon demo, after annnimate's Gradient
      Reveal): a click on another space (a link with data-space) raises a soft dark hill with a halo in the new space's
      colours; it swells until its core fills the screen. On the dark, the space's drawing paints itself in watercolour
      (public/fx/watercolour.js: the ink first, then the wash flooding to the centre; light ink, no paper behind it), and

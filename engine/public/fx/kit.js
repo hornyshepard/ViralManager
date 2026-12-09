@@ -1,5 +1,5 @@
 /* The space kit, alive (rebrand stage 4; PLAN-ALIVE.md parts 2, 3, 4 and 6). lib/space-kit.js draws the still parts;
-   this adds the motion Dumitru picked in round 15, on the elements marked data-alive:
+   this adds the motion the team picked in round 15, on the elements marked data-alive:
    - title     the title is drawn by a line of the space's base colour, then inked (version J). Once, on load.
    - fluid     the hero's ground becomes the space's slow fluid (Fluid Glass Gradient), deep end of its ramp.
    - chromatic the big number and the main action get the moving Chromatic material, deep end of the ramp (stops 3
