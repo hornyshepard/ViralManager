@@ -95,8 +95,9 @@ export const TWINS = {
   'POST /radar/trends/terms': 'POST /api/v1/lens/watch',
   'POST /radar/trends/scan': 'POST /api/v1/lens/scan',
   // phases 4 and 5: a post's numbers at a checkpoint, a post of a piece, the talk before a plan
-  // the goal's number typed on Signal (the daily or total field) is the same action as POST /api/v1/goal/number (9 Dec 2026)
-  'POST /signal/numbers.json': 'POST /api/v1/goal/number',
+  // the goal's number typed on the goal's page (/downloads: "Downloads" for FeedMe, the goal's own name for the other
+  // brands) is the same action as POST /api/v1/goal/number; it is the one place in the app to type it (M11, 9 Dec 2026)
+  'POST /downloads': 'POST /api/v1/goal/number',
   'POST /to-post/checkpoints': 'POST /api/v1/checkpoints',
   'POST /to-post/:id/posted': 'POST /api/v1/pieces/:id/post',
   // a piece approved or sent back by a person on the batch board (8 Dec 2026)
@@ -116,6 +117,7 @@ Object.assign(SAY, {
   'POST /campaigns/:id/steps/:step/edit': 'Edited a campaign step',
   'POST /radar/:id/chat/:mid/save': 'Kept a chat answer on a save',
   'POST /to-post/tonight': 'Saved tonight\'s numbers',
+  'POST /signal/numbers.json': 'Saved tonight\'s numbers of the accounts',
   'POST /productions/:id/song': 'Picked the song of a production',
   'POST /api/radar': 'Saved a video to Radar from the phone',
   'POST /api/footage': 'Sent footage from the phone',

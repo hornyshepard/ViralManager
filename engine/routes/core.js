@@ -387,11 +387,11 @@ function goalCard(g) {
     <p class="fig"><b>${fmt(g.total)}</b><span class="fb-muted">of ${fmt(g.target)}</span></p>
     <div class="fb-meter" role="img" aria-label="${fmt(g.total)} of ${fmt(g.target)} ${g.unit}.${g.pace > 0 ? ` Where we should be today: ${pct(g.pace)}.` : ''}"><i style="width:${pct(g.done)}"></i>${g.pace > 0 ? html`<span class="pace" style="left:${pct(g.pace)}" title="Where we should be today"></span>` : ''}</div>
     <p class="pace-line">${g.started ? '' : html`From ${from} · `}<b>${g.daysLeft}</b> ${g.daysLeft === 1 ? 'day' : 'days'} left · <b>${fmt(g.perDay)}</b> a day</p>
-    <div class="miss">${!g.daily ? html`<span>${METRICS[g.kind]?.from || ''}</span><a class="button" href="/signal">Open Signal</a>`
+    <div class="miss">${!g.daily ? html`<span>${METRICS[g.kind]?.from || ''}</span>${g.kind === 'custom' ? html`<a class="button" href="/downloads#type">Type it</a>` : html`<a class="button" href="/signal">Open Signal</a>`}`
       : g.missing.length ? html`<span>Missing: ${daysText(g.missing)}</span><a class="button" href="/downloads">Add</a>`
       : html`<span>${g.todayIn ? 'Today is typed.' : `Today's number, from ${EVENING}:00`}</span><a class="button" href="/downloads">Add</a>`}</div>
   </section>
-  <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, ${g.daily ? 'from the numbers typed on Downloads' : METRICS[g.kind]?.from || ''}. The line marks where we should be today.</div>`;
+  <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, ${g.daily ? `from the numbers typed on ${g.kind === 'downloads' ? 'Downloads' : 'the goal\'s page'}` : METRICS[g.kind]?.from || ''}. The line marks where we should be today.</div>`;
 }
 
 // The old Now page; / is the Hub's dashboard since rebrand stage 0b (routes/dashboards.js).

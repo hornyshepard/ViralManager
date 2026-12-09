@@ -77,7 +77,7 @@ test('pieces, numbers, money, decisions: the view explains the latest number', a
 
   const v = await goalView.view(goal.id);
   assert.equal(v.latest.value, 26);
-  assert.match(v.latest.from, /typed on Signal/);
+  assert.match(v.latest.from, /typed on the goal's page/);
   assert.equal(v.pieces.length, 1);
   const p = v.pieces[0];
   assert.equal(p.state, 'posted');
@@ -89,7 +89,7 @@ test('pieces, numbers, money, decisions: the view explains the latest number', a
   assert.ok(v.money.content.cap_usd > 0 && 'spent_usd' in v.money.ads);
   const d = v.decisions.find(x => x.piece === piece.id);
   assert.deepEqual([d.verdict, d.words], ['yes', 'Da, e bun, postează-l'], 'the person\'s own words');
-  assert.match(v.why, /^26 orders a week is the total typed by .+ on Signal/);
+  assert.match(v.why, /^26 orders a week is the total typed by .+ on the goal's page/);
   assert.match(v.why, /up 6 from 20 \(the start\)/);
   assert.match(v.why, /before it 1 piece was posted, the most viewed .+ with 340 views, and Vetto does not tie the number to one of them\./);
 });
@@ -107,7 +107,7 @@ test('a piece counts for its batch\'s goal only: a goal running at the same time
   const later = goals.add({ name: 'Reviews', metric: 'Google reviews', baseline: 5, target: 30, from: '2030-01-01', by: '2030-03-07' });
   assert.deepEqual((await goalView.view(later.id)).pieces, []);
   assert.match((await goalView.view(later.id)).pieces_rule, /A batch belongs to one goal/);
-  assert.match((await goalView.view(later.id)).why, /only the main goal's own number is typed on Signal/);
+  assert.match((await goalView.view(later.id)).why, /only the main goal's own number is typed on the goal's page/);
   goals.end(later.id);
 });
 

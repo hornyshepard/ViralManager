@@ -24,6 +24,7 @@ import * as log from '../lib/results-log.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as statsImport from '../lib/stats-import.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
+import { goalPageOf } from '../lib/goal-page.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -142,7 +143,7 @@ export function downloadsCard(s = downloads.summary(), { form = false } = {}) {
     </div>
     <p class="small">${s.last ? `Last day typed: ${day(s.last.day)}, ${plural(s.last.downloads, 'download', 'downloads')}.` : 'No day typed yet.'}${s.pace !== null && !done ? ` At the average so far (${n(s.average)} a day): about ${n(s.pace)} by ${day(s.until)}.` : ''}${s.signups || s.vouchers ? ` Sign-ups: ${n(s.signups)} · vouchers used: ${n(s.vouchers)}.` : ''}</p>
     ${s.missing.length ? missingLine(s) : ''}
-    ${s.todayIn ? '' : html`<p class="small muted">Today's downloads are typed tonight, at 21:00.</p>`}
+    ${s.todayIn ? '' : html`<p class="small muted">Today's downloads are not typed yet: type them below, tonight.</p>`}
   </section>`;
 }
 
@@ -161,7 +162,7 @@ const missingLine = s => html`<p class="small warn-text dl-missing"><span>Missin
 // The month's downloads in one line, for Numbers: "0 of 1,500 · 24 days left · 63 a day needed", and what is missing.
 // Nothing for a brand with no goal (summary null).
 function downloadsLine(s = downloads.summary()) {
-  if (!s) return '';
+  if (!s || goalPageOf(brandCtx()).mode === 'goal') return '';   // a goal that is not downloads has its own page (F4)
   const done = s.left === 0;
   return html`<section class="card n-dl" id="downloads" aria-labelledby="dl-h">
     <div class="n-head"><h2 id="dl-h">Downloads this month</h2><a class="button" href="/downloads">All days</a></div>
@@ -170,10 +171,55 @@ function downloadsLine(s = downloads.summary()) {
   </section>`;
 }
 
-// A brand that does not count downloads (capabilities.downloads) has no /downloads.
-const downloadsOn = (req, res, next) => (brandCtx().capabilities.downloads ? next() : res.status(404).send(notFound(req)));
+// The goal's page (lib/goal-page.js): FeedMe's Downloads, or the goal's own name for a brand whose goal is another number
+// typed by hand. A brand with neither has no /downloads.
+const downloadsOn = (req, res, next) => (goalPageOf(brandCtx()).on ? next() : res.status(404).send(notFound(req)));
+const isGoalMode = () => goalPageOf(brandCtx()).mode === 'goal';
+
+// The goal's page for a brand whose goal is not downloads ("Orders a week" for Café Bica): the one place to type the goal's
+// number (M11, 9 Dec 2026), the same store and the same rule as POST /api/v1/goal/number (lib/downloads.js typeGoalNumber):
+// a day left out is the brand's today. A goal of the brand's own takes its total so far; a daily goal, the day's count.
+function goalPage(req, { values = {}, error = '' } = {}) {
+  const gp = goalPageOf(brandCtx());
+  const today = downloads.todayOf();
+  const pick = DAY.test(String(values.day || req.query.day || '')) ? String(values.day || req.query.day) : today;
+  const now = downloads.goalNumber({ day: pick > today ? today : pick });
+  const g = now.goal, total = now.typed === 'total', unit = g.unit || gp.title.toLowerCase();
+  const rows = downloads.goalDays();
+  const prog = now.progress;
+  const left = prog === null ? null : Math.max(0, g.target - prog);
+  const daysLeft = Math.max(0, downloads.daysBetween(today, g.until) + 1);
+  const val = values.value !== undefined ? values.value : now.value ?? '';
+  const note = values.note !== undefined ? values.note : now.note ?? '';
+  return postingPage(req, '/downloads', html`${error ? html`<div class="flash bad" role="alert">${error}</div>` : ''}
+    <section class="card" id="goal"><div class="card-head"><h2>Where it stands</h2></div>
+      <div class="stats">
+        <div class="stat"><b>${prog === null ? '–' : n(prog)}</b><span>of ${n(g.target)} ${unit}, counted from ${downloads.dayLabel(g.from)}</span></div>
+        <div class="stat"><b>${daysLeft}</b><span>${daysLeft === 1 ? 'day' : 'days'} left until ${downloads.dayLabel(g.until)}, today included</span></div>
+        <div class="stat"><b>${left === null ? '–' : left === 0 ? 'Done' : n(left)}</b><span>${left === null ? 'nothing typed yet' : left === 0 ? 'the target is reached' : `${unit} still to go`}</span></div>
+      </div>
+      <p class="small">${rows[0] ? `Last day typed: ${downloads.dayLabel(rows[0].day)}, ${n(rows[0].value)}${total ? ' so far' : ''}.` : 'No day typed yet.'}</p>
+    </section>
+    <section class="card" id="type"><h2>${now.value !== null && pick !== today ? `Change ${downloads.dayLabel(pick)}` : 'Type the number'}</h2>
+      <form method="post" action="/downloads" class="grid-form metrics">
+        <label>Day <input type="date" name="day" required value="${pick}" max="${today}"></label>
+        <label>${total ? 'Total so far' : 'Count that day'}<input name="value" inputmode="numeric" maxlength="12" required value="${val}" placeholder="0"></label>
+        <label class="span2">Note <input name="note" maxlength="${downloads.NOTE_MAX}" value="${note}" placeholder="e.g. test value"></label>
+        <div class="form-actions"><button class="primary">Save the number</button></div>
+      </form>
+      <p class="small muted">${total ? `The total so far, as ${brandCtx().core.name} counts it: the latest day counts.` : 'The count of that day: the days are added up.'} Typing a day again replaces it. Claude types the same number through the MCP (vetto_goal_number), in the same place.</p>
+    </section>
+    <section class="card"><h2>Days typed</h2>
+      ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Day</th><th class="num">${gp.title}${total ? ' so far' : ''}</th><th>Typed by</th></tr></thead><tbody>
+        ${rows.map(r => html`<tr><td><a href="/downloads?day=${r.day}#type">${downloads.dayLabel(r.day)}</a>${r.note ? html`<span class="meta">${r.note}</span>` : ''}</td>
+          <td class="num">${n(r.value)}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td></tr>`)}
+      </tbody></table></div>` : html`<p class="muted">No day typed yet.</p>`}
+    </section>`, { lead: ledeOf(`${gp.title}, one number a day. Goal: ${n(g.target)} by ${downloads.dayLabel(g.until)}.`, `The one place to type ${gp.title.toLowerCase()}: Numbers and the Signal dashboard link here. Typed by a person, from ${brandCtx().core.name}'s own count.`),
+    counts: tabCounts(posted.toPost(), posted.recent()) });
+}
 
 posting.get('/downloads', requireUser, downloadsOn, (req, res) => {
+  if (isGoalMode()) return res.send(goalPage(req));
   const s = downloads.summary();
   if (!s) return res.status(404).send(notFound(req));
   const sources = downloads.sourcesOf();
@@ -181,8 +227,7 @@ posting.get('/downloads', requireUser, downloadsOn, (req, res) => {
   const row = downloads.get(pick);
   const rows = downloads.list();
   const val = k => (row && row[k] !== null && row[k] !== undefined ? row[k] : '');
-  res.send(postingPage(req, '/to-post/tonight', html`
-    <p class="n-back"><a href="/to-post/tonight">← Tonight's numbers</a></p>
+  res.send(postingPage(req, '/downloads', html`
     ${downloadsCard(s, { form: true })}
     <section class="card" id="type"><h2>${row ? `Change ${downloads.dayLabel(pick)}` : 'Type a day'}</h2>
       <form method="post" action="/downloads" class="grid-form metrics">
@@ -201,19 +246,27 @@ posting.get('/downloads', requireUser, downloadsOn, (req, res) => {
           <td>${sources[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
           <td><form method="post" action="/downloads/${r.day}/delete" onsubmit="return confirm('Remove the numbers of this day?')"><button class="link">Remove</button></form></td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">No day typed yet.</p>`}
-    </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, `From App Store Connect or ${brandCtx().core.name}'s data. The month is judged on them. Today's number is typed tonight, at 21:00, with the other numbers.`),
+    </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, `From App Store Connect or ${brandCtx().core.name}'s data. The month is judged on them. This is the one place to type them: Numbers and the Signal dashboard link here.`),
     counts: tabCounts(posted.toPost(), posted.recent()) }));
 });
 
 posting.post('/downloads', requireUser, downloadsOn, (req, res) => {
   const day = String(req.body?.day || '');
+  if (isGoalMode()) {
+    try {
+      const r = downloads.typeGoalNumber(req.body?.value, req.user.id, { day: day || undefined, note: req.body?.note });
+      return back(res, '/downloads#goal', `Saved: ${downloads.dayLabel(r.day)}, ${n(r.value)}${r.typed === 'total' ? ' so far' : ''}.`);
+    } catch (e) { return res.status(400).send(goalPage(req, { values: req.body || {}, error: e.message })); }
+  }
   try {
-    const r = downloads.save(req.body || {}, req.user.id);
+    // a day left out is the brand's today, the same rule as POST /api/v1/goal/number (lib/downloads.js todayOf)
+    const r = downloads.save({ ...(req.body || {}), day: day || downloads.todayOf() }, req.user.id);
     back(res, '/downloads#downloads', `${r.replaced ? 'Changed' : 'Saved'}: ${downloads.dayLabel(r.day)}, ${plural(r.downloads, 'download', 'downloads')}.`);
   } catch (e) { back(res, `/downloads${DAY.test(day) ? `?day=${day}` : ''}#type`, e.message, true); }
 });
 
 posting.post('/downloads/:day/delete', requireUser, downloadsOn, (req, res) => {
+  if (isGoalMode()) return back(res, '/downloads#type', 'A day of the goal is changed by typing it again.', true);
   const ok = DAY.test(req.params.day) && downloads.remove(req.params.day);
   back(res, '/downloads#downloads', ok ? `Removed: ${downloads.dayLabel(req.params.day)}.` : 'That day had no numbers.', !ok);
 });
@@ -479,7 +532,7 @@ export function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } =
   return page(req, 'Posting', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
     <link rel="stylesheet" href="/static/posting.css?v=${version('posting.css')}">
-    ${pageHead({ title: TITLES[tab] || 'Signal', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
+    ${pageHead({ title: tab === '/downloads' ? goalPageOf(brandCtx()).title : TITLES[tab] || 'Signal', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
     <nav class="tabs" aria-label="Section">${tabsOf(tab).map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
     <div class="posting" data-tab="${tab}">${body}</div>
     <script src="/static/posting.js?v=${version('posting.js')}" defer></script>`, { refresh });
@@ -795,8 +848,9 @@ posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
 // 20 Oct, lib/results-log.js), the Numbers tab of Posting. On top, a post made outside Vetto is added with its link
 // (its own small form). Then the one form: Views, Likes, Comments, Shares and Saves of each post whose numbers are typed
 // (made by hand or outside Vetto, or with no TikTok connection), the ones due at about 24 h first and the others folded;
-// then Followers, Link clicks and Vouchers of each account for the day; then the app's downloads and vouchers
-// used that day (lib/downloads.js; its other numbers stay as they were). Under it, the month's downloads in one line.
+// then Followers, Link clicks and Vouchers of each account for the day. The goal's number (the app's downloads for
+// FeedMe) is typed on its own page, /downloads (M11, 9 Dec 2026): here one row says where it stands and links there.
+// Under it, the month's downloads in one line.
 // Last numbers stay in grey in the fields. An empty field is unknown, never 0, and saves nothing. One number that cannot
 // be read saves nothing at all, and the page keeps what was typed.
 const POST_FIELDS = posted.NUMBERS;
@@ -811,8 +865,6 @@ const POST_GROUPS = [
   ['done', 'Typed at about 24 h', 'update them when you like'],
 ];
 const weekday = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-// The downloads typed for the last day before `day`, for the grey hint.
-const downloadsBefore = day => downloads.list().find(r => r.day < day) || null;
 
 // A post made outside Vetto, added with its link (lib/results-log.js addPost): its own small form, above the numbers.
 // Folded until it is asked for (?add=1) or an add failed; then it keeps what was typed.
@@ -879,7 +931,6 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
   const typedIn = x => Object.keys(POST_FIELDS).some(k => String(values[`${postKey(x)}${k}`] ?? '').trim() !== '');
   const groups = POST_GROUPS.map(([state, title, sub]) => ({ state, title, sub, items: posts.filter(x => x.state === state) })).filter(g => g.items.length);
   const dl = downloads.get(day);
-  const dlBefore = downloadsBefore(day);
   return postingPage(req, '/to-post/tonight', html`${error ? html`<div class="flash bad" role="alert">${error}</div>` : ''}
     ${addCard({ ...add, open: add.open || req.query.add === '1' })}
     ${checkpointsCard()}
@@ -899,14 +950,25 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
           <span class="n-meta">${[a.handle && `@${a.handle}`, a.platform !== 'tiktok' && social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed ${downloads.dayLabel(last.day)}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></span></span>
           ${Object.entries(accountNumbers.FIELDS).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]))}</fieldset>`;
       }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
-      <fieldset class="card n-card n-app"><legend class="sr-only">${ctx.core.name} app</legend>
-        <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>${ctx.core.name} app</b>
-        <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : `from App Store Connect or ${ctx.core.name}'s data`}</span></span></span>
-        ${field('app_downloads', 'Downloads', fmt(dlBefore?.downloads), dl?.downloads ?? '', 'today')}
-        ${field('app_vouchers', 'Vouchers used', fmt(dlBefore?.vouchers), dl?.vouchers ?? '', 'today')}</fieldset>
+      ${goalLink(dl)}
       <div class="n-foot"><span class="small muted">Only fill in what you know. Type 0 when it was zero; empty means not known.</span><button class="primary">Save tonight's numbers</button></div>
     </form>
-    ${downloadsLine()}`, { lead: ledeOf('The day\'s results, in one go: about 2 minutes, at 21:00.', 'Add the posts made outside Vetto, then from each app: each post\'s numbers at about 24 h, each account, the app\'s downloads and vouchers. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
+    ${downloadsLine()}`, { lead: ledeOf('The day\'s results, in one go: about 2 minutes, at 21:00.', 'Add the posts made outside Vetto, then from each app: each post\'s numbers at about 24 h and each account. The goal\'s number has its own page, one click away. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
+}
+
+// The goal's number is typed on its own page (lib/goal-page.js, M11 of 9 Dec 2026): Numbers only shows where it stands
+// today and links there. Nothing when the brand has no such page.
+function goalLink(dl) {
+  const gp = goalPageOf(brandCtx());
+  if (!gp.on) return '';
+  let said = '';
+  if (gp.mode === 'goal') {
+    const g = downloads.goalNumber();
+    said = g.value === null ? 'not typed today' : `${n(g.value)}${g.typed === 'total' ? ' so far' : ''}, typed ${localTime(g.at)}`;
+  } else said = dl ? `${plural(dl.downloads, 'download', 'downloads')} today, typed ${localTime(dl.entered_at)}` : 'not typed today';
+  return html`<div class="card n-card n-goal" id="goal-number">
+    <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>${gp.title}</b><span class="n-meta">${said}</span></span></span>
+    <a class="button" href="/downloads#type">Type the number</a></div>`;
 }
 
 posting.get('/to-post/tonight', requireUser, (req, res) => res.send(tonightPage(req, { values: { day: req.query.day }, open: String(req.query.open || '') })));
@@ -939,7 +1001,6 @@ posting.post('/to-post/tonight', requireUser, (req, res) => {
   try {
     const result = tx(() => {
       let posts = 0, accs = 0;
-      const app = [];
       for (const x of log.posts()) {
         const n = Object.fromEntries(Object.keys(POST_FIELDS).map(k => [k, body[`${postKey(x)}${k}`]]));
         if (posted.typeNumbers(x.production_id, x.platform, n)) posts++;
@@ -953,20 +1014,9 @@ posting.post('/to-post/tonight', requireUser, (req, res) => {
         accountNumbers.save(a.id, day, n, req.user.id);
         accs++;
       }
-      // The day's downloads and vouchers used: typed here, the day's other numbers (visits, sign-ups, the note) kept.
-      // Empty leaves that number as it is; a day is removed on Downloads.
-      const typed = k => String(body[k] ?? '').trim() !== '';
-      if (typed('app_downloads') || typed('app_vouchers')) {
-        const prev = downloads.get(day) || {};
-        const keep = k => (prev[k] === null || prev[k] === undefined ? '' : String(prev[k]));
-        downloads.save({ day, downloads: typed('app_downloads') ? body.app_downloads : keep('downloads'), store_visits: keep('store_visits'), signups: keep('signups'),
-          vouchers: typed('app_vouchers') ? body.app_vouchers : keep('vouchers'), source: prev.source || '', note: prev.note || '' }, req.user.id);
-        if (typed('app_downloads')) app.push('the downloads');
-        if (typed('app_vouchers')) app.push('the vouchers used');
-      }
-      return { posts, accs, app };
+      return { posts, accs };
     });
-    const said = [result.posts && `${result.posts} ${result.posts === 1 ? 'post' : 'posts'}`, result.accs && `${result.accs} ${result.accs === 1 ? 'account' : 'accounts'}`, ...result.app].filter(Boolean);
+    const said = [result.posts && `${result.posts} ${result.posts === 1 ? 'post' : 'posts'}`, result.accs && `${result.accs} ${result.accs === 1 ? 'account' : 'accounts'}`].filter(Boolean);
     const list = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
     back(res, `/to-post/tonight?day=${encodeURIComponent(day)}`, said.length ? `Saved: ${list}.` : 'Nothing typed, so nothing saved.', !said.length);
   } catch (e) { res.status(400).send(tonightPage(req, { values: body, error: `${e.message} Nothing was saved; fix it and save again.` })); }

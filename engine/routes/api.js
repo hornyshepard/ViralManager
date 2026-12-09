@@ -13,8 +13,8 @@
 //                                         transparency view: baseline, target, last day, the latest number and where it came
 //                                         from, its pieces with state, cost, post and numbers, money against the caps, the
 //                                         decisions with the person's words, the next step (lib/goal-view.js)
-//   GET  /api/v1/goal/number?day=         the goal's number of a day (today by default), who typed it, source "hand"
-//   POST /api/v1/goal/number              { value, day?, note? }: typed by hand, in the same store as Signal (a daily goal's count
+//   GET  /api/v1/goal/number?day=         the goal's number of a day (the brand's today by default), who typed it, source "hand"
+//   POST /api/v1/goal/number              { value, day?, note? }: typed by hand, in the same store as the goal's page, POST /downloads (a daily goal's count
 //                                         of the day, or the total so far of a goal of the brand's own; lib/downloads.js)
 //   GET  /api/v1/stages                   every stage's state and what it lacks, the first stage not done (next), the content
 //                                         money, the spend, the goals, and the brand's one next step (next_step, lib/next.js)
