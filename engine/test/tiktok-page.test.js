@@ -210,3 +210,23 @@ test('a post links only to an https TikTok URL; a caption and a source error wit
   assert.match(r.text, /&lt;script&gt;alert\(&quot;cap&quot;\)&lt;\/script&gt;/);
   assert.match(r.text, /class="tt-error">&lt;script&gt;alert\(&quot;err&quot;\)&lt;\/script&gt;/);
 });
+
+test('Signal tabs (A13, 9 Dec 2026): TikTok is a tab only while the brand has TikTok connected; /tiktok opens either way', async () => {
+  const b = brand('fourth');
+  const who = await login(person('Fenna', b, 'owner'));
+  const sectionTabs = t => [...(/<nav class="tabs" aria-label="Section">([\s\S]*?)<\/nav>/.exec(t)?.[1] || '').matchAll(/href="([^"]+)"/g)].map(m => m[1]);
+  const before = await get(who, '/to-post/posted');
+  assert.equal(before.status, 200);
+  assert.ok(!sectionTabs(before.text).includes('/tiktok'), 'no TikTok tab before a connection');
+  assert.doesNotMatch(before.text, /class="veil-s" href="\/tiktok"/, 'nor in the bar\'s sibling pages');
+  const bare = await get(who, '/tiktok');
+  assert.equal(bare.status, 200, 'the page still opens by its address');
+  assert.match(bare.text, /No source connected yet/);
+  run(`INSERT INTO brand_connections (brand_id, kind, config) VALUES (?, 'tiktok_business', '{}')`, b);
+  const after = await get(who, '/to-post/posted');
+  assert.deepEqual(sectionTabs(after.text).slice(0, 2), ['/to-post/posted', '/tiktok'], 'TikTok sits right after Posted');
+  const page = await get(who, '/tiktok');
+  assert.match(page.text, /data-space="signal" data-frame="tab"/, 'the TikTok page is a Signal tab now');
+  assert.match(page.text, /<button type="button" class="veil-curtab"[^>]*>TikTok</);
+  assert.match(page.text, /class="veil-s" href="\/to-post\/posted"/, 'its sibling tabs are Signal\'s');
+});

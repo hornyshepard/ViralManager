@@ -16,7 +16,7 @@ const { db, run } = await import('../lib/db.js');
 const { withBrand } = await import('../lib/brand-context.js');
 const { importKit, getBrandContext } = await import('../lib/brand-kit-store.js');
 const { requiredMissing } = await import('../lib/brand-kit.js');
-const { SPACE_ORDER, spaceTabs, LEARN_TABS } = await import('../lib/html.js');
+const { SPACE_ORDER, spaceTabs } = await import('../lib/html.js');
 const characters = await import('../lib/characters.js');
 const adLaunch = await import('../lib/ad-launch.js');
 const { findForbidden } = await import('./brand1-words.js');
@@ -65,7 +65,7 @@ test('every page of the round 16 nav, and the accounts, paid, units and brand pa
   const pages = withBrand({ id: A, slug: AINEWS.slug, name: AINEWS.name }, () => SPACE_ORDER.flatMap(s => spaceTabs(s).map(([h]) => h)))
     .map(h => (h === '/' ? '/light' : h));   // / sends to Start (M10)
   // the accounts pages (Atlas has /to-post/accounts), the person's account, the paid page, a unit and its ad plan, the brand
-  const extra = ['/account', '/paid', `/units/${unit}`, `/units/${unit}/ad-plan`, '/brand', '/brand/book', ...LEARN_TABS.map(([h]) => h)];
+  const extra = ['/account', '/paid', `/units/${unit}`, `/units/${unit}/ad-plan`, '/brand', '/brand/book', '/experiments/boost-tests', '/tiktok'];
   const seen = new Set();
   for (const u of [...pages, ...extra]) {
     if (seen.has(u)) continue;

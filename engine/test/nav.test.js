@@ -105,7 +105,7 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
   for (const [space, tabs] of [['core', ['/core', '/brand', '/core/almanac', '/characters', '/core/scan', '/core/test', '/core/steps']], ['studio', ['/studio', '/batches', '/productions', '/to-post', '/studio/judge', '/studio/hooks']],
-    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/experiments', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests', '/stage/spend']],
+    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/experiments', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/spend']],
   ]) {
     const t = await get(`/${space}`, admin);
     assert.deepEqual(hrefs(topTabs(t)), tabs, space);
@@ -177,9 +177,7 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   const e = me(await get('/radar', editor));
   assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/atlas', '/connect', '/paid', '/team', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
   assert.match(e, /<b>Team<\/b>/, 'Team holds the brand\'s own page: who is in it and who approves');
-  // The sprint tests left Signal's tabs (Q12): their own two tabs on their pages; Drops is Stage's (in the bar)
-  assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
-  assert.ok(!topTabs(await get('/learnings', admin)).includes('/sprints'));
+  // Drops is Stage's (in the bar)
   const drops = topTabs(await get('/drops', admin));
   assert.deepEqual(hrefs(drops).slice(0, 3), ['/stage', '/campaigns', '/drops']);
   assert.deepEqual(current(drops), ['/drops']);
@@ -198,8 +196,13 @@ test('the old addresses go to their new places (2 Nov 2026): /units to /ideas, /
     assert.equal(r.status, 301, from);
     assert.equal(r.headers.get('location'), to, `${from} goes to ${to}`);
   }
-  // the old sprint pages still open, and the tests line left the Hub
-  for (const p of ['/sprints', '/learnings', '/gates']) assert.equal((await fetch(base + p, { redirect: 'manual', headers: { cookie: admin } })).status, 200, p);
+  // the sprint flow is retired (9 Dec 2026, A14): its entry pages and Boost tests go to Experiments; the tests line left the Hub
+  for (const [p, to] of [['/sprints', '/experiments'], ['/sprints/new', '/experiments'], ['/learnings', '/experiments'], ['/gates', '/experiments'], ['/stage/tests', '/experiments/boost-tests']]) {
+    const r = await fetch(base + p, { redirect: 'manual', headers: { cookie: admin } });
+    assert.equal(r.status, 301, p);
+    assert.equal(r.headers.get('location'), to, `${p} goes to ${to}`);
+  }
+  assert.doesNotMatch(await get('/to-post/posted', admin), /href="\/(sprints|gates|learnings)"/, 'no door into the sprint flow on Posted');
   assert.doesNotMatch(await get('/?tour=1', admin), /Tests · \d+ of 14/);
 });
 

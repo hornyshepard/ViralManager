@@ -118,7 +118,6 @@ test('the verdict stays hidden until the Gate 1 vote, then comes back with the v
   const sprintPage = await get(`/sprints/${sid}`);
   assert.doesNotMatch(sprintPage, /class="pill ">(only FeedMe|any food app|any brand)</, 'no verdict before Gate 1');
   assert.doesNotMatch(sprintPage, /how branded:|Make it more FeedMe/);
-  assert.doesNotMatch(await get('/gates'), /Thuisbezorgd|any food app/, 'not on the Gate 1 card');
 
   // Dumitru votes on the queue in order: the swipe concept passes, the other two are rejected
   for (const [hook, vote] of [['%one swipe%', '1'], ['Hungry? We deliver.', '0'], ['Life is better with friends', '0']]) {
@@ -137,7 +136,8 @@ test('the verdict stays hidden until the Gate 1 vote, then comes back with the v
   assert.doesNotMatch(sprintAfter, /class="pill (ok|warn|bad)">(only FeedMe|any food app|any brand)</);
   const swipe = one(`SELECT id FROM concepts WHERE hook LIKE '%one swipe%'`).id;
   assert.doesNotMatch(sprintAfter, new RegExp(`action="/concepts/${swipe}/more-brand"`), 'no button on a piece only FeedMe could post');
-  assert.match(await get('/gates'), /over the last 3 concepts it checked: of the 2 it said another brand could post,\s+you rejected <b>2<\/b>; of the 1 it called only FeedMe, you rejected 0\./);
+  // the Gate 1 page is retired (9 Dec 2026, A14): its votes and the swap test's verdicts stay in the database
+  assert.equal(one(`SELECT COUNT(*) n FROM gate_votes g JOIN concepts c ON c.id = g.concept_id WHERE g.gate = 1 AND c.swap_test IS NOT NULL`).n, 3);
 });
 
 test('lines show their verdict at once; a failed check leaves the work saved and unchecked', async () => {

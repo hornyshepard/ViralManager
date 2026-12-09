@@ -9,14 +9,12 @@ import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { nameOf } from '../lib/brandbook.js';
 import { currencySymbol } from '../lib/market.js';
-import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, signalTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
-import { sprintNext } from '../lib/next.js';
+import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, signalTabs, nextBar, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireApprover } from '../lib/auth.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
 import * as playbook from '../lib/playbook.js';
 import * as swaptest from '../lib/swaptest.js';
 import { lint, scriptIssues, LINE_MAX_WORDS } from '../lib/copylint.js';
-import { tagStats } from '../lib/learnings.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as shotlist from '../lib/shots.js';
 import * as tiktok from '../lib/tiktok.js';
@@ -70,49 +68,12 @@ const LINE_LABELS = { campaign: 'Campaign lines', end_card: 'End cards', caption
 // How a concept or a line ties back to the brief: how it carries the Core Message and the rulebook sections it leans on.
 const linkText = x => [x.message_link, json(x.rules_used, []).length && `leans on ${json(x.rules_used, []).join(', ')}`].filter(Boolean).join(' · ');
 
-// ---------------------------------------------------------------- list & create
-sprints.get('/sprints', requireUser, (req, res) => {
-  const list = all(`SELECT s.*, (SELECT COUNT(*) FROM concepts c WHERE c.sprint_id = s.id AND c.brand_id = s.brand_id) AS nc,
-                    (SELECT COUNT(*) FROM variants v WHERE v.sprint_id = s.id AND v.brand_id = s.brand_id) AS nv FROM sprints s WHERE s.brand_id = ? ORDER BY s.id DESC`, B());
-  res.send(page(req, 'Sprints', html`
-    ${flash(req)}
-    ${pageHead({ title: 'Sprints', lead: 'A sprint tests one Core Message: ideas, two gates, a test, a decision.',
-      actions: canApprove(req) ? html`<a class="button primary" href="/sprints/new">New sprint</a>` : '' })}
-    ${tabs(LEARN_TABS, req.path)}
-    <div class="cards">${list.map(s => { const n = sprintNext(s, canApprove(req)); return html`<a class="card item" href="/sprints/${s.id}">
-      <div class="row between"><b>Sprint ${s.number}</b>${statusPill(s.status)}</div>
-      <p class="clip">"${s.core_message}"</p>
-      <p class="small muted">${s.nc} concepts · ${s.nv} variants in test</p>
-      <p class="small item-next">${s.status === 'closed' ? 'Closed' : html`Next: ${n.label}`}</p></a>`; })}</div>
-    ${list.length ? '' : html`<p class="muted">No sprint yet. Start one from <a href="/radar/tensions">Tensions</a> or directly.</p>`}`));
-});
-
-sprints.get('/sprints/new', requireUser, requireApprover, (req, res) => {
-  const ctx = brandCtx();
-  const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ? AND brand_id = ?', Number(req.query.tension), B()) : null;
-  // Start from a tension when there is one: pick it here instead of going back to the Radar.
-  const lastRun = one(`SELECT id FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
-  const tensions = lastRun ? all('SELECT id, label, strength FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', lastRun.id, B()) : [];
-  res.send(page(req, 'New sprint', html`
-    ${pageHead({ back: ['/sprints', 'All sprints'], title: 'New sprint', lead: 'One Core Message to test. Start from a tension the Radar found, or write your own.' })}
-    ${tensions.length ? html`<nav class="chips" aria-label="Start from a tension"><span class="small muted">Start from:</span>
-      ${tensions.map(x => html`<a href="/sprints/new?tension=${x.id}" class="${t?.id === x.id ? 'on' : ''}">${x.label} · ${x.strength}</a>`)}
-      ${t ? html`<a href="/sprints/new">None</a>` : ''}</nav>` : ''}
-    <section class="card">
-      ${t ? html`<p class="muted">From the tension: <b>${t.label}</b>. ${t.summary}</p>` : ''}
-      <form method="post" action="/sprints" class="stack">
-        <input type="hidden" name="tension_id" value="${t?.id || ''}">
-        <label>Core Message (tension + promise)
-          <input name="core_message" required maxlength="300" placeholder="The hardest part of food is choosing."></label>
-        <label>Angles to test, one per line (the pains)
-          <textarea name="angles" rows="4" placeholder="Choosing alone, 20 minutes of scrolling&#10;The group chat never decides&#10;Same 3 orders">${t ? t.label : ''}</textarea></label>
-        <label>Hypothesis (written before the test)
-          <textarea name="hypothesis" rows="3" required placeholder="We believe ___ beats ___, because ___. It wins if ___."></textarea></label>
-        <label>Sprint budget cap (${ctx.market.currency}) <input name="budget_cap" type="number" min="0" step="1" value="150"></label>
-        <button class="primary">Create the sprint</button>
-      </form>
-    </section>`));
-});
+// ---------------------------------------------------------------- retired (9 Dec 2026, A14)
+// The October sprint, gates and lab flow is retired in favour of Experiments (/experiments). Its entry pages send there;
+// a past sprint's own pages (/sprints/:id, its Lab, its concepts, variants and skills tests) still open by their address,
+// with this note on top. No table is dropped and nothing is deleted. routes/gates.js sends /gates there too.
+export const RETIRED_NOTE = html`<p class="small muted" role="note">Sprint tests are retired: this page is kept to read. New tests run in <a href="/experiments">Experiments</a>.</p>`;
+for (const p of ['/sprints', '/sprints/new', '/learnings']) sprints.get(p, requireUser, (req, res) => res.redirect(301, '/experiments'));
 
 sprints.post('/sprints', requireUser, requireApprover, (req, res) => {
   const b = req.body;
@@ -148,9 +109,9 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
   const sizes = (BASELINES[rules.primary_metric] || []).map(b => `${+(b * 100).toFixed(2)}% → ${requiredSample(b, rules.threshold_rel)?.toLocaleString('en') || '–'}`);
   res.send(page(req, `Sprint ${s.number}`, html`
     ${flash(req)}
-    ${pageHead({ back: ['/sprints', 'All sprints'], title: `Sprint ${s.number}`, pill: statusPill(s.status), lead: `"${s.core_message}"` })}
+    ${pageHead({ back: ['/experiments', 'Experiments'], title: `Sprint ${s.number}`, pill: statusPill(s.status), lead: `"${s.core_message}"` })}
+    ${RETIRED_NOTE}
     ${tabs(sprintTabs(s), req.path)}
-    ${nextBar(sprintNext(s, admin), req.path)}
     <section class="card">
       <dl class="dl"><dt>Hypothesis</dt><dd><p class="clamp">${s.hypothesis || '–'}</p></dd>
         <dt>Angles</dt><dd>${json(s.angles, []).join(' · ')}</dd>
@@ -325,6 +286,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   res.send(page(req, 'Concept', html`
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${s.id}`, `Sprint ${s.number}`], title: c.hook, titleClass: 'hook', pill: statusPill(c.status) })}
+    ${RETIRED_NOTE}
     ${(() => {
       // Where the concept is in the loop: one line instead of empty sections.
       const order = ['proposed', 'brand_ok', 'panel_ok', 'testing', 'closed'];
@@ -569,6 +531,7 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${v.sprint_id}/lab`, 'Lab'], title: v.label, pill: html`<span class="pill">${v.channel}</span>`,
       actions: html`<a class="button" href="/concepts/${c.id}">Concept →</a>`, lead: c.hook })}
+    ${RETIRED_NOTE}
     <section class="card"><h2>Posting kit</h2>
       ${a ? (isVideo ? html`<video src="/files/${a.filename}" controls playsinline class="kit"></video>` : html`<img src="/files/${a.filename}" alt="" class="kit">`) : html`<p class="muted">No asset.</p>`}
       ${a ? html`<p><a class="button" href="/files/${a.filename}" download="${a.original_name || a.filename}">Download the file</a></p>` : ''}
@@ -743,14 +706,15 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
   const verdictCls = { winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[ev.status] || 'muted';
   res.send(page(req, `Lab · sprint ${s.number}`, html`
     ${flash(req)}
-    ${pageHead({ back: ['/sprints', 'All sprints'], title: 'Lab', pill: statusPill(s.status), lead: 'The test of this sprint: the numbers, the verdict under the locked rules, the decision.' })}
+    ${pageHead({ back: ['/experiments', 'Experiments'], title: 'Lab', pill: statusPill(s.status), lead: 'The test of this sprint: the numbers, the verdict under the locked rules, the decision.' })}
+    ${RETIRED_NOTE}
     ${tabs(sprintTabs(s), req.path)}
     ${!ev.rows.length && !decisions.length ? (() => {
       // Nothing in test yet: say what comes first and link straight to it.
       const ready = all(`SELECT id, hook FROM concepts WHERE sprint_id = ? AND brand_id = ? AND status = 'panel_ok' ORDER BY id`, s.id, B());
       return html`<section class="card empty-lab"><h2>No variant in test yet</h2>${ready.length
         ? html`<p>These concepts passed both gates. Open one, upload its video and start a variant:</p><ul class="plain">${ready.map(c => html`<li><a href="/concepts/${c.id}">${c.hook}</a> →</li>`)}</ul>`
-        : html`<p class="muted">A concept reaches the test after Gate 1 and the panel (Gate 2).</p><a class="button" href="/gates">Go to the gates</a>`}</section>`;
+        : html`<p class="muted">A concept reached the test after Gate 1 and the panel (Gate 2). None did in this sprint.</p>`}</section>`;
     })() : ''}
     <section class="card">
       ${ev.rules ? html`<p class="small">Rules v${ev.rules.version}, locked ${localTime(ev.rules.locked_at)}: <b>${ev.metric.label}</b> (${ev.metric.help}),
@@ -826,30 +790,7 @@ sprints.post('/sprints/:id/close', requireUser, requireApprover, (req, res) => {
   if (!learning) return back(res, `/sprints/${s.id}/lab`, 'Write what you learned', true);
   if (!one('SELECT id FROM decisions WHERE sprint_id = ? AND brand_id = ?', s.id, B())) return back(res, `/sprints/${s.id}/lab`, 'Make a decision first', true);
   run(`UPDATE sprints SET status = 'closed', learning = ?, closed_at = datetime('now') WHERE id = ? AND brand_id = ?`, learning.slice(0, 1000), s.id, B());
-  back(res, `/learnings`, `Sprint ${s.number} is closed`);
-});
-
-// ---------------------------------------------------------------- learnings
-sprints.get('/learnings', requireUser, (req, res) => {
-  const list = all(`SELECT * FROM sprints WHERE brand_id = ? AND status = 'closed' ORDER BY closed_at DESC`, B());
-  res.send(page(req, 'Learnings', html`
-    ${flash(req)}
-    ${pageHead({ title: 'Learnings', lead: 'What each closed sprint taught, and what works by tag. Claude learns your taste from this history.' })}
-    ${tabs(LEARN_TABS, req.path)}
-    <section class="card"><h2>What works, by tag</h2>
-      <p class="small muted">Share rate of organic variants with at least 500 views, grouped by the concept's tags. Signal, not proof: organic reach is not controlled. This table goes into every new concept generation.</p>
-      ${tagStats().length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Tag</th><th>Value</th><th class="num">Variants</th><th class="num">Views</th><th class="num">Share rate</th></tr></thead>
-        <tbody>${tagStats().map(t => html`<tr><td>${t.dimension}</td><td>${t.value}</td><td class="num">${t.variants}</td><td class="num">${t.views.toLocaleString('en')}</td><td class="num">${pct(t.rate)}</td></tr>`)}</tbody></table></div>`
-      : html`<p class="muted">No tagged variant has 500 views yet.</p>`}
-    </section>
-    ${list.map(s => {
-      const ds = all('SELECT d.*, v.label FROM decisions d LEFT JOIN variants v ON v.id = d.variant_id AND v.brand_id = d.brand_id WHERE d.sprint_id = ? AND d.brand_id = ?', s.id, B());
-      return html`<section class="card"><div class="card-head"><h2>Sprint ${s.number}</h2><span class="muted small">${localTime(s.closed_at)}</span></div>
-        <p class="lead">"${s.core_message}"</p><p><b>Hypothesis:</b> ${s.hypothesis}</p>
-        <p><b>Decisions:</b> ${ds.map(d => `${d.outcome}${d.label ? ` (${d.label})` : ''}`).join(' · ')}</p>
-        <p class="learning">${s.learning}</p><a href="/sprints/${s.id}/lab">Lab →</a></section>`;
-    })}
-    ${list.length ? '' : html`<p class="muted">No closed sprint yet.</p>`}`));
+  back(res, `/sprints/${s.id}/lab`, `Sprint ${s.number} is closed`);
 });
 
 // ---------------------------------------------------------------- uploaded files (logged-in only)

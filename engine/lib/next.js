@@ -2,7 +2,6 @@
 // - The one next step for a brand (phase 5, part 2): brandNext, the only rule; every page and the API read it.
 // - The content flow (Home, 6 Oct 2026): a Radar save becomes a plan, the plan a piece, the piece a post. contentFlow
 //   counts what waits at each step and what needs attention; pieceStep is the rule's "piece to make or post".
-// - The sprint loop (the tests): sprintNext and currentSprint, on the sprint pages and in their menu. Off Home's main path.
 import { one, all, json } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
@@ -499,34 +498,3 @@ export function needsYou(f, { admin = true, pull = null, evening = false } = {})
   return rows;
 }
 
-// ---------------------------------------------------------------- the sprint loop (tests)
-// For one sprint. `admin` is the brand's approver (Gate 1, rules, decisions); anyone else gets the steps they can take.
-export function sprintNext(s, admin = true) {
-  if (!s) return admin ? { label: 'Start a sprint', why: 'A sprint tests one Core Message from the Radar.', href: '/sprints/new' }
-    : { label: 'Save a video to the Radar', why: 'The next sprint starts from what the team saves.', href: '/radar?add=1' };
-  if (s.status === 'closed') return { label: 'See what it taught', why: `Sprint ${s.number} is closed.`, href: '/learnings', done: true };
-  const by = st => count('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ? AND brand_id = ? AND status = ?', s.id, B(), st);
-  const locked = count('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND brand_id = ? AND locked_at IS NOT NULL', s.id, B()) > 0;
-  const total = count('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ? AND brand_id = ?', s.id, B());
-  const variants = count('SELECT COUNT(*) n FROM variants WHERE sprint_id = ? AND brand_id = ?', s.id, B());
-  const decided = count('SELECT COUNT(*) n FROM decisions WHERE sprint_id = ? AND brand_id = ?', s.id, B());
-  const openRound = count(`SELECT COUNT(*) n FROM panel_rounds WHERE sprint_id = ? AND brand_id = ? AND status = 'open'`, s.id, B()) > 0;
-
-  if (!locked) return admin ? { label: 'Lock the test rules', why: 'Before any concept, decide how a winner is judged.', href: `/sprints/${s.id}#rules` }
-    : { label: 'Save a video to the Radar', why: 'The owner is setting up this sprint.', href: '/radar?add=1' };
-  if (s.concepts_status === 'pending') return { label: 'Claude is writing the concepts…', why: 'This takes about a minute.', href: `/sprints/${s.id}#concepts`, busy: true };
-  if (!total) return admin ? { label: 'Generate the concepts', why: '12 ideas from the Core Message and the Radar.', href: `/sprints/${s.id}#concepts` }
-    : { label: 'Save a video to the Radar', why: 'Concepts for this sprint are not written yet.', href: '/radar?add=1' };
-  if (by('proposed') && admin) return { label: `Gate 1 · ${by('proposed')} waiting`, why: `Decide which ideas sound like ${brandCtx().core.name}.`, href: '/gates' };
-  if (openRound) return { label: 'Gate 2 · the panel is voting', why: admin ? 'Send the links, then wait for the votes.' : 'Cast your vote on each concept.', href: '/gates/panel' };
-  if (by('brand_ok')) return admin ? { label: `Open a panel round · ${by('brand_ok')} ready`, why: 'They passed Gate 1 and wait for the panel.', href: '/gates/panel' }
-    : { label: 'Gate 2 · waiting for a round', why: 'The owner opens the next panel round.', href: '/gates/panel' };
-  const ready = all(`SELECT c.id FROM concepts c WHERE c.sprint_id = ? AND c.brand_id = ? AND c.status = 'panel_ok' AND NOT EXISTS (SELECT 1 FROM variants v WHERE v.concept_id = c.id AND v.brand_id = c.brand_id) ORDER BY c.id`, s.id, B());
-  if (ready.length && !variants) return { label: `Start a test · ${ready.length} ready`, why: 'Upload the video and start a variant.', href: `/concepts/${ready[0].id}` };
-  if (variants && !decided) return { label: 'Read the Lab verdict', why: `${variants} variant${variants === 1 ? '' : 's'} in test.`, href: `/sprints/${s.id}/lab` };
-  if (decided) return { label: 'Close the sprint', why: 'Write what it taught about the audience.', href: `/sprints/${s.id}/lab#close` };
-  return { label: 'Back to the sprint', why: 'Nothing is waiting right now.', href: `/sprints/${s.id}` };
-}
-
-// The sprint people are working on: the newest one that is not closed, else the newest.
-export const currentSprint = () => one(`SELECT * FROM sprints WHERE brand_id = ? AND status != 'closed' ORDER BY id DESC LIMIT 1`, B()) || one('SELECT * FROM sprints WHERE brand_id = ? ORDER BY id DESC LIMIT 1', B());

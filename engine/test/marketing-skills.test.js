@@ -193,26 +193,33 @@ test('the hook matrix: 3 × 3 cells, one voucher at most, ad text within 80 char
 });
 
 test('the four pages: each in its space\'s tabs, honest when empty, and the forms work', async () => {
-  for (const [u, words, tab] of [['/stage/store', 'Store page', 'Store page'], ['/stage/tests', 'Boost tests', 'Boost tests'], ['/studio/hooks', 'Hooks', 'Hooks'], ['/signal/diagnosis', 'Diagnosis', 'Diagnosis']]) {
+  for (const [u, words, tab] of [['/stage/store', 'Store page', 'Store page'], ['/experiments/boost-tests', 'Boost tests', 'Experiments'], ['/studio/hooks', 'Hooks', 'Hooks'], ['/signal/diagnosis', 'Diagnosis', 'Diagnosis']]) {
     const r = await get(u);
     assert.equal(r.status, 200, u);
     assert.match(r.text, new RegExp(`<h1[^>]*>${words}</h1>`), u);
-    assert.match(r.text, new RegExp(`href="${u}"[^>]*aria-current="page"[^>]*>${tab}<|href="${u}"[^>]*aria-current="page"><span class="veil-n">${tab}<`), `${u} lights its tab`);
+    // Boost tests sits under Experiments (M13, 9 Dec 2026): the page name in the bar is its tab's
+    if (u === '/experiments/boost-tests') assert.match(r.text, /<button type="button" class="veil-curtab"[^>]*>Experiments</, `${u} sits under its tab`);
+    else assert.match(r.text, new RegExp(`href="${u}"[^>]*aria-current="page"[^>]*>${tab}<|href="${u}"[^>]*aria-current="page"><span class="veil-n">${tab}<`), `${u} lights its tab`);
   }
   assert.match((await get('/stage/store')).text, /Audit it with the aso skill · free in demo mode/);
   assert.match((await get('/studio/hooks')).text, /Write the hooks · free in demo mode/);
   assert.match((await get('/signal/diagnosis')).text, /A copy held back\?/);
 
-  const r = await post('/stage/tests', { name: 'Route test', variable: 'the sound', baseline: '1.2', lift: '50', cpm: '2', daily: '5', posts: '1', followRate: '0.003' });
+  const r = await post('/experiments/boost-tests/new', { name: 'Route test', variable: 'the sound', baseline: '1.2', lift: '50', cpm: '2', daily: '5', posts: '1', followRate: '0.003' });
   assert.equal(r.status, 302);
   const t = all('SELECT * FROM boost_tests WHERE name = ?', 'Route test')[0];
   assert.equal(JSON.parse(t.inputs).baseline, 0.012);
+  assert.equal(r.headers.get('location').split('?')[0], '/experiments/boost-tests');
+  // the old address of the form still counts (a page open since before the move)
   const read = await post(`/stage/tests/${t.id}/read`, { label: 'A', impressions: '7000', views6s: '60' });
-  assert.match(decodeURIComponent(read.headers.get('location')), /Stop it/);
-  const page = (await get('/stage/tests')).text;
+  assert.match(decodeURIComponent(read.headers.get('location')), /^\/experiments\/boost-tests\?ok=Stop it/);
+  const page = (await get('/experiments/boost-tests')).text;
   assert.match(page, /Route test/);
   assert.match(page, /to see a 50% lift/, 'a whole percent keeps its zero');
   assert.match(page, /≥ 1\.46%/);
+  assert.match(page, new RegExp(`action="/experiments/boost-tests/${t.id}/read"`));
+  // Experiments carries the door to them
+  assert.match((await get('/experiments')).text, /<h2>Boost tests<\/h2><a class="button" href="\/experiments\/boost-tests">Open<\/a>/);
 
   const h = await post('/studio/hooks', { brief: 'A brief from the page' });
   assert.equal(h.status, 302);

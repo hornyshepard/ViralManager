@@ -1,4 +1,4 @@
-// Boost tests (Stage → Boost tests, 4 Nov 2026): the ab-testing skill (.agents/skills/ab-testing) as arithmetic, so a
+// Boost tests (4 Nov 2026; in Experiments since 9 Dec): the ab-testing skill (.agents/skills/ab-testing) as arithmetic, so a
 // plan is free and the same every time. The team's plan of 26 Oct: post a batch organically, boost each post with a
 // small budget, then scale or kill. The skill adds what that plan lacked: one variable, a read point fixed in advance,
 // and what the budget can and cannot detect.

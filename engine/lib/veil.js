@@ -77,13 +77,13 @@ export function veilData(d) {
       v: dlDays.length > 1 ? ['line', dlDays] : null },
     '/links': { m: d.links?.count ? String(d.links.count) : '', s: `${plural(n(d.links?.count), 'tracked link')}, ${plural(n(d.links?.clicks7), 'click')} this week.`,
       v: d.links?.rows?.length ? ['list', d.links.rows.slice(0, 4).map(l => [l.account || l.code, plural(n(l.clicks7), 'click')])] : null },
+    '/tiktok': { s: 'Views, followers and posts on TikTok, organic and paid, against this month’s target.' },
     '/experiments': { s: 'Each test on one number, revenue per ad dollar, and the A/B call of every round.' },
     '/signal/diagnosis': { m: red ? `${red} to look at` : '', f: red > 0, s: red ? `${plural(red, 'row')} came back red this week${d.measure?.first ? `, first: ${d.measure.first}` : ''}.` : 'What worked this week and why, row by row.' },
     '/stage': { m: n(d.campaigns) ? String(d.campaigns) : '', s: `${plural(n(d.campaigns), 'campaign')}: posts that worked, grown into several channels.`, v: ['kpi', String(n(d.campaigns)), 'campaigns', null] },
     '/campaigns': { m: n(d.campaigns) ? String(d.campaigns) : '', s: 'A post that worked, grown into several channels.' },
     '/drops': { s: 'Merch reservations for the winners.' },
     '/stage/store': { s: 'The App Store page and what we test on it.' },
-    '/stage/tests': { s: 'Small paid boosts of posts that already work. Nothing is spent without a yes.' },
     '/stage/spend': { s: 'What the boosts cost, day by day, against the limit.' },
   };
   // the line under each verb in the map

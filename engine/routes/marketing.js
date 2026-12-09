@@ -1,6 +1,7 @@
 // The marketing skills' pages (4 Nov 2026, PR 190's skills in the app). Each sits in the space whose question it answers:
 //   Stage → Store page   /stage/store       the App Store page read (free) and audited by the aso skill (one Claude call)
-//   Stage → Boost tests  /stage/tests       the ab-testing skill as arithmetic: a plan, its read point, the readings (free)
+//   Signal → Experiments → Boost tests  /experiments/boost-tests  the ab-testing skill as arithmetic: a plan, its read
+//                        point, the readings (free). Was Stage → Boost tests at /stage/tests, which sends here (M13, 9 Dec 2026).
 //   Studio → Hooks       /studio/hooks      the ad-creative skill's hook matrix (one Claude call)
 //   Signal → Diagnosis   /signal/diagnosis  the same post on two accounts minutes apart (free)
 // A Claude call shows its rough cost on the button and keeps the real cost after. Keep and Veto are per item; a veto goes
@@ -108,7 +109,9 @@ marketingRouter.post('/stage/store/choose', requireUser, storeOn, (req, res) => 
   ok ? res.redirect('/stage/store') : back(res, '/stage/store', 'err', 'That text is not in the audit any more.');
 });
 
-// ---------------------------------------------------------------- Stage → Boost tests
+// ---------------------------------------------------------------- Signal → Experiments → Boost tests
+// One place for a test (M13, 9 Dec 2026): the boost tests sit under Experiments. The old address and its forms still work.
+const BOOST = '/experiments/boost-tests';
 const field = (name, label, value, step) => html`<label>${label} <input type="number" name="${name}" value="${value}" step="${step}" min="0" required></label>`;
 function planFacts(p) {
   return html`<div class="stats">
@@ -124,13 +127,14 @@ function planFacts(p) {
   </tbody></table></div>
   <p class="small muted">${p.inputs.posts} ${p.inputs.posts === 1 ? 'post' : 'posts'} read: about ${pct(p.falseWinner, 0)} chance that one looks like a winner by luck; the lines above already move out for it.</p>`;
 }
-marketingRouter.get('/stage/tests', requireUser, (req, res) => {
+marketingRouter.get('/stage/tests', requireUser, (req, res) => res.redirect(301, `${BOOST}${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`));
+marketingRouter.get(BOOST, requireUser, (req, res) => {
   const tests = boost.list(), d = boost.DEFAULTS;
   res.send(page(req, 'Boost tests', html`
     ${flash(req)}
-    ${pageHead({ title: 'Boost tests', lead: 'One variable, a read point fixed before the money, and an honest list of what the budget cannot see. Free: the ab-testing skill as arithmetic. Vetto starts no boost.' })}
+    ${pageHead({ back: ['/experiments', 'Experiments'], title: 'Boost tests', lead: 'One variable, a read point fixed before the money, and an honest list of what the budget cannot see. Free: the ab-testing skill as arithmetic. Vetto starts no boost.' })}
     <section class="card"><h2>Plan a test</h2>
-      <form method="post" action="/stage/tests" class="grid-form">
+      <form method="post" action="${BOOST}/new" class="grid-form">
         <label>Name <input name="name" maxlength="80" placeholder="Pain hook vs app-first hook"></label>
         <label>What changes, and only that <select name="variable">${options(boost.VARIABLES, boost.VARIABLES[0])}</select></label>
         <label class="span2">Hypothesis, so it can lose <input name="hypothesis" maxlength="300" placeholder="The pain hook keeps 50% more people for 6 seconds than the app-first hook"></label>
@@ -152,32 +156,32 @@ marketingRouter.get('/stage/tests', requireUser, (req, res) => {
         ${t.reads.map(r => html`<tr><td>${r.label}</td><td class="num">${n(r.impressions)}</td><td class="num">${n(r.views_6s)}</td><td class="num">${r.impressions ? pct(r.views_6s / r.impressions) : '–'}</td>
           <td><span class="pill ${r.verdict === 'scale' ? 'ok' : r.verdict === 'kill' ? 'bad' : 'warn'}">${boost.VERDICTS[r.verdict]}</span></td></tr>`)}
       </tbody></table></div>` : ''}
-      <form method="post" action="/stage/tests/${t.id}/read" class="grid-form">
+      <form method="post" action="${BOOST}/${t.id}/read" class="grid-form">
         <label>Version <input name="label" maxlength="60" placeholder="A · pain hook" required></label>
         <label>Impressions <input type="number" name="impressions" min="0" step="1" required></label>
         <label>6-second views <input type="number" name="views6s" min="0" step="1" required></label>
         <div class="form-actions"><button class="button">Add the reading</button></div>
       </form>
-      <form method="post" action="/stage/tests/${t.id}/status" class="cg-inline">
+      <form method="post" action="${BOOST}/${t.id}/status" class="cg-inline">
         <label class="small">Mark it <select name="status">${Object.entries(boost.STATUSES).map(([k, l]) => html`<option value="${k}" ${k === t.status ? raw('selected') : ''}>${l}</option>`)}</select></label><button class="button small">Save</button>
       </form>
     </section>`)}
     ${tests.length ? '' : html`<section class="card"><h2>With last month’s numbers</h2><p class="small muted">What the default inputs give, before anything is planned.</p>${planFacts(boost.plan(d))}</section>`}`));
 });
-marketingRouter.post('/stage/tests', requireUser, (req, res) => {
+marketingRouter.post(['/stage/tests', `${BOOST}/new`], requireUser, (req, res) => {
   const b = req.body, frac = k => Number(b[k]) / 100;
   boost.create({ name: b.name, variable: b.variable, hypothesis: b.hypothesis,
     inputs: { baseline: frac('baseline'), lift: frac('lift'), cpm: b.cpm, daily: b.daily, posts: b.posts, followRate: frac('followRate') } }, req.user.id);
-  back(res, '/stage/tests', 'ok', 'Planned. Start the boost in TikTok after a yes, then type the numbers here at the read point.');
+  back(res, BOOST, 'ok', 'Planned. Start the boost in TikTok after a yes, then type the numbers here at the read point.');
 });
-marketingRouter.post('/stage/tests/:id/read', requireUser, (req, res) => {
+marketingRouter.post(['/stage/tests/:id/read', `${BOOST}/:id/read`], requireUser, (req, res) => {
   try {
     const v = boost.read(Number(req.params.id), { label: req.body.label, impressions: req.body.impressions, views6s: req.body.views6s }, req.user.id);
-    v ? back(res, '/stage/tests', 'ok', boost.VERDICTS[v]) : back(res, '/stage/tests', 'err', 'No such test.');
-  } catch (e) { back(res, '/stage/tests', 'err', e.message); }
+    v ? back(res, BOOST, 'ok', boost.VERDICTS[v]) : back(res, BOOST, 'err', 'No such test.');
+  } catch (e) { back(res, BOOST, 'err', e.message); }
 });
-marketingRouter.post('/stage/tests/:id/status', requireUser, (req, res) => {
-  boost.setStatus(Number(req.params.id), String(req.body.status || '')) ? res.redirect('/stage/tests') : back(res, '/stage/tests', 'err', 'No such test or status.');
+marketingRouter.post(['/stage/tests/:id/status', `${BOOST}/:id/status`], requireUser, (req, res) => {
+  boost.setStatus(Number(req.params.id), String(req.body.status || '')) ? res.redirect(BOOST) : back(res, BOOST, 'err', 'No such test or status.');
 });
 
 // ---------------------------------------------------------------- Studio → Hooks

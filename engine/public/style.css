@@ -261,7 +261,7 @@ html.vt .header::before { background: var(--paper); }
 .tabs { display: flex; gap: var(--g1); margin: 0 0 var(--g4); padding: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none;
   border-bottom: 1px solid var(--line); }
 .tabs::-webkit-scrollbar { display: none; }
-.tabs a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--g1); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
+.tabs a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--g1); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap; flex: none;
   transition: color var(--dur-1) var(--ease-out); }
 .tabs a[aria-current] { color: var(--ink); }
 .tabs a[aria-current]::after { content: ''; position: absolute; left: var(--g1); right: var(--g1); bottom: 0; height: 2px; border-radius: 2px; background: var(--selected); }

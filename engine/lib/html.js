@@ -139,7 +139,7 @@ const PLACES = [['hub', '/light', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Cor
 const TILES = {
   '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10, '/library': 6,
   '/batches': 4, '/productions': 2, '/to-post': 3,
-  '/to-post/posted': 11, '/to-post/tonight': 13, '/downloads': 5, '/sprints': 2, '/learnings': 9, '/paid': 6,
+  '/to-post/posted': 11, '/tiktok': 2, '/to-post/tonight': 13, '/downloads': 5, '/paid': 6,
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
 };
@@ -163,7 +163,8 @@ const PREVIEWS = (chars, name) => ({
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
   studio: [['/batches', 'Batches', 'Every video by its stage, or by its day of the week.'],
     ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
-  signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
+  signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ...(tiktokOn() ? [['/tiktok', 'TikTok', 'Views, followers and posts on TikTok, organic and paid.']] : []),
+    ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
     goalTitle() === 'Downloads' ? ['/downloads', 'Downloads', `${name}’s downloads, one number a day.`] : ['/downloads', goalTitle(), `${name}’s goal, one number a day, typed here.`]],
   stage: [['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.'], ['/drops', 'Drops', 'Merch reservations for the winners.']],
   atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
@@ -196,7 +197,6 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
   ['/characters/put', 'character', 'Put a character in', 'Our AI characters, in a video or a photo'],
   ['/radar/download', 'download', 'Download a video', 'Without the watermark']];
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
-// The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
 // The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
 const ACCOUNT_LINKS = [['/atlas', 'Map of the brand (Atlas)'], ['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
 const SETTINGS_LINKS = (admin, staff = admin) => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
@@ -254,13 +254,6 @@ export const copyField = field => html`<span class="copy-wrap">${field}${COPY_BT
 export const lengthSelect = (lengths, chosen, name = 'duration') => html`<label class="inline">Length <select name="${name}">${lengths.map(d =>
   html`<option value="${d}" ${Number(d) === Number(chosen) ? raw('selected') : ''}>${d} s</option>`)}</select></label>`;
 
-// Gate 1 and Gate 2, each with what waits there.
-export function gateTabs() {
-  const g1 = one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id AND s.brand_id = c.brand_id WHERE c.brand_id = ? AND c.status = 'proposed' AND s.status != 'closed'`, B()).n;
-  const g2 = one(`SELECT COUNT(*) n FROM concepts WHERE brand_id = ? AND status IN ('brand_ok', 'panel')`, B()).n;
-  return [['/gates', `Gate 1${g1 ? ` · ${g1}` : ''}`], ['/gates/panel', `Gate 2${g2 ? ` · ${g2}` : ''}`]];
-}
-
 // Tabs: the pages of one space (rebrand stage 3, 2 Nov 2026), the same rows as its preview in the menu. Quiet, one row,
 // scrolls on a phone. The old names stay as aliases, so a page keeps asking for "its" tabs.
 // Lens: what our audience already sees. The Ads library joined it (decided 28 Oct).
@@ -273,21 +266,32 @@ export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
 export const BRAND_TABS = [['/brand', 'Brain'], ['/core/almanac', 'Almanac'], ['/characters', 'Characters'], ['/core/scan', 'What we found'], ['/core/test', 'Test file'], ['/core/steps', 'What Vetto did']];
-// Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
-// The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
-export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];
+// Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js). The TikTok dashboard joins it only
+// while the brand has TikTok connected (A13, 9 Dec 2026): a TikTok for Business or ads connection, or a TikTok account.
+// Without one, /tiktok still opens by its address and says what to connect. The older sprint tests are retired (A14):
+// their tests run in Experiments.
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/tiktok', 'TikTok'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];
+// Whether the brand has TikTok connected: what the TikTok dashboard reads (lib/tiktok-dashboard.js sourceList).
+export function tiktokOn() {
+  if (!currentBrand()) return false;
+  try {
+    return Boolean(one('SELECT 1 FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL LIMIT 1', B())
+      || one('SELECT 1 FROM brand_connections WHERE brand_id = ? LIMIT 1', B()));
+  } catch { return false; }   // before lib/connections.js made its table
+}
 export function signalTabs() {
   const off = offPages();
+  if (!tiktokOn()) off.add('/tiktok');
   const list = SIGNAL_TABS.filter(([h]) => !off.has(h)).map(([h, l]) => (h === '/downloads' ? [h, goalTitle()] : [h, l]));
   return paidOn() ? [...list, ['/paid', 'Paid ads']] : list;
 }
 // Stage: how we make it bigger.
-export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests'], ['/stage/spend', 'Spend']];
+// Boost tests moved to Signal → Experiments (/experiments/boost-tests, 9 Dec 2026, M13): one place for a test.
+export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/spend', 'Spend']];
 export const stageTabs = () => { const off = offPages(); return STAGE_TABS.filter(([h]) => !off.has(h)); };
-// The older sprint tests' own two tabs, shown only on their pages.
-export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
 export const ATLAS_TABS = [['/to-post/accounts', 'Accounts'], ['/connect', 'TikTok']];
+// A past sprint's two pages (retired 9 Dec 2026, A14: read by their address, no door leads to them).
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
 
 // ---------------------------------------------------------------- the round 16 frame (rebrand stage 0a, 2 Nov 2026)
@@ -468,9 +472,9 @@ function accountMenu(user, brand, path) {
 
 export function tabs(list, path) {
   // A space's own tabs are in the top bar (round 16 frame, stage 0a): the page's copy of them is not drawn again.
-  // Sub-tabs (a sprint and its lab, the two gates) still are.
+  // Sub-tabs (a past sprint and its lab) still are.
   if (list.length && list.every(([href]) => FRAME_TAB_HREFS.has(href))) return '';
-  // The most specific tab wins: /gates/panel is Gate 2, not Gate 1.
+  // The most specific tab wins: /sprints/2/lab is the Lab, not the sprint.
   const hits = list.map(([href]) => href).filter(href => path === href || path.startsWith(`${href}/`));
   const best = hits.sort((a, b) => b.length - a.length)[0];
   const on = href => href === best;
