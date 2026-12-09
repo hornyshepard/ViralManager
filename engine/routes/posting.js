@@ -948,7 +948,7 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
         return html`<fieldset class="card n-card"><legend class="sr-only">${a.name}</legend>
           <span class="n-who"><span class="av" aria-hidden="true">${initial(a.name)}</span><span><b>${a.name}${a.provisional ? html` <span class="pill prov">provisional</span>` : ''}</b>
           <span class="n-meta">${[a.handle && `@${a.handle}`, a.platform !== 'tiktok' && social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed ${downloads.dayLabel(last.day)}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></span></span>
-          ${Object.entries(accountNumbers.FIELDS).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]))}</fieldset>`;
+          ${Object.entries(accountNumbers.FIELDS).filter(([k]) => k !== 'vouchers' || ctx.capabilities.vouchers).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]))}</fieldset>`;
       }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
       ${goalLink(dl)}
       <div class="n-foot"><span class="small muted">Only fill in what you know. Type 0 when it was zero; empty means not known.</span><button class="primary">Save tonight's numbers</button></div>

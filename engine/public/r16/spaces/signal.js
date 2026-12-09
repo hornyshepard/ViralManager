@@ -33,7 +33,7 @@
   const PAID = !!(D.paid && D.paid.on);
   // Downloads and Links only for a brand whose kit counts them (capabilities, lib/r16-data.js); an older snapshot without
   // capabilities keeps both
-  const CAP = (D.brand && D.brand.capabilities) || {}, DL = CAP.downloads !== false, LINKS = CAP.tracked_links !== false;
+  const CAP = (D.brand && D.brand.capabilities) || {}, DL = CAP.downloads !== false, LINKS = CAP.tracked_links !== false, VOUCH = CAP.vouchers !== false;
   // tonight as the engine holds it, what came back this week, the tracked links
   const TN = D.tonight || { day: today, downloads: null, accounts: {}, posted: {} };
   // what tonight asks for the goal (the audit of 8 Dec 2026): the brand's own goal metric, never downloads by default. A
@@ -175,10 +175,10 @@
     // ---------- Tonight: the numbers to type ----------
     tonight: { title: 'Numbers to type tonight', sub: () => fmt(today, { weekday: 'long', day: 'numeric', month: 'short' }), w: 7, h: 6,
       render: () => { const v = (id, k) => (TN.accounts[id] && TN.accounts[id][k] != null ? TN.accounts[id][k] : '');
-        return `<table class="sig-night"><thead><tr><th>Account</th><th>Posted today</th><th>Followers</th><th>Vouchers</th></tr></thead><tbody>${ACC.map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.platform === 'tiktok' ? 'TikTok' : a.platform || '')} · ${num(a.daily_target)} a day</small></td>
+        return `<table class="sig-night"><thead><tr><th>Account</th><th>Posted today</th><th>Followers</th>${VOUCH ? '<th>Vouchers</th>' : ''}</tr></thead><tbody>${ACC.map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.platform === 'tiktok' ? 'TikTok' : a.platform || '')} · ${num(a.daily_target)} a day</small></td>
           <td>${num(TN.posted[a.id] || 0)}</td>
           <td><input inputmode="numeric" data-sig-in="followers:${a.id}" value="${esc(v(a.id, 'followers'))}" placeholder="—" aria-label="Followers tonight on ${esc(a.name)}"></td>
-          <td><input inputmode="numeric" data-sig-in="vouchers:${a.id}" value="${esc(v(a.id, 'vouchers'))}" placeholder="—" aria-label="Vouchers used today from ${esc(a.name)}"></td></tr>`).join('')}</tbody></table>
+          ${VOUCH ? `<td><input inputmode="numeric" data-sig-in="vouchers:${a.id}" value="${esc(v(a.id, 'vouchers'))}" placeholder="—" aria-label="Vouchers used today from ${esc(a.name)}"></td>` : ''}</tr>`).join('')}</tbody></table>
           <form class="sig-dl">${ASK && GP.on ? `<label>${esc(ASK === 'downloads' ? `Downloads in the ${BN} app` : `${M.goalLabel || GP.title}${ASK === 'total' ? ' so far' : ' today'}`)}<small>${goalNow() == null ? 'Not typed today' : `${num(goalNow())}${ASK === 'total' ? ' so far' : ''} today`}</small></label>${goalLink()}` : ''}${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
           <p class="sig-note">Saved in Vetto under ${esc(fmt(TN.day))}. Posted today counts the posts marked as posted; views come from TikTok on their own. Empty keeps what was there.${ASK && GP.on ? ` The goal's number has one place: ${esc(GP.title)}.` : ''}</p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveNight(ctx, el); };

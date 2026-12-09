@@ -142,14 +142,14 @@ const TILES = {
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
 };
-// The pages a brand turns off in its kit: the goal's page (lib/goal-page.js: Downloads, or the goal's own) and Links (capabilities.tracked_links). They
+// The pages a brand turns off in its kit: the goal's page (lib/goal-page.js: Downloads, or the goal's own) Links (capabilities.tracked_links) and Drops (capabilities.drops). They
 // leave the tabs, the doors and the ⌘K list; the routes answer 404. Outside a brand, none.
 function offPages() {
   if (!currentBrand()) return new Set();
   const cap = brandCtx().capabilities;
   // the store page: the same test as lib/store-page.js storeOf (analytics on and an app id), read here without its tables
   const store = cap.analytics && brandCtx().store.app_id;
-  return new Set([...(goalPageOf(brandCtx()).on ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(store ? [] : ['/stage/store'])]);
+  return new Set([...(goalPageOf(brandCtx()).on ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(cap.drops ? [] : ['/drops']), ...(store ? [] : ['/stage/store'])]);
 }
 // The goal's page carries the goal's own name for a brand whose goal is not downloads (lib/goal-page.js): "Orders a week".
 const goalTitle = () => (currentBrand() ? goalPageOf(brandCtx()).title : 'Downloads');
