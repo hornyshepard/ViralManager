@@ -32,8 +32,8 @@ function post({ ago, pulls = [], acc = account, brand = 1, views = h => Math.rou
   return id;
 }
 // An earlier post's checkpoint, written as capture would have.
-const earlier = (acc, hoursAgo, views, brand = 1) => run(`INSERT INTO result_checkpoints (brand_id, production_id, video_id, tiktok_account_id, mark, posted_at, snapshot_id, taken_at, age_h, views, median_n)
-  VALUES (?, ?, ?, ?, '24h', ?, 0, ?, 24, ?, 0)`, brand, 900000 + crypto.randomInt(1e6), 'v', acc, sql(NOW - hoursAgo * H), sql(NOW - hoursAgo * H + 24 * H), views);
+const earlier = (acc, hoursAgo, views, brand = 1) => cp.writePulled({ brand_id: brand, production_id: 900000 + crypto.randomInt(1e6), video_id: 'v', tiktok_account_id: acc,
+  mark: '24h', posted_at: sql(NOW - hoursAgo * H), snapshot_id: 0, taken_at: sql(NOW - hoursAgo * H + 24 * H), age_h: 24, views, median_n: 0 });
 
 test('posted 30 h ago, pulled at 6, 12, 18, 24.5 and 30 h: one 24h checkpoint at 24.5 h, on time, no 48h yet', () => {
   const acc = ++account;
