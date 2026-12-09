@@ -1,19 +1,23 @@
-# FeedMe Engine
+# Vetto engine
 
-The web app that holds the whole system:
-- **Radar**: Alina's saves.
-- **Brand brain**: the rulebook.
-- **Sprints**: the Core Message, locked rules and concepts.
-- **Gates**: swipe for Dumitru, a voting link for the panel.
-- **Lab**: metrics, verdict and decision.
-- **Drops**: merch reservation pages. The logo (the face, `public/feedme/app-icon.png`) is at the top of a page only when ticked.
-- **Learnings**: what each sprint taught you.
+The web app of Vetto. Vetto is a **taste suite**: with skills and agents ordered into one system, it helps one person do the job of a social media manager, a GTM engineer and a brand manager, for any brand. The person approves every stage; Vetto spends no money and posts nothing on its own. What Vetto is, its method and its words are in [VETTO.md](../VETTO.md), which wins over this file.
 
-It runs locally, on the laptop. Without keys, TikTok and Claude run in **demo mode**: the same screens and steps, with simulated answers marked `[demo]`. That lets you test the whole flow before any TikTok approval.
+The app is ordered in seven spaces (VETTO.md §10), each answering one question:
+- **Hub**: everything in one place (people, brands, settings, logs).
+- **Core**: who are we? (brand brain, kit, book, goals, strategies, decision log, precedents).
+- **Lens**: what does our audience already see? (references, trends, research, profiles, ads library).
+- **Studio**: what are we making? (batches, pieces, productions).
+- **Signal**: did it work? (results, goal numbers, the transparency view).
+- **Stage**: how do we make it bigger? (ads, boosts, campaigns, activations, PR).
+- **Atlas**: where does it all sit? (the map of the system, the accounts).
+
+Some sections below still use the older page names, which stay as addresses: the Radar (`/radar`) is in Lens, Ideas is in Studio, the Brand brain (`/brand`) is in Core, and Posting is split between Studio (To post), Signal (Posted, Numbers), Stage (Campaigns) and Atlas (the accounts). Sprints, gates and drops are tests, not part of the content flow. Each brand has its own kit, so where a section names FeedMe (the first brand, still live) it is the example, not a rule.
+
+The live app runs on Cloudflare: `https://vetto.world` (production) and `https://staging.vetto.world` (the test copy, with its own data); see [system/CLOUDFLARE.md](../system/CLOUDFLARE.md) and the root [AGENTS.md](../AGENTS.md). On a Mac the engine runs only to try a change, on its own port with a copy of the data: never as the live app. Without keys, TikTok and Claude run in **demo mode**: the same screens and steps, with simulated answers marked `[demo]`.
 
 ## Start
 
-You need Node 24 or newer (the laptop has Node 26).
+You need Node 24 or newer.
 
 ```sh
 cd engine
@@ -21,11 +25,11 @@ npm install
 npm start
 ```
 
-Open http://localhost:8787 and log in as Dumitru or Alina with your own password. Until you have one, the team's shared password from `.env` (`APP_PASSWORD`) still works, and the app asks you to set your own right after (see "Logins and passwords").
+Open http://localhost:8787 (or the port set with `PORT`) and log in with your own password. Until you have one, the team's shared password from `.env` (`APP_PASSWORD`) still works, and the app asks you to set your own right after (see "Logins and passwords").
 
 The Home page has **The test flow, end to end**: a list of 14 steps. Each one ticks itself when you do it and links to where it is done.
 
-**After a laptop restart, one command starts the app and the ngrok tunnel together** (it restarts the app if it ever crashes, and keeps the Mac awake while it runs; Ctrl-C stops everything). The lid has to stay open: on battery a closed lid still puts the Mac to sleep. `ENGINE_ALLOW_SLEEP=1` turns the stay-awake part off.
+**`npm run up` starts the app and an ngrok tunnel together.** It was how the app ran on the Mac before Cloudflare (28 Oct 2026); do not use it for the live app now, because its database is not the live one (AGENTS.md, "Where the app runs"). It restarts the app if it ever crashes and keeps the Mac awake while it runs; Ctrl-C stops everything. The lid has to stay open: on battery a closed lid still puts the Mac to sleep. `ENGINE_ALLOW_SLEEP=1` turns the stay-awake part off.
 
 ```sh
 cd engine
@@ -76,7 +80,7 @@ On Linux:
 
 ### 1. An https address (tunnel)
 
-TikTok only accepts redirect URIs that start with `https`. The phone (iOS Shortcut) and the panel also need to reach the laptop.
+TikTok only accepts redirect URIs that start with `https`. The phone (iOS Shortcut) and the panel also need to reach the machine.
 
 **Quick, no account (for testing): Cloudflare quick tunnel**
 1. Install it: `brew install cloudflared`.
@@ -132,12 +136,12 @@ Claude then reads the frames, the measurements and the transcript together with 
 - the format (name, definition, mechanics, hook, beat structure);
 - what the numbers suggest;
 - what to keep and what not to take;
-- three FeedMe adaptations;
+- three adaptations for the brand;
 - whether the note matches the video.
 
 Without `ANTHROPIC_API_KEY` the pack is still built and shown, and the analysis stays in demo mode.
 
-Packs run one at a time. They take about 15–30 seconds per video on this laptop.
+Packs run one at a time. They take about 15–30 seconds per video on a laptop.
 
 **What is kept:** frames (`data/radar/<id>/*.jpg`), the transcript and the numbers. The downloaded video file is deleted right after measuring, and nothing from it is ever used in our own content. The frames are visible only to logged-in team members. A copy to edit, without the watermark, is kept only when someone asks for it (see "Without the watermark").
 
@@ -164,8 +168,8 @@ Saves analyzed before the anatomy show **Label them** on Patterns: one Claude ca
 
 - **Study a TikTok account.** The last 6, 12, 20 or 30 videos of an account are listed with yt-dlp (no download for the list), then each new one is downloaded, measured and analysed like a save: about a minute and one Claude call each, video file deleted after. Studied videos have `signal = 'study'`: they are hidden from the Radar list and stay out of Tensions and of the concepts' inspiration, which keep to the curator's saves. Their analysis has no adaptations: only the curator's saves get them. Instagram accounts cannot be listed without a logged-in session.
 - **An account's page** shows its numbers (median × creator median and share rate, with sample sizes), the **label mix** (how often each label appears), its videos and its **profile**.
-- **The profile** (one Claude call, the synthesis model) is written from the account's analysed videos only: a summary, **how they win** (3-6 claims, each citing the #ids it rests on), a **playbook** of 2-4 structures with a FeedMe version (remade with our own situations and codes, never their footage, sound or characters), what **only they do**, and what they **never do** (white space). Ids outside the account are dropped. Under 5 videos the profile is marked thin. The page says when videos arrived after the profile was written.
-- **Compare** 2-4 accounts with profiles: what they share, where they split, what only one does, and what FeedMe takes. Account keys outside the comparison are dropped.
+- **The profile** (one Claude call, the synthesis model) is written from the account's analysed videos only: a summary, **how they win** (3-6 claims, each citing the #ids it rests on), a **playbook** of 2-4 structures with a version for the brand (remade with its own situations and codes, never their footage, sound or characters), what **only they do**, and what they **never do** (white space). Ids outside the account are dropped. Under 5 videos the profile is marked thin. The page says when videos arrived after the profile was written.
+- **Compare** 2-4 accounts with profiles: what they share, where they split, what only one does, and what the brand takes. Account keys outside the comparison are dropped.
 - **From the terminal**, in `engine`: `npm run brands:study -- @nederlandsespoorwegen @fristinederland --count 12` studies the accounts, writes each profile, then compares them, printing as it goes.
 
 After content-brain's per-creator patterns and playbook (ideas only; that repository has no license).
@@ -195,7 +199,7 @@ Another creator's video is still theirs: use it as a reference, or ask them befo
 The Engine builds on the ADC knowledge base, English edition, [hornyshepard/adc-knowledge-base-en](https://github.com/hornyshepard/adc-knowledge-base-en) (since 1 Nov 2026; before, the Romanian original [hornyshepard/adc-knowledge-base](https://github.com/hornyshepard/adc-knowledge-base), with the same ids, links and maps): atomic notes, one idea each, from advertising, brand, insight, ideation, copy and channel books, organised by skill. The tasks are written in English, and word matching finds more useful notes in the same language (`scripts/kb-eval/README.md`, "English edition"). It works in the backend only: there is no page or menu item for it.
 
 - **Sync.** The base is cloned into `data/knowledge/` (outside git) and pulled every 6 hours, because it keeps growing. To pull it at once: `npm run kb:sync` in `engine`. A running app uses the new notes right away. The repo is private: on Cloudflare the pull uses `ENGINE_KB_TOKEN`, a GitHub token that can only read it (given to git as a header in its environment, never written in the clone); on a laptop, its GitHub login (`gh`). While the English edition cannot be cloned, the engine reads the Romanian one (public), and `npm run doctor` says so. With no clone at all (on Cloudflare the disk is wiped at each start), the first scheduler run clones it. At startup the terminal shows how many notes are indexed.
-- **Where Claude uses it.** For **sprint concepts**, Claude gets a shortlist of 30 notes: 6 ideation, 5 insight, 5 copywriting, 4 social, 4 storytelling, 3 brand, 2 art direction, 1 brief. For the **FeedMe adaptations** of a Radar save, it gets 15: 4 ideation, 4 copy, 3 storytelling, 3 social, 1 art direction. For a sprint's **lines**, 15: 6 copywriting, 3 insight, 3 brand, 2 social, 1 ideation. For a **script**, 15: 5 storytelling, 3 copywriting, 3 art direction, 2 social, 2 ideation.
+- **Where Claude uses it.** For **sprint concepts**, Claude gets a shortlist of 30 notes: 6 ideation, 5 insight, 5 copywriting, 4 social, 4 storytelling, 3 brand, 2 art direction, 1 brief. For the **adaptations** of a Radar save, it gets 15: 4 ideation, 4 copy, 3 storytelling, 3 social, 1 art direction. For a sprint's **lines**, 15: 6 copywriting, 3 insight, 3 brand, 2 social, 1 ideation. For a **script**, 15: 5 storytelling, 3 copywriting, 3 art direction, 2 social, 2 ideation.
 - **How the shortlist is chosen.** Within each skill, notes are ranked by how well they match the task (BM25 over title, idea, tags and application, words matched by their first 6 letters), then by kind (methods and frameworks first) and maturity. Claude then uses the few that fit and ignores the rest. `ENGINE_KB_PICK=all` lets Claude Sonnet 5.5 pick the shortlist instead (`lib/kb-pick.js`): the AI judge of the 20 Oct 2026 eval saw 63% useful notes against 23%, but Dumitru's own grades on a sample did not show that gap, so content keeps word matching (`scripts/kb-eval/README.md`).
 - **The campaign room.** Two calls, per step of MAP-001 (`kb.STEPS`: business problem, insight, positioning, brief, idea, evaluation, words and pictures, channels, paid ads, outdoor, merch, events, creators, measurement, pitch):
   - `kb.forStep(step)`: the notes the base itself curates for the step: the map's section, then each skill's "How an AI agent uses this skill" routes. No call, no cost.
@@ -237,7 +241,7 @@ Every side gets the same rulebook, sprint, Radar saves, test evidence, base inst
   - "yes" per side;
   - items with copy flags per side;
   - ADC notes cited per item;
-  - **Only FeedMe:** the share of items the swap test says no other brand could post;
+  - **Only the brand:** the share of items the swap test says no other brand could post;
   - the best-rated items with their side;
   - cost and speed per side, from the generation log.
 - **Each voter counts once.** For each pair of sides, every voter either said yes more often to one side or the same to both. A sign test gives how likely that split would be by chance. One person's many votes are still one person.
@@ -247,14 +251,14 @@ Every side gets the same rulebook, sprint, Radar saves, test evidence, base inst
 
 Could another brand post this unchanged? If it could, it is generic. The question comes from the quality gates of a content-strategy guide (see `../creative/SOURCES.md`). It runs on every concept, iteration and line Claude writes, and on every item of a skills test (`lib/swaptest.js`, `claude.swapTest`).
 
-- **A judge of its own.** A separate Claude call reads the copy, up to 20 items at a time, without the brief, the scores or who wrote it. FeedMe's name and handle are shown as `[brand]`: brand codes can be put on anything, so the idea itself has to be ours.
+- **A judge of its own.** A separate Claude call reads the copy, up to 20 items at a time, without the brief, the scores or who wrote it. The brand's name and handle are shown as `[brand]`: brand codes can be put on anything, so the idea itself has to be ours.
 - **Three verdicts:**
-  - **only FeedMe**, with the words only FeedMe could say;
-  - **any food app** could post it, e.g. another delivery app;
+  - **only the brand** (it shows the brand's name), with the words only it could say;
+  - **any app in its field** could post it (for FeedMe: any food app);
   - **any brand** could post it, e.g. a bank or a gym.
   Like the hook audit, a verdict that another brand could post it counts only with the quoted words; without them it is **unclear**.
 - **When it runs:** after the concepts or lines are saved, in a trace of its own (task `swap`, no skills side). A failed check leaves them unchecked and never loses the work. In a skills test, all sides go to the judge mixed, in a fixed shuffled order, before the vote opens.
-- **One rewrite.** In a sprint, every concept or line judged "any food app" or "any brand" goes back to Claude once, with the quoted words, to be rebuilt on a FeedMe anchor (task `rewrite`). The judge checks the new version. It replaces the original only when only FeedMe could post it; otherwise the original stays. Both versions are kept and shown after Gate 1. There is never a second rewrite. Skills tests skip this step, so their sides measure the writing alone.
+- **One rewrite.** In a sprint, every concept or line judged "any app in its field" or "any brand" goes back to Claude once, with the quoted words, to be rebuilt on the brand's anchor (task `rewrite`). The judge checks the new version. It replaces the original only when only the brand could post it; otherwise the original stays. Both versions are kept and shown after Gate 1. There is never a second rewrite. Skills tests skip this step, so their sides measure the writing alone.
 - **Where it shows:**
   - concepts: hidden until Gate 1, like the pre-score; after the vote, in the confirmation, on the sprint page and on the concept;
   - lines: at once;
@@ -267,10 +271,10 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 
 ## Productions: adapt from the Radar, generate, download
 
-**Productions** (`lib/production.js`, `routes/productions.js`) is where the platform makes finished posts. Everything is written from what the system knows about FeedMe: the Brand brain, the ADC knowledge base, the slip-box and what our own tests say (Learnings).
+**Productions** (`lib/production.js`, `routes/productions.js`) is where the platform makes finished posts. Everything is written from what the system knows about the brand: the Brand brain, the ADC knowledge base, the slip-box and what our own tests say (Learnings).
 
 - **From a Radar save.**
-  - The analysis gives 3 FeedMe adaptations, the strongest first. For each, Claude also says whether BLOB would carry it better than people (the "BLOB fits" label).
+  - The analysis gives 3 adaptations for the brand, the strongest first. For each, Claude also says whether BLOB would carry it better than people (the "BLOB fits" label).
   - When a curator's save arrives, the strongest adaptation is written as a shot list at once (`ENGINE_AUTO_DEVELOP=off` turns this off). It is never done for account studies, duplicates or relabelling.
   - On the save's page, any adaptation can be written as a shot list with BLOB on or off, at 8, 10 or 15 s. Claude gets the save's format (keep, avoid, why it holds attention), the adaptation, the rulebook, the ADC notes and the Learnings. With the mascot off, BLOB appears nowhere; with it on, BLOB is in the cast.
 - **From a sprint concept** (`lib/concept-production.js`).
@@ -303,17 +307,17 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 - **Your own footage or photo.**
   - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
   - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
-  - Hypit puts the FeedMe design over it (Lilita One and Onest; cream, ink and pink; the end card in the last 1.6 s) and renders it locally, with no charge.
+  - Hypit puts the brand's design over it (its kit's fonts and colours, for FeedMe Lilita One and Onest with cream, ink and pink; the end card in the last 1.6 s) and renders it locally, with no charge.
   - A photo becomes a 7 s video with a slow push-in and a 9:16 static.
 - **The song.** A person picks a specific song on the production's **Song** card. Anyone logged in may set it. Generated music is only a later fallback.
   - **TikTok sound:** its name and a link. The export keeps no music, only its own sound. The page and the download area say "Add this sound in TikTok when posting". A business account can only use TikTok's Commercial Music Library.
   - For a Radar save, the card suggests the save's own sound: the track and artist that yt-dlp read into the video pack.
   - **Song file:** an mp3, m4a, wav or aac (up to 500 MB), with a start point in the song and a level. The tick "We have the rights to use this song" is required.
-  - **Mix the song** makes a second output, "Video with song", on this laptop with ffmpeg, at no charge. The song starts at its start point, fades in over 0.3 s and out over 0.8 s, and is cut to the video's length. The picture is copied as it is.
+  - **Mix the song** makes a second output, "Video with song", on the machine with ffmpeg, at no charge. The song starts at its start point, fades in over 0.3 s and out over 0.8 s, and is cut to the video's length. The picture is copied as it is.
   - The level is "song on top" (the clip's own sound 10 dB under it) or "under a voice" (the song at about 0.18, and it dips while the clip's sound is loud). The mix is brought to about -14 LUFS, true peak -1.5 dB.
   - The video without the song stays. Mixing again replaces the earlier "Video with song"; another song file or another kind of song deletes it.
-- **Loudness after every export** (`lib/loudness.js`). Every exported video and its footage without text are brought to -14 LUFS, true peak -1.5 dB, with two ffmpeg loudnorm passes on this laptop, at no charge. The picture is copied as it is. A video without sound or with a silent track is left as it is, and so is one already within 0.5 LU.
-- **Checks after every export** (`lib/qa.js`), on this laptop with ffmpeg, at no charge. They run after every finished video: generated, uploaded, picked up and mixed with the song.
+- **Loudness after every export** (`lib/loudness.js`). Every exported video and its footage without text are brought to -14 LUFS, true peak -1.5 dB, with two ffmpeg loudnorm passes on the machine, at no charge. The picture is copied as it is. A video without sound or with a silent track is left as it is, and so is one already within 0.5 LU.
+- **Checks after every export** (`lib/qa.js`), on the machine with ffmpeg, at no charge. They run after every finished video: generated, uploaded, picked up and mixed with the song.
   - One ffmpeg pass measures black frames, a picture that stands still, silence, loudness and true peak. ffprobe gives the size and the length.
   - The page shows a short checklist per video: pass, warn or fail, with the reason. Black for 2 s or more, or for more than 10% of the video, fails. A still picture for 4 s, a silence of 2.5 s, loudness more than 4 LU from -14 LUFS, a true peak above -0.5 dB, a size under 1080×1920 or a wrong length warn. Silence counts only when the video should have sound: a photo has none of its own.
   - A **contact sheet** (6 frames: the hook, the cuts and evenly spaced frames, with their times under it) is saved as the output "Contact sheet".
@@ -326,7 +330,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
     - **tone of voice**: each variant is in another tone that still fits the Voice, for example lowercase meme, deadpan, hype or wholesome;
     - **style**: a new look needs new footage, so it is not rendered here.
   - **One Claude call per batch** (`claude.writeVariants`, task `iterate`, about $0.05 to $0.10). Claude gets the rulebook first, the parent's words with their timing, its end card and caption, the adaptation, the axis and a sheet of frames of the footage. Then the swap test judges the variants' hooks once, and each variant shows its verdict.
-  - **Free axes** (caption, offer, pain point, tone) put the new words over the parent's own footage and render on this laptop, at no charge. For an upload that is its file. For a generated video it is its **Footage without text**: every generated video now asks Hypit for a second render of the same timeline without the words (the `clean` target). The clips are made once, so it costs nothing more. A video made before this gets it back with **Make the footage without text**: its clips are exported from its own Hypit build and cut together here on the shot list's timing, at 1080×1920. It costs nothing.
+  - **Free axes** (caption, offer, pain point, tone) put the new words over the parent's own footage and render on the machine, at no charge. For an upload that is its file. For a generated video it is its **Footage without text**: every generated video now asks Hypit for a second render of the same timeline without the words (the `clean` target). The clips are made once, so it costs nothing more. A video made before this gets it back with **Make the footage without text**: its clips are exported from its own Hypit build and cut together here on the shot list's timing, at 1080×1920. It costs nothing.
   - **Style** becomes a generated draft per variant, with its shot list in that style and its estimate. Dumitru approves the spend like any generated video. The page says "paid: shows an estimate first".
   - **A variant is a production of its own** (`kind = 'variant'`, or a generated draft for a style). It keeps its parent's Radar save and adaptation, so it belongs to the same content unit. It is checked like any video and gets the parent's song: the same TikTok sound, or the same song file mixed in. Its page says "Variant of #N (axis)", and the parent's page shows all its variants with the player, the axis, the note, the swap verdict, the checks, the song and the downloads.
   - **Files:** each variant has its own link to the footage and the song file. Deleting the parent or a variant never takes the other's files.
@@ -334,7 +338,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 - **Everything stays in the platform.** The Productions list shows each production's source, status, cost and files. Each page shows the shot list or the words, the progress, the player and **Download** buttons with readable file names.
 - **Words on screen** are broken into lines at spaces in code, because Hypit's own wrapping can split a word ("decid / e").
 
-What it needs on the laptop:
+What it needs on the machine:
 - the Hypit CLI;
 - ffmpeg and ffprobe, for uploads, the checks and the song mix;
 - in `production/hypit`: `npm install`, the local `hypit.runtime.json`, `hypit runtime use hypit.runtime.json` and `hypit runtime up`;
@@ -394,17 +398,17 @@ A **content unit** is one Radar save and everything made from it: the original, 
 
 ## Ad formats: 4:5, 1:1 and statics
 
-Both are made on this laptop at no charge (`lib/reframe.js`, `lib/statics.js`, `routes/statics.js`).
+Both are made on the machine at no charge (`lib/reframe.js`, `lib/statics.js`, `routes/statics.js`).
 
 - **4:5 and 1:1 versions of a finished video.** **Make 4:5 and 1:1** is on the video's page (the **Ad formats** card) and on its piece card in the content unit.
   - It makes 1080×1350 and 1080×1080 from the video with the song when there is one, else the finished video. ffmpeg only: no drawtext or libass.
   - **Whole video on a blurred fill** (the default): the 9:16 sits in the middle at full height, over a blurred, darkened copy of itself. No word burned into the video is cut.
   - **Centre crop:** the middle fills the frame; words near the top or the bottom are cut.
-  - The versions are outputs of the same production ("Video 4:5", "Video 1:1"), downloaded as `FeedMe-<id>-<name>-4x5.mp4` and `FeedMe-<id>-<name>-1x1.mp4`. Each is checked like any video, against its own frame. Making them again replaces them.
+  - The versions are outputs of the same production ("Video 4:5", "Video 1:1"), downloaded as `<brand>-<id>-<name>-4x5.mp4` and `<brand>-<id>-<name>-1x1.mp4`. Each is checked like any video, against its own frame. Making them again replaces them.
 - **Static ads.** A static is a production of kind `static`, with images and a zip, in the unit, the downloads and delete like any production.
   - **Make statics** on each ad card of a unit's ad suggestions takes the ad's hook as the headline, its headline as the line under it, its button and its voucher. When the ad runs on a finished piece, a still of that piece is taken at once, from its footage without words when there is one. **Make a static ad** on Productions starts from typed words and an optional photo; a video's **Ad formats** card starts from a still of it.
   - 8 layouts of our own: big headline over a photo, voucher badge, before and after, three reasons, one big number, a phone around an app screenshot, a reply to a real comment, and minimal words on a brand colour. Each in 9:16 (1080×1920), 4:5 (1080×1350) and 1:1 (1080×1080).
-  - The FeedMe codes from the brand book (`lib/brandbook.js`): ink #16100C, cream #FCF1D4 and pink #FF2F89, with three ticks, none required: **Show the name "Feed Me"** (ticked by default), **Sign with the face** (the brand book's logo, off by default: as it is on a light ground, on its cream app-icon tile over a photo or on ink) and **Add BLOB** (off by default). BLOB stays separate from the face. The type is the book's: Lilita One for the headline, the big number, the name, the button and the labels on pictures; Onest for the line under the headline, the reasons, the comment and the voucher's meaning. Each is measured with its own widths.
+  - The brand's codes from its brand book (`lib/brandbook.js`; for FeedMe: ink #16100C, cream #FCF1D4 and pink #FF2F89), with three ticks, none required: **Show the name** (ticked by default), **Sign with the face** (the brand book's logo, off by default: as it is on a light ground, on its cream app-icon tile over a photo or on ink) and **Add BLOB** (off by default; BLOB is FeedMe's mascot). BLOB stays separate from the face. The type is the book's (for FeedMe): Lilita One for the headline, the big number, the name, the button and the labels on pictures; Onest for the line under the headline, the reasons, the comment and the voucher's meaning. Each is measured with its own widths.
   - **Safe zones:** in 9:16 the words stay out of the top 14% and the bottom 35%, and clear of the buttons on the right; 4:5 and 1:1 keep a margin of 72 and 64 px.
   - The person edits the words, picks the pictures (an upload, or a still from a finished video of ours: never from another creator's original), the layouts and the sizes, then **Draw**. Headless Chrome draws each one, like a carousel slide: a second or two each.
   - **What stops a draw:** another money value than the static's own voucher, "up to" with an amount, words that sound like a review or a testimonial, a comment reply without the tick that the comment is real, a comment reply over an AI-made photo, and an AI-made picture without the tick that it shows no AI person as a customer. A claim the Offer section does not list, a competitor's name and the usual copy checks only warn.
@@ -434,7 +438,7 @@ A Radar save is a content unit: analyse, adapt, produce. **Adapt in detail** (`l
   - The team answers and Claude refines; it reads the last 10 messages and the adaptations by number.
   - **Save as adaptation** appends the plan, so "Write the shot list" and the upload work on it. Its hook gets the swap test, without a rewrite: the team chose the words.
   - **Your own files** (`lib/material.js`). A message can carry up to 4 photos (JPG, PNG, WebP), videos (MP4, MOV, WebM) or sounds (MP3, M4A, WAV, AAC), 300 MB each. Each gets a number per save, M1, M2…, shown under the message. Claude sees a photo, six frames of a video, and a sound by its name and length, and places them in the plan's `media`: which file, from when to when, where (a card in a corner, the centre, or a full-frame cut-in), how big, and how loud.
-  - The files go **on top of** the footage: the original video, the team's own footage or the AI footage stays underneath and keeps its sound, and the words stay above the files. Hypit renders them on this laptop (`hypit-source.js` layerParts), free. The production page lists them; a variant keeps them. Deleting the save deletes its files.
+  - The files go **on top of** the footage: the original video, the team's own footage or the AI footage stays underneath and keeps its sound, and the words stay above the files. Hypit renders them on the machine (`hypit-source.js` layerParts), free. The production page lists them; a variant keeps them. Deleting the save deletes its files.
   - **The chat is the team's editor** (5 Oct 2026). Its prompt is short: the save, the team's files, the brand notes for what the team leaves open, and the chat. The last message wins; nothing is refused or swapped; a legal or platform risk is named in one sentence. The playbook and the analysis's "keep" and "avoid" are not in it.
   - **Replace things in the original's picture.** The platform finds what is in a frame of the original (photos, labels, lines: `material.findRegions`) and marks them R1, R2… on a frame with a 5% grid (`material.gridFrame`, drawn by headless Chrome). Claude puts a file or new words "over" a region: the file fills its box, new words take the old words' colours and place.
   - **A picture with the original's sound** (`still_at`): the original frozen at one second for its whole length, the old words painted out in the frame itself, the new ones on top; it also exports a PNG.
@@ -443,9 +447,9 @@ A Radar save is a content unit: analyse, adapt, produce. **Adapt in detail** (`l
 - **Jobs.** Both run in the background with a status on the save; the page updates by itself. A restart marks them interrupted, and the button works again. Adaptations already appended stay.
 - **Cost per click:** one Claude call, about $0.10-0.20 with the frames, plus a swap test of a few cents. A chat message is one call. A cap of 60 clicks an hour stops a runaway loop. Demo mode writes `[demo]` adaptations and answers with every field.
 
-## The "FeedMe Radar" iOS Shortcut
+## The Radar iOS Shortcut
 
-The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. From TikTok: Share → More → FeedMe Radar. From Instagram: Share → Share to… → FeedMe Radar. Then pick the territory and write the "why".
+The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. The Shortcut carries the brand's name ("<brand> Radar"). From TikTok: Share → More → <brand> Radar. From Instagram: Share → Share to… → <brand> Radar. Then pick the territory and write the "why".
 
 ## Concepts, scripts and lines
 
@@ -458,16 +462,16 @@ The two note systems do different jobs:
 - **Brand first** (`../system/CONTENT-BRAIN.md`, section 2). Skills test #1 found the lines written with the slip-box more generic than those without, because they copied its example lines. So:
   - the rulebook comes first in every prompt and wins when a note disagrees;
   - the slip-box gives shapes and methods, never lines to reuse;
-  - every concept and line names its **anchor**: what only FeedMe has that it is built on (what the app does, the name play, the mascot, the common enemy, an Offer feature), and the words that carry it. It shows on the sprint page, the concept page and at Gate 1;
+  - every concept and line names its **anchor**: what only the brand has that it is built on (for FeedMe: what the app does, the name play, the mascot, the common enemy, an Offer feature), and the words that carry it. It shows on the sprint page, the concept page and at Gate 1;
   - the Brand brain has empty **Offer** and **Audience** sections, each with a guide. An empty section never reaches a prompt, and the page lists what is still empty;
   - demo text never goes into the rulebook from Gate 1, and any already there is removed at start.
-- **The brand book** (`lib/brandbook.js`): FeedMe's own brand book (feedmeplzthanks.com, printed 5 Oct 2026) as a **knowledge base, never a rule**.
+- **The brand book** (`lib/brandbook.js`): each brand's own brand book, read from its kit, as a **knowledge base, never a rule**. For FeedMe it is the book printed on 5 Oct 2026 (feedmeplzthanks.com).
   - It holds the colours, the typefaces, the face (the brand's mark and monogram), the name and the tagline, where the mascot lives (BLOB is the team's, not the book's), and what the book says, chapter by chapter, with its pages.
   - It is not in the rulebook, and no prompt gets it by default, so it never steers how a save is analysed, adapted or produced. The rulebook stays what the team writes.
   - The platform takes from it only what a job needs. The drawings take the colours, fonts and face. The adaptation chat gets the kit's facts (`kitText`) only when the team's message asks about colours, fonts, the logo, the mascot or the brand book (`asksForKit`), as reference for that request.
   - People read it on **Brand brain → Brand book** (`/brand/book`); other tools fetch `/brand/book.json`.
-  - The statics and the video words take their colours from it (cream, ink and the book's pink #FF2F89; coral is gone, and a saved "coral" beat or static is drawn in pink). The statics add the original face from the book (`public/feedme/face.svg`) beside "Feed Me" only when a person ticks **Sign with the face**.
-  - The typefaces: Lilita One for headlines, the name, buttons and the video words; Onest for the rest of the text (`public/fonts`, from Google Fonts, SIL Open Font License). Onest is variable for Chrome; `Onest-Bold.ttf` is its weight 700 as a static file for Hypit. Lines are broken with the fonts' own widths (`emWidth`), and a tagline too long for one line breaks after its first sentence ("Stop scrolling." / "Just eat."). Every video build copies the fonts to `production/hypit/assets/fonts`, so nothing is copied by hand.
+  - The statics and the video words take their colours from it (for FeedMe: cream, ink and the book's pink #FF2F89; coral is gone, and a saved "coral" beat or static is drawn in pink). The statics add the original face from the book (`public/feedme/face.svg`) beside the name only when a person ticks **Sign with the face**.
+  - The typefaces (FeedMe's): Lilita One for headlines, the name, buttons and the video words; Onest for the rest of the text (`public/fonts`, from Google Fonts, SIL Open Font License). Onest is variable for Chrome; `Onest-Bold.ttf` is its weight 700 as a static file for Hypit. Lines are broken with the fonts' own widths (`emWidth`), and a tagline too long for one line breaks after its first sentence ("Stop scrolling." / "Just eat."). Every video build copies the fonts to `production/hypit/assets/fonts`, so nothing is copied by hand.
 - **Every concept and line is tied to the brief:**
   - the sprint angle it serves, in the sprint's own words;
   - one sentence on how it carries the Core Message;
@@ -527,7 +531,7 @@ Twelve more suites:
   - the result: hidden until the vote closes, one count per voter, the sign test, and the swap test per side.
 - `test/swap-test.test.js` checks the swap test:
   - a verdict counts only with quoted words;
-  - FeedMe's name is hidden from the judge;
+  - the brand's name is hidden from the judge;
   - the verdict stays hidden until Gate 1;
   - a failed check keeps the work;
   - the one rewrite: only what failed goes back, a rewrite that fails again leaves the original, one that passes replaces it, and both show;

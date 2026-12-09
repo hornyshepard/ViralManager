@@ -1,12 +1,16 @@
-# Vetto (FeedMe Engine): guide for coding agents
+# Vetto: guide for coding agents
 
-Vetto builds the digital persona of a brand and turns it into organic and paid content. This month it is judged on one proof with FeedMe: **1,500 downloads by 31 Oct 2026**.
+Vetto is a taste suite for any brand: with skills and agents ordered into one system, it helps one person do the job of a social media manager, a GTM engineer and a brand manager. The person approves every stage, and Vetto spends, posts and launches nothing on its own. FeedMe, the first brand, is still live in it as one brand among others.
 
 ## Read this first
 0. `VETTO.md`: the charter of the product (what Vetto is, its principles, stages, formats, what is frozen and what is still open). Every agent follows it; it wins over older notes. Changes to it go through a PR, approved by Dumitru.
 1. `.claude/board/REGULI.md`: the team rules. `.claude/board/DECIZII.md`: every decision by Dumitru and Alina, dated. `.claude/board/STARE.md`: state of the platform. These live on the main checkout only (not in git); the team memory is in `~/.claude/projects/-Users-dumitrubabara-Downloads-ViralManager/memory/`.
 2. The old snapshot of that history (`cursor-context/`: decisions, state, chat transcripts, PRs, memory, agent boards) was removed from `main` in Nov 2026. It is under the git tag `feedme-legacy-2026-11`.
-3. `.cursor/rules/vetto.mdc`: the hard rules (secrets, money, main, language).
+3. The hard rules (in full in `VETTO.md` §12-13):
+   - **Secrets:** never in a file in the repository. The live app's are Cloudflare secrets per environment; the Mac's are in `engine/.env` of the main checkout (see below).
+   - **Money:** before every paid call, show the cost estimate and wait for a person's yes; above a brand's cap, always ask.
+   - **Main:** a change reaches it only through a PR, one merge at a time, with tests passed. Never `push --force` to `main`, never delete data, never rotate keys or change passwords: only Dumitru does that, agents prepare the steps.
+   - **Language:** English in code and the interface; Romanian only when talking to the team.
 4. Before any UI change: `PRODUCT.md` (users, purpose, constraints) and `DESIGN.md` (the visual system; values live in `engine/public/theme.css`). `npm test` has a design detector: new CSS that leaves the system (a hand-typed colour, shadow, size, space…) fails it, with the token to use instead (`DESIGN.md`, "How the system is guarded").
 
 ## Layout
@@ -14,7 +18,6 @@ Vetto builds the digital persona of a brand and turns it into organic and paid c
 - `cloudflare/` and `Dockerfile`: the engine on Cloudflare, one Container behind a Worker, data on R2. `system/CLOUDFLARE.md` tells how it is built, deployed and paid.
 - `production/hypit/`: Hypit, the video production engine, with the Cloudflare Provider. `hypit.runtime.json` binds models to the Cloudflare endpoint.
 - `system/`: specs (CLOUDFLARE, DEPLOY, content brain, brand brain) and the two characters, Fred May (PS2 style) and Frank Mey (realistic), in `system/characters/`.
-- `pitch*/`, `shop/`: decks and the merch shop mock.
 - Skills for this repo: `.agents/skills/`. Two entries: `ad-ladder` for ideas (step 4) and `vetto-studio` for production (step 5); the rest are tools they call. Skills folded into them are in `.agents/skills-archive/2026-12-03/`.
 
 ## Where the app runs
