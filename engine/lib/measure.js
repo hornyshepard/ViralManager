@@ -1,6 +1,6 @@
 // What came back this week (the measuring loop, 3 Nov 2026). Vetto can only learn from what comes back after a piece
 // goes out: the post's link, its numbers, the evening numbers of each account, the downloads of the day, the clicks on
-// the tracked links and App Store Connect's downloads per link. Each is one row with a state, and the rows are read
+// the tracked links, App Store Connect's downloads per link, and the coverage collected (lib/coverage.js). Each is one row with a state, and the rows are read
 // worst first: the first red row is where to work (the gauges table of "Vetto pe etape", 30 Oct 2026).
 //   red     nothing came back           orange  some came back          green  all of it came back
 //   none    nothing went out, so there was nothing to measure (no fault, no colour)
@@ -14,6 +14,7 @@ import { brandCtx } from './brand-kit-store.js';
 import { goalPageOf } from './goal-page.js';
 import './links.js';
 import { followerDays } from './followers.js';
+import { weekRow as coverageRow } from './coverage.js';
 
 const daysAgo = (n, now) => { const d = new Date(now); d.setDate(d.getDate() - n); return today(d); };
 const safe = (f, d) => { try { return f(); } catch { return d; } };
@@ -81,6 +82,11 @@ export function week({ now = new Date() } = {}) {
     value: asc ? `Up to ${asc}` : 'Never typed', state: recentAsc ? 'green' : asc ? 'orange' : 'red',
     line: recentAsc ? 'App Store Connect says which link brought downloads.' : 'From App Store Connect, Sources → Campaigns, once a week.',
     href: '/links#downloads', action: 'Type them' });
+
+  // coverage (lib/coverage.js): only for a brand that collects (an open outreach list, or turned on); red when nothing
+  // was collected this week, orange while found items wait for the person's yes or no
+  const cov = safe(() => coverageRow({ now }), null);
+  if (cov) rows.push(cov);
 
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state]);
   const red = rows.filter(r => r.state === 'red').length;

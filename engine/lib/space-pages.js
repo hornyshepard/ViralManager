@@ -14,7 +14,7 @@ export const PAGES = {
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
     '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge', '/publications/:id'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
-    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok', '/experiments', '/experiments/boost-tests'],
+    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok', '/experiments', '/experiments/boost-tests', '/coverage'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/outreach', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
   atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
 };
@@ -57,7 +57,7 @@ export const TYPES = {
   // Signal
   '/signal': 'A', '/to-post/posted': 'C', '/to-post/tonight': 'F', '/downloads': 'F', '/learnings': 'H', '/sprints': 'C',
   '/sprints/new': 'F', '/sprints/:id': 'G', '/sprints/:id/lab': 'G', '/variants/:id': 'E', '/gates': 'G', '/gates/panel': 'G',
-  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B', '/experiments': 'B', '/experiments/boost-tests': 'B',
+  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B', '/experiments': 'B', '/experiments/boost-tests': 'B', '/coverage': 'C',
   // Stage
   '/stage': 'A', '/campaigns': 'C', '/campaigns/new': 'F', '/campaigns/:id': 'G', '/outreach': 'C', '/drops': 'C', '/drops/new': 'F', '/units/:id/ad-plan': 'G',
   '/stage/store': 'B', '/stage/tests': 'B', '/stage/spend': 'B',
