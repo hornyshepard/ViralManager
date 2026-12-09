@@ -115,7 +115,7 @@ export function people(text) {
 }
 
 // A Yes or No example, read: its words and, for a No, the reason in brackets at the end as a short label.
-// The labels are the swap test's words ("any food app", lib/swaptest.js) and the reasons the 5 Oct suggestions give most.
+// The labels are the swap test's words (lib/swaptest.js; stored suggestions from before brands still say "any food app") and the reasons the 5 Oct suggestions give most.
 const TAGS = [
   [/laughs? at|mocks?\b/i, 'Laughs at a person'],
   [/narrows? the audience/i, 'Narrows the audience'],

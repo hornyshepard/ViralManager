@@ -1,4 +1,4 @@
-"""The ceramic tiles of the places' preview (vetto-design, 15 Oct 2026; Dumitru: "the patterns in Downloads, saturation
+"""The ceramic tiles of the places' preview (vetto-design, 15 Oct 2026; the owner: "the patterns in Downloads, saturation
 to 0, the shader on top"). Makes engine/public/brand/art/tiles/tile-01.webp ... tile-13.webp from the originals.
 
 Only the saturation changes: each tile becomes true grey (its luma, ITU-R 601), with no change to contrast or

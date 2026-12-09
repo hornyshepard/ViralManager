@@ -180,7 +180,7 @@ export function connectDemo() {
     const base = Date.now() - 3 * 86400000;
     // A video id is unique on the whole machine: each brand's demo videos get their own ids (brand 1 keeps the first ones).
     const first = 7000000000000000000n + BigInt(B() - 1) * 1000n;
-    ['POV: it is 2am and the fridge is empty', 'The group chat when you ask what we eat', 'Same 3 orders, for 3 months']
+    ['POV: it is 2am and nothing is decided', 'The group chat when you ask what we do', 'Same 3 picks, for 3 months']
       .forEach((t, i) => run('INSERT INTO demo_videos (brand_id, id, title, posted, created_ms) VALUES (?, ?, ?, 1, ?)',
         B(), String(first + BigInt(i)), t, base + i * 3600000));
   }

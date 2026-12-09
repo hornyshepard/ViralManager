@@ -1,0 +1,23 @@
+[
+ {"file": "engine/lib/audience.js", "term": "food", "max": 6, "kind": "feature", "reason": "the audience sheet's Food field (\"Food in their life\"); stored sheets carry it. A later PR renames it to a brand-neutral field with backward reading (AUDIT C10)"},
+ {"file": "engine/lib/brandview.js", "term": "food", "max": 3, "kind": "compat", "reason": "regexes that label stored swap-test and suggestion text written before brands (\"any food app\", \"pun every food brand\"); they read old rows"},
+ {"file": "engine/lib/brandview.js", "term": "restaurant", "max": 1, "kind": "compat", "reason": "the same label regex: old suggestions say \"any restaurant\"; it only reads stored text"},
+ {"file": "engine/lib/character-swap.js", "term": "fridge", "max": 2, "kind": "record", "reason": "comment recording what a camera clause did on 8 Oct (\"seen from inside the fridge\" drew a fridge door); a lesson, not an example"},
+ {"file": "engine/lib/hypit-source.js", "term": "food", "max": 8, "kind": "feature", "reason": "the video prompt's food rules (true size, steam, close-up angle); they apply only when the shot list locks food. A later PR reads them from the brand kit (AUDIT C7)"},
+ {"file": "engine/lib/hypit-source.js", "term": "foods", "max": 3, "kind": "feature", "reason": "the shot list's locked food items (shots.js foods); empty for a brand whose shots show no food"},
+ {"file": "engine/lib/method-checks.js", "term": "food", "max": 3, "kind": "feature", "reason": "maps the shot list's food warnings to the method's checks; fires only when a shot shows food"},
+ {"file": "engine/lib/method.js", "term": "food", "max": 2, "kind": "detect", "reason": "picks the product/ASMR recipe when a piece is about food or a product: food is one topic among several"},
+ {"file": "engine/lib/pictures.js", "term": "food", "max": 9, "kind": "feature", "reason": "the picture prompt's food rule and its default subject (\"an everyday moment with food\"); changing it changes brand 1's prompts, so a later PR moves it to the brand kit (AUDIT C8)"},
+ {"file": "engine/lib/prompts/ads.js", "term": "restaurant", "max": 1, "kind": "feature", "reason": "the ads prompt's claim rule names restaurant names among what is never claimed; a later PR words it from the brand kit (AUDIT C9)"},
+ {"file": "engine/lib/prompts/legacy-sprints.js", "term": "food", "max": 1, "kind": "feature", "reason": "the old FeedMe sprints' prompt (a tension, not a topic like \"food\"); the sprints go with the merge of test systems (cleanup M13)"},
+ {"file": "engine/lib/prompts/legacy-sprints.js", "term": "dinner", "max": 1, "kind": "feature", "reason": "a demo line of the old FeedMe sprints; goes with the sprints (cleanup M13)"},
+ {"file": "engine/lib/prompts/legacy-sprints.js", "term": "fridge", "max": 1, "kind": "feature", "reason": "a demo line of the old FeedMe sprints; goes with the sprints (cleanup M13)"},
+ {"file": "engine/lib/prompts/production.js", "term": "food", "max": 5, "kind": "feature", "reason": "the shot-list prompt's food lock and composition (faces and food in the lower thirds); empty when no food is in the piece (AUDIT C7)"},
+ {"file": "engine/lib/prompts/production.js", "term": "fridge", "max": 2, "kind": "record", "reason": "the shot-list prompt's warning, from the 8 Oct lesson: a camera place such as \"inside the fridge\" makes a model draw it"},
+ {"file": "engine/lib/shots.js", "term": "food", "max": 14, "kind": "feature", "reason": "the shot list's food lock, its checks of food that renders badly and the sound rule; acts only on locked food (AUDIT C7)"},
+ {"file": "engine/lib/shots.js", "term": "foods", "max": 3, "kind": "feature", "reason": "the helper that returns a shot's locked food items; empty for a piece without food"},
+ {"file": "engine/routes/flows.js", "term": "food", "max": 1, "kind": "record", "reason": "comment on the round-1 test-set fix (the first brand's food example showed on a bike shop); flows.js is held for the start-attachments PR"},
+ {"file": "engine/routes/productions.js", "term": "food", "max": 2, "kind": "feature", "reason": "the production page shows the shot list's locked food (the Food row); empty when there is none (AUDIT C7)"},
+ {"file": "engine/scripts/audience-context.js", "term": "food", "max": 1, "kind": "feature", "reason": "the hand-run sheet importer reads the audience sheet's Food field (see engine/lib/audience.js)"},
+ {"file": "tools/vetto-mcp/skill/SKILL.md", "term": "restaurant", "max": 2, "kind": "detect", "reason": "\"a new brand (a restaurant, a shop, an app)\": a restaurant named as one kind of brand among others"}
+]

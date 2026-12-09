@@ -187,7 +187,7 @@ for (const c of ['angle', 'message_link', 'rules_used']) addColumn('campaign_lin
 addColumn('campaign_lines', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");
 // The swap test (claude.swapTest): could another brand post it unchanged? NULL means not checked.
 for (const t of ['concepts', 'campaign_lines']) addColumn(t, 'swap_test', 'TEXT');
-// Brand first (system/CONTENT-BRAIN.md): what only FeedMe has that the piece is built on, and the one rewrite after a failed swap test.
+// Brand first (system/CONTENT-BRAIN.md): what only the brand has that the piece is built on, and the one rewrite after a failed swap test.
 for (const t of ['concepts', 'campaign_lines']) for (const c of ['anchor', 'anchor_words', 'swap_rewrite']) addColumn(t, c, 'TEXT');
 
 // A production's own TikTok post is measured too (lib/posted.js): its snapshots carry production_id and no variant_id.
@@ -232,7 +232,7 @@ export function tx(fn) {
 }
 
 // Brands (lib/brand-migrate.js): an older database gets brand_id on every table it has now, with a copy first, before
-// the seed below reads FeedMe's rulebook by brand. server.js runs it again once every module has made its tables.
+// the seed below reads brand 1's rulebook by brand. server.js runs it again once every module has made its tables.
 migrateBrands(db, { backupDir: path.join(DATA_DIR, 'backups'), quiet: true });
 
 // ---------------------------------------------------------------- one table for a post's numbers (phase 6, M1, 9 Dec 2026)

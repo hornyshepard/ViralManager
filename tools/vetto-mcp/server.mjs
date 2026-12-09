@@ -387,7 +387,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { ...brandProp, key: { type: 'string', description: 'e.g. tiktok:handle' }, limit: { type: 'integer', description: '1-40, default 15' } } },
     run: ({ brand, key, limit }) => call(brand, 'GET', key ? `/lens/accounts/${encodeURIComponent(key)}` : `/lens/accounts${limit ? `?limit=${Number(limit)}` : ''}`) },
   { name: 'lens_ads', description: 'Winning ads (ran long or reached many people; one library for every brand, refreshed about weekly), strongest first: brand, channel, format, hook, why it won, mechanism, patterns. Filter by words, channel (META_AD, TIKTOK, INSTAGRAM) or format (VIDEO, IMAGE, CAROUSEL). Learn the mechanism; never copy. Free.',
-    inputSchema: { type: 'object', properties: { ...brandProp, q: { type: 'string', description: 'Words to search, e.g. "meal kit"' }, channel: { type: 'string' }, format: { type: 'string' },
+    inputSchema: { type: 'object', properties: { ...brandProp, q: { type: 'string', description: 'Words to search, e.g. "phone case"' }, channel: { type: 'string' }, format: { type: 'string' },
       limit: { type: 'integer', description: '1-25, default 10' } } },
     run: ({ brand, ...q }) => call(brand, 'GET', `/lens/ads?${new URLSearchParams(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')))}`) },
   // the radar widened (3 Dec 2026): Vetto suggests from its own data, the person says yes, a scan runs only after a yes

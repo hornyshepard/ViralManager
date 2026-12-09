@@ -54,7 +54,7 @@ function looksDemo(req, name) {
     <div class="ds-looks">
       <figure class="look-demo" id="look-preview" data-look-preview aria-label="Preview">
         <div class="look-frame">
-          <p class="ld-hook">${lookText(hook, 'when the group chat can\'t pick dinner')}</p>
+          <p class="ld-hook">${lookText(hook, 'when the group chat can\'t pick a plan')}</p>
           <p class="ld-beat">${lookText(piece, 'so the app picks for all five of us')}</p>
           <p class="ld-end">${lookText(piece, `${name} · link in bio`)}</p>
         </div>
@@ -170,7 +170,7 @@ vetto.get('/design', requireUser, (req, res) => {
     <section class="card ds">
       <div class="card-head"><h2>Forms</h2></div>
       <div class="grid-form">
-        <label>Core message <input placeholder="The hardest part of food is choosing."></label>
+        <label>Core message <input placeholder="The hardest part is choosing."></label>
         <label class="float"><input placeholder=" "><span>Floating label · spell-ui</span></label>
         <label>Rung <select><option>0 Idea</option><option>1 Concept</option></select></label>
         <div class="stack">

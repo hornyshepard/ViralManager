@@ -7,7 +7,7 @@ the same names, and the code lives here. Each agent changes only its own file, s
 |---|---|---|
 | `../claude/client.js` | vetto-ops | The API client: `ask`, the stream, retries, effort, the generation log (`lib/trace.js`). |
 | `shared.js` | shared (announce first) | The system prompt, the text helpers, the knowledge-base block, team choices, the branding levels, the video lengths, the sign-up vouchers, the ad formats. |
-| `brand.js` | vetto-brand | How the brand enters every prompt (`RULEBOOK(ctx)`, `PLAYBOOK`, `ANCHOR_SPEC(ctx)`, `ANCHOR_RULE(ctx)`, `anchorRule`; the first three read the brand context), the swap test, "Make it more FeedMe", account profiles and comparisons, the brand brain's suggestions. |
+| `brand.js` | vetto-brand | How the brand enters every prompt (`RULEBOOK(ctx)`, `PLAYBOOK`, `ANCHOR_SPEC(ctx)`, `ANCHOR_RULE(ctx)`, `anchorRule`; the first three read the brand context), the swap test, "Make it more <brand>", account profiles and comparisons, the brand brain's suggestions. |
 | `radar-adapt.js` | vetto-flow | The Radar analysis, the four parts, the adaptation chat and its plans. |
 | `production.js` | vetto-production | The shot list, the words over the team's footage and photos, the variants, the headlines of a static. |
 | `ads.js` | vetto-ads | The paid ad suggestions, their checks, the winning ads from the library. |

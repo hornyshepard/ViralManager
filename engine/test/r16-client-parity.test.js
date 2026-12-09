@@ -69,6 +69,8 @@ function allowed(out) {
   // page, the one place to type it, instead of a field of their own (test/goal-page.test.js, test/goal-metrics.test.js)
   if (out.file === 'signal') { delete out['block tonight render']; delete out['block byday render']; }
   if (out.sections) out.sections = out.sections.replace('P, C and A on each account', 'TOF, MOF and BOF on each account');
+  // 9 Dec 2026 (the FeedMe audit, group C): Lens's quick reason for a no is "off topic", not "not food"
+  for (const k of Object.keys(out)) if (typeof out[k] === 'string') out[k] = out[k].replace(/not food/g, 'off topic');
   return out;
 }
 

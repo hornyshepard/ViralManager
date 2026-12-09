@@ -114,15 +114,15 @@ export const STEP_SPECS = (ctx = brandCtx()) => ({
     task: `Find the human truth behind the winner: why people shared, saved or commented, in their own words. An insight is a lived truth with the tension inside it, not a fact about the product and not a demographic. The Radar's feelings below are what the team keeps saving; use one only where it fits the proof.`,
     spec: `truth (one sentence, in the audience's own voice), tension (what pulls against what), evidence (where the proof or the comments show it), avoid (the obvious cliché this is not)`,
     clean: r => ({ truth: line(r.truth, 300), tension: line(r.tension), evidence: line(r.evidence, 400), avoid: line(r.avoid) }),
-    demo: () => ({ truth: '[demo] "We all want to eat together, nobody wants to choose."', tension: '[demo] Wanting company against hating the decision.',
-      evidence: '[demo] The comments tag friends.', avoid: '[demo] "Hungry? Order now."' }),
+    demo: () => ({ truth: '[demo] "We all want to do it together, nobody wants to choose."', tension: '[demo] Wanting company against hating the decision.',
+      evidence: '[demo] The comments tag friends.', avoid: '[demo] "Need it? Buy now."' }),
   },
   strategy: {
     task: `The strategy: who it is for, one single benefit and the effect we want. One benefit only: if you see two, keep the one the proof supports. The reason to believe comes only from the confirmed offer facts or from what the app visibly does.`,
     spec: `audience (specific people in a specific moment), benefit (one), effect (what they think, feel and do after it), reason (the reason to believe), tone (a few words, from the brand brain)`,
     clean: r => ({ audience: line(r.audience, 300), benefit: line(r.benefit, 200), effect: line(r.effect), reason: line(r.reason), tone: line(r.tone, 160) }),
-    demo: () => ({ audience: '[demo] Friends in a shared flat, at 8 pm, with nothing decided.', benefit: '[demo] Dinner decided in one swipe.',
-      effect: '[demo] They send it to the group chat, then open the app together.', reason: '[demo] Group ordering: everyone swipes, one order.', tone: '[demo] dry, lowercase' }),
+    demo: () => { const w = demoWords(ctx); return ({ audience: '[demo] Friends in a shared flat, at 8 pm, with nothing decided.', benefit: '[demo] Decided in one step.',
+      effect: `[demo] They send it to the group chat, then try ${w.name} together.`, reason: `[demo] What ${w.name} visibly does.`, tone: '[demo] dry, lowercase' }); },
   },
   brief: {
     task: `Write the one-page creative brief from the steps above, in short sentences, with one single message. This page is what the team approves at Gate 1 and what every channel follows.`,
@@ -148,9 +148,9 @@ export const STEP_SPECS = (ctx = brandCtx()) => ({
       })) };
     },
     demo: (room, { slots = [], people = [] } = {}) => ({ slots: Object.fromEntries(slots.map((s, i) => [s.key, {
-      role: DEMO_ROLES[s.key] || '[demo] TOFU', message: `[demo] ${s.label}: the group swipes, dinner is decided.`, format: `[demo] ${s.label} format`,
+      role: DEMO_ROLES[s.key] || '[demo] TOFU', message: `[demo] ${s.label}: the group stops debating, it is decided.`, format: `[demo] ${s.label} format`,
       kpi: s.key === 'merch' ? '[demo] drop reservations' : '[demo] downloads', cost_eur: s.key === 'ads' ? 100 : s.key === 'merch' ? 50 : 0,
-      owner: people[i % Math.max(1, people.length)] || '', ...(s.key === 'merch' ? { product: 'T-shirt', line: '[demo] dinner, decided.' } : {}) }])) }),
+      owner: people[i % Math.max(1, people.length)] || '', ...(s.key === 'merch' ? { product: 'T-shirt', line: '[demo] decided, together.' } : {}) }])) }),
   },
   measurement: {
     task: `Measurement and calendar. A KPI and a target per slot, and how each is tracked: ${measurementText(ctx)}. Then the timeline from the start to the debrief, the budget split across the slots, and the debrief day. Its results become the proof of the next campaign.`,
@@ -240,7 +240,7 @@ export async function critiqueIdeas({ room, ideas = [], kbNotes = [], note = '',
   if (modes.claude === 'demo') {
     return clean({ scores: ideas.map((x, i) => ({ n: i + 1, strategy: 5 - (i % 3), stands_out: 3 + (i % 3), brand: 4 - (i % 2), group_chat: i % 3 !== 2, feasible: 5 - (i % 4), note: '[demo] score' })),
       routes: Array.from({ length: Math.min(ROUTES, n) }, (_, i) => ({ from: [i + 1, i + 4].filter(k => k <= n), title: `[demo] Route ${'ABC'[i]}`,
-        idea: `[demo] Route ${'ABC'[i]} grows ${room.proofLine || 'the post'} into a campaign.`, line: ['[demo] dinner, decided.', '[demo] the group swipes.', '[demo] nobody picks. the swipe does.'][i],
+        idea: `[demo] Route ${'ABC'[i]} grows ${room.proofLine || 'the post'} into a campaign.`, line: ['[demo] decided, together.', '[demo] the group stops debating.', '[demo] nobody picks. it is picked.'][i],
         extends: '[demo] the same tension, bigger', why: '[demo] it keeps what worked', risk: '[demo] it may feel like an ad' })),
       kb_refs: kbNotes.slice(0, 1).map(k => k.id), risk: '' });
   }
