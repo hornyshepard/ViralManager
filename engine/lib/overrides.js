@@ -1,4 +1,4 @@
-// The team decides and always has a veto (Dumitru, 5 Oct 2026): the machine warns, it never forbids. When the team goes
+// The team decides and always has a veto (the team, 5 Oct 2026): the machine warns, it never forbids. When the team goes
 // ahead past a warning ("Draw anyway" on a static, a TikTok draft sent without the AI label tick), the engine records
 // who did it, when and what the warning said. The history stays visible, and "learn from decisions" can read it later.
 // Kinds: 'static_draw' (ref_id: the static's production), 'ai_label' (a production), 'variant_ai_label' (a sprint variant).
@@ -31,5 +31,5 @@ export const recent = (limit = 50) => all(`SELECT o.*, u.name FROM overrides o L
 export const last = (kind, refId) => one(`SELECT o.*, u.name FROM overrides o LEFT JOIN users u ON u.id = o.user_id
   WHERE o.brand_id = ? AND o.kind = ? AND o.ref_id = ? ORDER BY o.id DESC LIMIT 1`, B(), kind, Number(refId));
 
-// "Alina, 5 Oct, 14:02", for the pages.
+// "Sam, 5 Oct, 14:02", for the pages.
 export const byLine = o => (o ? `${o.name || 'someone'}, ${localTime(o.created_at)}` : '');

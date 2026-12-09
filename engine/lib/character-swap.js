@@ -24,7 +24,7 @@
 //    the pictures the full one; every person becomes him unless Claude says only one does.
 //    A provider that refuses (Seedance refuses any video with a real person) gets a plain message and the right route.
 //    The filters are never worked around: no masking, no blurring, no `disable_safety_checker`.
-// 4. The money goes through the guards of every paid build: Dumitru with his own password approves, the production cap
+// 4. The money goes through the guards of every paid build: the approver approves with their own password, the production cap
 //    ($30 a month, ENGINE_PRODUCE_MONTHLY_USD; a cap of its own for the characters is not decided yet) counts every call
 //    (lib/spend.js), and no Cloudflare key means no button. Nothing paid is paid twice: the anchor and each Seedance part
 //    that came back are kept for the next try.
@@ -1203,7 +1203,7 @@ export function backgroundOffer(s) {
   if (!bg.check.fixed) return { offered: false, reason: `Not offered for this video: ${bg.check.reason}. The original street can only be kept when the phone stands still for the whole clip.` };
   return { offered: true, estimate: backgroundEstimate(s), ready: backgroundReadiness() };
 }
-// "Keep the real background · $X": Dumitru's yes, then the cut-outs (paid) and the composite (free).
+// "Keep the real background · $X": the approver's yes, then the cut-outs (paid) and the composite (free).
 export function makeBackground(id, userId) {
   const s = get(id);
   if (!s) throw new Error('This does not exist.');

@@ -1,4 +1,4 @@
-/* Studio · Batches, the board (9 Nov 2026): Dumitru's redesign of Batches (the prototype he reviewed on 6-9 Nov).
+/* Studio · Batches, the board (9 Nov 2026): the team's redesign of Batches (the prototype reviewed on 6-9 Nov).
    Every video is a card on Idea · Scripted · Made · Posted, or on a day of the week; a batch is a chip in the strip above;
    a card opens a sheet that shows only what its stage needs. It lives in a shadow root (public/r16/batches-board.js), so
    the app's own buttons and fields do not reach it; theme.css's tokens do. Tokens only: paper, white cards (16 px), pills,

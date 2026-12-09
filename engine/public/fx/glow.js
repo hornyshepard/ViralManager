@@ -1,5 +1,5 @@
-/* The places' preview, alive (vetto-design, 15 Oct 2026; Dumitru: a live shader in the style of Vetto's art).
-   The glow of the pitch deck (pitch/index.html, 5 Oct 2026), the one Dumitru praised: the seven brand colours as soft
+/* The places' preview, alive (vetto-design, 15 Oct 2026; the team: a live shader in the style of Vetto's art).
+   The glow of the pitch deck (pitch/index.html, 5 Oct 2026), the one the team praised: the seven brand colours as soft
    spots that drift slowly; each colour weighted by the cube of its weight, so where spots overlap they stay saturated
    and never turn grey; a fine film grain. One WebGL canvas for the whole menu, moved into the open panel's slot
    ([data-glow]); the slot's own CSS (the brand art, or a still gradient) stays under it and is what shows without it.

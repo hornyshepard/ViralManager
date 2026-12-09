@@ -2,7 +2,7 @@
 // Two ways in, both from what the system knows about the brand: the rulebook (Brand brain), the ADC knowledge base,
 // the slip-box and what our own tests say (Learnings).
 // - generate: one of a Radar save's brand adaptations becomes a shot list (claude.writeScript with the save's format,
-//   the adaptation and the mascot on or off), then, after Dumitru approves the estimate, a video: Hypit with the
+//   the adaptation and the mascot on or off), then, after the approver approves the estimate, a video: Hypit with the
 //   Cloudflare Provider (production/hypit). The monthly cap blocks the click once this month's spend would pass it.
 // - upload: someone's own video or photo gets the words written for it (claude.writeOverlay) and the brand's design
 //   typeset over it, rendered locally with no charge. A photo also gives a 9:16 static.
@@ -312,7 +312,7 @@ export function develop(itemId, n, { mascot, duration, userId = null, auto = fal
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : defaultDuration(found.adaptation);
-  // The mascot only when a person ticks it (Dumitru's rule, 5 Oct 2026): never from Claude's "the mascot fits", never in an automatic shot list.
+  // The mascot only when a person ticks it (the team's rule, 5 Oct 2026): never from Claude's "the mascot fits", never in an automatic shot list.
   const m = mascot === true;
   const level = claude.brandingOf(branding);
   const clip = endClipChoice(endClip, level) ? 1 : 0;
@@ -1238,7 +1238,7 @@ export function setVoice(id, voiceId) {
 // - caption, offer, pain, tov: new words over the parent's own footage (an upload's file, or a generated video's
 //   "Footage without text"), rendered on this laptop at no charge, then checked and given the parent's song.
 // - style: a new look needs new footage. Each variant becomes a generated draft with its shot list and estimate, and
-//   waits for Dumitru's paid approval like any generated video. Nothing is paid here.
+//   waits for the approver's paid approval like any generated video. Nothing is paid here.
 // A variant keeps its parent's Radar save and adaptation, so it belongs to the same content unit. It has its own link to
 // the footage and the song file, so deleting the parent or a variant never takes the other's files.
 addColumn('productions', 'parent_id', 'INTEGER');
@@ -1302,7 +1302,7 @@ export function wordsOf(p) {
   return { title: w?.title || p?.title || '', beats: w?.beats || [], cta: w?.cta || '', caption: w?.caption || '' };
 }
 const hookOf = v => v.beats?.[0]?.text || v.cta || v.title;
-// The value in an offer variant's note ("€10 sign-up voucher"): the first number, whatever the brand's money looks like.
+// The value in an offer variant's note ("$10 sign-up voucher"): the first number, whatever the brand's money looks like.
 const voucherOf = p => Number(/\d+(?:[.,]\d+)?/.exec(p?.variant_note || '')?.[0].replace(',', '.')) || null;
 // A shot list is 8, 10 or 15 s long: the one closest to the parent's length.
 const nearestDuration = d => claude.SCRIPT_DURATIONS.reduce((a, b) => (Math.abs(b - d) < Math.abs(a - d) ? b : a));
@@ -1325,7 +1325,7 @@ function songOf(parent) {
 }
 
 // The rows come first, so the pages show them while Claude writes. Returns their ids; runVariants does the work.
-// An offer variant gets its voucher here, spread over the batch: €5, €10, €15, then again.
+// An offer variant gets its voucher here, spread over the batch: 5, 10, 15, then again.
 export async function createVariants(parentId, { axis, count = 3, userId = null } = {}) {
   const parent = get(parentId);
   if (!parent) throw new Error('This production does not exist.');
@@ -1545,7 +1545,7 @@ export function retryVariant(id, userId = null) {
 }
 
 // A style variant's shot list: the parent's idea and its variant's words, in the new style. Like any shot list it only
-// shows its estimate; Dumitru approves the spend before Hypit generates anything.
+// shows its estimate; the approver approves the spend before Hypit generates anything.
 async function writeStyleScript(p) {
   try {
     const parent = p.parent_id ? get(p.parent_id) : null;

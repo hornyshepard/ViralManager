@@ -35,8 +35,8 @@ function cleanAnalysis(r) {
   };
 }
 
-// It writes no FeedMe versions: the team adapts a save part by part, after giving a direction for each (lib/parts.js,
-// Dumitru, 6 Oct 2026). So the analysis reads the four parts too, except for an account study, read for its format only.
+// It writes no brand versions: the team adapts a save part by part, after giving a direction for each (lib/parts.js,
+// the team, 6 Oct 2026). So the analysis reads the four parts too, except for an account study, read for its format only.
 export async function analyzeRadarItem(item, brand, pack = null, images = [], ctx = brandCtx()) {
   const hasPack = pack && !pack.failed;
   const study = item.signal === 'study';
@@ -321,10 +321,10 @@ const adaptInputs = ({ pack, count }) => {
 // conversation, oldest first, each { role: 'user' | 'assistant', name, text, plan }; the last one is answered.
 const cleanNeeds = v => arr(v, 10).filter(x => x && typeof x === 'object')
   .map(x => ({ kind: playbook.pick(x.kind, ADAPT.needs) || 'confirm', item: str(x.item, 300).trim() })).filter(x => x.item);
-// The adaptation chat is the team's editor (Dumitru, 5 Oct 2026: "make our work easier"). It does what the team writes,
+// The adaptation chat is the team's editor (the team, 5 Oct 2026: "make our work easier"). It does what the team writes,
 // literally, the last message first, and names a legal or platform risk in one sentence (PR #32). The brand notes are
 // there for what the team leaves to it; the playbook and the analysis's "keep" and "avoid" are not in this prompt, so
-// they cannot outweigh the request. BLOB still appears only when the team asks for it (Dumitru's own rule).
+// they cannot outweigh the request. The mascot still appears only when the team asks for it (the team's own rule).
 // `material` is the team's files ({ ref, kind, name, meta }, lib/material.js forClaude), described in `materialLines`;
 // `grid` is { t } when the last image is a frame of the original with a 10% grid, for exact boxes.
 const mascotName = ctx => ctx.identity.mascot?.name || '';
@@ -453,7 +453,7 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
 }
 
 // ---------------------------------------------------------------- remixes (lib/remix.js)
-// Three remixes of a saved trend, one per axis (Marino, head creative, and Dumitru, 8 Oct 2026: "remix, not copy").
+// Three remixes of a saved trend, one per axis (the head creative and the team, 8 Oct 2026: "remix, not copy").
 // The trend's structure (its format, sound, layout and pace) stays, so viewers still read it as the trend; what makes it
 // ours is the brand's own story, one odd combination, or the audience's world. Short on purpose: the remix the team
 // picks becomes a plan in the chat (adaptChat), so three whole plans are never paid for.

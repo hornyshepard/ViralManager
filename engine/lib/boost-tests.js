@@ -17,7 +17,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS boost_test_reads (
   id INTEGER PRIMARY KEY, test_id INTEGER NOT NULL REFERENCES boost_tests(id), label TEXT NOT NULL, impressions INTEGER NOT NULL,
   views_6s INTEGER NOT NULL, verdict TEXT NOT NULL, read_by INTEGER, read_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
 
-// The starting numbers: TikTok Ads, 2-10 Oct 2026 (.claude/board/TIKTOK-ADS-INVENTAR-2026-11-01.md): about 0.45 EUR per
+// The starting numbers: brand 1's TikTok Ads, 2-10 Oct 2026 (.claude/board/TIKTOK-ADS-INVENTAR-2026-11-01.md): about 0.45 euros per
 // 1,000 impressions, 1.2% 6-second views, 0.003% of impressions became a follow. A boost's price per 1,000 differs: the
 // team types its own; these only fill the form.
 export const DEFAULTS = { baseline: 0.012, lift: 0.5, cpm: 2, daily: 5, posts: 1, followRate: 0.00003 };

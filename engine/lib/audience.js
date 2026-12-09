@@ -1,11 +1,11 @@
-// Audience context: the "creative strategist" Marino asked for (head creative, 8 Oct 2026; Dumitru: "da, începe").
+// Audience context: the "creative strategist" the head creative asked for (8 Oct 2026; the team: "yes, start").
 // A context maker for an audience far from you: who they are, what they watch, hear and scroll, their words and what is
 // cringe to them, food in their life, and the Radar saves that caught them. With it, an idea is built for someone.
 //
 // One sheet per audience, as a Brand brain entry named "Audience context: <who>":
 // - a person of the Audience entry: "Audience context: Jane", "… Nico", "… Andrew";
-// - an account's public: "Audience context: Hongry Royalty account" (FMPT2, Fred Mey (PS2), Frank May (Real), Hongry
-//   Royalty). It matches the account by its campaign code (ct: fmpt2, fred, frank, hongry), its name or its @handle, so
+// - an account's public: "Audience context: Night Shift account" (any account on Posting → Accounts).
+//   It matches the account by its campaign code (ct, e.g. nightshift), its name or its @handle, so
 //   a new name does not lose it.
 // Its text is one line per field ("Who: …", "Watch: …"; FIELDS); Yes is a line that lands with them, No one that is
 // cringe to them. A sheet is a guess to test, like any entry: it arrives as a suggestion and is an experiment once used.
@@ -28,7 +28,7 @@ export const FIELDS = [
 const LABEL = new Map(FIELDS.map(([k, l]) => [l.toLowerCase(), k]));
 const FIELD_LINE = /^([A-Za-z]+):\s*(.*)$/;
 
-// "Meme account" → "meme"; "FeedMe" → "feedme"; "@meme.feed" → "memefeed".
+// "Meme account" → "meme"; "Night Shift" → "nightshift"; "@meme.feed" → "memefeed".
 export const keyOf = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 // A sheet's who, from its section: { kind: 'account' | 'person', name, key }, or null for another entry.
 export function whoOf(section) {

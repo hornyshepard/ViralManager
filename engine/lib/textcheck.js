@@ -1,6 +1,6 @@
 // The on-screen text check (Phase 0, step 0.1, 7 Oct 2026), on every surface a viewer reads: a hook, the beats, the
 // words over the original, carousel slides, a static's words. Nothing is rewritten by itself, and nothing blocks.
-// For content there are no rules, only precedents (Dumitru, 7 Oct 2026): the team tests and tries, a precedent can be
+// For content there are no rules, only precedents (the team, 7 Oct 2026): the team tests and tries, a precedent can be
 // followed, adapted or broken, and breaking one is an experiment, not a mistake. So the check gives two kinds of answer:
 // - warnings, for real mistakes only (a typo, broken grammar, a word missing or doubled, a feature name that breaks the
 //   sentence, a capital in the middle of a sentence), each with a suggested fix;
@@ -9,7 +9,7 @@
 // Two passes for the warnings: local checks, instant and free; then one cheap proofread by Claude (Haiku, a short answer)
 // when Claude is live, remembered by the exact words so the same text is never paid for twice. In demo mode (tests,
 // previews) only the local checks run. Caught on real pieces: "let surprise me choose" (static #14) and "you finding
-// about the FeedMe App" (the words over the picture of #21 and #23).
+// about the <brand> App" (the words over the picture of #21 and #23).
 import crypto from 'node:crypto';
 import { db, one, all, run, json, strengthOf, pieceRows } from './db.js';
 import { B } from './brand-context.js';

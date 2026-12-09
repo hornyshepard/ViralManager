@@ -1,5 +1,5 @@
 // Why a post did not travel (Signal → Diagnosis, 4 Nov 2026), before anyone blames the hook. The ad-creative skill's
-// iterate mode reads a weak post as a weak hook; on 30-31 Oct the same captions went out on FMPT2 and Hongry Royalty
+// iterate mode reads a weak post as a weak hook; on 30-31 Oct the same captions went out on two of brand 1's accounts
 // minutes apart, and in every pair one copy got hundreds of views and the other single digits. Its funnel has no row
 // for "the platform did not show it", so this page adds it, from the posts the engine already holds:
 //   groups() → the same caption on two accounts or more within WINDOW_MIN minutes, each copy with its views as last read

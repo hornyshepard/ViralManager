@@ -23,7 +23,7 @@
   };
   const HERE = ORDER.includes(ROOT.dataset.space) ? ROOT.dataset.space : 'hub';
   // an adjacent page of the space (dash.html?space=studio&page=calendar): pages/<space>-<page>.js, R16.page(); under the
-  // space's top bar, with no dashboard head (the head is the base page's only, Dumitru 2 Nov)
+  // space's top bar, with no dashboard head (the head is the base page's only, the team 2 Nov)
   const PAGE = null;   // the adjacent pages stay the engine's own pages for now (R16.pageHref maps them)
   const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -352,7 +352,7 @@
         : `<header class="r16-top glass"><nav class="r16-tabs" aria-label="${sp.name} tabs">${def.tabs.map(([l]) => `<a href="${tabHref(l)}" data-tab="${esc(l)}" class="${l === tab[0] ? 'on' : ''}">${esc(l)}</a>`).join('')}</nav>
         <span class="r16-acts">${arranging ? editActs() : ''}<button class="r16-tb ${arranging ? 'on' : ''}" id="r16-arrange" data-customize>${svg(arranging ? 'keep' : 'arrange')}${arranging ? 'Done' : 'Customize'}</button></span></header>`}
       ${def.page ? `<section class="r16-phead"><nav class="r16-crumbs" aria-label="Where you are"><a href="${spaceHref(HERE)}">${sp.name}</a>${def.pageTab && def.pageTab !== 'Overview' ? `<span>›</span><a href="${spaceHref(HERE)}&tab=${encodeURIComponent(def.pageTab)}">${esc(def.pageTab)}</a>` : ''}<span>›</span><b>${esc(def.title)}</b></nav><h1>${esc(def.title)}</h1>${def.line ? `<p>${esc(def.line)}</p>` : ''}</section>`
-        : tab[1] ? '' /* a tab page opens straight on its blocks; the head and the figures belong to the space's base page only (Dumitru, 2 Nov) */
+        : tab[1] ? '' /* a tab page opens straight on its blocks; the head and the figures belong to the space's base page only (the team, 2 Nov) */
         : `<section class="head"><div class="ht-l"><span class="mlabel">vetto · ${sp.name}</span><h1 id="r16-title">${sp.name}</h1></div><div class="line"><b>${esc(def.line || sp.line)}</b>${fact ? `<br>${esc(fact)}` : ''}</div></section>
       ${figs.length ? `<div class="r16-figs">${figs.map(([l, v, s]) => `<div class="r16-fig glass"><small>${esc(l)}</small>${count(v)}${s ? `<em>${esc(s)}</em>` : ''}</div>`).join('')}</div>` : ''}`}
       ${arranging ? '<p class="r16-hint">Drag a block onto another to move it, or onto a section title to send it there. Drag the corner to resize, two to twelve columns.</p>' : ''}
@@ -464,7 +464,7 @@
   const snap = () => JSON.parse(JSON.stringify(L));
   const changed = (text, before) => { saveL(); rerender(); toast(text, [{ label: 'Undo', run: () => { L = before; saveL(); rerender(); } }]); };
   function bind() {
-    // a tab is an address (/<space>?tab=<Tab>, Dumitru 2 Nov); in the page it switches at once and the address follows
+    // a tab is an address (/<space>?tab=<Tab>, the team 2 Nov); in the page it switches at once and the address follows
     $$('#r16 [data-tab]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); L.tab = b.dataset.tab; saveL(); history.replaceState(null, '', tabHref(L.tab)); render(); scrollTo(0, 0); }));
     const cb = customizeButton(); if (cb) cb.onclick = (e) => { e.preventDefault(); arranging = !arranging; rerender(); };
     if ($('#r16-reset')) $('#r16-reset').onclick = () => { const old = store(LKEY, null); keep(LKEY, null); layout(); saveL(); rerender();
@@ -537,7 +537,7 @@
   // bar; until that lands, the dashboard draws its own in its head bar, so the page works alone. ----------
   const FRAME = (() => { const b = document.querySelector('[data-customize], #r16-arrange'); return !!(b && !ROOT.contains(b)); })();
   function customizeButton() { return [...document.querySelectorAll('[data-customize], #r16-arrange')].find((b) => FRAME ? !ROOT.contains(b) : ROOT.contains(b)) || null; }
-  // Add, Reset and Done: only while customizing (Dumitru, 2 Nov)
+  // Add, Reset and Done: only while customizing (the team, 2 Nov)
   function editActs() {
     return `<button class="r16-tb" id="r16-addb" aria-haspopup="dialog" aria-expanded="false">${svg('plus')}Add</button><button class="r16-tb icon" id="r16-reset" title="Reset this page" aria-label="Reset this page">${svg('reset')}</button>${FRAME ? `<button class="r16-tb on" id="r16-done">${svg('keep')}Done</button>` : ''}`;
   }

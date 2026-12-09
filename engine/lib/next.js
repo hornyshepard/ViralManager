@@ -211,7 +211,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
     list.push({ kind: 'footage', label: `Edit the footage: ${plural(n, 'clip')} from ${sender}`, href: `/footage#send-${sends[0].batch}`, at: at(sends[0].at),
       why: note ? `“${short(note)}”` : 'Make a piece from each, download them, or set them aside.' });
   }
-  // An account with no plan card yet (lib/account-plans.js): Alina writes one per account; its pieces start from it.
+  // An account with no plan card yet (lib/account-plans.js): the team writes one per account; its pieces start from it.
   const social = await import('./social-accounts.js');
   const cards = await import('./account-plans.js');
   const unplanned = social.list().filter(a => !cards.written(cards.get(a.id)));
@@ -260,7 +260,7 @@ export const NUMBERS_PAGE = '/to-post/tonight';
 // Each step: { branch, label, why, href, button, tool: { name, args }, by, link } — label is the step in a few words, why one
 // plain sentence, href the platform page (link: the full address, in the brand), tool the MCP tool that does it.
 export const NEXT_ORDER = ['kit', 'goal', 'numbers', 'decision', 'stage', 'piece', 'read'];
-// VETTO.md section 7 (Dumitru's decision after the audit of 8 Dec 2026): the next step is what moves the main goal's
+// VETTO.md section 7 (the team's decision after the audit of 8 Dec 2026): the next step is what moves the main goal's
 // number most before its deadline, read from the way of working the brand picked (lib/intake.js WAYS). What is missing
 // still comes first (kit, goal, numbers due); after that the way leads, not the fixed order above:
 //   - the decisions that hold pieces back from a post (a piece generated, pictures, drafts) come first: only posts move

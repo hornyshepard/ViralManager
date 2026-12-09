@@ -75,7 +75,7 @@ gates.post('/gates/1/undo', requireUser, requireApprover, (req, res) => {
   back(res, '/gates', 'Undone. The concept is back in the queue.');
 });
 
-// ---------------------------------------------------------------- Gate 2: culture (Alina + panel)
+// ---------------------------------------------------------------- Gate 2: culture (the team + panel)
 function closeExpired() {
   for (const r of all(`SELECT * FROM panel_rounds WHERE brand_id = ? AND status = 'open' AND closes_at <= datetime('now')`, B())) closeRound(r.id);
 }

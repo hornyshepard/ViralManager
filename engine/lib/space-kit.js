@@ -1,7 +1,7 @@
 // The space kit (rebrand stage 4, 2 Nov 2026; .claude/board/PLAN-REBRAND.md and PLAN-ALIVE.md). The parts a space's
 // page is made of, in that space's own colours (the --space-* ramps of theme.css, picked up as --k-0 … --k-4 from the
 // nearest data-kit, or the page's data-space). data-kit, not data-space: a link with data-space plays the space switch. No page uses them yet; /design shows each one in all six spaces. The server always draws the
-// still version; public/fx/kit.js adds the motion Dumitru picked on top (data-alive), never with reduced motion:
+// still version; public/fx/kit.js adds the motion the team picked on top (data-alive), never with reduced motion:
 //   title     the space's title, drawn by a line of its base colour, then inked (version J)
 //   fluid     the hero's ground, the space's slow fluid (Fluid Glass Gradient), white words over it
 //   chromatic the big number and the one main action, in the moving Chromatic material of the space

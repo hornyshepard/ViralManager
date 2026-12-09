@@ -1,7 +1,7 @@
 // Hypit Sources written by the engine (production/hypit).
 // The words are drawn in a text look (lib/text-looks.js): TikTok Classic is the default and starting point (TikTok Sans,
 // white, black outline), the brand look (Lilita One, the pink accent, the cream end card) the default for a piece marked
-// "Branded" (Dumitru, 7 Oct 2026); any piece, and any beat or text in it, can take any look of the font kit (TikTok's and
+// "Branded" (the team, 7 Oct 2026); any piece, and any beat or text in it, can take any look of the font kit (TikTok's and
 // Instagram's styles, the GRWM presets), with one of TikTok's backgrounds. Emoji are drawn in Noto Color Emoji. Two shapes,
 // both with the end card last:
 // - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini

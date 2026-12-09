@@ -11,7 +11,7 @@ export const currencyName = (m) => new Intl.NumberFormat('en', { style: 'currenc
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Global, case-insensitive: the symbol or ISO code before or after a number ("€ 5", "5€", "EUR 5", "10 $").
+// Global, case-insensitive: the symbol or ISO code before or after a number ("$ 5", "5$", "USD 5", "10 £").
 export function moneyPattern(m) {
   const cur = `(?:${esc(currencySymbol(m))}|${esc(m.currency)})`;
   const num = '\\d+(?:[.,]\\d+)?';

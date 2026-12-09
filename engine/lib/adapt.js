@@ -1,9 +1,9 @@
 // Adapting a Radar save (system/CONTENT-BRAIN.md, section 5): part by part, in the adaptation chat. Nothing is adapted
-// before a person says how (Dumitru, 6 Oct 2026).
+// before a person says how (the team, 6 Oct 2026).
 // - The four parts (lib/parts.js): the analysis reads the original's style, layout, copy and strategy; a save analysed
 //   before that gets them with "Read the 4 parts" (readParts). The team gives a direction for every part and says what
 //   to make; sayParts turns that into one chat message, and Claude answers it with a plan (claude.adaptChat).
-// - The chat: Dumitru or Alina may also say what, how and from which material in their own words. A plan becomes an
+// - The chat: the team may also say what, how and from which material in their own words. A plan becomes an
 //   adaptation with one click. A message can carry photos, videos and sound files (lib/material.js): the plan places
 //   them on top of the footage, in `media`.
 // Plans saved from the chat are appended to the save's analysis.adaptations, marked `deep`, so the shot list and the

@@ -47,7 +47,7 @@
 .bb-more .c, .bb-more[open] .o { display: none; }
 .bb-more[open] .c { display: inline; }
 
-/* the strength: a pill; for Dumitru a menu that saves on change */
+/* the strength: a pill; for the approver a menu that saves on change */
 .bb-strength { display: inline-flex; align-items: center; gap: var(--s1); margin: 0; }
 .bb-strength select { width: auto; field-sizing: content; min-height: 32px; padding: 4px 12px; border-radius: var(--r-pill); font-size: var(--fs-sm);
   border-color: transparent; background-color: var(--surface-2); box-shadow: var(--ring-inset); cursor: pointer; }

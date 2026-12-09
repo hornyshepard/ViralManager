@@ -1,4 +1,4 @@
-// Own passwords and the machine check: Account → Password for everyone, Users and This machine for Dumitru.
+// Own passwords and the machine check: Account → Password for everyone, Users and This machine for an admin.
 // Managing people needs a session opened with the admin's own password, like approving a spend.
 import { Router } from 'express';
 import { one, all } from '../lib/db.js';
@@ -51,7 +51,7 @@ admin.post('/account', requireUser, async (req, res) => {
   back(res, next || '/account', 'Your password is saved. Other devices are logged out.');
 });
 
-// ---------------------------------------------------------------- people (Dumitru)
+// ---------------------------------------------------------------- people (admin)
 admin.get('/admin/users', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
   const users = all('SELECT id, name, role, password_hash IS NOT NULL AS own, password_set_at FROM users ORDER BY id');
   const without = users.filter(u => !u.own).length;

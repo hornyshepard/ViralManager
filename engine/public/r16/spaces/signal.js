@@ -287,7 +287,7 @@
   R16.space('signal', {
     line: 'Stop counting posts. Start counting ideas.',
     fact: () => (measured ? `${num(measured)} of ${num(posted)} posted pieces are measured.` : HAS ? `0 of ${num(posted)} posted pieces are measured, so the ${num(goal)} goal cannot be read.` : `0 of ${num(posted)} posted pieces are measured. ${BN} has no goal yet.`),
-    // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (Dumitru dropped sprints, 2 Nov)
+    // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (the team dropped sprints, 2 Nov)
     // Posted = what went out; Numbers = tonight's numbers in one go plus what is measured; Downloads = one number a day
     // with no goal the goal block stands next to the hero, and in place of the gauge on Downloads; a goal that is not
     // downloads has a Goal tab of its own, and Downloads keeps only the days

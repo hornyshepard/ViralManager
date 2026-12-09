@@ -246,7 +246,7 @@ adFormats.post('/productions/:id/static', requireUser, uploadPictures.any(), asy
   }
 });
 
-// "Generate the picture" or "Change this picture" for one slot (lib/pictures.js): paid, so only Dumitru, with his own
+// "Generate the picture" or "Change this picture" for one slot (lib/pictures.js): paid, so only the approver, with their own
 // password, and with the box ticked. The form is saved first, so typed words are kept and the prompt reads them.
 adFormats.post('/productions/:id/static/generate', requireUser, requireApprover, requireOwnLogin, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);

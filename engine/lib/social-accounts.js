@@ -1,5 +1,5 @@
-// The accounts the pieces are posted on (Dumitru and Alina, 8 Oct 2026: the test with 4 TikTok accounts, since 27 Oct
-// FMPT2, Fred Mey (PS2), Frank May (Real), Hongry Royalty). An account is a name, a platform and an @handle. It can
+// The accounts the pieces are posted on (the team, 8 Oct 2026: brand 1's test with 4 TikTok accounts, named since 27 Oct
+// on Posting → Accounts). An account is a name, a platform and an @handle. It can
 // exist with no API connection: then its posts are marked by hand on /to-post and their numbers are typed
 // (lib/posted.js). A TikTok account connected through the API (lib/tiktok.js, lib/tiktok-accounts.js) is linked by
 // tiktok_account_id: its drafts go there and its posts are pulled every 6 hours.
@@ -11,7 +11,7 @@
 // until it is posted. A post carries the account it is on: posts.account_id (lib/post-records.js), or the piece's for a TikTok video
 // linked through the API.
 // Room for what comes next, empty until then:
-//  - ct: the App Store campaign token of the account's link in bio (fmpt2, fred, frank, hongry), for /go/:code;
+//  - ct: the App Store campaign token of the account's link in bio (one short code per account, e.g. nightshift), for /go/:code;
 //  - daily_target: the posts a day the plan aims for, shown as the pace on /to-post (the plan card sets it, vetto-flow);
 //  - defaults: the account's starting settings (look, branding, length, AI label), as JSON (vetto-flow);
 //  - plan: the account's plan card (for whom, what we test, formats, how often, how we measure), as JSON (vetto-flow);
@@ -27,7 +27,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS social_accounts (
   created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, archived_at TEXT)`);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_handle ON social_accounts (platform, handle) WHERE handle IS NOT NULL');
 addColumn('productions', 'account_id', 'INTEGER');
-// A name not chosen yet (as Dublura, Meme and Alina were, 8-27 Oct): every page marks it the same way, "provisional",
+// A name not chosen yet (as brand 1's first account names were, 8-27 Oct): every page marks it the same way, "provisional",
 // until someone unticks it on the Accounts page.
 addColumn('social_accounts', 'provisional', 'INTEGER');
 // The account each person last picked on Posting (routes/posting.js): the page opens there, "All" is one click away.
@@ -67,9 +67,9 @@ export const forApi = tiktokAccountId => (tiktokAccountId
 export const apiOf = a => (a?.platform === 'tiktok' && a.tiktok_account_id ? tiktok.accountById(a.tiktok_account_id) : null);
 export const isLinked = a => Boolean(apiOf(a));
 
-// "Hongry Royalty" · "Hongry Royalty (@hongryroyalty)".
+// "Night Shift" · "Night Shift (@nightshift)".
 export const label = a => (a ? `${a.name}${a.handle ? ` (@${a.handle})` : ''}` : 'no account');
-// "TikTok · posted by hand", "TikTok · API (FeedMe)", "Instagram".
+// "TikTok · posted by hand", "TikTok · API, Night Shift", "Instagram".
 export function howText(a) {
   if (a.platform !== 'tiktok') return PLATFORMS[a.platform] || a.platform;
   const api = apiOf(a);

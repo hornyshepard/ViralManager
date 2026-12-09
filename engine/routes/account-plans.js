@@ -1,4 +1,4 @@
-// The account plans (lib/account-plans.js): one card per account, written by Alina (8 Oct 2026), with what a new piece
+// The account plans (lib/account-plans.js): one card per account, written by the team (8 Oct 2026), with what a new piece
 // for that account starts from. The accounts are lib/social-accounts.js's (vetto-publish, /to-post/accounts): this page
 // lists them and never adds one. Also the "For the account" choice of the "Make it" forms.
 import { Router } from 'express';
@@ -55,7 +55,7 @@ export function pickedAccount(form) {
   return a;
 }
 
-// "Hongry Royalty · Branding: Light (Hongry Royalty starts at Human, no brand)": a piece's account and what it changed, or ''.
+// "Night Shift · Branding: Light (Night Shift starts at Human, no brand)": a piece's account and what it changed, or ''.
 export function accountLine(p) {
   const a = p?.account_id ? social.get(p.account_id) : null;
   if (!a) return '';
@@ -97,7 +97,7 @@ function card(c, today) {
   </section>`;
 }
 
-// "How it posts": the plan cards, a section of the accounts page in Atlas (Dumitru, 2 Nov 2026, Q5). Their defaults
+// "How it posts": the plan cards, a section of the accounts page in Atlas (the team, 2 Nov 2026, Q5). Their defaults
 // are still read when a piece starts (lib/account-plans.js startsFrom).
 export function howItPosts() {
   const list = social.list();

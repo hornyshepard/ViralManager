@@ -74,7 +74,7 @@ a { color: inherit; text-decoration: none; }
 .r16-b { position: relative; }
 .r16-b.b-card > .b-h { padding-right: 70px; }
 .r16-ctl { position: absolute; z-index: 6; top: 12px; right: 12px; display: flex; gap: 4px; opacity: 0; transform: translateY(-3px); transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
-/* the block controls exist only while customizing (Dumitru, 2 Nov: they distract; one Customize button shows them) */
+/* the block controls exist only while customizing (the team, 2 Nov: they distract; one Customize button shows them) */
 .r16-ctl { display: none; }
 :scope.arranging .r16-ctl { display: flex; opacity: 1; transform: none; }
 .r16-ctl button { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.92); color: var(--mute); box-shadow: 0 1px 2px rgba(28,26,27,.1); }
