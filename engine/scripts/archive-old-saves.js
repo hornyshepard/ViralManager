@@ -1,11 +1,11 @@
-// Archives the old Radar saves that were never adapted (Dumitru, 7 Oct 2026: "the 26 old saves, not adapted, are
+// Archives the old Radar saves that were never adapted (the owner of brand 1, 7 Oct 2026: "the 26 old saves, not adapted, are
 // archived; they can be brought back at any time"). Nothing is deleted: an archived save leaves the saves to adapt, the
 // Radar's list, the content units and Home's numbers, and waits under Radar → Archived, where Restore brings it back.
-// Run from the engine folder, by vetto-ops, after the merge and with Dumitru's yes:
-//   node scripts/archive-old-saves.js --brand feedme --dry-run              lists exactly what would be archived; changes nothing
-//   node scripts/archive-old-saves.js --brand feedme --apply                makes a backup of the database, then archives that list
-//   node scripts/archive-old-saves.js --brand feedme --until 2026-10-01     the last day of the saves counted as old (this is the default)
-//   node scripts/archive-old-saves.js --brand feedme --restore-all --dry-run / --apply    brings every archived save back
+// Run from the engine folder, by vetto-ops, after the merge and with the brand owner's yes:
+//   node scripts/archive-old-saves.js --brand <slug> --dry-run              lists exactly what would be archived; changes nothing
+//   node scripts/archive-old-saves.js --brand <slug> --apply                makes a backup of the database, then archives that list
+//   node scripts/archive-old-saves.js --brand <slug> --until 2026-10-01     the last day of the saves counted as old (this is the default)
+//   node scripts/archive-old-saves.js --brand <slug> --restore-all --dry-run / --apply    brings every archived save back
 // --brand names the brand whose saves it archives or restores, by its slug. Required.
 // Without --apply nothing is written. Free: no Claude call, no download.
 import fs from 'node:fs';

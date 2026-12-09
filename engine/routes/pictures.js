@@ -68,7 +68,7 @@ export function batchBox(req, p, { empty, action }) {
   const stop = blocker(req);
   return html`<div class="stack gen" id="generate-all"><h3>Generate pictures for every empty slide</h3>
     <div class="grid-form">
-      <label class="span2">What they show (optional, for each slide without its own) <input name="gen_note_all" maxlength="${pictures.NOTE_MAX}" placeholder="e.g. a group of friends ordering food at home"></label>
+      <label class="span2">What they show (optional, for each slide without its own) <input name="gen_note_all" maxlength="${pictures.NOTE_MAX}" placeholder="e.g. a group of friends at home, laughing at a phone"></label>
       ${brandingSelect('gen_branding_all', p.branding)}
     </div>
     ${stop || html`<label class="check"><input type="checkbox" name="gen_confirm_all" value="1"> I approve spending ${b.text} from the Cloudflare credits</label>

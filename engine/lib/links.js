@@ -2,7 +2,7 @@
 // <PUBLIC_BASE_URL>/go/<code>: Vetto counts the click and sends the person on to the brand's own link with the code as
 // its campaign token: the brand kit's links.target, with {code} where the code goes (an App Store campaign link, for
 // instance), so App Store Connect counts the downloads of each code, and the same code names the link here.
-//   - tracked_links: one row per code (tt_fmpt2_bio, tt_fmpt2_p3v1…), with its account and kind (bio, ad, other);
+//   - tracked_links: one row per code (tt_brand_bio, tt_brand_p3v1…), with its account and kind (bio, ad, other);
 //   - link_clicks: one row per click a person made (bots and link previews are not counted, no IP is kept);
 //   - ct_downloads: what App Store Connect says per code for a period (typed, or read from its Campaigns CSV).
 // A code is the whole ct value: lower case letters, digits and "_", at most 30 characters (Gowtham's limit).
@@ -31,7 +31,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const cleanCode = s => String(s ?? '').trim().toLowerCase();
 export function checkCode(code) {
-  if (!CODE.test(code)) throw new Error('The code has only lower-case letters, digits and "_", at most 30 characters (e.g. tt_fmpt2_bio).');
+  if (!CODE.test(code)) throw new Error('The code has only lower-case letters, digits and "_", at most 30 characters (e.g. tt_brand_bio).');
   return code;
 }
 // The address a click is sent on to: the link's own target (https), else the brand kit's links.target; {code} in it
@@ -62,7 +62,7 @@ export function add({ code, label, account_id, kind, target } = {}, userId = nul
 export const archive = id => run('UPDATE tracked_links SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ? AND archived_at IS NULL', Number(id), B()).changes > 0;
 
 // The bio link of every account that has none yet: tt_<account's ct>_bio (the account's ct is set on Accounts, e.g.
-// fmpt2), else tt_<handle>_bio cut to fit. Returns the links made.
+// brand), else tt_<handle>_bio cut to fit. Returns the links made.
 export function makeBioLinks(userId = null) {
   const made = [];
   const accounts = all(`SELECT * FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL AND platform = 'tiktok' ORDER BY position IS NULL, position, id`, B());

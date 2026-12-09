@@ -113,7 +113,7 @@ export function removeFor(itemId) {
   run('DELETE FROM adapt_files WHERE radar_item_id = ? AND brand_id = ?', itemId, B());
 }
 
-// One line per file, as Claude and the pages name it: "M2 · video · 4.2 s, with sound · 1080×1920 · lunch.mov".
+// One line per file, as Claude and the pages name it: "M2 · video · 4.2 s, with sound · 1080×1920 · take2.mov".
 export function describe(f) {
   const m = f.meta || {};
   return [f.ref, f.kind, m.duration ? `${m.duration} s${f.kind === 'video' ? (m.audio ? ', with sound' : ', silent') : ''}` : '',

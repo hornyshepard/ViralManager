@@ -4,7 +4,7 @@
 // It measures how branded a piece is; it does not judge it (the team, 5 Oct 2026: "Not all content needs to be branded").
 // The pages show the verdict as "How branded", and nothing is rewritten unless a person clicks "Make it more <brand>".
 // The judge reads the brand's name as [brand]: brand codes can be put on anything, so they do not make an idea ours.
-// Three verdicts: only the brand could post it, any food app could, any brand could. Like the hook audit, a "category" or
+// Three verdicts: only the brand could post it, any brand in its field could, any brand could. Like the hook audit, a "category" or
 // "anyone" verdict counts only with the quoted words that cause it; without them, or outside the list, it is "unclear".
 import { html } from './html.js';
 import { pick } from './playbook.js';

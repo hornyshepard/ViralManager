@@ -140,7 +140,7 @@ function newPage(req, { values = {}, error = '' } = {}) {
         <label><span>Comments people left <span class="muted">(optional, paste the best few)</span></span><textarea name="said" rows="3" maxlength="1500">${v('said')}</textarea></label>
       </fieldset>
       <fieldset><legend><span class="cg-n">3</span> Its name</legend>
-        <label><span>Name <span class="muted">(optional)</span></span><input name="name" maxlength="80" value="${v('name')}" placeholder="e.g. Dinner, decided"></label>
+        <label><span>Name <span class="muted">(optional)</span></span><input name="name" maxlength="80" value="${v('name')}" placeholder="e.g. Spring drop"></label>
       </fieldset>
       <div class="form-actions"><button class="primary">Start the campaign</button></div>
     </form>`);
