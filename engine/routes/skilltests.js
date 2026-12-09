@@ -10,6 +10,7 @@ import { ARMS, SETS, FAMILY_LABELS } from '../lib/skilltests.js';
 import { usd, secs } from '../lib/trace.js';
 import * as swaptest from '../lib/swaptest.js';
 import { canApprove } from '../lib/brand-request.js';
+import { RETIRED_NOTE } from './sprints.js';
 
 export const skillTestsRouter = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -68,6 +69,7 @@ skillTestsRouter.get('/skill-tests/:id', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${s.id}#skills-test`, `Sprint ${s.number}`], title: `Skills test #${t.id}`, pill: testPill(t),
       lead: `${testName(t)} · ${t.task === 'lines' ? '12 lines' : '12 concepts'} per side${t.runs > 1 ? `, ${t.runs} runs` : ''} · "${s.core_message}"` })}
+    ${RETIRED_NOTE}
     <section class="card"><h2>What each side got</h2>
       <ul class="plain">${arms.map(a => html`<li><b>${ARMS[a].label}</b>: ${ARMS[a].help}.</li>`)}</ul>
       <p class="small muted">Every side gets the same rulebook, sprint, Radar saves, test evidence and base instructions, and the same model. Only the skill system changes. The copy check and the votes are applied the same way to every side.</p>

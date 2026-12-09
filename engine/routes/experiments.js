@@ -16,6 +16,7 @@ import { brandCtx } from '../lib/brand-kit-store.js';
 import { amount } from '../lib/market.js';
 import * as ex from '../lib/experiments.js';
 import { shortUrl } from './links.js';
+import * as boost from '../lib/boost-tests.js';
 
 export const experimentsRouter = Router();
 
@@ -154,6 +155,16 @@ function newCard(first, brandName) {
 </details></section>`;
 }
 
+// ---------------------------------------------------------------- Boost tests (routes/marketing.js)
+// The plan of a small paid boost, with its read point fixed before the money: was Stage → Boost tests, now one card here
+// and its own page under Experiments (M13, 9 Dec 2026), so every test of the brand starts from this page.
+function boostCard() {
+  const tests = boost.list();
+  const open = tests.filter(t => t.status === 'planned' || t.status === 'running').length;
+  return html`<section class="card" id="boost-tests"><div class="card-head"><h2>Boost tests</h2><a class="button" href="/experiments/boost-tests">${tests.length ? 'Open' : 'Plan one · free'}</a></div>
+    <p class="small muted">${tests.length ? `${tests.length} planned${open ? `, ${open} still open` : ''}. ` : ''}A small paid boost of a post that already works: one variable, a read point fixed before the money. Vetto starts no boost.</p></section>`;
+}
+
 // ---------------------------------------------------------------- Claude's key (routes/api.js, tools/vetto-mcp)
 // The person's own key in this brand: memberships.api_token. The same token is the iPhone Shortcut's in this brand.
 const membershipOf = req => one('SELECT id, role, api_token FROM memberships WHERE user_id = ? AND brand_id = ? AND removed_at IS NULL', req.user.id, B());
@@ -190,6 +201,7 @@ experimentsRouter.get('/experiments', requireUser, (req, res) => {
     ${acrossCard(across, money)}
     ${list.map(r => experimentCard(r, money))}
     ${newCard(!list.length, req.brand?.name || 'this brand')}
+    ${boostCard()}
     ${keyCard(req)}`));
 });
 

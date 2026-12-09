@@ -709,9 +709,7 @@ posting.get('/to-post/posted', requireUser, (req, res) => {
     ${choices.length ? accountStrip('/to-post/posted', pick, choices, paces, { ...all, waiting: recent.length, short: 0 }, { waitingWord: 'this week' }) : ''}
     ${late || noLink ? html`<p class="q-alert" role="status">${[late && `${late} ${late === 1 ? 'post has' : 'posts have'} no numbers after ${NUMBERS_DUE_H} h`, noLink && `${noLink} ${noLink === 1 ? 'post has' : 'posts have'} no link yet`].filter(Boolean).join(' · ')}.</p>` : ''}
     ${shown.length ? html`<ul class="card q-list" id="posted">${shown.map(x => postedRow(x, acct, byId))}</ul>`
-    : html`<div class="card q-empty" role="status"><h3>Nothing posted in the last 7 days</h3><p class="muted">Posted pieces show here with their views and shares, per account.</p></div>`}
-    ${'' /* The sprint tests (13 pages, dormant) left the menus and tabs on 2 Nov 2026 (Q12): this is their one door. */}
-    <p class="small muted" id="older-sprints"><a href="/sprints">Older sprint tests</a></p>`,
+    : html`<div class="card q-empty" role="status"><h3>Nothing posted in the last 7 days</h3><p class="muted">Posted pieces show here with their views and shares, per account.</p></div>`}`,
   { lead: ledeOf('The last 7 days and their numbers.', 'TikTok numbers come by themselves every 6 hours. The others are typed tonight, at 21:00, on Numbers.'), counts: tabCounts(queue, recent) }));
 });
 

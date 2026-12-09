@@ -86,7 +86,7 @@ test('sprints: the default caption of a Test Brand concept ends with its name, e
   const text = await clean(`/concepts/${ids.concept}`);
   assert.match(text, /rake first\n\nTest Brand\.\n#TestBrand #GardenTips/);
   await clean(`/sprints/${ids.sprint}`);
-  await clean('/sprints');
+  await clean(`/sprints/${ids.sprint}/lab`);   // /sprints itself sends to Experiments since 9 Dec 2026 (A14)
 });
 
 test('sprints: a Test Brand caption with no tags drops the tags line and has no trailing newline', async () => {

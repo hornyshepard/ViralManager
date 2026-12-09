@@ -87,7 +87,13 @@ test('whole loop, end to end', async () => {
   assert.equal(one('SELECT COUNT(*) n FROM radar_items').n, 4);
 
   // -------- sprint + locked rules
-  assert.equal((await get(`/sprints/new?tension=${tension.id}`, A)).status, 403, 'only Dumitru picks the CM');
+  // The sprint flow is retired (9 Dec 2026, A14): its entry pages send to Experiments. A sprint made before still runs
+  // and reads by its address; this test drives the old flow through its forms, to keep its pages and data readable.
+  for (const [u, who] of [['/sprints', D], [`/sprints/new?tension=${tension.id}`, D], [`/sprints/new?tension=${tension.id}`, A], ['/learnings', A], ['/gates', D]]) {
+    const r = await get(u, who);
+    assert.equal(r.status, 301, u);
+    assert.equal(r.location, '/experiments', u);
+  }
   const created = await post('/sprints', D, {
     tension_id: tension.id, core_message: 'The hardest part of food is choosing.',
     angles: 'Choosing alone\nThe group chat never decides\nSame 3 orders',
@@ -110,6 +116,8 @@ test('whole loop, end to end', async () => {
   }
   assert.ok(new Set(concepts.map(c => c.angle_type)).size >= 3);
   const sprintPage = (await get(`/sprints/${sid}`, A)).text;
+  assert.match(sprintPage, /Sprint tests are retired: this page is kept to read\. New tests run in <a href="\/experiments">Experiments<\/a>/);
+  assert.doesNotMatch(sprintPage, /href="\/(sprints|gates|learnings)"/, 'no door back into the flow');
   assert.match(sprintPage, /after Gate 1/, 'hook tests stay hidden until Gate 1, like the pre-score');
   assert.match(sprintPage, /each variant needs about this many views, by baseline share rate: 0\.5% → 85,861/);
   assert.match(errMsg(await post(`/concepts/${concepts[0].id}/script`, A, { duration: '10' })), /Gate 1/, 'no script before Gate 1');
@@ -120,8 +128,7 @@ test('whole loop, end to end', async () => {
   assert.equal(one('SELECT COUNT(*) n FROM campaign_lines WHERE sprint_id = ?', sid).n, 12);
   assert.match((await get(`/sprints/${sid}`, A)).text, /End cards[\s\S]*Caption openers/);
 
-  // -------- Gate 1
-  assert.match((await get('/gates', D)).text, /This is us/);
+  // -------- Gate 1 (its page sends to Experiments; its form still counts a vote)
   assert.equal((await post(`/gates/1/${concepts[0].id}`, A, { vote: '1', score: '4' })).status, 403);
   assert.match(errMsg(await post(`/gates/1/${concepts[11].id}`, D, { vote: '0', score: '2' })), /reason/);
   await post(`/gates/1/${concepts[11].id}`, D, { vote: '0', score: '2', reason: 'Too generic', as_example: '1', rule_id: '16' });
@@ -163,7 +170,7 @@ test('whole loop, end to end', async () => {
   for (const [mi, votes] of plan.entries()) {
     for (const [ci, vote] of votes.entries()) await post(`/p/${members[mi].token}/vote`, null, { concept_id: ids[ci], vote: String(vote) });
   }
-  assert.match((await get(`/p/${members[0].token}`)).text, /thank you/);
+  assert.match((await get(`/p/${members[0].token}`)).text, /Done, thank you![\s\S]*This panel has no more rounds/);
   await post(`/gates/2/${ids[0]}`, A, { vote: '1' });
   await post(`/gates/panel/rounds/1/close`, A);
   assert.deepEqual(ids.map(i => one('SELECT status FROM concepts WHERE id = ?', i).status), ['panel_ok', 'panel_ok', 'panel_ok', 'panel_no']);
@@ -267,16 +274,14 @@ test('whole loop, end to end', async () => {
   await post('/brand', D, brandForm);
   assert.match(errMsg(await post(`/sprints/${sid}/close`, D, { learning: ' ' })), /learned/);
   await post(`/sprints/${sid}/close`, D, { learning: 'The tension is social: people send what describes their friends.' });
-  const learnPage = (await get('/learnings', A)).text;
-  assert.match(learnPage, /The tension is social/);
-  // tag evidence: the two organic variants have 5000 views each
+  // what it taught stays readable on its Lab (Learnings sends to Experiments now)
+  assert.match((await get(`/sprints/${sid}/lab`, A)).text, /What we learned:<\/b> The tension is social/);
+  // tag evidence: the two organic variants have 5000 views each (still read into new prompts, lib/learnings.js)
   const { tagStats } = await import('../lib/learnings.js');
   const hookRows = tagStats().filter(t => t.key === 'hook_type');
   assert.equal(hookRows.reduce((n, t) => n + t.variants, 0), 2);
-  assert.match(learnPage, /What works, by tag/);
-  assert.ok(learnPage.includes(`<td>${concepts[0].hook_type}</td>`));
 
-  // -------- Now: the tests line left the Hub (2 Nov 2026, Q13); the sprint pages sit behind one door on Posted
+  // -------- Now: the tests line left the Hub (2 Nov 2026, Q13); the sprint pages have no door at all (9 Dec 2026)
   const dash = (await get('/now', D)).text;
   assert.doesNotMatch(dash, /Tests · \d+ of 14/, 'no tests line on Now');
 

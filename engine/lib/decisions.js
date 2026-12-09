@@ -171,7 +171,7 @@ export function learning({ limit = 6 } = {}) {
   if (made.length >= 2 && top?.[1].length >= 2) out.push({ text: `What you develop is most often made as ${top[0]} (${top[1].length} of ${made.length}).`, href: top[1][0].href });
   if (c.gate.length) {
     const no = c.gate.filter(g => !g.yes);
-    out.push({ text: `Gate 1: ${c.gate.length - no.length} yes, ${no.length} no${no.some(g => g.reason) ? `. Why no: ${no.filter(g => g.reason).map(g => cut(g.reason, 50)).join('; ')}` : ''}.`, href: '/gates' });
+    out.push({ text: `Gate 1: ${c.gate.length - no.length} yes, ${no.length} no${no.some(g => g.reason) ? `. Why no: ${no.filter(g => g.reason).map(g => cut(g.reason, 50)).join('; ')}` : ''}.`, href: null });   // the gates are retired (9 Dec 2026): no door to them
   }
   // What they said no to, and why: the reasons they give most (once one comes back), then the newest ones.
   if (c.saidNo.length) {
