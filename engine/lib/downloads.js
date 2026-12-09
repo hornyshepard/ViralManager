@@ -86,9 +86,10 @@ export function saveProgress(value, userId = null, { brandId = B(), now = new Da
   return { day, value: n };
 }
 // ---------------------------------------------------------------- the goal's number of a day, by hand
-// The same store as Signal (the audit of 8 Dec 2026): a daily goal (downloads, sign-ups, store visits, vouchers) is that
-// column of daily_downloads, a goal of the brand's own is its total so far in goal_days. The other goals are read by
-// Vetto (followers per account, taps, views): they are not typed here. Used by GET/POST /api/v1/goal/number and the MCP.
+// The same store as the goal's page, /downloads (the audit of 8 Dec 2026; the one place to type it since 9 Dec,
+// lib/goal-page.js): a daily goal (downloads, sign-ups, store visits, vouchers) is that column of daily_downloads, a
+// goal of the brand's own is its total so far in goal_days. The other goals are read by Vetto (followers per account,
+// taps, views): they are not typed here. Used by the goal's page, GET/POST /api/v1/goal/number and the MCP.
 const nameOf = id => (id ? one('SELECT name FROM users WHERE id = ?', id)?.name ?? null : null);
 function goalDay(day, ctx, now) {
   const t = dayOf(now, ctx), d = day === undefined || day === null || day === '' ? t : String(day).trim();
@@ -112,7 +113,8 @@ export function goalNumber({ day, brandId = B(), now = new Date() } = {}) {
   return { ...head, value: r.value, by: nameOf(r.entered_by), at: r.entered_at, source: 'hand', note: r.note || null, ...(r.source && sourcesOf(ctx)[r.source] ? { read_in: sourcesOf(ctx)[r.source] } : {}) };
 }
 // The goal's number of a day, typed by a person (source "hand", with their name): the day's count for a daily goal, the
-// total so far for a goal of the brand's own. A day typed again replaces that day, as on Signal.
+// total so far for a goal of the brand's own. A day typed again replaces that day; a day left out is the brand's today
+// (goalDay), on the goal's page and through the MCP alike.
 export function typeGoalNumber(value, userId, { day, note = null, brandId = B(), now = new Date() } = {}) {
   const ctx = getBrandContext(brandId), g = goalOf(ctx);
   if (!g) throw Object.assign(new Error('This brand has no goal yet: set one on Signal, or confirm one at the intake.'), { status: 404 });
@@ -129,6 +131,17 @@ export function typeGoalNumber(value, userId, { day, note = null, brandId = B(),
     ...(col === 'downloads' ? [brandId, d, n, userId, noteOf(note)] : [brandId, d, 0, n, userId, noteOf(note)]));
   }
   return goalNumber({ day: d, brandId, now });
+}
+// The goal's number day by day, newest first, for the goal's page (lib/goal-page.js mode 'goal'): the totals typed for a
+// goal of the brand's own, or the column of a daily goal that is not downloads. [] when the goal is not typed by hand.
+export function goalDays(n = 62, { brandId = B() } = {}) {
+  const g = goalOf(getBrandContext(brandId)), how = g && typedHow(g);
+  if (!how) return [];
+  return how === 'total'
+    ? all(`SELECT d.day, d.value, d.note, d.entered_at, u.name AS entered_by_name FROM goal_days d LEFT JOIN users u ON u.id = d.entered_by
+        WHERE d.brand_id = ? ORDER BY d.day DESC LIMIT ?`, brandId, n)
+    : all(`SELECT d.day, d.${METRICS[g.metric].col} AS value, d.goal_note AS note, d.entered_at, u.name AS entered_by_name FROM daily_downloads d LEFT JOIN users u ON u.id = d.entered_by
+        WHERE d.brand_id = ? AND d.${METRICS[g.metric].col} IS NOT NULL ORDER BY d.day DESC LIMIT ?`, brandId, n);
 }
 // Where the numbers were read. App Store Connect only for a brand with store analytics (capabilities.analytics).
 export const sourcesOf = (ctx = brandCtx()) => ({ ...(ctx.capabilities?.analytics ? { asc: 'App Store Connect' } : {}), own: `${ctx.core.name} data` });

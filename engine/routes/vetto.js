@@ -199,7 +199,7 @@ vetto.get('/design', requireUser, (req, res) => {
       <div class="flash bad" role="alert">${errorText('Seedance refused the input image for shot 4: InputImageSensitiveContentDetected.PrivacyInformation')}</div>
       <a class="button" href="/design?ok=Saved. A success message is a toast.">Show a toast</a>
       <h3>Avatar</h3>
-      <p class="row"><span data-avatar="Dumitru">Dumitru</span> <span data-avatar="Alina">Alina</span> <span data-avatar="Oliver">Oliver</span></p>
+      <p class="row">${[req.user?.name || 'You', 'Brand owner', 'Editor'].map(n => html`<span data-avatar="${n}">${n}</span> `)}</p>
     </section>
 
     <section class="card ds">
@@ -219,7 +219,7 @@ vetto.get('/design', requireUser, (req, res) => {
       <div class="ds-arts">${[['rosette', 'Rosette · Gates, login, landing'], ['flow', 'Flow · Home, Sprints'], ['ripple', 'Ripple · Radar'], ['tiles', 'Tiles · Library, empty states'], ['rosette-night', 'Rosette at night · login, closing panel']].map(([a, label]) =>
         html`<figure><div class="ds-art ${a === 'rosette-night' ? 'dark' : ''}" style="${raw(`--art:var(--art-${a})`)}"></div><figcaption>${label}</figcaption></figure>`)}</div>
       <h3>Ceramic tiles · the places' preview</h3>
-      <p class="small muted">Dumitru's patterns in grey (saturation 0, engine/scripts/tiles-gray.py), one per row beside the rows of the menu's preview, under the live glow.</p>
+      <p class="small muted">The brand's tile patterns in grey (saturation 0, engine/scripts/tiles-gray.py), one per row beside the rows of the menu's preview, under the live glow.</p>
       <div class="ds-tiles">${Array.from({ length: 13 }, (_, i) => `tile-${String(i + 1).padStart(2, '0')}`).map(t => html`<img src="/static/brand/art/tiles/${t}.webp" alt="" width="72" height="72" loading="lazy">`)}</div>
     </section>
 

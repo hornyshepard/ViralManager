@@ -75,12 +75,12 @@ Return a JSON object with keys: title, problem, audience, insight, message (the 
 === demo result ===
 {
   "data": {
-    "title": "[demo] Dinner, decided",
+    "title": "[demo] FeedMe, decided",
     "problem": "[demo] Too few people try FeedMe after a post they liked.",
     "audience": "[demo] Friends in a shared flat at 8 pm.",
-    "insight": "[demo] We all want to eat together; nobody wants to choose.",
-    "message": "[demo] The group swipes, dinner is decided.",
-    "reason": "[demo] Group ordering.",
+    "insight": "[demo] We all want to decide together; nobody wants to choose.",
+    "message": "[demo] FeedMe makes it one step.",
+    "reason": "[demo] What FeedMe visibly does.",
     "tone": "[demo] dry, lowercase",
     "mandatories": [
       "[demo] The €10 sign-up voucher, said as \"your €10 voucher is there when you create an account\""

@@ -1,7 +1,7 @@
 // The campaign room (lib/campaigns.js, 26 Oct 2026): a campaign grows a posted piece the team says worked into several
 // channels, in 8 fixed steps, one card each. Vetto proposes a step when a person clicks (its rough cost on the button),
-// people edit it, approve it or say no; Gate 1 (the brief) and Gate 2 (the route) are approved by Dumitru or Alina, and
-// the other can veto later (Reopen). Every no asks "Why? (optional)" after it (lib/taste.js, routes/taste.js).
+// people edit it, approve it or say no; Gate 1 (the brief) and Gate 2 (the route) are approved by one of the brand's
+// approvers, and another can veto later (Reopen). Every no asks "Why? (optional)" after it (lib/taste.js, routes/taste.js).
 // - /campaigns: the list, under Posting (a campaign is built on posts that worked; the menu keeps its five places);
 // - /campaigns/new: pick a post, or paste its link and its numbers (they land in the results log, lib/results-log.js);
 // - /campaigns/:id: the 8 cards; the channels' Make it hands the campaign's words to the producers that exist;

@@ -1,6 +1,6 @@
 // The "Generate the picture" box of a static's picture slot and of a carousel slide (lib/pictures.js), and what its
 // buttons send. It sits inside the piece's own form, so typed words are saved with the click; its buttons post the form
-// to the piece's generate route, which only Dumitru can use, logged in with his own password.
+// to the piece's generate route, which only the approver can use, logged in with their own password.
 import { html, raw } from '../lib/html.js';
 import { BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';

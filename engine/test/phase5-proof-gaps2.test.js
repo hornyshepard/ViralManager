@@ -35,12 +35,13 @@ const api = async (p, { method = 'GET', body } = {}) => {
 };
 const settle = () => new Promise(r => setTimeout(r, 40));
 
-test('1. the goal\'s number typed on Signal and through the API leaves the same step, in the same words and reads', async () => {
+test('1. the goal\'s number typed on the goal\'s page and through the API leaves the same step, in the same words and reads', async () => {
   goals.add({ name: 'Orders a week', metric: 'custom', label: 'orders a week', unit: 'orders', baseline: 20, target: 40, from: new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10), until: '2030-03-31' }, { isMain: true });
   const viaApi = await api('/goal/number', { method: 'POST', body: { value: 22, note: 'test value' } });
   assert.equal(viaApi.status, 200, viaApi.error);
-  const viaApp = await fetch(`${base}/signal/numbers.json`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ goal: 22, note: 'test value' }) });
-  assert.equal(viaApp.status, 200);
+  // the one place in the app to type it (M11, 9 Dec 2026): the goal's page, /downloads, named after the goal
+  const viaApp = await fetch(`${base}/downloads`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: 'value=22&note=test+value' });
+  assert.equal(viaApp.status, 302);
   await settle();
   const a = steps.byRequest(1, viaApi.request), b = steps.byRequest(1, viaApp.headers.get('x-vetto-request'));
   assert.ok(a && b, 'both leave a step');
@@ -65,7 +66,7 @@ test('2. a confirmed goal shows the Goals stage as approved in GET /api/v1/stage
 test('3. the goal view says what the latest number moved, and still says when it is not tied to a post', async () => {
   // 22 was typed above for the baseline of 20 (the start)
   let v = await goalView.view('main');
-  assert.match(v.why, /22 orders a week is the total typed by .+ on Signal for .+, up 2 from 20 \(the start\)/, v.why);
+  assert.match(v.why, /22 orders a week is the total typed by .+ on the goal's page for .+, up 2 from 20 \(the start\)/, v.why);
   assert.match(v.why, /\(note: test value\)/);
   assert.match(v.why, /does not tie the number to one of them|does not come from Vetto's pieces/);
   assert.deepEqual([v.latest.previous.value, v.latest.previous.at], [20, null]);

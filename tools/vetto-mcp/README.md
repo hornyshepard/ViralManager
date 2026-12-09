@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.24.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.25.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -106,7 +106,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
-| `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as Signal |
+| `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as the goal's page (Downloads for FeedMe) |
 
 ## Pieces
 
@@ -209,7 +209,8 @@ key with a $10 cap of its own. The Vetto team raises either one on request.
   `tools/vetto-mcp` in the image (`Dockerfile`).
 - Cloudflare Access must let `/api/v1/*` through (`system/CLOUDFLARE.md`, the public paths): the key is the lock.
 - The team's way of working is the `vetto-tests` skill (`.agents/skills/vetto-tests/SKILL.md`); `skill/SKILL.md` here is
-  the same loop for anyone, in English, with no team names.
+  generated from it (`node tools/vetto-mcp/build-skill.mjs`; the edits that make it the version for anyone, in English,
+  with no team names, are in `skill-edits.json`). Never edit it by hand: `mcp.test.js` fails when it drifts.
 - Every tool against a real Vetto, on a throwaway brand (it writes test data there; nothing paid unless `--paid`):
   `VETTO_URL=https://staging.vetto.world VETTO_KEYS="smoke=KEY" node tools/vetto-mcp/smoke.mjs --throwaway smoke`.
 - Raise a key's own cap: `UPDATE memberships SET api_cap_usd = 25 WHERE id = …` (NULL is none).

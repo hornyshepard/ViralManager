@@ -122,7 +122,9 @@ test('the page: the add card on top, the due posts open with their five numbers,
   for (const k of ['views', 'likes', 'comments', 'shares', 'saves']) assert.match(page, new RegExp(`name="post-${hr}-tiktok-${k}"`));
   assert.match(page, /Hongry Royalty · TikTok · posted 30 h ago · no numbers yet/);
   assert.match(page, /<details class="n-more" ><summary class="n-sub">Posted in the last 18 h · 1 <small>due tomorrow, at about 24 h<\/small>/, 'Fred May\'s, 2 h old');
-  assert.match(page, /<span>Vouchers used <small>today<\/small><\/span><input name="app_vouchers"/);
+  // the day's downloads and vouchers are typed on Downloads, the one place (M11, 9 Dec 2026); Numbers links there
+  assert.doesNotMatch(page, /name="app_vouchers"|name="app_downloads"/);
+  assert.match(page, /href="\/downloads#type">Type the number</);
   assert.equal([...page.matchAll(/<button class="primary">/g)].length, 1, 'one Spectrum button: Save');
   assert.match(await get('/to-post/tonight?add=1'), /<details class="card add n-add" id="add" open>/);
 });
@@ -146,7 +148,7 @@ test('adding from the page: back on the post\'s card; a failure keeps what was t
   assert.match(page, /name="format" maxlength="60" list="n-formats" value="skit"/);
 });
 
-test('the numbers: five per post, and the app\'s downloads and vouchers used, in one Save', async () => {
+test('the numbers: five per post in one Save; the app\'s downloads and vouchers are typed on Downloads', async () => {
   const hr = all(`SELECT production_id FROM manual_posts WHERE account_id = ? ORDER BY id`, hongry).map(x => x.production_id);
   let r = await post('/to-post/tonight', {
     day: today(), [`post-${hr[0]}-tiktok-views`]: '1.2K', [`post-${hr[0]}-tiktok-likes`]: '90', [`post-${hr[0]}-tiktok-comments`]: '4',
@@ -154,17 +156,10 @@ test('the numbers: five per post, and the app\'s downloads and vouchers used, in
     [`post-${hr[1]}-tiktok-views`]: '800', [`post-${hr[1]}-tiktok-shares`]: '4',
     app_downloads: '41', app_vouchers: '6',
   });
-  assert.equal(msg(r), 'Saved: 2 posts, the downloads and the vouchers used.');
+  assert.equal(msg(r), 'Saved: 2 posts.', 'an old form\'s downloads and vouchers are left as they are');
   const m = posted.latest(hr[0], 'tiktok');
   assert.deepEqual([m.source, m.views, m.likes, m.comments, m.shares, m.saves], ['typed:tiktok', 1200, 90, 4, 30, 12]);
-  assert.deepEqual([downloads.get(today()).downloads, downloads.get(today()).vouchers], [41, 6]);
-  r = await post('/to-post/tonight', { day: today(), app_vouchers: '7' });
-  assert.equal(msg(r), 'Saved: the vouchers used.');
-  assert.deepEqual([downloads.get(today()).downloads, downloads.get(today()).vouchers], [41, 7], 'the downloads stay');
-  const yesterday = new Date(Date.now() - 86400000).toLocaleDateString('sv-SE');
-  r = await post('/to-post/tonight', { day: yesterday, app_vouchers: '3' });
-  assert.equal(r.status, 400);
-  assert.match(await r.text(), /Type the downloads of that day \(0 if there were none\)\. Nothing was saved/);
+  assert.equal(downloads.get(today()), null, 'no downloads typed from Numbers');
   const page = await get('/to-post/tonight');
   assert.match(page, /<h3 class="n-sub">Due: about 24 h old · 2<\/h3>/, 'the two typed ones left the due group');
   assert.match(page, new RegExp(`<details class="n-more" ><summary class="n-sub">Typed at about 24 h · 2`));

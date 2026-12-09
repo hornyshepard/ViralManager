@@ -36,6 +36,11 @@ const postJson = async (p, body) => {
   const r = await fetch(`${base}/b/metricbrand${p}`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, ...(await r.json()) };
 };
+// The goal's number is typed on the goal's page (/downloads, lib/goal-page.js), the one place in the app (M11, 9 Dec 2026)
+const typeOnGoalPage = async fields => {
+  const r = await fetch(`${base}/b/metricbrand/downloads`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
+  return { status: r.status, location: r.headers.get('location') || '', text: r.status === 400 ? await r.text() : '' };
+};
 const goal = (metric, extra = {}) => ({ metric, target: 100, from: '2026-11-01', until: '2026-11-30', ...extra });
 const at = { brandId: 0, today: '2026-11-20' };
 
@@ -82,9 +87,11 @@ test('a goal of your own needs a name; its words come from it, and Downloads sta
   assert.notEqual(d.brand.capabilities.downloads, true, 'a goal not typed on Downloads does not turn that page on');
   assert.deepEqual(d.goalMetrics.map(m => m.key), Object.keys(METRICS));
 
-  // the team types the total tonight, with the other numbers
-  const n = await postJson('/signal/numbers.json', { goal: '42' });
-  assert.equal(n.saved.goal, 42);
+  // the team types the total on the goal's page, named after the goal; Signal's form refuses it and says where
+  const refused = await postJson('/signal/numbers.json', { goal: '42' });
+  assert.equal(refused.status, 400);
+  assert.match(refused.error, /typed on its own page now: Newsletter sign-ups/);
+  assert.equal((await typeOnGoalPage({ value: '42' })).status, 302);
   const after = await data();
   assert.deepEqual([after.metrics.progress, after.tonight.goal], [42, 42]);
 });
@@ -127,7 +134,7 @@ function page(file, D) {
 
 test('Signal and Hub with a goal of your own: its name and number, a Goal tab, the choices in the form', async () => {
   await postJson('/signal/goal.json', { metric: 'custom', name: 'newsletter sign-ups', value: '200', until: '2099-12-31' });
-  await postJson('/signal/numbers.json', { goal: '42' });
+  await typeOnGoalPage({ value: '42' });
   const D = await data();
   const signal = page('signal.js', D), hub = page('hub.js', D);
   assert.deepEqual(signal.def.tabs.find(t => t[0] === 'Goal')?.[1], ['gauge', 'pace', 'goalset']);
@@ -135,7 +142,8 @@ test('Signal and Hub with a goal of your own: its name and number, a Goal tab, t
   assert.match(signal.text, /158 newsletter sign-ups to go/);
   assert.match(signal.text, /<option value=\\"custom\\" selected>Your own<\/option>/);
   assert.match(signal.text, /<option value=\\"followers\\">New followers<\/option>/);
-  assert.match(signal.text, /Newsletter sign-ups so far/, 'tonight has the field for it');
+  assert.match(signal.text, /Newsletter sign-ups so far/, 'tonight says where it stands');
+  assert.match(signal.text, /href=\\"\/downloads#type\\">Type it on Newsletter sign-ups/, 'and links to the one place to type it');
   assert.match(hub.text, /42 of 200 newsletter sign-ups/);
   for (const { text } of [signal, hub]) assert.doesNotMatch(text, /1,500|downloads to go|downloads typed ·/);
 });
@@ -181,12 +189,15 @@ test('Signal asks for the brand\'s own goal metric tonight, never downloads for 
   assert.match(t, /Orders a week so far/);
   assert.match(t, /Type orders a week so far/);
   assert.doesNotMatch(t, /Downloads in the|App Store Connect|data-sig-in=\\"downloads\\"/);
-  // a daily goal that is not downloads: its count of today, saved through Signal's own form
+  assert.match(t, /Type it on Orders a week/);
+  // a daily goal that is not downloads: its count of today, typed on the goal's page (named Sign-ups), shown on Signal
   await postJson('/signal/goal.json', { metric: 'signups', value: '50', until: '2099-12-31' });
-  assert.equal((await postJson('/signal/numbers.json', { daily: '6' })).saved.daily, 6);
+  assert.equal((await postJson('/signal/numbers.json', { daily: '6' })).status, 400, 'Signal no longer types the goal');
+  assert.equal((await typeOnGoalPage({ value: '6' })).status, 302);
   t = await tonight();
   assert.match(t, /Sign-ups today/);
-  assert.match(t, /data-sig-in=\\"daily\\" value=\\"6\\"/);
+  assert.match(t, /6 today/);
+  assert.doesNotMatch(t, /data-sig-in=\\"daily\\"/);
   assert.doesNotMatch(t, /Downloads in the/);
   // a downloads goal asks for downloads
   await postJson('/signal/goal.json', { metric: 'downloads', value: '1500', until: '2099-12-31' });

@@ -230,7 +230,9 @@
             toLabel: 'working for', tag: BN, line: HAS ? `${num(prog)} of ${num(goal)} ${GW} · goal day ${fmt(M.goalDay)}` : 'No goal set yet' }); } },
       kpis: { title: 'Across the spaces', shell: 'bare', w: 7, h: 6,
         render: () => { const pr = proposals(), all = (U.idea || 0) + (U.scripted || 0) + (U.made || 0) + posted;
-          return T.kpis([IS_DL || !HAS ? ['Downloads typed', downloads, HAS ? downloads / goal : 0, '', !HAS ? `${BN} has no goal yet; set one on Signal.` : downloads ? `${num(downloads)} of the ${num(goal)} ${BN} asked for by ${fmt(M.goalDay)}.` : `None typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}; it is read from typed days.`]
+          // a brand with no goal and no downloads reads "Goal", never "Downloads typed" (F4, 9 Dec 2026)
+          return T.kpis([!HAS && D.goalPage && !(D.goalPage.on && D.goalPage.mode === 'days') ? ['Goal', null, 0, '', `${BN} has no goal yet; set one on Signal.`]
+              : IS_DL || !HAS ? ['Downloads typed', downloads, HAS ? downloads / goal : 0, '', !HAS ? `${BN} has no goal yet; set one on Signal.` : downloads ? `${num(downloads)} of the ${num(goal)} ${BN} asked for by ${fmt(M.goalDay)}.` : `None typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}; it is read from typed days.`]
               : [M.goalLabel || 'The goal', prog, prog / goal, '', prog ? `${num(prog)} of the ${num(goal)} ${UNIT} ${BN} aims for by ${fmt(M.goalDay)}.` : `None in yet. The goal is ${num(goal)} ${UNIT} by ${fmt(M.goalDay)}.`],
             ['Proposals waiting', pr.waiting.length, D.proposals.length ? pr.waiting.length / D.proposals.length : 0],
             ['Saves on Radar', D.radar.saves, (D.radar.saves + D.radar.archived) ? D.radar.saves / (D.radar.saves + D.radar.archived) : 0],

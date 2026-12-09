@@ -249,9 +249,9 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
   "reply": "[demo] Made it as you asked: \"put \"SIGN UP\" over the label and make it \"just a picture\"\".",
   "plan": {
     "title": "[demo] Your request: put \"SIGN UP\" over the label and make it \"just a picture\"",
-    "idea": "[demo] The original's mechanism on \"Group chat chaos\", built on the swipe.",
+    "idea": "[demo] The original's mechanism on \"Group chat chaos\", built on FeedMe.",
     "anchor": "[demo] Surprise me",
-    "anchor_words": "[demo] swipe",
+    "anchor_words": "[demo] FeedMe",
     "funnel": "MOFU",
     "use": "ad",
     "format": "photo",
@@ -281,11 +281,11 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
         "t": "9s",
         "role": "not-a-beat",
         "ours": "[demo] not-a-beat of version 2, on our own situation",
-        "on_screen": "[demo] swipe. eat."
+        "on_screen": "[demo] FeedMe."
       }
     ],
-    "caption": "[demo] the thumb decides. #feedme",
-    "cta": "just eat.",
+    "caption": "[demo] FeedMe decides. #feedme",
+    "cta": "try feedme.",
     "pacing": {
       "duration_s": 10,
       "cuts": 3,
@@ -298,8 +298,8 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
     },
     "film_list": [],
     "mascot": true,
-    "why": "[demo] Fits \"Group chat chaos\" through the swipe.",
-    "risk": "[demo] Without the swipe, any delivery app could post it.",
+    "why": "[demo] Fits \"Group chat chaos\" through FeedMe.",
+    "risk": "[demo] Without FeedMe, any food delivery app could post it.",
     "kb_refs": [],
     "original": {
       "duration_s": 9.4,

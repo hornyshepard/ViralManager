@@ -6,6 +6,7 @@ import * as swaptest from '../swaptest.js';
 import { LINE_MAX_WORDS } from '../copylint.js';
 import { ask } from '../claude/client.js';
 import { brandCtx } from '../brand-kit-store.js';
+import { demoWords } from './demo-words.js';
 import { mascotOf } from '../shots.js';
 import { str, arr, TEAM_CHOICES, BRANDING_DEFAULT, brandingOf } from './shared.js';
 
@@ -50,14 +51,14 @@ export function anchorRule(anchor, { mascot = false, branding = BRANDING_DEFAULT
 // or null where Claude gave none. A failed batch leaves its items unchecked: the check never costs the work it checks.
 const SWAP_BATCH = 20;
 const DEMO_SWAP = [
-  t => ({ verdict: 'ours', anchor: `[demo] ${t.replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 3).join(' ')}` }),
-  t => ({ verdict: 'category', who: '[demo] another delivery app', words: t.split(/\s+/).slice(0, 3).join(' ') }),
-  t => ({ verdict: 'anyone', who: '[demo] a gym', words: t.split(/\s+/).slice(0, 2).join(' ') }),
+  (t) => ({ verdict: 'ours', anchor: `[demo] ${t.replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 3).join(' ')}` }),
+  (t, w) => ({ verdict: 'category', who: `[demo] ${w.peers}`, words: t.split(/\s+/).slice(0, 3).join(' ') }),
+  (t) => ({ verdict: 'anyone', who: '[demo] a gym', words: t.split(/\s+/).slice(0, 2).join(' ') }),
 ];
 export async function swapTest(items, brand, ctx = brandCtx()) {
   const name = ctx.core.name;
   const domain = ctx.words.domain || 'its field';
-  if (modes.claude === 'demo') return items.map((x, i) => swaptest.clean(DEMO_SWAP[i % DEMO_SWAP.length](String(x.text))));
+  if (modes.claude === 'demo') return items.map((x, i) => swaptest.clean(DEMO_SWAP[i % DEMO_SWAP.length](String(x.text), demoWords(ctx))));
   const out = items.map(() => null);
   for (let start = 0; start < items.length; start += SWAP_BATCH) {
     const batch = items.slice(start, start + SWAP_BATCH);
@@ -97,11 +98,11 @@ anchor (for "ours": the exact words that only ${name} could say).`, { maxTokens:
 // FeedMe, its hook or line goes back once, with the words the judge quoted when there are any, to be rebuilt on a FeedMe
 // anchor (system/CONTENT-BRAIN.md, layer 6). The idea, the job and the length stay; the caller keeps the original for
 // "Undo". Items are { kind, text, family, format, words, who }.
-const DEMO_REWRITE = x => ({ text: `[demo] swipe: ${String(x.text).replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 2).join(' ')}`, anchor: '[demo] the swipe', anchor_words: '[demo] swipe', changed: '[demo] Built on the swipe.' });
+const DEMO_REWRITE = (x, w) => ({ text: `[demo] ${w.name}: ${String(x.text).replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 2).join(' ')}`, anchor: `[demo] ${w.name}`, anchor_words: `[demo] ${w.name}`, changed: `[demo] Built on ${w.name}.` });
 export async function rewriteGeneric(items, brand, ctx = brandCtx()) {
   const name = ctx.core.name;
   const clean = r => (r && str(r.text, 400).trim() ? { text: str(r.text, 400).trim(), ...cleanAnchor(r), changed: str(r.changed, 300) } : null);
-  if (modes.claude === 'demo') return items.map(x => clean(DEMO_REWRITE(x)));
+  if (modes.claude === 'demo') return items.map(x => clean(DEMO_REWRITE(x, demoWords(ctx))));
   const list = items.map((x, i) => {
     const what = x.kind === 'line' ? `line, ${String(x.family || 'campaign').replace(/_/g, ' ')}, at most ${LINE_MAX_WORDS[x.family] || 8} words` : `concept hook${x.format ? ` for a ${x.format}` : ''}, one on-screen hook`;
     return `${i + 1}. [${what}] "${x.text}"${x.words ? ` | ${x.who || 'another brand'} could post it, because of: "${x.words}"` : ''}`;

@@ -5,7 +5,8 @@
 import { one, all, run, today } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
-import { goalOf, progress } from './downloads.js';
+import { goalOf, progress, todayOf } from './downloads.js';
+import { goalPageOf } from './goal-page.js';
 import { METRICS } from './goal-metrics.js';
 import { week } from './measure.js';
 import * as links from './links.js';
@@ -87,9 +88,12 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   // Atlas: the accounts the pieces are posted on
   const accounts = q('SELECT id, name, platform, handle, daily_target FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY position IS NULL, position, id', [], B());
 
-  // Signal: what was measured, the downloads typed, the goal
+  // Signal: what was measured, the downloads typed, the goal. Downloads are read only for a brand that counts them
+  // (lib/goal-page.js: the Downloads page, F4 of 9 Dec 2026); another brand's goal has its own page and words.
   const g = goalOf();
-  const dl = g && has('daily_downloads') ? safe(() => one('SELECT COUNT(*) AS rows, SUM(downloads) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, g.until), null) : null;
+  const page = goalPageOf(brandCtx());
+  const dlOn = page.on && page.mode === 'days';
+  const dl = g && dlOn && has('daily_downloads') ? safe(() => one('SELECT COUNT(*) AS rows, SUM(downloads) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, g.until), null) : null;
   const metrics = {
     postsMeasured: has('metric_snapshots') ? n1('SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots WHERE brand_id = ? AND production_id IS NOT NULL', B()) : 0,
     downloads: dl && dl.rows ? Number(dl.n) || 0 : null,
@@ -104,10 +108,11 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
 
   // Signal: tonight's numbers as the engine holds them (typed on the dashboard or on Numbers), and what came back this
   // week (lib/measure.js), the first red row first
-  const t = today(now);
+  // the brand's day (market.timezone), the same rule as POST /api/v1/goal/number and the goal's page
+  const t = safe(() => todayOf(now instanceof Date ? now : new Date(now)), today(now));
   const tonight = {
     day: t,
-    downloads: safe(() => one('SELECT downloads FROM daily_downloads WHERE day = ? AND brand_id = ?', t, B())?.downloads ?? null, null),
+    downloads: !dlOn ? null : safe(() => one('SELECT downloads FROM daily_downloads WHERE day = ? AND brand_id = ?', t, B())?.downloads ?? null, null),
     // a goal of the brand's own: the total so far typed today (lib/goal-metrics.js goal_days)
     goal: g?.metric === 'custom' ? safe(() => one('SELECT value FROM goal_days WHERE day = ? AND brand_id = ?', t, B())?.value ?? null, null) : null,
     // a daily goal that is not downloads: its count of today (lib/goal-metrics.js METRICS col)
@@ -115,7 +120,7 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     accounts: Object.fromEntries(q('SELECT account_id, followers, vouchers FROM account_days WHERE day = ? AND brand_id = ?', [], t, B()).map(r => [r.account_id, { followers: r.followers, vouchers: r.vouchers }])),
     posted: Object.fromEntries(q(`SELECT account_id, COUNT(*) AS n FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = ? AND account_id IS NOT NULL GROUP BY account_id`, [], B(), t).map(r => [r.account_id, r.n])),
   };
-  const downloadDays = q('SELECT day, downloads FROM daily_downloads WHERE brand_id = ? ORDER BY day DESC LIMIT 14', [], B()).reverse().map(r => [r.day, r.downloads]);
+  const downloadDays = !dlOn ? [] : q('SELECT day, downloads FROM daily_downloads WHERE brand_id = ? ORDER BY day DESC LIMIT 14', [], B()).reverse().map(r => [r.day, r.downloads]);
   const linkRows = safe(() => links.list({ now }), []);
   const tracked = {
     count: linkRows.length, clicks7: linkRows.reduce((a, l) => a + l.clicks7, 0), byDay: safe(() => links.clicksByDay({ now }), []),
@@ -151,6 +156,8 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     // the Hub's "Today's options" card (lib/daily-set.js hubCard): null for a brand with no daily options
     today: brandId ? safe(() => dailySet.hubCard(brandId, now), null) : null,
     nativeShare: safe(() => nativeShare(kit, 30, now instanceof Date ? now : new Date(now)), null),
+    // the goal's page (lib/goal-page.js): the one place to type the goal's number, under its own name
+    goalPage: { ...page, href: '/downloads' },
     tonight, downloadDays, links: tracked, measure: safe(() => week({ now }), { rows: [], red: 0, first: null }),
     // the Hub's learning card (lib/learning/hub.js): only a brand with learning on has the key
     ...(safe(() => learningOn(), false) ? { learning: safe(() => learningData(now instanceof Date ? now.getTime() : now), null) } : {}),

@@ -12,6 +12,7 @@ import { status as vettoStatus } from './status.js';
 import { brandChoices, memberOf, NOT_BRAND_SOURCE } from './brand-request.js';
 import { faceOf } from './brandbook.js';
 import { brandCtx } from './brand-kit-store.js';
+import { goalPageOf } from './goal-page.js';
 
 // The logo on the panel and drop pages: Vetto's own mark when a file is dropped in public/brand/ (logo.svg or logo.png),
 // else the brand's app icon from its kit (look.logo), else none (no <img>). A drop page shows it only when ticked.
@@ -141,15 +142,17 @@ const TILES = {
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
 };
-// The pages a brand turns off in its kit: Downloads (capabilities.downloads), Links (capabilities.tracked_links) and Drops (capabilities.drops). They
+// The pages a brand turns off in its kit: the goal's page (lib/goal-page.js: Downloads, or the goal's own) Links (capabilities.tracked_links) and Drops (capabilities.drops). They
 // leave the tabs, the doors and the ⌘K list; the routes answer 404. Outside a brand, none.
 function offPages() {
   if (!currentBrand()) return new Set();
   const cap = brandCtx().capabilities;
   // the store page: the same test as lib/store-page.js storeOf (analytics on and an app id), read here without its tables
   const store = cap.analytics && brandCtx().store.app_id;
-  return new Set([...(cap.downloads ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(cap.drops ? [] : ['/drops']), ...(store ? [] : ['/stage/store'])]);
+  return new Set([...(goalPageOf(brandCtx()).on ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(cap.drops ? [] : ['/drops']), ...(store ? [] : ['/stage/store'])]);
 }
+// The goal's page carries the goal's own name for a brand whose goal is not downloads (lib/goal-page.js): "Orders a week".
+const goalTitle = () => (currentBrand() ? goalPageOf(brandCtx()).title : 'Downloads');
 // Each space's preview: its question on top, then its pages (the same as its tabs).
 const PREVIEWS = (chars, name) => ({
   core: [['/brand', 'Brain', `${name}’s voice, people and precedents.`],
@@ -160,7 +163,7 @@ const PREVIEWS = (chars, name) => ({
   studio: [['/ideas', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Every video by its stage, or by its day of the week.'],
     ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
   signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
-    ['/downloads', 'Downloads', `${name}’s downloads, one number a day.`]],
+    goalTitle() === 'Downloads' ? ['/downloads', 'Downloads', `${name}’s downloads, one number a day.`] : ['/downloads', goalTitle(), `${name}’s goal, one number a day, typed here.`]],
   stage: [['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.'], ['/drops', 'Drops', 'Merch reservations for the winners.']],
   atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
 });
@@ -226,7 +229,7 @@ const jumpsNow = () => {
   let chars = [];
   try { chars = characters.list(); } catch { chars = []; }
   const off = offPages();
-  const go = JUMPS[0][1].filter(([href]) => !off.has(href));
+  const go = JUMPS[0][1].filter(([href]) => !off.has(href)).map(j => (j[0] === '/downloads' ? [j[0], j[1], `Signal · ${goalTitle()}`, j[3]] : j));
   const jumps = [[JUMPS[0][0], paidOn() ? [...go, ['/paid', 'signal', 'Signal · Paid ads', '']] : go], ...JUMPS.slice(1)];
   return chars.length ? [['Characters', chars.map(c => [`/characters/${c.id}`, { face: c.id }, c.name, `${lookShort(c.look)} look`])], ...jumps] : jumps;
 };
@@ -272,7 +275,7 @@ export const BRAND_TABS = [['/brand', 'Brain'], ['/core/almanac', 'Almanac'], ['
 export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];
 export function signalTabs() {
   const off = offPages();
-  const list = SIGNAL_TABS.filter(([h]) => !off.has(h));
+  const list = SIGNAL_TABS.filter(([h]) => !off.has(h)).map(([h, l]) => (h === '/downloads' ? [h, goalTitle()] : [h, l]));
   return paidOn() ? [...list, ['/paid', 'Paid ads']] : list;
 }
 // Stage: how we make it bigger.

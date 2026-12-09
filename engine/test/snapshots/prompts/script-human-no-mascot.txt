@@ -156,12 +156,12 @@ caption (the post caption, under 150 characters plus at most 3 hashtags), cta (t
     ],
     "food": [
       {
-        "name": "fries",
-        "look": "[demo] a paper cone of thick-cut fries"
+        "name": "mug",
+        "look": "[demo] a coral mug of tea"
       }
     ],
     "scene": {
-      "place": "[demo] a student kitchen at night",
+      "place": "[demo] a small room at night",
       "palette": "cream walls, a coral mug",
       "props": [
         "a coral mug",
@@ -174,12 +174,12 @@ caption (the post caption, under 150 characters plus at most 3 hashtags), cta (t
     {
       "start": 0,
       "end": 4,
-      "action": "[demo] Sam stares into a nearly empty fridge",
-      "opening": "[demo] Sam already stands at the open fridge, one hand on the door, seen from the counter at chest height",
+      "action": "[demo] Sam stares at a blank desk",
+      "opening": "[demo] Sam already sits at the desk, one hand on his cheek, seen from the side at chest height",
       "camera": "medium shot, static",
       "emotion": "bored, heavy eyelids, mouth flat",
-      "prompt": "[demo] Sam stares into an open, nearly empty fridge, shoulders dropping slowly",
-      "end_state": "[demo] Sam still at the open fridge, shoulders low, bored",
+      "prompt": "[demo] Sam stares at an empty desk, shoulders dropping slowly",
+      "end_state": "[demo] Sam still at the desk, shoulders low, bored",
       "uses": [
         "Sam"
       ]
@@ -187,15 +187,15 @@ caption (the post caption, under 150 characters plus at most 3 hashtags), cta (t
     {
       "start": 4,
       "end": 10,
-      "action": "[demo] the fries arrive; Sam grins",
-      "opening": "[demo] Sam turns toward the cone of fries on the counter, lit by the lamp",
+      "action": "[demo] FeedMe arrives; Sam grins",
+      "opening": "[demo] Sam turns toward the mug on the desk, lit by the lamp",
       "camera": "medium shot, slow push-in",
       "emotion": "delighted, eyes widen, a wide grin",
-      "prompt": "[demo] Sam leans in toward the cone of fries, grinning",
-      "end_state": "[demo] Sam close to the cone, grinning, the fridge closed behind him",
+      "prompt": "[demo] Sam leans in toward the mug, grinning",
+      "end_state": "[demo] Sam close to the desk, grinning, the room still lit by the lamp",
       "uses": [
         "Sam",
-        "fries"
+        "mug"
       ]
     }
   ],

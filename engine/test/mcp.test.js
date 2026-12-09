@@ -467,6 +467,13 @@ test('a brand through the API: an owner outside the team gets it with a $10 cap 
   assert.equal((await api('/brands', { method: 'POST', auth: edKey, body: { name: 'Ed Brand' } })).status, 403);
 });
 
+test('the MCP skill is generated from the vetto-tests skill and has not drifted', async () => {
+  const { buildSkill } = await import('../../tools/vetto-mcp/build-skill.mjs');
+  const shipped = fs.readFileSync(path.join(path.dirname(MCP), 'skill', 'SKILL.md'), 'utf8');
+  assert.equal(shipped, buildSkill(), 'tools/vetto-mcp/skill/SKILL.md is generated: edit .agents/skills/vetto-tests/SKILL.md (or tools/vetto-mcp/skill-edits.json), then run node tools/vetto-mcp/build-skill.mjs');
+  assert.doesNotMatch(shipped, /Floris|Romanian|Spyglass|Hongry|ADC notes|TikTok Ads MCP/, 'no team name or team-only tool in the skill for anyone');
+});
+
 test('the MCP files are downloadable without a key', async () => {
   const s = await fetch(`${base}/api/v1/mcp/server.mjs`);
   assert.equal(s.status, 200, await s.clone().text());

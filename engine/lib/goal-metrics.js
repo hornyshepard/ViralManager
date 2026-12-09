@@ -1,6 +1,6 @@
 // What a brand's goal can count (25 Nov 2026: the team picks one of the numbers Vetto already reads, or names its own).
 // Each metric says where its progress comes from, from the goal's first day to its last (or today):
-//   col        a column of daily_downloads, typed each evening on Signal or Downloads: the days are summed
+//   col        a column of daily_downloads, typed on the goal's page (/downloads, lib/goal-page.js): the days are summed
 //   followers  the followers typed per account each evening (lib/account-numbers.js): new followers since the first day
 //   link_taps  people's taps on the brand's tracked links (lib/links.js)
 //   views      TikTok views gained (lib/tiktok-dashboard.js viewsIn), once TikTok is connected
@@ -11,14 +11,14 @@ import { db, one, all } from './db.js';
 import { viewsIn } from './tiktok-dashboard.js';
 
 export const METRICS = {
-  downloads: { label: 'Downloads', unit: 'downloads', col: 'downloads', from: 'typed each evening on Signal or Downloads' },
-  signups: { label: 'Sign-ups', unit: 'sign-ups', col: 'signups', from: 'typed each evening on Downloads' },
-  store_visits: { label: 'App Store visits', unit: 'store visits', col: 'store_visits', from: 'typed each evening on Downloads' },
-  vouchers: { label: 'Vouchers used', unit: 'vouchers', col: 'vouchers', from: 'typed each evening on Downloads' },
+  downloads: { label: 'Downloads', unit: 'downloads', col: 'downloads', from: 'typed each day on Downloads' },
+  signups: { label: 'Sign-ups', unit: 'sign-ups', col: 'signups', from: 'typed each day on the goal\'s page' },
+  store_visits: { label: 'App Store visits', unit: 'store visits', col: 'store_visits', from: 'typed each day on the goal\'s page' },
+  vouchers: { label: 'Vouchers used', unit: 'vouchers', col: 'vouchers', from: 'typed each day on the goal\'s page' },
   followers: { label: 'New followers', unit: 'new followers', from: 'from the followers typed per account each evening on Signal' },
   link_taps: { label: 'Taps on tracked links', unit: 'taps', from: 'counted on the tracked links by themselves' },
   views: { label: 'TikTok views', unit: 'views', from: 'read from TikTok by themselves, once it is connected' },
-  custom: { label: 'Your own', unit: '', from: 'the total so far, typed by the team on Signal' },
+  custom: { label: 'Your own', unit: '', from: 'the total so far, typed by the team on the goal\'s page' },
 };
 export const isDaily = metric => Boolean(METRICS[metric]?.col);
 
@@ -29,7 +29,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS goal_days (
 
 // Where the goal stands: a number, or null when nothing has come in yet. `today` is the brand's day.
 export function progressOf(goal, { brandId, today, now = Date.now() }) {
-  const m = METRICS[goal.metric] || METRICS.downloads;
+  // a metric Vetto does not know reads nothing (F4, 9 Dec 2026): never another brand's downloads
+  const m = METRICS[goal.metric];
+  if (!m) return null;
   const from = goal.from, to = [goal.until, today].sort()[0];
   if (to < from) return null;
   if (m.col) {

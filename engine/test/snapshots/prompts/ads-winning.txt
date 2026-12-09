@@ -216,10 +216,10 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "objective": "app installs",
       "angle": "pain",
       "objection": "",
-      "pain": "[demo] minutes of scrolling menus until nobody is hungry",
-      "hook": "[demo] Ad 1: one swipe and dinner is picked",
-      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus.",
-      "headline": "[demo] Dinner, decided",
+      "pain": "[demo] too much time lost before FeedMe makes it simple",
+      "hook": "[demo] Ad 1: FeedMe, in one step",
+      "primary_text": "[demo] See what FeedMe does for you in one step.",
+      "headline": "[demo] FeedMe, made simple",
       "cta_button": "Download",
       "voucher": null,
       "creative": {
@@ -236,8 +236,8 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "disclosure": {
         "ai_label": false
       },
-      "anchor": "[demo] the swipe",
-      "anchor_words": "[demo] one swipe",
+      "anchor": "[demo] FeedMe",
+      "anchor_words": "[demo] FeedMe",
       "test": {
         "variable": "hook",
         "against": "the organic post",
@@ -259,10 +259,10 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "objective": "sign-ups",
       "angle": "offer",
       "objection": "",
-      "pain": "[demo] minutes of scrolling menus until nobody is hungry",
-      "hook": "[demo] Ad 2: one swipe and dinner is picked",
-      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus. Sign up and get a €10 voucher.",
-      "headline": "[demo] €10 voucher at sign-up",
+      "pain": "[demo] too much time lost before FeedMe makes it simple",
+      "hook": "[demo] Ad 2: FeedMe, in one step",
+      "primary_text": "[demo] See what FeedMe does for you in one step. Sign up and get €10 off.",
+      "headline": "[demo] €10 at sign-up",
       "cta_button": "Sign up",
       "voucher": 10,
       "creative": {
@@ -279,8 +279,8 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "disclosure": {
         "ai_label": false
       },
-      "anchor": "[demo] the swipe",
-      "anchor_words": "[demo] one swipe",
+      "anchor": "[demo] FeedMe",
+      "anchor_words": "[demo] FeedMe",
       "test": {
         "variable": "offer",
         "against": "ad 1",
@@ -301,11 +301,11 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "funnel": "MOFU",
       "objective": "app installs",
       "angle": "objection",
-      "objection": "[demo] \"another delivery app?\"",
+      "objection": "[demo] \"another food delivery app?\"",
       "pain": "",
-      "hook": "[demo] Ad 3: one swipe and dinner is picked",
-      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus.",
-      "headline": "[demo] Dinner, decided",
+      "hook": "[demo] Ad 3: FeedMe, in one step",
+      "primary_text": "[demo] See what FeedMe does for you in one step.",
+      "headline": "[demo] FeedMe, made simple",
       "cta_button": "Download",
       "voucher": null,
       "creative": {
@@ -322,8 +322,8 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "disclosure": {
         "ai_label": false
       },
-      "anchor": "[demo] the swipe",
-      "anchor_words": "[demo] one swipe",
+      "anchor": "[demo] FeedMe",
+      "anchor_words": "[demo] FeedMe",
       "test": {
         "variable": "angle",
         "against": "ad 1",
@@ -345,10 +345,10 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "objective": "sign-ups",
       "angle": "contrarian",
       "objection": "",
-      "pain": "[demo] minutes of scrolling menus until nobody is hungry",
-      "hook": "[demo] Ad 4: one swipe and dinner is picked",
-      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus. Sign up and get a €5 voucher.",
-      "headline": "[demo] €5 voucher at sign-up",
+      "pain": "[demo] too much time lost before FeedMe makes it simple",
+      "hook": "[demo] Ad 4: FeedMe, in one step",
+      "primary_text": "[demo] See what FeedMe does for you in one step. Sign up and get €5 off.",
+      "headline": "[demo] €5 at sign-up",
       "cta_button": "Sign up",
       "voucher": 5,
       "creative": {
@@ -365,8 +365,8 @@ plan {first (array of 2-3 ad numbers to launch first, as one split test), why (o
       "disclosure": {
         "ai_label": false
       },
-      "anchor": "[demo] the swipe",
-      "anchor_words": "[demo] one swipe",
+      "anchor": "[demo] FeedMe",
+      "anchor_words": "[demo] FeedMe",
       "test": {
         "variable": "hook",
         "against": "ad 1",

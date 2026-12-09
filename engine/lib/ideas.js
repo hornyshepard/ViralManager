@@ -243,7 +243,7 @@ export function idea(id) {
 }
 
 // The one next step on an idea's page, from the data, closest to a post first. { label, why, href | make, button }.
-// Approving a spend and the pictures' yes are Dumitru's (admin); the others see who has it.
+// Approving a spend and the pictures' yes are the admin's; the others see who has it.
 export function nextFor(d, { admin = true } = {}) {
   const ready = d.pieces.filter(x => x.ready);
   if (ready.length) {

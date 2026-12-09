@@ -50,7 +50,7 @@ cta (the end-card line, at most 5 words; may be empty), caption (the post captio
     {
       "start": 0.2,
       "end": 3,
-      "text": "[demo] The fridge won't decide.",
+      "text": "[demo] Nobody decides.",
       "style": "white"
     },
     {
@@ -61,7 +61,7 @@ cta (the end-card line, at most 5 words; may be empty), caption (the post captio
     }
   ],
   "cta": "",
-  "caption": "[demo] the fridge decides.",
+  "caption": "[demo] the desk decides.",
   "fit_note": "",
   "kb_refs": []
 }

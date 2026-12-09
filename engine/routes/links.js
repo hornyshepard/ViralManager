@@ -4,8 +4,8 @@
 //   POST /links             a new link; /links/bio makes the bio link of every account that has none; /links/:id/archive
 //   POST /links/downloads   App Store Connect's downloads per code for a period, typed or pasted from its Campaigns CSV
 //   POST /signal/goal.json     the brand's own goal (a number and a last day), set or removed from Signal
-//   POST /signal/numbers.json  what the Signal dashboard types tonight: the day's downloads and each account's numbers,
-//                              into the engine (lib/downloads.js, lib/account-numbers.js), not the browser
+//   POST /signal/numbers.json  what the Signal dashboard types tonight: each account's numbers, into the engine
+//                              (lib/account-numbers.js), not the browser. The goal's number is typed on /downloads only.
 import { Router } from 'express';
 import { html, raw, localTime, copyField, notFound } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
@@ -15,6 +15,7 @@ import { B } from '../lib/brand-context.js';
 import { brandCtx, getBrandContext } from '../lib/brand-kit-store.js';
 import * as links from '../lib/links.js';
 import * as downloads from '../lib/downloads.js';
+import { goalPageOf } from '../lib/goal-page.js';
 import * as accountNumbers from '../lib/account-numbers.js';
 import { postingPage } from './posting.js';
 
@@ -161,22 +162,17 @@ linksRouter.post('/signal/goal.json', requireUser, (req, res) => {
 });
 
 // ---------------------------------------------------------------- what the Signal dashboard types tonight
-// { day?, downloads?: "52" | "", goal?: "120", daily?: "9", accounts?: { <id>: { followers, vouchers } } }. goal is the total so far of a
-// goal of the brand's own (lib/downloads.js saveProgress), saved under today. The fields not sent keep their value:
-// the dashboard has no place for store visits or link clicks, so they are never wiped from here.
+// { day?, accounts?: { <id>: { followers, vouchers } } }: each account's evening numbers. The goal's number (the day's
+// downloads, a daily goal's count, a goal of the brand's own so far) is typed on the goal's page only (POST /downloads,
+// M11 of 9 Dec 2026): sent here, it is refused with where to type it, and nothing is saved. A day left out is the brand's
+// today (lib/downloads.js todayOf), the same rule as POST /api/v1/goal/number. The fields not sent keep their value.
 linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
   const b = req.body || {};
-  const day = DAY.test(String(b.day || '')) ? String(b.day) : today();
+  const day = DAY.test(String(b.day || '')) ? String(b.day) : downloads.todayOf();
+  const goalTyped = ['downloads', 'goal', 'daily'].some(k => b[k] !== undefined && String(b[k]).trim() !== '');
+  if (goalTyped) return res.status(400).json({ ok: false, error: `The goal's number is typed on its own page now: ${goalPageOf(brandCtx()).title}, at /downloads. Nothing was saved.`, href: '/downloads#type' });
   try {
     const saved = {};
-    if (b.downloads !== undefined && String(b.downloads).trim() !== '') {
-      const old = downloads.get(day) || {};
-      const r = downloads.save({ ...old, day, downloads: b.downloads, source: old.source }, req.user.id);
-      saved.downloads = r.downloads;
-    }
-    if (b.goal !== undefined && String(b.goal).trim() !== '') saved.goal = downloads.saveProgress(b.goal, req.user.id, { note: b.note }).value;
-    // a daily goal that is not downloads (sign-ups, store visits, vouchers): its count of the day, in the same place
-    if (b.daily !== undefined && String(b.daily).trim() !== '') saved.daily = downloads.typeGoalNumber(b.daily, req.user.id, { day, note: b.note }).value;
     const accs = b.accounts && typeof b.accounts === 'object' ? b.accounts : {};
     saved.accounts = 0;
     for (const [id, v] of Object.entries(accs)) {
@@ -187,8 +183,6 @@ linksRouter.post('/signal/numbers.json', requireUser, (req, res) => {
       accountNumbers.save(id, day, { followers: typed.followers ?? old.followers ?? null, link_clicks: old.link_clicks ?? null, vouchers: typed.vouchers ?? old.vouchers ?? null }, req.user.id);
       saved.accounts++;
     }
-    // the goal's number answers from the same function as POST /api/v1/goal/number, so the step reads the same tables
-    if (saved.goal !== undefined || saved.daily !== undefined) downloads.goalNumber({ day });
     res.json({ ok: true, day, saved });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });

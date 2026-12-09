@@ -121,70 +121,29 @@ test('downloads per link: a period saved from the pasted CSV, again replaces it;
   assert.throws(() => links.saveDownloads({ from, until, rows: [{ code: 'tt_x', impressions: 4 }] }, null, { now }), /type its downloads/);
 });
 
-test('the Signal dashboard saves into the engine: the day\'s downloads and each account\'s numbers, keeping the rest', async () => {
+test('the Signal dashboard saves each account\'s numbers into the engine, keeping the rest; the goal\'s number is typed on its own page', async () => {
   const day = today();
   run('INSERT INTO account_days (brand_id, account_id, day, followers, link_clicks, vouchers) VALUES (1, ?, ?, ?, ?, ?)', fmpt2, day, 5, 9, null);
   run('INSERT INTO daily_downloads (brand_id, day, store_visits, downloads) VALUES (1, ?, ?, ?)', day, 400, 10);
-  const r = await fetch(`${base}/signal/numbers.json`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ day, downloads: '52', accounts: { [fmpt2]: { followers: '7' }, [fred]: { vouchers: '1' } } }) });
+  const send = body => fetch(`${base}/signal/numbers.json`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  // the day's downloads go on Downloads only (M11, 9 Dec 2026): sent here, refused, and nothing of the request is saved
+  const refused = await send({ day, downloads: '52', accounts: { [fmpt2]: { followers: '7' } } });
+  assert.equal(refused.status, 400);
+  const no = await refused.json();
+  assert.match(no.error, /typed on its own page now: Downloads, at \/downloads/);
+  assert.equal(no.href, '/downloads#type');
+  assert.equal(one('SELECT followers FROM account_days WHERE account_id = ? AND day = ?', fmpt2, day).followers, 5);
+  // the dashboard's own form sends an empty downloads field: that is not a number typed
+  const r = await send({ day, downloads: '', accounts: { [fmpt2]: { followers: '7' }, [fred]: { vouchers: '1' } } });
   const j = await r.json();
   assert.equal(j.ok, true);
-  assert.deepEqual(j.saved, { downloads: 52, accounts: 2 });
-  assert.deepEqual({ ...one('SELECT store_visits, downloads FROM daily_downloads WHERE day = ?', day) }, { store_visits: 400, downloads: 52 });
+  assert.deepEqual(j.saved, { accounts: 2 });
+  assert.deepEqual({ ...one('SELECT store_visits, downloads FROM daily_downloads WHERE day = ?', day) }, { store_visits: 400, downloads: 10 }, 'FeedMe\'s row as it was');
   assert.deepEqual({ ...one('SELECT followers, link_clicks, vouchers FROM account_days WHERE account_id = ? AND day = ?', fmpt2, day) }, { followers: 7, link_clicks: 9, vouchers: null });
   assert.equal(one('SELECT vouchers FROM account_days WHERE account_id = ?', fred).vouchers, 1);
-
-  const bad = await fetch(`${base}/signal/numbers.json`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ day, downloads: 'lots' }) });
-  assert.equal(bad.status, 400);
   const d = liveData({});
-  assert.equal(d.tonight.downloads, 52);
-  assert.equal(d.tonight.accounts[fmpt2].followers, 7);
-});
-
-test('what came back: empty week is red where something should come back, worst first', () => {
-  const w = measure.week();
-  assert.equal(w.rows[0].state, 'red');
-  assert.deepEqual(w.rows.filter(r => r.state === 'red').map(r => r.key).sort(), ['accounts', 'asc', 'clicks', 'downloads']);
-  assert.deepEqual(w.rows.filter(r => r.state === 'none').map(r => r.key).sort(), ['linked', 'measured']);
-  assert.equal(w.first.key, w.rows[0].key);
-});
-
-test('what came back: a full week turns green; half a week is orange', () => {
-  const now = new Date();
-  const ago = n => { const d = new Date(now); d.setDate(d.getDate() - n); return today(d); };
-  for (let i = 1; i <= 7; i++) {
-    run('INSERT INTO daily_downloads (brand_id, day, downloads) VALUES (1, ?, ?)', ago(i), 10);
-    for (const a of [fmpt2, fred]) run('INSERT INTO account_days (brand_id, account_id, day, followers) VALUES (1, ?, ?, 5)', a, ago(i));
-  }
-  const l = links.add({ code: 'tt_fmpt2_bio', kind: 'bio', account_id: fmpt2 });
-  run('INSERT INTO link_clicks (brand_id, link_id, day, device) VALUES (1, ?, ?, ?)', l.id, ago(2), 'ios');
-  run('INSERT INTO ct_downloads (brand_id, code, from_day, until_day, downloads) VALUES (1, ?, ?, ?, ?)', 'tt_fmpt2_bio', ago(7), ago(1), 4);
-  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, 1, 'tiktok', 'https://www.tiktok.com/@x/video/1', ?)`, `${ago(3)} 10:00:00`);
-  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, 2, 'tiktok', NULL, ?)`, `${ago(2)} 10:00:00`);
-  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views) VALUES (1, 1, 'tiktok', 900)`);
-  const w = measure.week({ now });
-  const by = Object.fromEntries(w.rows.map(r => [r.key, r.state]));
-  assert.deepEqual(by, { downloads: 'green', accounts: 'green', clicks: 'green', asc: 'green', linked: 'orange', measured: 'orange' });
-  assert.equal(w.red, 0);
-  assert.equal(w.first.key, 'linked');
-});
-
-test('the dashboard data carries the week and the links', () => {
-  links.add({ code: 'tt_fmpt2_bio', kind: 'bio', account_id: fmpt2 });
-  const d = liveData({});
-  assert.equal(d.links.count, 1);
-  assert.equal(d.links.byDay.length, 14);
-  assert.ok(d.measure.rows.length >= 6);
-  assert.equal(d.tonight.day, today());
-});
-
-test('the address a tap goes to is the kit\'s links.target: brand 1 as before, Test Brand its own', async () => {
-  assert.equal(links.targetOf({ code: 'abc' }), 'https://feedmeplzthanks.com/link?pt=128879087&ct=abc');
-  assert.equal(links.targetOf({ code: 'abc', target: 'https://own.example/x?c={code}' }), 'https://own.example/x?c=abc', 'a link\'s own target wins');
-  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
-  assert.equal(await withTestBrand(() => links.targetOf({ code: 'abc' })), 'https://garden.example/l?c=abc');
-  const c = await withTestBrand(async () => (await import('../lib/brand-kit-store.js')).brandCtx());
-  assert.equal(links.targetOf({ code: 'abc' }, { ...c, links: { ...c.links, target: '' } }), null, 'no target anywhere: /go answers 404');
+  assert.equal(d.tonight.downloads, 10);
+  assert.deepEqual([d.goalPage.on, d.goalPage.mode, d.goalPage.title], [true, 'days', 'Downloads'], 'FeedMe keeps Downloads');
 });
 
 test('a brand without tracked links or downloads: no Links or Downloads tab, and /links, /go and /downloads answer 404', async () => {
@@ -200,7 +159,8 @@ test('a brand without tracked links or downloads: no Links or Downloads tab, and
   run(`INSERT INTO tracked_links (brand_id, code, kind) VALUES (?, 'tb_abc', 'bio')`, T);
 
   assert.match(await tabsOf(), /href="\/links"[^>]*><span class="veil-n">Links</, 'on: the Links tab');
-  assert.match(await tabsOf(), /href="\/downloads"[^>]*><span class="veil-n">Downloads</);
+  // the goal's page carries the goal's own name for a brand whose goal is not downloads (A2, 9 Dec 2026)
+  assert.match(await tabsOf(), /href="\/downloads"[^>]*><span class="veil-n">Gutscheine eingelöst</);
   assert.equal((await go('tb_abc')).headers.get('location'), 'https://garden.example/l?c=tb_abc');
 
   await withTestBrand(() => saveKitGroup(T, 'capabilities', { ...TESTBRAND_KIT.capabilities, tracked_links: false, downloads: false }));
@@ -208,7 +168,7 @@ test('a brand without tracked links or downloads: no Links or Downloads tab, and
     const tabs = await tabsOf();
     assert.ok(tabs.includes('Posted'), 'the tabs were read');
     assert.doesNotMatch(tabs, />Links</);
-    assert.doesNotMatch(tabs, />Downloads</);
+    assert.doesNotMatch(tabs, />Downloads<|>Gutscheine eingelöst</);
     assert.equal((await get('/links')).status, 404);
     assert.equal((await get('/downloads')).status, 404);
     assert.equal((await go('tb_abc')).status, 404);

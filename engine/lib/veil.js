@@ -27,6 +27,10 @@ export function veilData(d) {
   const posted7 = postedDays.slice(-7).reduce((a, b) => a + b, 0);
   const dlDays = (d.downloadDays || []).map(([, v]) => n(v));
   const dlToday = d.tonight?.downloads;
+  // the goal's page (lib/goal-page.js): a brand whose goal is not downloads reads its own goal here, never downloads (F4)
+  const gp = d.goalPage || { on: true, mode: 'days', title: 'Downloads' }, own = gp.mode === 'goal';
+  const goalLine = () => (d.metrics?.progress === null || d.metrics?.progress === undefined ? `Nothing typed yet toward ${n(d.metrics.goal).toLocaleString('en-US')} ${d.metrics.goalUnit || ''}, by ${d.metrics.goalDay}.`
+    : `${n(d.metrics.progress).toLocaleString('en-US')} of ${n(d.metrics.goal).toLocaleString('en-US')} ${d.metrics.goalUnit || ''}, by ${d.metrics.goalDay}.`).replace(/ {2,}/g, ' ').replace(' ,', ',');
   const st = d.productions?.status || {};
   const making = n(st.running) + n(st.pictures);
   const units = d.units || {};
@@ -69,11 +73,11 @@ export function veilData(d) {
       v: d.productions?.recent?.length ? ['list', d.productions.recent.slice(0, 4).map(p => [String(p.title).slice(0, 30), STATUS_WORD[p.status] || p.status])] : null },
     '/to-post': { m: n(units.made) ? `${units.made} ready` : '', f: n(units.made) > 0, s: 'Ready pieces, in posting order.' },
     '/studio/hooks': { s: 'The first lines, and which ones held.' },
-    '/signal': { m: dlToday != null ? `+${dlToday}` : '', s: d.metrics?.goal ? `${n(d.metrics.downloads).toLocaleString('en-US')} of ${n(d.metrics.goal).toLocaleString('en-US')} downloads, by ${d.metrics.goalDay}.` : 'Did it work: posts, numbers and downloads.',
+    '/signal': { m: dlToday != null ? `+${dlToday}` : '', s: own && d.metrics?.goal ? goalLine() : d.metrics?.goal ? `${n(d.metrics.downloads).toLocaleString('en-US')} of ${n(d.metrics.goal).toLocaleString('en-US')} downloads, by ${d.metrics.goalDay}.` : 'Did it work: posts, numbers and downloads.',
       v: dlDays.length > 1 ? ['line', dlDays] : null },
     '/to-post/posted': { m: posted7 ? `${posted7} this week` : '', s: `${plural(posted7, 'post')} in the last 7 days, with their numbers.`, v: ['bars', postedDays] },
     '/to-post/tonight': { m: dlToday != null ? 'typed' : '', s: dlToday != null ? `Tonight’s numbers are in: ${dlToday} downloads.` : 'Tonight’s numbers, in one go, at 21:00. Not typed yet.' },
-    '/downloads': { m: dlToday != null ? `+${dlToday} today` : '', s: d.metrics?.goal ? `${n(d.metrics.downloads).toLocaleString('en-US')} of ${n(d.metrics.goal).toLocaleString('en-US')}, by ${d.metrics.goalDay}.` : 'The downloads, one number a day.',
+    '/downloads': { m: dlToday != null ? `+${dlToday} today` : '', s: own && d.metrics?.goal ? goalLine() : d.metrics?.goal ? `${n(d.metrics.downloads).toLocaleString('en-US')} of ${n(d.metrics.goal).toLocaleString('en-US')}, by ${d.metrics.goalDay}.` : 'The downloads, one number a day.',
       v: dlDays.length > 1 ? ['line', dlDays] : null },
     '/links': { m: d.links?.count ? String(d.links.count) : '', s: `${plural(n(d.links?.count), 'tracked link')}, ${plural(n(d.links?.clicks7), 'click')} this week.`,
       v: d.links?.rows?.length ? ['list', d.links.rows.slice(0, 4).map(l => [l.account || l.code, plural(n(l.clicks7), 'click')])] : null },
