@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.26.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.27.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -87,7 +87,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_stage`, `vetto_save_stage`, `vetto_decide` | one stage (an outline when long; `part` for one part); a new version (proposed); the person's yes to the version they saw, or veto with the reason, or the owner's "not needed" (skipped), and their words quoted; an approved Look, Profile or Content hands off to the kit, the prompts and the Board |
 | `vetto_decisions` | the decision log: every yes and veto in the brand (stages, pieces, spends, the way of working, goals, proposals, scan findings, warnings gone past), with who, their words, where it was said, when and the step log's request id; filter by `about`, `verdict`, `since`, `until`, one thing (`subject_type`, `subject_id`) |
 | `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, about $0.15, under the cap; `confirm: true` after the person's yes) |
-| `vetto_talk` | before anything is drawn: Vetto reads a request, says what it already knows, asks the one thing missing (answers to tap) or recommends 1-2 ways of working (why, steps, stops, cost); free by plain words, its own reasoning about $0.03 with `confirm: true` after a yes |
+| `vetto_talk` | before anything is drawn: Vetto reads a request, says what it already knows, asks the one thing missing (answers to tap) or recommends 1-2 ways of working (why, steps, stops, cost); "how are we doing", "what next" and "post it now" are answered from Vetto's data with a link; two requests in one message get "which first?". It thinks with Claude under the brand's content cap with a cost line and no stop, and says so when it answers by plain words instead; `said_by` marks whose words they are |
 | `vetto_pick_way` | the person's pick of a way: only now is the plan drawn on Start, and the pick goes into the decision log |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
@@ -192,7 +192,8 @@ the findings, the plan and the checks.
   this month (costs written from the chat, stages Vetto wrote at their ask, paid scans they started). A paid call past
   either answers with an error (HTTP 402) and spends nothing.
 - Only paid things count: `vetto_recommend` (about $0.15, `confirm: true` after a yes, or inside the brand's standing
-  yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), and what the chat reports with `vetto_cost` or `vetto_piece_cost`. Everything else is free.
+  yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), Vetto's thinking in `vetto_talk`
+  (under a cent a turn, under the content cap, with a cost line and no stop), and what the chat reports with `vetto_cost` or `vetto_piece_cost`. Everything else is free.
 - 120 calls a minute per key; 600 a minute from one address before the key is checked.
 
 ## Who may make a brand

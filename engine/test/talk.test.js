@@ -137,7 +137,7 @@ test('a research ask by plain words: what Vetto will look at, what it has, the r
   assert.equal(t.reply.kind, 'research');
   assert.equal(t.reply.by, 'words');
   assert.equal(t.status, 'talking');
-  assert.equal(t.reply.note, undefined, 'no note without a reason');
+  assert.equal(t.reply.note, 'Vetto answered without thinking, by plain words: Claude is not set up on this Vetto (no key).', 'words only as the fallback, saying why (9 Dec 2026)');
   assert.deepEqual(t.reply.research.directions.map(d => d.key), ['market_brand', 'culture_audience']);
   assert.deepEqual(t.reply.research.in_claude.skills, ['research-market-brand', 'research-culture-audience']);
   assert.equal(t.reply.research.href, '/core/test?open=research');

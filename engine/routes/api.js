@@ -94,9 +94,9 @@
 //                                         way, each a decision with the person's words (words: required with any of them)
 // The talk before a plan (lib/talk.js, 8 Dec 2026): Vetto reads a request, looks in what it knows, asks only what is
 // missing, then recommends 1 or 2 ways of working; a plan is drawn only after the person picks one.
-//   POST /api/v1/talks                    { text, talk?, confirm?, words? }: one turn (a new talk without talk). Free by plain
-//                                         words; Vetto's own reasoning is a small Claude call (TALK_USD), on the person's yes
-//                                         (confirm: true) or inside the brand's standing yes
+//   POST /api/v1/talks                    { text, talk?, said_by? }: one turn (a new talk without talk). Vetto thinks with
+//                                         Claude under the brand's content cap, as on the page (9 Dec 2026): a cost line and
+//                                         a spend record each turn, no stop; plain words only without Claude, saying why
 //   GET  /api/v1/talks/:id                the talk: what was said, Vetto's last turn, its ways
 //   POST /api/v1/talks/:id/pick           { way, words?, said_by? }: the person's pick: the plan is drawn (a flow on Start), its link back
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
@@ -134,7 +134,7 @@ import * as steps from '../lib/steps.js';
 import * as decisions from '../lib/decisions.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
-import { config, modes } from '../lib/config.js';
+import { config } from '../lib/config.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as standing from '../lib/standing.js';
@@ -524,25 +524,27 @@ apiRouter.post('/api/v1/lens/scan', wrap(async (req, res) => {
 // ---------------------------------------------------------------- the talk before a plan (lib/talk.js)
 // A research ask points to the research stage (lib/talk.js); an incomplete kit is said in words, with where to fill it.
 const kitSays = t => (t.reply?.kit ? ` ${t.reply.note} Where to fill it in: ${t.reply.kit.href} (or vetto_brand_questions).` : '');
+const DATA_SAYS = {
+  status: 'Say Vetto\'s answer as it is (every number in it is in Vetto\'s data) and send the person the goal\'s page (talk.link). For the whole view: vetto_scoreboard { goal: "main" }.',
+  next: 'Say the next step with its why and send the person its link (talk.link). It is the same step as next_step in vetto_test_file and the Start page.',
+  post: 'Vetto never posts by itself: the person posts. Once it is out, record the post with vetto_piece_post and its link. Never call a posting tool on this request.',
+};
 const talkOut = t => ({ talk: talk.view(t), vetto_says: (t.reply?.kind === 'research' && t.status !== 'made'
   ? `Say what Vetto will look at and send the person the research stage (research.href). To do the research in the chat: vetto_method { stage: "research" }, the skills ${t.reply.research.in_claude.skills.join(' and ')}, then vetto_save_stage; or vetto_recommend { stage: "research" } after the person's yes to about $${talk.RECOMMEND_USD.toFixed(2)}. Never ask which pieces to make for it.`
-  : t.status === 'ready' ? 'Show each way with its why, steps, stops and cost; on the person\'s pick, POST /api/v1/talks/:id/pick.'
-    : t.status === 'made' ? 'The plan is drawn: send the person its link.' : 'Ask the person Vetto\'s question (its options as taps), then send their answer as the next turn.') + kitSays(t) });
+  : DATA_SAYS[t.reply?.kind] && t.status !== 'made' ? DATA_SAYS[t.reply.kind]
+    : t.status === 'ready' ? 'Show each way with its why, steps, stops and cost; on the person\'s pick, POST /api/v1/talks/:id/pick.'
+      : t.status === 'made' ? 'The plan is drawn: send the person its link.'
+        : t.reply?.halves ? 'Two requests: ask the person Vetto\'s question (which to start with; its options as taps), then send their answer as the next turn.'
+          : 'Ask the person Vetto\'s question (its options as taps), then send their answer as the next turn.')
+  + kitSays(t) + (t.reply?.cost ? ` Pass on the cost line: "${t.reply.cost.line}"` : '') + (t.reply?.by === 'words' && t.reply?.note && !t.reply?.kit ? ` Tell the person: ${t.reply.note}` : '') });
+// The talk thinks with Claude under the brand's content cap, the same from the page and from here (decision of 9 Dec
+// 2026): no confirm, a cost line and a spend record each turn; the key's own cap is asked too. Without Claude (no key, a
+// cap reached) it answers by plain words and says why. said_by: whose words these are (person | agent), as other writes.
 apiRouter.post('/api/v1/talks', wrap(async (req, res) => {
-  const b = req.body || {}, real = modes.claude === 'real';
-  let by = 'words', held = null;
-  if (real && b.confirm === true) {
-    keys.guard(req.member.membership_id, talk.TALK_USD);
-    decisions.record({ about: 'spend', kind: 'talk', subject: { type: 'talk', id: b.talk ?? 'new' }, verdict: 'yes',
-      what: `Vetto thinking through a request, about $${talk.TALK_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
-    by = 'auto';
-  } else if (real) {
-    held = standing.take('talk', talk.TALK_USD);
-    if (!held) by = 'auto';
-  }
-  const t = await talk.say(b.talk ? Number(b.talk) : null, b.text, { userId: req.member.user_id, by });
-  ok(res, { ...talkOut(t), ...(held ? { thinking: 'words', paid_thinking: { estimate_usd: talk.TALK_USD, why: held,
-    says: `This turn was read by plain words (free). Vetto's own reasoning is one small Claude call, about $${talk.TALK_USD.toFixed(2)}: on the person's yes, send the next turn with confirm: true.` } } : {}) });
+  const b = req.body || {};
+  const t = await talk.say(b.talk ? Number(b.talk) : null, b.text, { userId: req.member.user_id, saidIn: saidIn(req), saidBy: b.said_by ?? null,
+    keyGuard: usd => keys.guard(req.member.membership_id, usd) });
+  ok(res, talkOut(t));
 }));
 apiRouter.get('/api/v1/talks/:id', (req, res) => {
   const t = talk.get(req.params.id);

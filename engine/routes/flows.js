@@ -12,6 +12,7 @@ import { requireUser } from '../lib/auth.js';
 import * as flows from '../lib/flows.js';
 import * as talk from '../lib/talk.js';
 import { brandNext } from '../lib/next.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const flowsRouter = Router();
 
@@ -58,6 +59,9 @@ const whereLine = f => {
 // moves from one to the other while the page is open). Your plans wait on the hill behind one line; Make it raises the
 // hill over the screen with the plan's name, then the plan opens. Without JavaScript it is the same form and the same
 // list, standing still.
+// The line's example (round 1 of the phase-6 test set: the first brand's food example showed on a bike shop and a café): from the
+// brand's own kit when it names its category, else one that fits any brand.
+const placeholderOf = () => { try { const c = String(brandCtx()?.words?.category || '').trim(); return c && c.length <= 40 ? `3 short videos about our ${c.toLowerCase()}` : '3 short videos for this week'; } catch { return '3 short videos for this week'; } };
 const START_WORDS = [['From a feeling', BLUEPRINTS[0][0]], ['Campaign', BLUEPRINTS[1][0]], ['Every week', BLUEPRINTS[2][0]]];
 flowsRouter.get('/light', requireUser, async (req, res) => {
   const list = flows.list();
@@ -75,7 +79,7 @@ flowsRouter.get('/light', requireUser, async (req, res) => {
           <label class="sr-only" for="fl-ask">What you want</label>
           <span class="hz-ghost" id="hz-ghost" aria-hidden="true"></span>
           <input id="fl-ask" name="ask" maxlength="${flows.ASK_MAX}" required autocomplete="off" spellcheck="false" value="${String(req.query.ask || '').slice(0, flows.ASK_MAX)}"
-            placeholder="3 TikToks about ordering food with friends" aria-describedby="fl-read">
+            placeholder="${placeholderOf()}" aria-describedby="fl-read">
           <button class="primary">Make it</button>
         </form>
         <p class="hz-read" id="fl-read" aria-live="polite"></p>
@@ -144,6 +148,7 @@ const talkBody = (req, t) => {
         : html`<p class="tk-line"><b>What I already know</b> Nothing about this yet.</p>`}
       ${r.missing?.length ? html`<p class="tk-line"><b>Still missing</b> ${r.missing.join(', ')}</p>` : ''}
       ${r.note ? html`<p class="tk-note">${r.note}${r.kit?.href ? html` <a href="${r.kit.href}">Fill in the brand kit</a>` : ''}</p>` : ''}
+      ${r.link?.href ? html`<p><a class="button primary" href="${r.link.href}">${r.link.label}</a></p>` : ''}
       ${r.research ? html`<section class="tk-way" aria-label="The research stage">
         <h2>The research stage</h2>
         <ul class="tk-have">${r.research.directions.map(d => html`<li><b>${d.label}</b>: ${d.looks}</li>`)}</ul>
@@ -164,6 +169,7 @@ const talkBody = (req, t) => {
       <input id="tk-text" name="text" maxlength="${flows.ASK_MAX}" required autocomplete="off" placeholder="${r.ways?.length ? 'Or say what to change' : 'Your answer, in your words'}">
       <button type="submit">Send</button>
     </form>
+    ${r.cost?.line ? html`<p class="tk-note">${r.cost.line}</p>` : ''}
     <p class="tk-wait" id="tk-wait" role="status" aria-live="polite" hidden></p>`
     : html`<p class="tk-line">The plan is drawn. <a class="button primary" href="/flows/${t.flow_id}">Open the plan</a></p>`}
     <p class="tk-foot"><a href="/light">Back to Start</a></p>
