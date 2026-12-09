@@ -39,7 +39,7 @@
     const most = topics[0] ? topics[0][1] : 0, level = topics.filter((t) => t[1] === n && t[0] !== r.topic).map((t) => sh(t[0]));
     const rank = n === most ? (level.length ? `, level with ${and(level)} for the most` : ', the most of any') : '';
     return `${sh(r.topic)} holds ${num(n)} of the ${num(named)} saves read into a topic${rank}.`; };
-  const WHYS = ['not our audience', 'too loud', 'seen it before', 'not food', 'looks cheap'];
+  const WHYS = ['not our audience', 'too loud', 'seen it before', 'off topic', 'looks cheap'];
 
   function decide(ctx, r, verdict, why = '') {
     const s = st(ctx); s.v[r.id] = verdict; s.at[r.id] = Date.now(); if (why) s.why[r.id] = why; else delete s.why[r.id]; ctx.save();

@@ -1,6 +1,6 @@
 // Undoes PR1f's database steps on a database file (lib/brand-migrate.js undoRefusal), for going back to code from
 // before PR1f: the triggers that refuse a row without a brand go, the transitional trigger comes back (a row without a
-// brand is FeedMe's), and a NOT NULL brand_id gets DEFAULT 1 again (each such table rebuilt with the same rows).
+// brand is brand 1's), and a NOT NULL brand_id gets DEFAULT 1 again (each such table rebuilt with the same rows).
 // Stop the app first: an app with PR1f would make the refusal again at its next start.
 //
 // Run from the engine folder:

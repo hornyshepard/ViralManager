@@ -1,12 +1,12 @@
 // Adds the audience context sheets (system/AUDIENCE-CONTEXT.json: Jane, Nico, Andrew and the public of the four
 // October accounts) to a Brand brain as suggestions, one per sheet: a new entry "Audience context: …" in "Who we talk
-// to". It writes no entry: each sheet waits in Review until Dumitru uses, edits or dismisses it (lib/proposals.js); a
+// to". It writes no entry: each sheet waits in Review until a person uses, edits or dismisses it (lib/proposals.js); a
 // used one is an experiment and reaches a prompt only through lib/audience.js contextFor(). Run it again and it adds
 // nothing twice; a sheet already in the Brand brain, or suggested before (waiting, used or dismissed), is skipped.
 //
 // Run from the engine folder:
-//   node scripts/audience-context.js --db <file> --brand feedme --dry-run     lists what it would add; changes nothing
-//   node scripts/audience-context.js --db <file> --brand feedme --apply       makes a backup of the database, then adds them
+//   node scripts/audience-context.js --db <file> --brand <slug> --dry-run     lists what it would add; changes nothing
+//   node scripts/audience-context.js --db <file> --brand <slug> --apply       makes a backup of the database, then adds them
 //
 // --db     the database. Required, so the live one (data/engine.db) is never changed by accident.
 // --brand  the brand's slug, whose Brand brain gets the suggestions. Required.

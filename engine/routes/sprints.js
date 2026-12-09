@@ -183,7 +183,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     <section class="card" id="lines">
       <div class="card-head"><h2>Lines and slogans</h2>
         <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
-      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check. How branded comes from the swap test: who else could post each line unchanged, any food app, any brand, or only ${ctx.core.name}. It measures, it does not judge.</p>
+      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check. How branded comes from the swap test: who else could post each line unchanged, ${swaptest.labels(ctx).category}, any brand, or only ${ctx.core.name}. It measures, it does not judge.</p>
       ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
       ${playbook.LINE_FAMILIES.map(f => {
         const list = lines.filter(l => l.family === f);

@@ -6,7 +6,7 @@
 // build then lays the voice over the shots (the clips' own sound goes quieter under it) and writes the captions:
 // a few words at a time, the word being said in the brand's accent colour.
 // Where the words fall: the Provider asks Cloudflare for word timings and writes them into the audio file's comment
-// tag ("feedme-words:" and JSON). Cloudflare documents the request field but not the answer, so without them the words
+// tag ("vetto-words:" and JSON; files made before 9 Dec 2026 carry the old tag, lib/legacy-names.js). Cloudflare documents the request field but not the answer, so without them the words
 // are spread over the speech this laptop hears in the file (ffmpeg), by their length. The page says which it was.
 // The real voice route is not confirmed by a paid call yet, so it stays off until ENGINE_VOICE=on. The one-cent test that
 // confirms it is written down in production/hypit/README.md ("Voice").
@@ -18,6 +18,7 @@ import { bin } from './videopack.js';
 import { run, json } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
+import { OLD } from './legacy-names.js';
 
 export const MODEL = 'inworld/tts-2';
 // Published on the model page, checked 5 Oct 2026: $0.000025 per character of text.
@@ -87,12 +88,13 @@ async function probeAudio(file) {
 }
 
 // The words the Provider wrote into the file: [{ w, s, e }] in seconds, or null.
-export const WORDS_TAG = 'feedme-words:';
+export const WORDS_TAG = 'vetto-words:';
 export function taggedWords(comment) {
-  const at = String(comment || '').indexOf(WORDS_TAG);
-  if (at < 0) return null;
+  const c = String(comment || '');
+  const tag = [WORDS_TAG, OLD.wordsTag].find(t => c.includes(t));
+  if (!tag) return null;
   try {
-    const list = JSON.parse(String(comment).slice(at + WORDS_TAG.length));
+    const list = JSON.parse(c.slice(c.indexOf(tag) + tag.length));
     const ok = Array.isArray(list) && list.length && list.every(x => typeof x?.w === 'string' && Number.isFinite(x.s) && Number.isFinite(x.e) && x.e >= x.s);
     return ok ? list : null;
   } catch { return null; }

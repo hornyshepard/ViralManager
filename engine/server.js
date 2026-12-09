@@ -90,7 +90,7 @@ export function createApp() {
   app.disable('x-powered-by');
   // Behind Caddy (or ngrok on the Mac) the client's address comes from X-Forwarded-For, which only a trusted proxy may set.
   app.set('trust proxy', config.trustProxy);
-  app.use(oldMoreAddresses); // a POST to an old /…/more-feedme address reaches the /…/more-brand handler (lib/legacy-names.js)
+  app.use(oldMoreAddresses); // a POST to an old "more" address (before the rename) reaches the /…/more-brand handler (lib/legacy-names.js)
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
     next();
@@ -140,17 +140,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   // Express 5 hands a listen error (such as a busy port) to this callback: say so instead of claiming to run.
   app.listen(config.port, config.host, err => {
     if (err) {
-      console.error(`\nFeedMe Engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
+      console.error(`\nVetto engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
       process.exit(1);
     }
     const lan = Object.values(os.networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
-    console.log(`\nFeedMe Engine is running:`);
+    console.log(`\nVetto engine is running:`);
     console.log(`  local:        http://localhost:${config.port}`);
     if (lan && !config.host) console.log(`  on Wi-Fi:     http://${lan}:${config.port}`);
     console.log(`  public URL:   ${config.baseUrl}`);
     console.log(`  TikTok: ${modes.tiktok} · Claude: ${modes.claude}`);
     if (modes.tiktok === 'real') console.log(`  Redirect URI to register in TikTok: ${redirectUri()}`);
-    if (!sharedPasswordOn() && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1')) console.log('  WARNING: nobody can log in: set APP_PASSWORD in .env, or run npm run password -- Dumitru');
+    if (!sharedPasswordOn() && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1')) console.log('  WARNING: nobody can log in: set APP_PASSWORD in .env, or run npm run password -- <name>');
     try { const m = sealStoredTokens(); if (m) console.log(`  ${m}`); } catch (e) { console.log(`  TikTok tokens: ${e.message}`); }
     console.log('');
     jobs.recoverInterrupted();

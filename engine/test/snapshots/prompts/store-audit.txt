@@ -115,15 +115,15 @@ Write every text in English, in FeedMe's voice. Do not add a total or a grade: t
   "quick_wins": [
     "[demo] Promotional text that names the voucher",
     "[demo] A subtitle with searched words",
-    "[demo] A first video frame with food and words"
+    "[demo] A first video frame with the product and words"
   ],
   "texts": [
     {
       "field": "subtitle",
-      "next": "[demo] Food delivery, picked",
+      "next": "[demo] Searched words first",
       "why": "[demo] searched words in an indexed field",
       "now": "Dinner’s Sorted.",
-      "chars": 28,
+      "chars": 27,
       "limit": 30
     },
     {
