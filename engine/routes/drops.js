@@ -20,7 +20,10 @@ export const drops = Router();
 addColumn('drops', 'logo', 'INTEGER NOT NULL DEFAULT 0');
 const PRODUCTS = dropsLib.PRODUCTS;
 
-drops.get('/drops', requireUser, (req, res) => {
+// A brand without merch drops (capabilities.drops) has no Drops page; the public /d/ pages of drops that exist stay.
+const dropsOn = (req, res, next) => (brandCtx().capabilities.drops ? next() : res.status(404).send(notFound(req)));
+
+drops.get('/drops', requireUser, dropsOn, (req, res) => {
   const NAME = brandCtx().core.name;
   // A drop comes from a sprint's concept, or from a campaign's merch slot (lib/drops.js).
   const list = all(`SELECT d.*, c.hook, g.name AS campaign, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id AND r.brand_id = d.brand_id) AS n FROM drops d
@@ -42,7 +45,7 @@ drops.get('/drops', requireUser, (req, res) => {
     ${list.length ? '' : html`<div class="empty"><p><b>No drops yet.</b></p><p>A drop is made from the Lab, when a winner gets the "Graduate → merch" decision, or from a campaign's merch.</p></div>`}`));
 });
 
-drops.get('/drops/new', requireUser, requireApprover, (req, res) => {
+drops.get('/drops/new', requireUser, dropsOn, requireApprover, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.query.concept), B());
   if (!c) return res.status(404).send('Concept not found');
   const ctx = brandCtx();
@@ -60,7 +63,7 @@ drops.get('/drops/new', requireUser, requireApprover, (req, res) => {
       </form></section>`));
 });
 
-drops.post('/drops', requireUser, requireApprover, upload.single('image'), (req, res) => {
+drops.post('/drops', requireUser, dropsOn, requireApprover, upload.single('image'), (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.body.concept_id), B());
   if (!c) return res.status(400).send('Concept not found');
   const slug = token(6).toLowerCase();
@@ -73,7 +76,7 @@ drops.post('/drops', requireUser, requireApprover, upload.single('image'), (req,
   res.redirect(`/drops?ok=${encodeURIComponent(msg)}`);
 });
 
-drops.post('/drops/:id/toggle', requireUser, requireApprover, (req, res) => {
+drops.post('/drops/:id/toggle', requireUser, dropsOn, requireApprover, (req, res) => {
   run(`UPDATE drops SET status = CASE status WHEN 'live' THEN 'stopped' ELSE 'live' END WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
   res.redirect('/drops');
 });

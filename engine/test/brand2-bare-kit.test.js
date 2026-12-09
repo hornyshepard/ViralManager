@@ -80,6 +80,16 @@ test('the pages of a capability the brand does not have are not there', async ()
   for (const u of ['/links', '/go/x', '/downloads', '/stage/store']) assert.equal((await get(u)).status, 404, u);
 });
 
+test('the FeedMe-only features are not there: Drops, the end clip card, the Vouchers fields', async () => {
+  for (const u of ['/drops', '/drops/new?concept=0']) assert.equal((await get(u)).status, 404, u);
+  const stage = await get('/stage');
+  assert.ok(!/href="\/drops"/.test(stage.text), 'no Drops tab');
+  const brand = (await get('/brand')).text;
+  assert.ok(!/id="end-clip"/.test(brand) && !/swipes on a dish/.test(brand), 'no end clip card');
+  const tonight = (await get('/to-post/tonight')).text;
+  assert.ok(!/Vouchers used|Vouchers/.test(tonight), 'no Vouchers field on tonight');
+});
+
 test('the ad launch says what the kit lacks', async () => {
   await withBrand({ id: A, slug: AINEWS.slug, name: AINEWS.name }, () =>
     assert.rejects(adLaunch.create({}, {}, {}, 1), /ads\.advertisers/));

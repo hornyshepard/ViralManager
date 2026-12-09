@@ -110,6 +110,13 @@ test('the goal and the sources come from the kit; no target or no downloads capa
   assert.equal(downloads.summary({ ctx: off }), null);
 });
 
+test('FeedMe keeps its own features: Drops, the Vouchers fields, the end clip card', async () => {
+  assert.match(await get('/drops'), /Reservation pages for merch/);
+  assert.match(await get('/stage'), /href="\/drops"/);
+  assert.match(await get('/to-post/tonight'), /Vouchers used/);
+  assert.match(await get('/brand?g=look'), /id="end-clip"/);
+});
+
 test('the page: the summary, the form, a day saved, changed and removed', async () => {
   const day = '2026-10-05'; // in the month, and already past
   let page = await get('/downloads');

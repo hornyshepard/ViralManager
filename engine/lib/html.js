@@ -141,14 +141,14 @@ const TILES = {
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
 };
-// The pages a brand turns off in its kit: Downloads (capabilities.downloads) and Links (capabilities.tracked_links). They
+// The pages a brand turns off in its kit: Downloads (capabilities.downloads), Links (capabilities.tracked_links) and Drops (capabilities.drops). They
 // leave the tabs, the doors and the ⌘K list; the routes answer 404. Outside a brand, none.
 function offPages() {
   if (!currentBrand()) return new Set();
   const cap = brandCtx().capabilities;
   // the store page: the same test as lib/store-page.js storeOf (analytics on and an app id), read here without its tables
   const store = cap.analytics && brandCtx().store.app_id;
-  return new Set([...(cap.downloads ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(store ? [] : ['/stage/store'])]);
+  return new Set([...(cap.downloads ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(cap.drops ? [] : ['/drops']), ...(store ? [] : ['/stage/store'])]);
 }
 // Each space's preview: its question on top, then its pages (the same as its tabs).
 const PREVIEWS = (chars, name) => ({
