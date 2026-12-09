@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 59);   // design_save_mock went on 9 Dec 2026 (no web pages yet)
+    assert.equal(names.length, 61);   // design_save_mock went on 9 Dec 2026 (no web pages yet)
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -163,6 +163,12 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal(researched.talk.research.href, '/core/test?open=research');
     assert.equal(researched.talk.question, null);
     assert.match(researched.vetto_says, /vetto_method \{ stage: "research" \}/);
+    // a picture sent in the talk (lib/attachments.js; read in a turn: test/attachments.test.js)
+    const pic = path.join(dir, 'dish.png');
+    fs.writeFileSync(pic, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQWOAARAwQCgAbjgQBYGw5mAAAAABJRU5ErkJggg==', 'base64'));
+    const attached = await t('vetto_attach', { path: pic });
+    assert.equal(attached.attachments[0].ref, 'A1');
+    assert.equal((await t('vetto_attachments', { talk: attached.talk })).attachments[0].state, 'uploaded');
 
     // the test file: method, a version, the person's veto, Vetto's own version, the person's yes
     const method = await t('vetto_method', { stage: 'research' });

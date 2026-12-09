@@ -1,6 +1,6 @@
 ---
 name: vetto-studio
-description: 'The one entry to production (step 5) in Vetto: pictures, video and landing pages, from a reference or from a brief, on YOUR own provider key. It asks two things (picture, video or page; a reference or only a brief), picks the route (A picture from a reference, B video from a reference video, C a piece from a brief, D a landing page), and keeps the rules: one job folder, "what I understood" before money, cost and a yes before every paid call, a check before anyone sees it, every yes and no recorded. Use whenever someone sends a reference or a brief and wants something made: "make one like this", "remake this photo", "clone this video", "a UGC like this", "an animation like this", "storyboard", "write the prompt", "a 15 s ad", "make a site", "a landing page for", "fă ceva ca asta", "clonează video-ul", or a TikTok/IG link with "in this style". Not for ideas (ad-ladder) or statics in Figma (brand-design).'
+description: 'The one entry to production (step 5) in Vetto: pictures, video and landing pages, from a reference or from a brief, on YOUR own provider key. It asks two things (picture, video or page; a reference or only a brief), picks the route (A picture from a reference, B video from a reference video, C a piece from a brief; D, a landing page, is off: no web pages yet), and keeps the rules: one job folder, "what I understood" before money, cost and a yes before every paid call, a check before anyone sees it, every yes and no recorded. Use whenever someone sends a reference or a brief and wants something made: "make one like this", "remake this photo", "clone this video", "a UGC like this", "an animation like this", "storyboard", "write the prompt", "a 15 s ad", "make a site", "a landing page for", "fă ceva ca asta", "clonează video-ul", or a TikTok/IG link with "in this style". Not for ideas (ad-ladder) or statics in Figma (brand-design).'
 ---
 
 # Vetto Studio: the entry to production
@@ -22,7 +22,7 @@ on the job and on every file name.
 | **A · Picture from a reference** | a photo or a frame to remake; a character in a new scene; a clip animated from our own picture | `references/photo.md` | `scripts/studio.py image / video` |
 | **B · Video from a reference video** | a TikTok, Reel or file and "one like it": UGC, a new person, an animation | `references/video-from-reference.md` | `video-study`, `studio.py` |
 | **C · A piece from a brief** | no reference: a 15-30 s ad, a story, a storyboard, a prompt, a character sheet | `references/from-brief.md` | `studio.py` |
-| **D · A page** | a landing page or a site for a brand or an offer | `references/page.md` | one HTML file, Figma copy |
+| **D · A page: off** | a landing page or a site. **Vetto makes no web pages yet** (decided 9 Dec 2026): say so plainly and offer the statics or a carousel for it (`brand-design`) | `references/page.md` (kept, not used) | none |
 
 Mixed requests take one route per part (a video whose first frame is a picture: A, then B). Statics, carousels and
 anything that ends in Figma go to `brand-design`. When it is unclear why the reference was chosen (its sound,
