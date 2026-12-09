@@ -175,6 +175,8 @@ function start(DATA, { signal } = {}) {
         <p class="onb-line">You don’t need all three. Tap one to change it.</p>
         <div class="onb-needs" id="onb-needs" role="list" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
+        ${DATA.preview ? '' : `<label class="onb-taste"><input type="checkbox" id="onb-taste"${D.taste ? ' checked' : ''}>
+          <span>After this, a 2-minute game so Vetto learns your taste: pick the card that feels more like you. Free, and you can skip it.</span></label>`}
         <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}</div></form>
         <p class="onb-foot">You can turn any of them on or off later.</p>`;
     },
@@ -406,6 +408,10 @@ function start(DATA, { signal } = {}) {
       fetch('/onboarding/understood', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ answers: D.answers || {}, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) })
         .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Vetto could not read the answers.'); rows = j.needs || []; states = j.states || []; paint(); }))
         .catch((e) => { box.innerHTML = ''; err.textContent = e.message; err.className = 'onb-hint is-error'; });
+      // the taste game (research/visual-onboarding/PLAN.md, decision 5): optional, offered once here; ticked, the person
+      // lands on it when the onboarding is done
+      const taste = $('#onb-taste', card);
+      if (taste) taste.onchange = () => { D.taste = taste.checked; keep(); };
       $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return;
         D.needsPicked = Object.fromEntries(rows.map((n) => [n.key, stateOf(n)])); keep(); go('plan'); };
     },
@@ -530,7 +536,8 @@ function start(DATA, { signal } = {}) {
       const r = await fetch(`/onboarding/${DATA.kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...body, preview: !!DATA.preview, ...(DATA.inPlace ? { brand: DATA.id } : {}) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'That did not save. Try again.');
-      forget(); location.href = j.next || '/light';
+      const taste = DATA.kind === 'brand' && !DATA.preview && D.taste;
+      forget(); location.href = taste ? '/core/taste' : j.next || '/light';
     } catch (e) { btn.disabled = false; btn.textContent = was; if (err) { err.textContent = e.message; err.className = 'onb-hint is-error'; } }
   }
 

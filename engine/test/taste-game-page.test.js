@@ -172,3 +172,19 @@ test('parity: the same picks through the page and the API give the same profile,
   assert.ok(all('SELECT said_in FROM reference_picks WHERE set_id = ?', `taste:${played.api.seed}`).every(r => r.said_in === 'api'));
   assert.ok(all('SELECT said_in FROM reference_picks WHERE set_id = ?', `taste:${played.page.seed}`).every(r => r.said_in === 'page'));
 });
+
+test('the approved taste reaches the prompts as a preference; a proposed one, or a newer look not from the game, does not', async () => {
+  const decisions = await import('../lib/decisions.js');
+  const look = stages.latest('look');
+  assert.equal(look.vetto.from, 'taste_game');
+  assert.doesNotMatch(decisions.teamChoices(), /The taste they approved/, 'only proposed: nothing yet');
+  stages.decide('look', { verdict: 'approved', version: look.version, said_in: 'page', words: `Approve v${look.version}` }, 1);
+  const t = decisions.teamChoices();
+  assert.match(t, /The taste they approved \(how the content should feel\): .*from the taste game/);
+  assert.match(t, new RegExp(`Visual language v${look.version}`));
+  assert.ok(t.length <= decisions.MAX_CHARS + 2000);
+  // a newer version vetoed leaves the approved one as it was; a newer approved one not from the game says nothing
+  stages.save('look', { body: { source: 'none', designer_needs: ['a logo'], voice: { tone: 'Plain' } } }, 1);
+  stages.decide('look', { verdict: 'approved', version: stages.latest('look').version, said_in: 'page', words: 'Approve' }, 1);
+  assert.doesNotMatch(decisions.teamChoices(), /The taste they approved/);
+});

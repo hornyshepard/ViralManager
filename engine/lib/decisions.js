@@ -95,7 +95,19 @@ export function collect({ limit = 6 } = {}) {
   // The results are ranked over the last 30 posts of each kind, not only the newest few.
   const pool = real(posts(Math.max(limit, 30)));
   return { developed: real(developed).slice(0, limit), saved: real(saved), asked: real(asked), gate: real(gate), edits: real(edits(limit)),
-    overrides: real(overrides(limit)), posted: pool.slice(0, limit), results: results(pool), pool, saidNo: saidNo(limit) };
+    overrides: real(overrides(limit)), posted: pool.slice(0, limit), results: results(pool), pool, saidNo: saidNo(limit), taste: tasteLeans() };
+}
+
+// The taste the team approved (research/visual-onboarding/PLAN.md): the newest approved Visual language version that a
+// taste game proposed (lib/taste-play.js), as its leans: a preference for how the content feels, never a rule. Read
+// here from brand_stages, so this file needs no other module; a vetoed or only proposed version says nothing.
+function tasteLeans() {
+  const r = one(`SELECT version, body, vetto FROM brand_stages WHERE brand_id = ? AND stage = 'look' AND status = 'approved' ORDER BY version DESC LIMIT 1`, B());
+  if (!r || json(r.vetto, {})?.from !== 'taste_game') return [];
+  const b = json(r.body, {}) || {};
+  const leans = (Array.isArray(b.dos) ? b.dos : []).map(x => String(x).replace(/\s*\(\d+ picks?\)$/, '').replace(/^Lean /, '')).filter(x => x && !/^Keep the brand/.test(x));
+  const text = [b.picked?.chosen ? String(b.picked.chosen).replace(/\.$/, '') : '', ...leans].filter(Boolean);
+  return text.length ? [{ href: '/core/taste', text: `${cut([...new Set(text)].join('; '), 220)} (Visual language v${r.version}, from the taste game)` }] : [];
 }
 
 // What they said no to, and why (lib/taste.js), newest first: only the nos with a reason. Gate 1's own reasons stay in
@@ -137,7 +149,7 @@ function overrides(limit) {
 
 // ---------------------------------------------------------------- for the prompts
 // The results come first, so a long chat never pushes them out of the 1,200 characters; then what they said no to, and why.
-const LINES = [['results', 'Their results, best share rate first'], ['saidNo', 'What they said no to, and why'], ['developed', 'They developed'], ['saved', 'They saved from the chat'],
+const LINES = [['results', 'Their results, best share rate first'], ['taste', 'The taste they approved (how the content should feel)'], ['saidNo', 'What they said no to, and why'], ['developed', 'They developed'], ['saved', 'They saved from the chat'],
   ['asked', 'They wrote in the chat'], ['gate', 'Gate 1'], ['edits', 'They changed the words'], ['overrides', 'They went past warnings'],
   ['posted', 'They posted']];
 const strip = t => t.replace(/^(developed|saved the chat plan|wrote|posted|went past the|No to) /, '');
