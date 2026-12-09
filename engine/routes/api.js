@@ -527,8 +527,8 @@ const DATA_SAYS = {
 const talkOut = t => ({ talk: talk.view(t), vetto_says: (t.reply?.kind === 'research' && t.status !== 'made'
   ? `Say what Vetto will look at and send the person the research stage (research.href). To do the research in the chat: vetto_method { stage: "research" }, the skills ${t.reply.research.in_claude.skills.join(' and ')}, then vetto_save_stage; or vetto_recommend { stage: "research" } after the person's yes to about $${talk.RECOMMEND_USD.toFixed(2)}. Never ask which pieces to make for it.`
   : DATA_SAYS[t.reply?.kind] && t.status !== 'made' ? DATA_SAYS[t.reply.kind]
-    : t.status === 'ready' ? 'Show each way with its why, steps, stops and cost; on the person\'s pick, POST /api/v1/talks/:id/pick.'
-      : t.status === 'made' ? 'The plan is drawn: send the person its link.'
+    : t.status === 'ready' ? `Show each way with its why, steps, stops and cost${(t.reply?.ways || []).some(w => w.price) ? ', and its price as it is (the model Vetto recommends first, the cheaper one and the difference)' : ''}; on the person\'s pick, POST /api/v1/talks/:id/pick.`
+      : t.status === 'made' ? 'The plan is drawn: send the person its link. Before any money it says back what Vetto understood and asks "Right?"; its cost stop offers the models.'
         : t.reply?.halves ? 'Two requests: ask the person Vetto\'s question (which to start with; its options as taps), then send their answer as the next turn.'
           : 'Ask the person Vetto\'s question (its options as taps), then send their answer as the next turn.')
   + kitSays(t) + (t.reply?.cost ? ` Pass on the cost line: "${t.reply.cost.line}"` : '') + (t.reply?.by === 'words' && t.reply?.note && !t.reply?.kit ? ` Tell the person: ${t.reply.note}` : '') });

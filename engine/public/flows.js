@@ -141,12 +141,15 @@
     if (n.state === 'waiting') {
       ask = `<form class="fl-pick" data-node="${n.id}">
         ${(o.items || []).map((it, i) => `<label class="opt"><input type="radio" name="pick" value="${i}" ${i === 0 ? 'checked' : ''}><span>${esc(it.title)}${it.why ? `<small>${esc(it.why)}</small>` : ''}</span></label>`).join('')}
-        ${n.kind === 'pick_approve' ? '' : `<label>Or write your own <input type="text" name="own" maxlength="200" placeholder="Your own words"></label>`}
+        ${n.kind === 'pick_approve' ? '' : n.kind === 'pick_understood' ? `<label>Change something <input type="text" name="own" maxlength="200" placeholder="What to change, in your words"></label>` : `<label>Or write your own <input type="text" name="own" maxlength="200" placeholder="Your own words"></label>`}
         <div class="fl-actions"><button class="primary">${n.kind === 'pick_approve' ? 'Answer' : 'Pick'}</button></div>
         ${D.emailed ? '<p class="fl-note">Vetto emailed you when this step started waiting.</p>' : ''}</form>`;
     } else if (n.state === 'cost') {
+      // a video's cost stop: the model Vetto recommends first, then the cheaper one, each with its own yes (C34)
+      const models = o.models || [];
       ask = `<div class="fl-pick"><p class="fl-cost" data-usd="${esc(o.usd)}">≈ ${esc(o.usd)} USD</p><p class="fl-note">${esc(o.text || '')} Nothing is spent without your yes.</p>
-        <div class="fl-actions"><button type="button" class="primary" data-yes="${n.id}">Yes, go on</button><button type="button" data-no="${n.id}">No</button></div></div>`;
+        <div class="fl-actions">${models.length ? models.map((m, i) => `<button type="button" ${i === 0 ? 'class="primary" ' : ''}data-yes="${n.id}" data-model="${esc(m.key)}">Yes, ${esc(m.label)}, ${esc(m.usd)} USD</button>`).join('')
+          : `<button type="button" class="primary" data-yes="${n.id}">Yes, go on</button>`}<button type="button" data-no="${n.id}">No</button></div></div>`;
     }
     return `${o.text && n.state !== 'cost' ? `<p class="fl-out">${esc(o.text)}</p>` : ''}
       ${items && n.state !== 'waiting' ? `<ul class="fl-items">${items}</ul>` : ''}
@@ -160,7 +163,7 @@
       const fd = new FormData(f);
       act('/answer', { node: f.dataset.node, pick: fd.get('pick'), own: fd.get('own') || '' });
     }));
-    root.querySelectorAll('[data-yes]').forEach(b => b.addEventListener('click', () => act('/answer', { node: b.dataset.yes, yes: true })));
+    root.querySelectorAll('[data-yes]').forEach(b => b.addEventListener('click', () => act('/answer', { node: b.dataset.yes, yes: true, model: b.dataset.model || null, words: b.textContent.trim() })));
     root.querySelectorAll('[data-no]').forEach(b => b.addEventListener('click', () => act('/answer', { node: b.dataset.no, yes: false })));
     root.querySelectorAll('[data-note]').forEach(t => t.addEventListener('input', () => { node(t.dataset.note).note = t.value; save(); }));
     root.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', removeSelected));
@@ -396,7 +399,7 @@
     if (!q) return;
     const pick = l.match(/^(?:pick\s*)?(\d)$/);
     if (pick && n?.state === 'waiting') return act('/answer', { node: n.id, pick: Number(pick[1]) - 1 });
-    if (/^(yes|da|go|ok)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: true });
+    if (/^(yes|da|go|ok)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: true, words: q });
     if (/^(no|nu|stop)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: false });
     if (/^(start|run|pornește)$/.test(l)) return host.querySelector('#fl-start').click();
     if (/^(plan|canvas|overview)$/.test(l) && window.VettoPlan) return switchView('plan');

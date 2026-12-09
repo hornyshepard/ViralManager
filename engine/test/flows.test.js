@@ -25,7 +25,7 @@ before(async () => {
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 test('an ask is read by plain words: how many, which format, a campaign, ads', () => {
-  assert.deepEqual(flows.readAsk('3 TikToks about ordering with friends'), { count: 3, format: 'make_video', campaign: false, ads: false, fromSave: false, weekly: false });
+  assert.deepEqual(flows.readAsk('3 TikToks about ordering with friends'), { count: 3, counted: true, length: null, platform: 'TikTok', format: 'make_video', campaign: false, ads: false, fromSave: false, weekly: false });
   assert.equal(flows.readAsk('trei carusele').format, 'make_carousel');
   assert.equal(flows.readAsk('trei carusele').count, 3);
   assert.equal(flows.readAsk('a campaign with ads').campaign, true);
@@ -137,9 +137,13 @@ test('a flow runs to the first pick, emails, goes on after the pick, stops for m
   assert.match(idea.out.items[0].title, /Nobody can decide what to eat/, 'the ideas are about the picked pain');
 
   g = flows.answer(f.id, idea.id, { own: 'Our own idea' }, { userId: 2 });
+  const understood = g.nodes.find(n => n.kind === 'pick_understood');
+  assert.equal(understood.state, 'waiting', 'what Vetto understood comes before any money (C34)');
+  assert.equal(g.nodes.find(n => n.kind === 'make_video').state, 'idle');
+  g = flows.answer(f.id, understood.id, { pick: 0 }, { userId: 2 });
   const make = g.nodes.find(n => n.kind === 'make_video');
   assert.equal(make.state, 'cost');
-  assert.equal(make.out.usd, 1.44, '2 videos × 0.72 USD');
+  assert.equal(make.out.usd, 2.4, '2 videos × 8 s × 0.15 USD a second (Seedance 2.0, recommended first)');
 
   g = flows.answer(f.id, make.id, { yes: false }, { userId: 2 });
   assert.equal(g.status, 'done');
@@ -166,7 +170,7 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
 
   const read = await (await get('/flows/api/read?ask=2%20carousels%20and%20boost%20it')).json();
   assert.equal(read.ok, true);
-  assert.equal(read.picks, 3);
+  assert.equal(read.picks, 4, 'pain, idea, what I understood, approve');
   assert.equal(read.usd, 5.3, '2 carousels × 0.15 + 5 a day for the boost');
   assert.ok(read.steps.some(st => st.kind === 'make_carousel'));
 

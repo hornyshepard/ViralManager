@@ -161,6 +161,7 @@ const talkBody = (req, t) => {
         <p>${w.why}</p>
         <ol class="tk-steps">${w.labels.map(l => html`<li>${l}</li>`)}</ol>
         <p class="tk-meta">${wayMeta(w)}</p>
+        ${w.price ? html`<p class="tk-meta">${w.price}</p>` : ''}
         <form method="post" action="/flows/talk/${t.id}/pick"><input type="hidden" name="way" value="${w.key}"><button type="submit" class="${i === 0 ? 'primary' : ''}">Use this way</button></form>
       </li>`)}</ul>` : ''}
     </section>
@@ -242,7 +243,7 @@ flowsRouter.post('/flows/api/:id/start', requireUser, numeric, api(req => {
 }));
 flowsRouter.post('/flows/api/:id/answer', requireUser, numeric, api(req => {
   const b = req.body || {};
-  return flows.answer(req.params.id, b.node, { pick: b.pick ?? null, own: b.own || '', yes: b.yes ?? null }, { userId: req.user.id });
+  return flows.answer(req.params.id, b.node, { pick: b.pick ?? null, own: b.own || '', yes: b.yes ?? null, model: b.model || null, words: b.words || '' }, { userId: req.user.id });
 }));
 flowsRouter.post('/flows/api/:id/reset', requireUser, numeric, api(req => flows.reset(req.params.id)));
 flowsRouter.post('/flows/api/:id/rules', requireUser, numeric, api(req => flows.setRules(req.params.id, req.body || {})));

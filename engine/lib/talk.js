@@ -326,16 +326,24 @@ export function cleanSteps(kinds) {
     out.push(k);
   }
   if (!out.length || !flows.kindOf(out[0]).start) out.unshift('start_chat');
-  return out.slice(0, STEPS_MAX);
+  // no paid step without "What I understood, right?" before it (C34, lib/flows.js withUnderstood)
+  return flows.withUnderstood(out).slice(0, STEPS_MAX);
 }
 const makes = kinds => kinds.filter(k => flows.kindOf(k).group === 'make');
-export function wayOut(w, i, count) {
+// length: seconds per piece, when the ask said it (flows.lengthOf). The estimate is at the model Vetto recommends first;
+// price says the cheaper choice and the difference plainly (C34).
+export function wayOut(w, i, count, length = null) {
   const steps = cleanSteps(w.steps);
   const n = Math.min(Math.max(Math.round(Number(w.count) || count || 3), 1), 10);
-  const usd = steps.reduce((s, k) => { const c = flows.kindOf(k); return s + (c.usd ? c.usd * (c.once ? 1 : n) : 0); }, 0);
+  const secs = length || flows.DEFAULT_LENGTH;
+  const usd = steps.reduce((s, k) => s + flows.stepUsd(k, n, secs), 0);
+  const paid = steps.find(k => flows.offerOf(k, n, secs).length);
+  const offer = paid ? flows.offerOf(paid, n, secs) : [];
+  const priced = m => `${m.label} about ${m.usd} USD${m.confirmed ? '' : ' (price not confirmed)'}`;
   return { key: String(w.key || `way${i + 1}`).replace(/[^\w-]/g, '').slice(0, 24) || `way${i + 1}`, name: clip(w.name, 80) || `Way ${i + 1}`,
     why: clip(w.why, 400), count: n, steps, labels: steps.map(k => flows.kindOf(k).label),
-    picks: steps.filter(k => flows.kindOf(k).pick).length, usd: r2(usd) };
+    picks: steps.filter(k => flows.kindOf(k).pick).length, usd: r2(usd),
+    ...(offer.length ? { length: secs, price: `${n} × ${secs} s: ${priced(offer[0])}, recommended${offer[1] ? `; or ${priced(offer[1])}, ${r2(offer[0].usd - offer[1].usd)} USD less` : ''}. You pick the model at the cost stop.` } : {}) };
 }
 
 // ---------------------------------------------------------------- a research ask
@@ -431,8 +439,8 @@ function byWords(raw, k) {
     steps: flows.stepsFor(said) };
   const straight = { key: 'straight', name: 'Straight to the pieces', why: 'Fastest: you already know what to say. Vetto writes ideas from your words, you pick one, then the script and the pieces.',
     steps: ['start_chat', 'brand_check', a.campaign ? 'plan_brief' : null, 'plan_ideas', 'pick_idea', 'plan_script', a.format, 'pick_approve', 'post_queue', 'measure_numbers', a.ads ? 'measure_boost' : null].filter(Boolean) };
-  const ways = (k.feelings || a.fromSave ? [feeling, straight] : [straight, feeling]).map((w, i) => wayOut(w, i, a.count));
-  return { kind: 'ways', understood: `${a.count} ${label}${a.campaign ? ' as a campaign' : ''}${a.ads ? ', with ads' : ''}.`, have, missing: [],
+  const ways = (k.feelings || a.fromSave ? [feeling, straight] : [straight, feeling]).map((w, i) => wayOut(w, i, a.count, a.length));
+  return { kind: 'ways', understood: `${a.count} ${a.count === 1 ? label.replace(/s$/, '') : label}${a.length ? ` of ${a.length} s` : ''}${a.campaign ? ' as a campaign' : ''}${a.ads ? ', with ads' : ''}.`, have, missing: [],
     say: `${a.assumed ? `I assumed ${label}, the format most posts are: say so if you meant something else. ` : ''}Two ways to make it. Pick one and I draw its steps; you can change any step after.`,
     question: null, options: [], ways };
 }
@@ -516,7 +524,7 @@ function cleanClaude(raw, messages, k) {
     const c = byId.get(String(h?.card || ''));
     return { text: text(h?.text, 220), source: c ? sourceOf(c) : (k.goal && /goal/i.test(h?.text || '') ? 'Goals' : 'What Vetto knows'), card: c?.id || null };
   }).filter(h => h.text);
-  const ways = kind === 'ways' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count)).filter(w => makes(w.steps).length) : [];
+  const ways = kind === 'ways' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count, flows.lengthOf(said))).filter(w => makes(w.steps).length) : [];
   if (kind === 'ways' && !ways.length) return null;
   if (kind === 'research') {
     const named = arr(raw.directions).map(String).filter(d => DIRECTIONS[d]);
@@ -675,6 +683,6 @@ export const view = t => t && { id: t.id, status: t.status, flow_id: t.flow_id |
   kit: t.reply?.kit || null, research: t.reply?.research || null,
   kind: t.reply?.kind || null, understood: t.reply?.understood || '', have: t.reply?.have || [], missing: t.reply?.missing || [],
   says: t.reply?.say || '', question: t.reply?.question || null, options: t.reply?.options || [],
-  ways: (t.reply?.ways || []).map(w => ({ key: w.key, name: w.name, why: w.why, pieces: w.count, steps: w.labels, stops_for_you: w.picks, usd: w.usd })),
+  ways: (t.reply?.ways || []).map(w => ({ key: w.key, name: w.name, why: w.why, pieces: w.count, steps: w.labels, stops_for_you: w.picks, usd: w.usd, ...(w.price ? { seconds: w.length, price: w.price } : {}) })),
   ...(t.reply?.halves ? { halves: t.reply.halves.map(h => ({ text: h.text, can: h.can })) } : {}),
   messages: t.messages.map(m => ({ who: m.who, text: m.text, ...(m.said_by ? { said_by: m.said_by } : {}) })) };
