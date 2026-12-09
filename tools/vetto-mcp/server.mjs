@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.24.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.25.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };

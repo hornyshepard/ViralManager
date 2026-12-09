@@ -1,0 +1,102 @@
+[
+  {
+    "find": "name: vetto-tests\n",
+    "replace": "name: vetto\n"
+  },
+  {
+    "find": "description: 'Run a brand''s test through Vetto from the chat, stage by stage (research, profile, goals, channels, sale, look, system, content, the evening numbers), with every version, yes or veto and dollar saved in Vetto. Use for the three tests (Hongry Royalty shop, the affiliate brand, Nine of Cups) or any brand in Vetto: \"hai să lucrăm la testul X\", \"unde suntem cu testul\", \"ce urmează\", \"pâlnia\", \"pune bugetul pe batch\", or when vetto_test_file is available.'\n",
+    "replace": "description: Run a brand's growth test through Vetto from the Claude chat, end to end - onboard a new brand, research (brand, market, competitors), the audience profile, goals, organic and paid channels, the point of sale checked end to end, the visual language, the funnel and its tools, and the content batches with budget and days - with Vetto keeping every version, the person's yes or veto, every number and every dollar. Use whenever the Vetto MCP tools (vetto_test_file, vetto_method, vetto_save_stage, vetto_create_brand) are available and the person asks to work on a brand, e.g. \"set up a brand for this restaurant\", \"research the competitors\", \"where is the test\", \"what's next\", \"who do we sell to\", \"plan the content\", \"put a budget on this batch\", \"how did the ads do\".\n"
+  },
+  {
+    "find": "# Vetto tests, in the chat",
+    "replace": "# Vetto, in the chat"
+  },
+  {
+    "find": "The team works here, in Claude, and Vetto is in the conversation. Claude does the legwork (searches, reading, making);\nVetto speaks with its own voice",
+    "replace": "You work here, in Claude, and Vetto is in the conversation. You do the legwork (searches, reading, making);\nVetto speaks with its own voice"
+  },
+  {
+    "find": "records the team's yes or veto with the reason, and counts the money. Nothing a test needs lives only in the\nchat: if it is not saved in Vetto, it did not happen.",
+    "replace": "records the person's yes or veto with the reason, and counts the money. If it is not saved in Vetto, it did not\nhappen."
+  },
+  {
+    "find": "If you disagree with Vetto, say so after its block, as Claude, with why.",
+    "replace": "If you disagree, say so after its block, as yourself, with why."
+  },
+  {
+    "find": "Talk to the team in plain Romanian, short, no jargon.",
+    "replace": "Talk to the person in their language, short and plain."
+  },
+  {
+    "find": "No brand or an error → the setup in `tools/vetto-mcp/README.md` (a brand per test, its key from\n   Signal → Experiments → Claude's key, `claude mcp add vetto …`). Say plainly which step is missing; do not guess keys.\n   Outside the team there is no key yet: sign the person up",
+    "replace": "No brand has a key yet: sign the person up"
+  },
+  {
+    "find": "what the team said no to before, and the ADC notes for the\n   step. Follow it. Recommendations rest on it and on what the earlier stages found, not on general knowledge.",
+    "replace": "what the person said no to before, and the notes for the\n   step. Follow it."
+  },
+  {
+    "find": "\"Nu știu\" is a valid answer",
+    "replace": "\"I don't know\" is an answer"
+  },
+  {
+    "find": "`notes` (the ADC ids used)",
+    "replace": "`notes` (the note ids used)"
+  },
+  {
+    "find": "ask: e bine așa?",
+    "replace": "ask: is this right?"
+  },
+  {
+    "find": "; web search; Spyglass (`getAccounts`, `getMedia`, `getBrandCampaigns`, `getBrandLandingPages`) for competitor ads; the onboarding answers in `vetto_brands`/`GET brand` |",
+    "replace": "; web search; ad libraries |"
+  },
+  {
+    "find": "the approved research only; the `antialgorithm` skill for ideas |",
+    "replace": "the approved research only |"
+  },
+  {
+    "find": "| TikTok Ads MCP (`advertiser_info_get`, `identity_get`) to check the ad account; `vetto_links` for bio links |",
+    "replace": "| the ad platform's own tools to check the ad account; `vetto_links` for bio links |"
+  },
+  {
+    "find": "read the website's CSS, a GitHub repo, a Figma file (Figma MCP), a file the person sends.",
+    "replace": "read the website, a design file, what the person sends."
+  },
+  {
+    "find": "| the `ab-testing` skill for the A/B design |",
+    "replace": "| |"
+  },
+  {
+    "find": "origin (vetto or team)",
+    "replace": "origin"
+  },
+  {
+    "find": "; the `vetto-studio` skill to make the pieces; `ad-creative` for ad copy |",
+    "replace": " |"
+  },
+  {
+    "regex": "\\nAsk, in `content`, whether the person wants[\\s\\S]*?new pieces → `brand-design`\\.\\n",
+    "replace": ""
+  },
+  {
+    "find": "- `vetto_recommend` is one Claude call inside Vetto (about $0.15), counted under the cap by Vetto itself: no\n  `vetto_cost` for it. Say the cost and ask; call it with `confirm: true` only on their yes. Inside the brand's standing\n  yes (a daily sum the owner set) it runs without one; otherwise its answer is `needs_yes` and nothing is paid.\n",
+    "replace": "- `vetto_recommend` is one Claude call inside Vetto (about $0.15), counted under the cap by Vetto itself: no\n  `vetto_cost` for it. Say the cost and ask; call it with `confirm: true` only on their yes. Inside the brand's standing\n  yes it runs without one; otherwise its answer is `needs_yes` and nothing is paid.\n"
+  },
+  {
+    "find": "1. Read the ads report (TikTok Ads MCP `report_integrated_get`), the shop's Buy emails, the partner's sales, the app's\n   Start Plus taps.",
+    "replace": "1. Read the ads report, the orders or sales, the app's events."
+  },
+  {
+    "find": "`vetto_scoreboard`: the table for Floris. `vetto_test_file`: what changed in the content money.\n   `vetto_update_experiment` pauses or stops a test; `vetto_stop_arm` stops a loser.",
+    "replace": "`vetto_scoreboard` for the table; `vetto_update_experiment` to pause or stop a test; `vetto_stop_arm` for a loser."
+  },
+  {
+    "find": " into our messages: borrow the mechanism, write our own.",
+    "replace": ": borrow the mechanism, write your own."
+  },
+  {
+    "find": "- Leave something only in the chat: if it matters for the test, it goes into Vetto.\n",
+    "replace": "- Show, ask for or paste a key.\n"
+  }
+]

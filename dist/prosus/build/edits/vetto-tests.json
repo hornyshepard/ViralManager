@@ -16,7 +16,7 @@
   },
   {
     "file": "SKILL.md",
-    "find": "No brand or an error → the setup in `tools/vetto-mcp/README.md` (a brand per test, its key from\n   Signal → Experiments → Claude's key, `claude mcp add vetto …`). Say plainly which step is missing; do not guess keys.",
-    "replace": "No brand or an error → `vetto_signup` (the person's email, then the 6-digit code they receive; the\n   key is kept in `~/.config/vetto/keys.json`). Say plainly which step is missing; never ask for or guess keys."
+    "find": "No brand or an error → the setup in `tools/vetto-mcp/README.md` (a brand per test, its key from\n   Signal → Experiments → Claude's key, `claude mcp add vetto …`). Say plainly which step is missing; do not guess keys.\n   Outside the team there is no key yet: sign the person up",
+    "replace": "No brand has a key yet: sign the person up"
   }
 ]

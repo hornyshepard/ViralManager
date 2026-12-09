@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.24.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.25.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -209,7 +209,8 @@ key with a $10 cap of its own. The Vetto team raises either one on request.
   `tools/vetto-mcp` in the image (`Dockerfile`).
 - Cloudflare Access must let `/api/v1/*` through (`system/CLOUDFLARE.md`, the public paths): the key is the lock.
 - The team's way of working is the `vetto-tests` skill (`.agents/skills/vetto-tests/SKILL.md`); `skill/SKILL.md` here is
-  the same loop for anyone, in English, with no team names.
+  generated from it (`node tools/vetto-mcp/build-skill.mjs`; the edits that make it the version for anyone, in English,
+  with no team names, are in `skill-edits.json`). Never edit it by hand: `mcp.test.js` fails when it drifts.
 - Every tool against a real Vetto, on a throwaway brand (it writes test data there; nothing paid unless `--paid`):
   `VETTO_URL=https://staging.vetto.world VETTO_KEYS="smoke=KEY" node tools/vetto-mcp/smoke.mjs --throwaway smoke`.
 - Raise a key's own cap: `UPDATE memberships SET api_cap_usd = 25 WHERE id = …` (NULL is none).
