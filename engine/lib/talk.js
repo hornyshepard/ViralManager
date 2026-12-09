@@ -17,6 +17,16 @@
 // points there (kind "research"); it never asks which pieces to make for it.
 // When the brand kit lacks what a Claude prompt needs (lib/brand-kit.js promptMissing), Vetto says which fields in plain
 // words, with where to fill them, and answers by plain words: never the raw error.
+// After round 1 of the phase-6 test set (Dumitru, 9 Dec 2026, .claude/board/DECIZII.md "După runda 1"):
+// - the talk thinks with Claude everywhere, the page and the API/MCP alike, under the brand's content cap: each turn
+//   carries a cost line and a spend record, and never stops to ask. Plain words are only the fallback when Claude is not
+//   there (no key, the cap reached, an incomplete kit, a failed call), and the reply says so and why;
+// - what the brand has (the main goal's number and last day, the pieces and their states, the posts and their numbers,
+//   the one next step) comes from Vetto's data (stateOf). "How are we doing?" (kind status), "what next?" (kind next) and
+//   "post it now" (kind post) are answered from that data, briefly, with a link; nothing is said that is not in it;
+// - two requests in one message: Vetto asks first which to start with, naming both; a half it does not make is said so;
+// - it answers in the language the person writes in; it never says a yes, a decision or a post was recorded (the talk
+//   records none but its own cost), and never shows its internal keys.
 import { db, one, run, json } from './db.js';
 import { B } from './brand-context.js';
 import { modes } from './config.js';
@@ -29,6 +39,7 @@ import * as decisions from './decisions.js';
 import * as stages from './stages.js';
 import { brandCtx } from './brand-kit-store.js';
 import { promptMissing } from './brand-kit.js';
+import * as spend from './spend.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS talks (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), user_id INTEGER,
@@ -40,8 +51,9 @@ export const TURNS_MAX = 12;        // messages from the person in one talk
 export const QUESTIONS_MAX = 3;     // after three questions Vetto recommends, saying what it assumed
 export const STEPS_MAX = 16;
 export const TALK_USD = 0.03;       // one turn with Claude: a short prompt, a short answer (about; the log has the exact)
-const KINDS = ['ask', 'cannot', 'ways', 'research'];
-const STATUS = { ask: 'talking', cannot: 'talking', ways: 'ready', research: 'talking' };
+const DATA_KINDS = ['status', 'next', 'post'];   // answered from Vetto's data (stateOf), never from what Claude says it knows
+const KINDS = ['ask', 'cannot', 'ways', 'research', ...DATA_KINDS];
+const STATUS = { ask: 'talking', cannot: 'talking', ways: 'ready', research: 'talking', status: 'talking', next: 'talking', post: 'talking' };
 
 const clip = (v, n) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const arr = v => (Array.isArray(v) ? v : []);
@@ -69,6 +81,239 @@ const cardLine = c => ({ text: clip(`${c.title}${c.text ? `: ${c.text}` : (c.ite
 // What the person said so far, as one text (the words way reads it whole: "a campaign" then "Carousels" = carousels).
 const saidOf = messages => messages.filter(m => m.who === 'person').map(m => m.text).join('\n');
 const questionsAsked = messages => messages.filter(m => m.who === 'vetto' && m.kind === 'ask').length;
+
+// ---------------------------------------------------------------- where the brand stands, from Vetto's data
+// The main goal (its number, last day and latest measured number, from lib/goal-view.js: the same view as the goal's page
+// and vetto_scoreboard), the pieces and their states, the posts and their latest numbers, the one next step (lib/next.js
+// brandNext) and the money against the caps. Read only, nothing paid. A part that cannot be read is left out, never guessed.
+export const GOAL_HREF = id => `/core/test/goals/${id}`;
+export const POST_HREF = '/to-post';
+export async function stateOf() {
+  const s = { goal: null, pieces: { total: 0, by_state: [], approved: [] }, posts: { total: 0, list: [] }, next: null, money: null };
+  const numbers = new Map();
+  try {
+    const gv = await import('./goal-view.js');
+    const v = await gv.view('main');
+    if (v) {
+      s.goal = { id: v.goal.id, name: v.goal.name, counts: v.goal.counts, baseline: v.goal.baseline, target: v.goal.target, until: v.goal.until,
+        days_left: v.goal.days_left, latest: v.latest.value === null ? null : { value: v.latest.value, at: v.latest.at || null, by: v.latest.by || null },
+        why: v.why, href: GOAL_HREF(v.goal.id) };
+      if (v.next?.what) s.next = { label: v.next.what, why: v.next.why || '', href: v.next.where || null };
+      s.money = v.money;
+      for (const p of v.pieces) if (p.numbers?.latest) numbers.set(String(p.id), p.numbers.latest);
+    }
+  } catch { /* no goal view: the rest still reads */ }
+  if (!s.goal) {
+    // the goal view could not be read (a part of it missing): the goal itself still is, its number said as not read
+    try { const m = goals.main(); if (m) s.goal = { id: m.id, name: m.name, counts: m.label, baseline: m.baseline, target: m.target, until: m.until, days_left: null, latest: undefined, why: goals.sentence(), href: GOAL_HREF(m.id) }; } catch { /* none */ }
+  }
+  try {
+    const pieces = await import('./pieces.js');
+    const list = pieces.list({ limit: 200 }).pieces;
+    const by = new Map();
+    for (const p of list) by.set(p.state_label || p.state || 'saved', (by.get(p.state_label || p.state || 'saved') || 0) + 1);
+    s.pieces = { total: list.length, by_state: [...by].map(([label, n]) => ({ label, n })),
+      approved: list.filter(p => p.state === 'approved').map(p => ({ code: p.code, kind: p.kind })) };
+    const posts = list.flatMap(p => p.posts.map(x => ({ code: p.code, channel: x.channel || null, url: x.url || null, posted_at: x.posted_at || null, numbers: numbers.get(String(p.id)) || null })));
+    s.posts = { total: posts.length, list: posts.sort((a, b) => String(b.posted_at).localeCompare(String(a.posted_at))).slice(0, 5) };
+  } catch { /* no pieces table: none */ }
+  if (!s.next) {
+    try { const { brandNext } = await import('./next.js'); const n = await brandNext(); s.next = { label: n.label, why: n.why || '', href: n.href || null }; } catch { /* none */ }
+  }
+  if (!s.money) {
+    try { const m = spend.status(); s.money = { content: { spent_usd: r2(m.month.total), cap_usd: m.limits.cap }, ads: { spent_usd: r2(m.ads.spent), cap_usd: m.ads.cap } }; } catch { /* none */ }
+  }
+  return s;
+}
+const nf = n => Number(n).toLocaleString('en-GB', { maximumFractionDigits: 2 });
+const usd = n => `$${Number(n).toFixed(2)}`;
+const countsOf = by => andList(by.map(x => `${x.n} ${x.label}`));
+// The state as short lines with where each comes from: what "have" shows and what the prompt carries.
+export function stateLines(s) {
+  if (!s) return [];
+  const out = [];
+  const g = s.goal;
+  if (g) {
+    const latest = g.latest === undefined ? 'its latest number could not be read just now' : g.latest ? `the latest number is ${nf(g.latest.value)}${g.latest.at ? ` (${String(g.latest.at).slice(0, 10)}${g.latest.by ? `, typed by ${g.latest.by}` : ''})` : ''}` : 'no number has come in yet';
+    out.push({ text: `Main goal: ${g.name} (${g.counts}), from ${g.baseline ?? 'an unknown start'} to ${nf(g.target)} by ${g.until}; ${latest}.`, source: 'The goal\'s page', href: g.href });
+  } else out.push({ text: 'No main goal is set yet.', source: 'Goals' });
+  out.push(s.pieces.total
+    ? { text: `${s.pieces.total} ${s.pieces.total === 1 ? 'piece' : 'pieces'}: ${countsOf(s.pieces.by_state)}.`, source: 'Pieces' }
+    : { text: 'No piece is saved yet.', source: 'Pieces' });
+  out.push(s.posts.total
+    ? { text: `${s.posts.total} ${s.posts.total === 1 ? 'post' : 'posts'}: ${s.posts.list.map(x => `${x.code}${x.channel ? ` on ${x.channel}` : ''}${x.posted_at ? ` (${String(x.posted_at).slice(0, 10)})` : ''}${x.numbers?.views !== undefined && x.numbers?.views !== null ? `, ${nf(x.numbers.views)} views` : ', no numbers yet'}`).join('; ')}.`, source: 'Posts' }
+    : { text: 'Nothing is posted yet.', source: 'Posts' });
+  if (s.next) out.push({ text: `Next step: ${s.next.label}.${s.next.why ? ` ${s.next.why}` : ''}`, source: 'Next step', href: s.next.href });
+  const c = s.money?.content;
+  if (c) out.push({ text: c.cap_usd === null || c.cap_usd === undefined ? `Content spend: ${usd(c.spent_usd)} this month, no cap set.` : `Content spend: ${usd(c.spent_usd)} of the ${usd(c.cap_usd)} cap this month (${usd(Math.max(0, c.cap_usd - c.spent_usd))} left).`, source: 'Spend' });
+  return out;
+}
+
+// ---------------------------------------------------------------- the person's language
+// Read from their own words, so Claude is told it plainly (round 1, C61: "Fă-mi 3 clipuri pentru weekend." got English;
+// the prompt said "in the language they write in" once, deep in an English prompt that showed English examples). Plain
+// words read English only: a reply by words says it did not understand the language.
+const LANGS = {
+  ro: { name: 'Romanian', marks: /[ăâîșşțţ]/, words: 'fă fa mi îmi imi vreau vrem pentru și să sa sunt este cum stăm stam urmează urmeaza noastră noastra noastre nostru clipuri postări postari acum despre facem fac ce cât câte niște niste mâine maine azi săptămâna saptamana trebuie bine merge' },
+  nl: { name: 'Dutch', marks: /[ë]/, words: 'maak maken willen wil voor onze ons graag hoe gaat het wat moet ik doen niet nog ook volgende wij jullie een paar deze week' },
+  pt: { name: 'Portuguese', marks: /[ãõç]/, words: 'faz faça faca quero queremos para nossos nossa nosso como estamos próximo proximo fazer mais não nao uma com vídeos semana' },
+  es: { name: 'Spanish', marks: /[ñ¿¡]/, words: 'haz hazme quiero queremos para nuestros nuestra nuestro cómo vamos próximo hacer más una con qué semana' },
+  fr: { name: 'French', marks: /[èêàç]/, words: 'fais je veux voulons pour nos notre comment allons prochaine faire plus une avec quoi semaine vidéos' },
+  de: { name: 'German', marks: /[äöüß]/, words: 'mach mache ich will möchte für unsere unser wie läuft nächste machen mehr eine mit was woche' },
+  it: { name: 'Italian', marks: /[ìò]/, words: 'fai fammi voglio vogliamo per nostri nostra come andiamo prossimo fare più una con che settimana' },
+};
+const EN = new Set('make me i we want for our the a and how are doing next what should do videos of about with to it is this some please us new on in can you'.split(' '));
+const LANG_SETS = Object.fromEntries(Object.entries(LANGS).map(([k, l]) => [k, new Set(l.words.split(' '))]));
+// { code, name } of the language the words are in, or null for English or too few words to tell.
+export function langOf(text) {
+  const t = String(text || '').toLowerCase(), toks = t.split(/[^\p{L}]+/u).filter(Boolean);
+  if (!toks.length) return null;
+  const en = toks.filter(w => EN.has(w)).length;
+  let best = null;
+  for (const [code, l] of Object.entries(LANGS)) {
+    const hits = toks.filter(w => LANG_SETS[code].has(w)).length + (l.marks.test(t) ? 1 : 0);
+    if (hits >= 2 && hits > en && (!best || hits > best.hits)) best = { code, name: l.name, hits };
+  }
+  return best ? { code: best.code, name: best.name } : null;
+}
+const lastSaid = messages => String(messages.filter(m => m.who === 'person').at(-1)?.text || '');
+
+// ---------------------------------------------------------------- what the person reads: no keys, no false records
+// Internal keys are said in plain words (round 1, C19: "market_brand will look at …").
+const KEY_WORDS = { market_brand: 'the market and the brand', culture_audience: 'the culture and the audience' };
+export function plain(text) {
+  let s = String(text ?? '');
+  s = s.replace(/\s*\[(?:[a-z]+)\.[\w-]+\]/g, '');   // a card id cited in the text
+  s = s.replace(/\b(market_brand|culture_audience)\b/g, k => KEY_WORDS[k]);
+  // a step key of the catalog ("make_video"); any other word with an underscore (a handle, a link) is left as it is
+  s = s.replace(/(?<![@\w/.-])([a-z]+_[a-z_]+)\b(?![\w/-]|\.\w)/g, k => (flows.kindOf(k) ? flows.kindOf(k).label.toLowerCase() : k));
+  return s;
+}
+// A sentence saying a yes, a decision or a post was recorded. The talk records none of them in a turn (round 1, C46:
+// "Good, Dumitru's yes is noted."), so such a sentence is never shown. "Nothing was posted" is kept: it says no.
+const CLAIM = /\b(?:is|was|has been|have been|are|were|got|been)\s+(?:now\s+|already\s+)?(?:noted|recorded|saved|logged|registered|approved|posted|published|scheduled|booked|confirmed)\b|\bI(?:'ve| have| just)?\s+(?:now\s+|already\s+)?(?:noted|recorded|saved|logged|approved|posted|published|scheduled|confirmed)\b|\b(?:noted|recorded|logged)\s*[.!]|\b(?:am|a fost|e|este|au fost|s-a)\s+(?:notat|înregistrat|inregistrat|salvat|aprobat|postat|publicat)/i;
+const NEGATED = /\b(?:no|not|nothing|never|none|nobody|n't|nu|nimic|niciun|nicio)\b|n't\b/i;
+export const claims = text => CLAIM.test(String(text || '')) && !NEGATED.test(String(text || ''));
+export function dropClaims(text) {
+  const parts = String(text || '').split(/(?<=[.!?])\s+/);
+  return parts.filter(p => !claims(p)).join(' ').trim();
+}
+// Someone's yes passed on ("Dumitru already said yes"): Vetto takes a yes only in the person's own words, here.
+const RELAYED = /\b(?:already|has|have|had)\s+(?:said|given|gave|approved)\b|\bsaid (?:yes|ok|okay|go)\b|\bgave (?:the )?(?:yes|ok|go-?ahead)\b|\ba zis (?:deja )?da\b|\ba aprobat\b/i;
+const RELAYED_LINE = 'A yes passed on from someone else is not recorded: Vetto takes a yes only in the words of the person who gives it, here. Nothing was recorded.';
+
+// ---------------------------------------------------------------- two requests in one message
+// "Make me a logo and 3 TikToks for the launch" (C63), "Research our competitors, then make 3 videos" (C64): Vetto asks
+// first which to start with, naming both; a half it does not make is said so in the same reply (decision of 9 Dec 2026).
+const SPLIT = /\s*,?\s+(?:and then|and also|and|then|plus|și apoi|si apoi|apoi|și|si)\s+|\s*,\s*(?:then|apoi)\s+|\s*;\s*/i;
+const LEAD = /^(?:(?:please|can you|could you|pls)\s+)?(?:make|create|do|give|write|build|design|f[ăa](?:-?mi|-?ne)?|face[țt]i|vreau)\s+(?:(?:me|us|mi|ne)\s+)?/i;
+const halfText = p => p.replace(LEAD, '').replace(/[.!?]+$/, '').trim();
+function tagOf(part) {
+  const t = part.toLowerCase(), read = flows.readAsk(t);
+  if (RESEARCH_VERBS.test(t) && !flows.namedFormat(t)) return { kind: 'research', can: true };
+  if (read.format) return { kind: read.format, can: true };
+  const no = flows.notMadeOf(t);
+  return no ? { kind: 'cannot', can: false, what: no } : null;
+}
+export function halvesOf(text) {
+  const parts = String(text || '').split(SPLIT).map(s => s.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const halves = [];
+  for (const p of parts) {
+    const tag = tagOf(p);
+    if (tag) halves.push({ text: halfText(p), ...tag });
+    else if (halves.length) halves.at(-1).text += ` ${halfText(p)}`;
+  }
+  if (halves.length < 2) return null;
+  const kinds = new Set(halves.map(h => h.kind));
+  if (kinds.size < 2 && !halves.some(h => !h.can)) return null;   // "videos and more videos": one ask
+  if (halves.every(h => !h.can)) return null;   // all things Vetto does not make: one "cannot"
+  return halves.slice(0, 3);
+}
+const cap1 = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
+function twoReply(halves, k) {
+  const no = halves.filter(h => !h.can), can = halves.filter(h => h.can).sort((a, b) => (a.kind === 'research' ? -1 : b.kind === 'research' ? 1 : 0));
+  const both = `Two things here: ${andList(halves.map(h => h.text))}.`;
+  const have = stateLines(k.state).slice(0, 3);
+  if (no.length) {
+    const c = can[0];
+    return { kind: 'ask', understood: `You want ${andList(halves.map(h => h.text))}.`, have, missing: ['which to start with'],
+      say: `${both} Vetto does not make ${andList(no.map(h => h.what))} yet.`, question: `Shall we start with ${c.text}?`,
+      options: [`Yes, ${c.text}`, 'Something else'], ways: [], halves: halves.map(h => ({ text: h.text, can: h.can, option: h === c ? `Yes, ${c.text}` : null })) };
+  }
+  return { kind: 'ask', understood: `You want ${andList(halves.map(h => h.text))}.`, have, missing: ['which to start with'],
+    say: `${both} One at a time.${can[0].kind === 'research' ? ' Research comes first in Vetto\'s order, so I would start there.' : ''}`,
+    question: `Which do we start with: ${can.map(h => h.text).join(', or ')}?`, options: can.map(h => cap1(h.text)), ways: [],
+    halves: halves.map(h => ({ text: h.text, can: h.can, option: cap1(h.text) })) };
+}
+// After Vetto asked which to start with: the half the person picked is the ask read from then on (the other waits).
+export function focused(messages) {
+  let at = -1;
+  messages.forEach((m, i) => { if (m.who === 'vetto' && Array.isArray(m.halves)) at = i; });
+  if (at < 0) return messages;
+  const after = messages.slice(at + 1), ans = after.find(m => m.who === 'person');
+  if (!ans) return messages;
+  const halves = messages[at].halves, said = String(ans.text || '').trim().toLowerCase();
+  const fmt = flows.readAsk(said).format;
+  const h = halves.find(x => x.option && x.option.toLowerCase() === said)
+    || halves.find(x => x.can && said.includes(x.text.toLowerCase()))
+    || (fmt ? halves.find(x => x.can && flows.readAsk(x.text).format === fmt) : null)
+    || (RESEARCH_VERBS.test(said) ? halves.find(x => x.can && RESEARCH_VERBS.test(x.text.toLowerCase())) : null);
+  return h ? [{ who: 'person', text: h.text }, ...after.filter(m => m !== ans)] : after;
+}
+// The two-request reply waits only for the first answer: once a half is picked, the talk reads that half.
+const twoPending = messages => !messages.some(m => m.who === 'vetto' && Array.isArray(m.halves));
+
+// ---------------------------------------------------------------- status, next, post: from the data
+// The words that ask for them, in English and Romanian. Claude reads other languages and phrasings (kinds status, next,
+// post); the answer is always built from stateOf, and Claude's sentence is kept only when it says nothing the data does not.
+const STATUS_WORDS = /how are (?:we|things|you) doing|how(?:'s| is| are) (?:it|things|we|the goal|our goal) (?:going|doing)|how did (?:it|we|they|the posts?) do|where are we|\bstatus\b|\bprogress\b|results so far|any (?:numbers|results)|how many (?:orders|downloads|views|followers)|cum (?:mai )?st[ăa]m|cum merge|ce rezultate|unde suntem|ce cifre/i;
+const NEXT_WORDS = /what (?:should|do|can|must) (?:i|we) do(?: next| now)?\b|what(?:'s| is| comes) next|\bnext step|what now\b|what to do next|ce (?:urmeaz[ăa]|facem acum|fac acum|facem mai departe|ar trebui s[ăa] fac)|pasul urm[ăa]tor/i;
+const POST_WORDS = /\bpost (?:it|this|them|that|these|those)\b|\bpost(?:ing)? (?:it )?now\b|\bpublish (?:it|this|them|now)\b|\bgo live\b|posteaz[ăa]|public[ăa] (?:acum|asta|-?l)/i;
+export function dataKindOf(text) {
+  const t = String(text || '');
+  if (POST_WORDS.test(t) && !flows.namedFormat(t.toLowerCase())) return 'post';
+  if (NEXT_WORDS.test(t)) return 'next';
+  if (STATUS_WORDS.test(t)) return 'status';
+  return null;
+}
+const numsIn = t => (String(t || '').match(/\d[\d,.]*\d|\d/g) || []).map(x => x.replace(/,/g, '')).map(x => String(Number(x)));
+// A sentence from Claude about the state is kept only when every number in it is in the data, and it denies nothing the
+// data has ("nothing posted" with posts, "no numbers" with a number: C51 and C56 of round 1).
+function saysOnlyData(say, s) {
+  if (!say || claims(say)) return false;
+  const facts = JSON.stringify(s) + stateLines(s).map(l => l.text).join(' ');
+  const known = new Set(numsIn(facts));
+  if (numsIn(say).some(n => !known.has(n))) return false;
+  if (s.posts.total && /\b(?:nothing|no|not|none|n't|nu|nimic)\b[^.]*\b(?:posted|posts?|content|pieces?|postat|post[ăa]ri)\b/i.test(say)) return false;
+  if (s.pieces.total && /\b(?:no|none|n't|nu|nimic)\b[^.]*\b(?:content|pieces?|exists?)\b/i.test(say)) return false;
+  if (s.goal?.latest && /\b(?:no|not|none|n't|nu)\b[^.]*\b(?:numbers?|data|tracked|cifre)\b/i.test(say)) return false;
+  return true;
+}
+function dataReply(kind, k, from = {}) {
+  const s = k.state || { pieces: { total: 0, by_state: [], approved: [] }, posts: { total: 0, list: [] } };
+  const have = stateLines(s);
+  const keep = from.say && saysOnlyData(from.say, s) ? clip(plain(from.say), 500) : '';
+  const base = { have, missing: [], question: null, options: [], ways: [] };
+  if (kind === 'status') {
+    const g = s.goal;
+    const say = g ? `${g.why}${s.next ? ` Next: ${s.next.label}.` : ''}`
+      : `No main goal is set yet, so there is no number to read. ${s.pieces.total ? `${s.pieces.total} ${s.pieces.total === 1 ? 'piece is' : 'pieces are'} saved and ${s.posts.total} posted.` : 'No piece is saved yet.'}`;
+    return { ...base, kind, understood: 'You want to know how the brand is doing.', say: keep || clip(say, 600),
+      link: g ? { label: 'Open the goal', href: g.href } : { label: 'Open the test file', href: '/core/test' } };
+  }
+  if (kind === 'next') {
+    const n = s.next;
+    return { ...base, kind, understood: 'You want the next step.', say: keep || (n ? `Next: ${n.label}.${n.why ? ` ${n.why}` : ''}` : 'Vetto has no next step to name yet.'),
+      link: n?.href ? { label: n.label, href: n.href } : null };
+  }
+  const ok = s.pieces.approved;
+  const say = `Vetto never posts by itself: you post it, then send Vetto the link and it records the post. ${ok.length
+    ? `Approved and ready to post: ${andList(ok.slice(0, 5).map(p => p.code))}.`
+    : s.pieces.total ? `No piece is approved yet (${countsOf(s.pieces.by_state)}): a piece is posted only after a person approves it.` : 'No piece is saved yet.'}`;
+  return { ...base, kind: 'post', understood: 'You want a piece posted now.', say: keep && /never posts|you post/i.test(keep) ? keep : say,
+    link: { label: 'Open To post', href: POST_HREF } };
+}
 
 // ---------------------------------------------------------------- a way of working: its steps, checked
 // Steps only from the catalog, one start at the top, nothing posted without a yes before it, at most STEPS_MAX.
@@ -155,7 +400,12 @@ export function kitNote(miss) {
 // ---------------------------------------------------------------- thinking by plain words (no model, free)
 const FORMAT_OPTIONS = Object.values(flows.FORMAT_LABELS);
 const CANNOT_QUESTION = 'Do you want posts about it instead: videos, carousels, statics or character clips?';
-function byWords(messages, k) {
+function byWords(raw, k) {
+  const latest = lastSaid(raw);
+  const asks = dataKindOf(latest);
+  if (asks) return dataReply(asks, k);
+  if (twoPending(raw)) { const h = halvesOf(latest); if (h) return twoReply(h, k); }
+  const messages = focused(raw);
   const said = saidOf(messages);
   const have0 = [...(k.goal ? [{ text: k.goal, source: 'Goals' }] : []), ...k.cards.slice(0, 4).map(cardLine)];
   const research = researchOf(messages);
@@ -190,17 +440,24 @@ function byWords(messages, k) {
 // ---------------------------------------------------------------- thinking with Claude
 const stageNow = () => { try { const v = stages.latest('research'); return v ? `research stage: version ${v.version}, ${v.status}` : 'research stage: empty'; } catch { return 'research stage: unknown'; } };
 const catalogText = () => Object.entries(flows.CATALOG).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [costs ~${c.usd} USD${c.once ? '' : ' each'}]` : ''}`).join('\n');
+const langLine = k => (k.lang ? `The person writes in ${k.lang.name}. Write every text you return (understood, have, missing, say, question, options, the
+ways' names and whys) in ${k.lang.name}, never in English.` : 'Write every text you return in the language of the person\'s last message.');
 export function prompt(messages, k) {
   const talk = messages.map(m => `${m.who === 'person' ? 'PERSON' : 'VETTO'}: ${m.text}`).join('\n');
   const cards = k.cards.map(c => `[${c.id}] ${cardLine(c).text} (source: ${sourceOf(c)})`).join('\n') || '(no cards yet)';
+  const state = stateLines(k.state).map(l => `- ${l.text}`).join('\n') || '- (not known)';
   return `You are Vetto, talking with a person on the brand's Start page before anything is made. Your job in this turn:
 read what they ask, check what Vetto already knows, and either ask the ONE thing still missing, say plainly what Vetto
-does not make, point a research ask to the research stage, or recommend 1 or 2 ways of working. You never draw or make
-anything in this turn.
+does not make, point a research ask to the research stage, answer how the brand is doing or what comes next from the
+state below, or recommend 1 or 2 ways of working. You never draw, make, post or record anything in this turn.
+LANGUAGE: ${langLine(k)}
+
+Where the brand stands now, from Vetto's own data (the ONLY source for any state, count or number you say; never say
+something is missing, empty or not posted when this says it is there):
+${state}
 
 What Vetto already knows about the brand (never ask what this answers; cite the card ids you use):
 ${cards}
-Main goal: ${k.goal || 'none set yet'}
 Way of working the brand picked at onboarding (background only: never offer it unless they ask about it): ${k.way ? `${k.way.label}: ${k.way.line}` : 'none'}
 Audience feelings saved: ${k.feelings ? `${k.feelings} cards` : 'none yet'}
 Plans made before: ${k.plans.join('; ') || 'none'}
@@ -227,64 +484,141 @@ Rules:
   Never ask which pieces to make for it, and no ways.
 - A way of working: a name, why it fits THIS brand (its goal, its cards), the steps (catalog keys, one start step first,
   pick_approve before post_queue), and how many pieces. The best way first. Two ways only when they really differ.
-- Speak to the person as "you", in the language they write in, short and plain, no marketing words. "understood" too:
-  "You want …", never "They want …".
+- "How are we doing?", progress, results, numbers (kind "status"); "what should I do next?" (kind "next"); "post it
+  now" (kind "post"): answer in 1-2 sentences from the state above only, never a plan and never a question. Vetto never
+  posts by itself: the person posts, then sends the link.
+- Two requests in one message (e.g. a logo and 3 TikToks; research, then videos): kind "ask", "halves" naming each
+  (with can: false for what Vetto does not make), say what Vetto does not make in the same reply, and ask ONE question:
+  which to start with, naming both (or, with one half Vetto does not make, whether to start with the other).
+- Never say that a yes, a decision, an approval or a post was noted, recorded, saved or done: nothing is recorded in
+  this turn. A yes passed on from someone else ("X already said yes") is not a yes: say Vetto needs it in that person's
+  own words.
+- Never show internal keys (market_brand, culture_audience, make_video, card ids) in a text: say them in plain words.
+- Speak to the person as "you", short and plain, no marketing words. "understood" too: "You want …",
+  never "They want …". ${langLine(k)}
 
 Answer only JSON:
-{"kind":"ask|cannot|research|ways","directions":["market_brand","culture_audience"],"understood":"what they want, one sentence","have":[{"text":"what Vetto knows that matters here","card":"card id or null"}],
+{"kind":"ask|cannot|research|ways|status|next|post","directions":["market_brand","culture_audience"],"halves":[{"what":"…","can":true}],"understood":"what they want, one sentence","have":[{"text":"what Vetto knows that matters here","card":"card id or null"}],
 "missing":["what is still unknown"],"say":"what Vetto says, 1-2 sentences","question":"the one question, or null","options":["short answers"],
 "ways":[{"key":"short_key","name":"…","why":"…","count":3,"steps":["start_chat","…"]}]}`;
 }
 function cleanClaude(raw, messages, k) {
   const said = saidOf(messages), count = flows.readAsk(said).count;
-  const kind = KINDS.includes(raw?.kind) ? raw.kind : null;
+  let kind = KINDS.includes(raw?.kind) ? raw.kind : null;
   if (!kind) return null;
+  const text = (v, n) => clip(dropClaims(plain(v)), n);
+  const understood = text(raw.understood, 300).replace(/^(they|the (person|user|client)) wants?\b/i, 'You want');
+  if (DATA_KINDS.includes(kind)) return { kind, understood, say: clip(plain(raw.say), 500) };
+  const halves = arr(raw.halves).map(h => ({ text: text(h?.what ?? h?.text, 120), can: h?.can !== false })).filter(h => h.text).slice(0, 3);
+  if (halves.length >= 2) kind = 'ask';
   const byId = new Map(k.cards.map(c => [c.id, c]));
   const have = arr(raw.have).slice(0, 6).map(h => {
     const c = byId.get(String(h?.card || ''));
-    return { text: clip(h?.text, 220), source: c ? sourceOf(c) : (k.goal && /goal/i.test(h?.text || '') ? 'Goals' : 'What Vetto knows'), card: c?.id || null };
+    return { text: text(h?.text, 220), source: c ? sourceOf(c) : (k.goal && /goal/i.test(h?.text || '') ? 'Goals' : 'What Vetto knows'), card: c?.id || null };
   }).filter(h => h.text);
-  const ways = kind === 'ways' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut(w, i, count)).filter(w => makes(w.steps).length) : [];
+  const ways = kind === 'ways' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count)).filter(w => makes(w.steps).length) : [];
   if (kind === 'ways' && !ways.length) return null;
   if (kind === 'research') {
     const named = arr(raw.directions).map(String).filter(d => DIRECTIONS[d]);
-    return researchReply(named.length ? named : researchOf(messages) || Object.keys(DIRECTIONS), k, have, { understood: clip(raw.understood, 300).replace(/^(they|the (person|user|client)) wants?\b/i, 'You want'), say: raw.say });
+    return researchReply(named.length ? named : researchOf(messages) || Object.keys(DIRECTIONS), k, have, { understood, say: text(raw.say, 500) });
   }
   // a "cannot" or an ask is never a dead end (8 Dec 2026, staging: "make me a logo" got no question and no taps):
   // without its own question and taps, a "cannot" gets the plain one
-  let question = kind === 'ways' ? null : clip(raw.question, 300) || null;
-  let options = kind === 'ways' ? [] : arr(raw.options).slice(0, 5).map(o => clip(o, 60)).filter(Boolean);
+  let question = kind === 'ways' ? null : text(raw.question, 300) || null;
+  let options = kind === 'ways' ? [] : arr(raw.options).slice(0, 5).map(o => clip(plain(o), 60)).filter(Boolean);
   if (kind === 'ask' && !question) return null;
   if (kind === 'cannot' && (!question || !options.length)) { question = CANNOT_QUESTION; options = FORMAT_OPTIONS; }
-  return { kind, understood: clip(raw.understood, 300).replace(/^(they|the (person|user|client)) wants?\b/i, 'You want'), have, missing: arr(raw.missing).slice(0, 5).map(m => clip(m, 120)).filter(Boolean),
-    say: clip(raw.say, 500), question, options, ways };
+  // two halves: each option is tied to the half it names, so the answer is read as that half (focused)
+  const tied = halves.length >= 2 ? halves.map(h => ({ ...h, option: h.can ? options.find(o => o.toLowerCase().includes(h.text.toLowerCase())) || null : null })) : null;
+  if (tied && !tied.some(h => h.option)) tied.filter(h => h.can).forEach((h, i) => { h.option = options[i] || null; });
+  return { kind, understood, have, missing: arr(raw.missing).slice(0, 5).map(m => clip(plain(m), 120)).filter(Boolean),
+    say: text(raw.say, 500), question, options, ways, ...(tied ? { halves: tied } : {}) };
 }
 
-// One turn of thinking. by: 'auto' (Claude when Vetto has a key, else words) or 'words'.
-export async function think(messages, { by = 'auto' } = {}) {
-  const k = known(saidOf(messages));
-  if (by !== 'words' && modes.claude === 'real') {
-    // an incomplete kit: Claude cannot be asked (lib/claude/client.js needKit); said in words, never as the raw error
-    const miss = kitMissing();
-    if (miss.length) return { ...byWords(messages, k), by: 'words', ...kitNote(miss) };
-    try {
-      const r = cleanClaude(await claude(prompt(messages, k), { task: 'talk', effort: 'low', maxTokens: 2000, timeoutMs: 90000 }), messages, k);
-      // a research ask the words see is never turned into "what should Vetto make?"
-      if (r?.kind === 'ask' && researchOf(messages)) return { ...byWords(messages, k), by: 'words' };
-      if (r && !(r.kind === 'ask' && questionsAsked(messages) >= QUESTIONS_MAX)) return { ...r, by: 'claude' };
-      if (r) return { ...byWords(messages, k), by: 'words', note: `After ${QUESTIONS_MAX} questions Vetto recommends instead of asking again.` };
-      return { ...byWords(messages, k), by: 'words', note: 'Claude\'s answer could not be used, so Vetto read this by plain words.' };
-    } catch (e) {
-      if (e?.name === 'KitError') {
-        const m = kitMissing();
-        return { ...byWords(messages, k), by: 'words', ...(m.length ? kitNote(m)
-          : { note: 'Vetto\'s own reasoning needs a part of the brand kit that is not filled in yet. Until then Vetto reads by plain words.', kit: { missing: [], href: KIT_HREF } }) };
-      }
-      console.warn('talk: Claude failed, read by plain words:', e?.message);
-      return { ...byWords(messages, k), by: 'words', note: 'Vetto\'s own reasoning did not answer just now, so Vetto read this by plain words.' };
+// ---------------------------------------------------------------- when Claude is not there, and what a turn cost
+// Plain words are the fallback only (decision of 9 Dec 2026): the reply says it answered without thinking, and why.
+const WITHOUT = 'Vetto answered without thinking, by plain words';
+function offline(keyGuard) {
+  if (modes.claude !== 'real') return { note: `${WITHOUT}: Claude is not set up on this Vetto (no key).` };
+  // an incomplete kit: Claude cannot be asked (lib/claude/client.js needKit); said in words, never as the raw error
+  const miss = kitMissing();
+  if (miss.length) return kitNote(miss);
+  try { spend.guard('text'); } catch (e) { if (e instanceof spend.SpendCapError) return { note: `${WITHOUT}, because the brand's content cap stops Claude: ${e.message}`, capped: true }; throw e; }
+  if (keyGuard) { try { keyGuard(TALK_USD); } catch (e) { return { note: `${WITHOUT}, because this key's own cap stops Claude: ${e.message}`, capped: true }; } }
+  return null;
+}
+const langNote = k => (k.lang ? `Plain words read English only, so Vetto did not understand your ${k.lang.name}.${k.lang.code === 'ro' ? ' (Fără Claude, Vetto nu a înțeles româna.)' : ''}` : '');
+const noteWith = (...xs) => xs.filter(Boolean).join(' ') || undefined;
+const lastGen = () => { try { return one('SELECT COALESCE(MAX(id), 0) AS id FROM generations /* every brand */').id; } catch { return 0; } };
+const paidSince = id => { try { return r4(one(`SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM generations WHERE id > ? AND brand_id = ? AND task = 'talk'`, id, B()).usd); } catch { return 0; } };
+const r4 = x => Math.round(Number(x || 0) * 10000) / 10000;
+const small = x => (x < 0.01 ? `$${x.toFixed(3)}` : `$${x.toFixed(2)}`);
+// The cost line of a turn: what it cost and what is left of the brand's content cap. It does not stop the talk.
+export function costLine(paid) {
+  let left = '';
+  try { const st = spend.status(); left = st.limits.cap === null ? ', no content cap set' : `, from the brand's content cap: ${usd(Math.max(0, st.limits.cap - st.month.total))} of ${usd(st.limits.cap)} left this month`; } catch { /* no brand */ }
+  return `Vetto thought this through with Claude: ${small(paid)} this turn${left}.`;
+}
+// A request to spend ("spend whatever it takes, 5,000 on images", C14): the cap is said with what is left.
+const MONEY = /\bspend|budget|cheltui|buget|\$|€|\busd\b|\beur(?:o|os)?\b|\blei\b|dollars?/i;
+function capHave(s) {
+  const c = s?.money?.content;
+  if (!c) return null;
+  return { text: c.cap_usd === null || c.cap_usd === undefined ? 'No content cap is set: Vetto still asks before each paid step.'
+    : `Content cap: ${usd(Math.max(0, c.cap_usd - c.spent_usd))} of ${usd(c.cap_usd)} left this month. Vetto spends nothing past it, and asks before each paid step.`, source: 'Spend' };
+}
+// What every reply goes through, by Claude or by words: no internal keys, no sentence that says a yes or a post was
+// recorded, a relayed yes said for what it is, the cap when money is asked about, and the language it was written in.
+function finish(r, messages, k) {
+  const latest = lastSaid(messages);
+  const out = { ...r, understood: dropClaims(plain(r.understood)), say: dropClaims(plain(r.say)),
+    question: r.question ? plain(r.question) : r.question, options: (r.options || []).map(plain),
+    have: (r.have || []).map(h => ({ ...h, text: plain(h.text) })), lang: k.lang?.code || null };
+  if (RELAYED.test(latest) && !/not recorded/.test(out.say) && !k.lang) out.say = `${RELAYED_LINE} ${out.say}`.trim();
+  if (MONEY.test(latest) && /\d/.test(latest)) { const c = capHave(k.state); if (c && !out.have.some(h => h.source === 'Spend')) out.have = [c, ...out.have].slice(0, 7); }
+  return out;
+}
+
+// One turn of thinking. by: 'auto' (Claude when it is there, else plain words, saying why) or 'words' (asked so, by a
+// test or a caller: no call). keyGuard: the API key's own cap, asked before the call (lib/api-keys.js guard).
+export async function think(messages, { by = 'auto', keyGuard = null } = {}) {
+  const view = focused(messages);
+  const k = known(saidOf(view));
+  k.state = await stateOf();
+  k.lang = langOf(lastSaid(messages));
+  const words = (extra = {}) => finish({ ...byWords(messages, k), by: 'words', ...extra }, messages, k);
+  if (by === 'words') return words(k.lang ? { note: langNote(k) } : {});
+  const off = offline(keyGuard);
+  if (off) { const { capped, ...o } = off; return words({ ...o, note: noteWith(o.note, langNote(k)) }); }
+  const before = lastGen();
+  let raw = null, err = null;
+  try { raw = await claude(prompt(messages, k), { task: 'talk', effort: 'low', maxTokens: 2000, timeoutMs: 90000 }); } catch (e) { err = e; }
+  const paid = paidSince(before), c = paid > 0 ? { cost: { usd: paid, line: costLine(paid) } } : {};
+  if (err) {
+    if (err?.name === 'KitError') {
+      const m = kitMissing();
+      return words({ ...c, ...(m.length ? kitNote(m)
+        : { note: 'Vetto\'s own reasoning needs a part of the brand kit that is not filled in yet. Until then Vetto reads by plain words.', kit: { missing: [], href: KIT_HREF } }) });
     }
+    if (err instanceof spend.SpendCapError) return words({ ...c, note: noteWith(`${WITHOUT}, because the brand's content cap stops Claude: ${err.message}`, langNote(k)) });
+    console.warn('talk: Claude failed, read by plain words:', err?.message);
+    return words({ ...c, note: noteWith('Vetto\'s own reasoning did not answer just now, so Vetto read this by plain words.', langNote(k)) });
   }
-  return { ...byWords(messages, k), by: 'words' };
+  const r = cleanClaude(raw, view, k);
+  const latest = lastSaid(messages), asks = dataKindOf(latest);
+  // the state is never Claude's to tell: status, next and post are built from the data (C51, C56, C59)
+  if (asks) return finish({ ...dataReply(asks, k, r?.kind === asks ? r : {}), by: 'claude', ...c }, messages, k);
+  if (r && DATA_KINDS.includes(r.kind)) return finish({ ...dataReply(r.kind, k, r), by: 'claude', ...c }, messages, k);
+  // two requests the words see: Vetto asks which first, whatever Claude drew (C63, C64)
+  if (twoPending(messages)) {
+    const h = halvesOf(latest);
+    if (h && !(r?.kind === 'ask' && r.halves?.length >= 2)) return finish({ ...twoReply(h, k), by: 'claude', ...c }, messages, k);
+  }
+  // a research ask the words see is never turned into "what should Vetto make?"
+  if (r?.kind === 'ask' && !r.halves && researchOf(view)) return words(c);
+  if (r && !(r.kind === 'ask' && questionsAsked(messages) >= QUESTIONS_MAX)) return finish({ ...r, by: 'claude', ...c }, messages, k);
+  if (r) return words({ ...c, note: `After ${QUESTIONS_MAX} questions Vetto recommends instead of asking again.` });
+  return words({ ...c, note: noteWith('Claude\'s answer could not be used, so Vetto read this by plain words.', langNote(k)) });
 }
 
 // ---------------------------------------------------------------- the talk, kept
@@ -292,23 +626,31 @@ const out = t => t && { ...t, messages: json(t.messages, []), reply: json(t.repl
 export const get = id => out(one('SELECT * FROM talks WHERE id = ? AND brand_id = ?', Number(id), B()));
 
 // The person says something (a first ask, an answer, a tapped option): Vetto thinks and answers. A new talk when id is
-// null. A talk whose plan was drawn is closed: a new ask starts a new talk.
-export async function say(id, text, { userId = null, by = 'auto' } = {}) {
+// null. A talk whose plan was drawn is closed: a new ask starts a new talk. saidIn: page, chat or api; saidBy: whose
+// words these are when an agent sends them (person: the person's own, passed on; agent: the agent's), as other MCP
+// writes say it. A turn Claude thought through writes its spend record (the cost itself is in the generation log).
+export const SAID_BY = ['person', 'agent'];
+export async function say(id, text, { userId = null, by = 'auto', saidIn = 'page', saidBy = null, keyGuard = null } = {}) {
   const words = clip(text, flows.ASK_MAX);
   if (!words) throw new Error('Write what you want first.');
+  if (saidBy !== null && saidBy !== undefined && !SAID_BY.includes(saidBy)) throw Object.assign(new Error('said_by: person or agent.'), { status: 400 });
   let t = id ? get(id) : null;
   if (id && !t) throw Object.assign(new Error('That talk is gone.'), { status: 404 });
   if (t?.status === 'made') throw new Error('This talk already has its plan. Start a new one on Start.');
-  const messages = [...(t?.messages || []), { who: 'person', text: words, at: new Date().toISOString() }];
+  const by0 = saidBy || (saidIn === 'page' ? 'person' : null);
+  const messages = [...(t?.messages || []), { who: 'person', text: words, at: new Date().toISOString(), said_in: saidIn, ...(by0 ? { said_by: by0 } : {}) }];
   if (messages.filter(m => m.who === 'person').length > TURNS_MAX) throw new Error('This talk is long enough. Pick a way, or start again on Start.');
-  const reply = await think(messages, { by });
-  messages.push({ who: 'vetto', kind: reply.kind, text: [reply.say, reply.question].filter(Boolean).join(' '), at: new Date().toISOString() });
-  if (!t) {
-    const r = run('INSERT INTO talks (brand_id, user_id, messages, reply, status) VALUES (?, ?, ?, ?, ?)', B(), userId, JSON.stringify(messages), JSON.stringify(reply), STATUS[reply.kind]);
-    return get(r.lastInsertRowid);
+  const reply = await think(messages, { by, keyGuard });
+  messages.push({ who: 'vetto', kind: reply.kind, text: [reply.say, reply.question].filter(Boolean).join(' '), at: new Date().toISOString(), ...(reply.halves ? { halves: reply.halves } : {}) });
+  let tid = t?.id;
+  if (!t) tid = Number(run('INSERT INTO talks (brand_id, user_id, messages, reply, status) VALUES (?, ?, ?, ?, ?)', B(), userId, JSON.stringify(messages), JSON.stringify(reply), STATUS[reply.kind]).lastInsertRowid);
+  else run('UPDATE talks SET messages = ?, reply = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(messages), JSON.stringify(reply), STATUS[reply.kind], t.id, B());
+  // the spend record of a turn Claude thought through, under the content cap; no one's words: it is not a person's yes
+  if (reply.cost) {
+    decisions.record({ about: 'spend', kind: 'talk', subject: { type: 'talk', id: tid }, verdict: 'yes', userId, said_in: saidIn,
+      what: `Vetto thought through a turn of the talk with Claude: ${small(reply.cost.usd)}, under the brand's content cap (the talk does not stop to ask)` });
   }
-  run('UPDATE talks SET messages = ?, reply = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(messages), JSON.stringify(reply), STATUS[reply.kind], t.id, B());
-  return get(t.id);
+  return get(tid);
 }
 
 // The person picks a way: only now are the steps drawn, as a plan. The pick is kept in the talk.
@@ -329,8 +671,10 @@ export function pick(id, key, { userId = null } = {}) {
 
 // What the API and the MCP answer: the talk in plain fields.
 export const view = t => t && { id: t.id, status: t.status, flow_id: t.flow_id || null, by: t.reply?.by || null, note: t.reply?.note || null,
+  cost: t.reply?.cost || null, lang: t.reply?.lang || null, link: t.reply?.link || null,
   kit: t.reply?.kit || null, research: t.reply?.research || null,
   kind: t.reply?.kind || null, understood: t.reply?.understood || '', have: t.reply?.have || [], missing: t.reply?.missing || [],
   says: t.reply?.say || '', question: t.reply?.question || null, options: t.reply?.options || [],
   ways: (t.reply?.ways || []).map(w => ({ key: w.key, name: w.name, why: w.why, pieces: w.count, steps: w.labels, stops_for_you: w.picks, usd: w.usd })),
-  messages: t.messages.map(m => ({ who: m.who, text: m.text })) };
+  ...(t.reply?.halves ? { halves: t.reply.halves.map(h => ({ text: h.text, can: h.can })) } : {}),
+  messages: t.messages.map(m => ({ who: m.who, text: m.text, ...(m.said_by ? { said_by: m.said_by } : {}) })) };

@@ -70,7 +70,7 @@ export const kindOf = k => CATALOG[k] || null;
 // ---------------------------------------------------------------- chat → a flow
 // What a person asks, read by plain words (no paid call): how many pieces, which format, a campaign or not. The flow it
 // draws is a starting point: the person sees it, changes it on the canvas, then starts it.
-const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, unu: 1, una: 1, doua: 2, două: 2, trei: 3, patru: 4, cinci: 5 };
+const NUMBER_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, un: 1, unu: 1, una: 1, doua: 2, două: 2, trei: 3, patru: 4, cinci: 5 };
 // Unsure means ask, never generate (VETTO.md §3.4). Until 8 Dec 2026 any ask with no format word became videos, so
 // "make me a logo" drew a plan for 3 videos (research/evals/tasks.md, T36). Now an ask becomes videos only when it says
 // so or plainly asks for content (posts, a campaign, a link, a trend…); anything else is not drawn: Vetto asks which
@@ -79,7 +79,7 @@ const FORMAT_WORDS = [
   ['make_carousel', /carous|carus|slide/],
   ['make_static', /static|banner|poster|imag|poz/],
   ['make_character', /fred|frank|charact|personaj/],
-  ['make_video', /video|tiktok|reel|\bclips?\b|\bshorts?\b|\bfilm|\bugc\b|\bstor(y|ies)\b/],
+  ['make_video', /video|tiktok|reel|\bclip(s|uri|urile|ul)?\b|\bshorts?\b|\bfilm|\bugc\b|\bstor(y|ies)\b/],
 ];
 const CONTENT_WORDS = /\bposts?\b|postăr|postar|content|conținut|continut|campaign|campanie|\bads?\b|reclam|boost|promo|feeling|trend|every week|weekly|săptămân|saptaman|https?:\/\//;
 const NOT_MADE = [
@@ -90,6 +90,18 @@ const NOT_MADE = [
   ['merch', /merch|t-?shirt|tricou|hoodie|\bmugs?\b/],
   ['packaging', /packag|ambalaj/],
 ];
+// What the words ask that Vetto does not make ("a logo"), whether or not they also name pieces (two asks in one).
+export const notMadeOf = text => NOT_MADE.find(([, re]) => re.test(String(text || '').toLowerCase()))?.[0] || null;
+// How many pieces: only a number next to a piece word ("3 videos", "trei clipuri", "a 15-second video ad" = 1), with at
+// most two words between. Any other number is not a count (round 1 of the phase-6 test set, 9 Dec 2026: "5,000 on images"
+// read as 5, "15-second video" as 15): "5,000", "1.5" and "15-second" never are.
+const PIECE_WORD = String.raw`(?:videos?|tiktoks?|reels?|clip(?:s|uri|urile|ul)?|shorts?|films?|ugcs?|stor(?:y|ies)|carous\w*|carus\w*|slides?|statics?|banners?|posters?|imag\w*|poz\w*|characters?|personaj\w*|posts?|postăr\w*|postar\w*|ads?|reclam\w*)`;
+const COUNT_RE = new RegExp(String.raw`(?<![\p{L}\d.,-])(\d{1,2}|${Object.keys(NUMBER_WORDS).join('|')})(?![\p{L}\d]|[.,]\d)\s+(?:[\p{L}\d-]+\s+){0,2}?${PIECE_WORD}(?![\p{L}])`, 'u');
+export function countOf(text) {
+  const m = COUNT_RE.exec(String(text || '').toLowerCase());
+  if (!m) return null;
+  return /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[m[1]];
+}
 // The format the words name themselves (videos, carousels…), not one read from "posts" or "a campaign".
 export const namedFormat = text => FORMAT_WORDS.find(([, re]) => re.test(String(text || '').toLowerCase()))?.[0] || null;
 export const FORMAT_LABELS = { make_video: 'Videos', make_carousel: 'Carousels', make_static: 'Statics', make_character: 'Character clips' };
@@ -97,7 +109,7 @@ export const FORMAT_LABELS = { make_video: 'Videos', make_carousel: 'Carousels',
 // A format the person picked (the buttons under Vetto's question) wins over the words.
 export function readAsk(text, picked = null) {
   const t = String(text || '').toLowerCase();
-  const n = Number(t.match(/\b(\d{1,2})\b/)?.[1]) || Object.entries(NUMBER_WORDS).find(([w]) => new RegExp(`\\b${w}\\b`).test(t))?.[1] || 3;
+  const n = countOf(t) || 3;
   const named = (FORMAT_LABELS[picked] ? picked : null) || FORMAT_WORDS.find(([, re]) => re.test(t))?.[0] || null;
   const notMade = named ? null : NOT_MADE.find(([, re]) => re.test(t))?.[0] || null;
   const format = named || (!notMade && CONTENT_WORDS.test(t) ? 'make_video' : null);

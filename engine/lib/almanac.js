@@ -80,7 +80,11 @@ function strategy(ctx) {
   }
   const way = setting('way');
   const g = stage('goals');
-  if (g && arr(g.body.recommendations).length) out.push(card('strategy', 'recommendations', 'What the goals stage recommends', '', arr(g.body.recommendations).map(r => r?.text), fromStage('goals', g)));
+  // a confirmed goal decides the Goals stage, as the test file and the next rule read it (routes/api.js stagesView): its
+  // version still "proposed" reads as approved here too (round 1 of the phase-6 test set: "Goals v2, proposed")
+  const goalsDone = g && !g.approved && safe(() => Boolean(goals.main() || goals.list().find(x => x.status === 'approved')), false);
+  const goalsSource = g && (goalsDone ? { ...fromStage('goals', g), label: `Goals v${g.version}, approved by the confirmed goal` } : fromStage('goals', g));
+  if (g && arr(g.body.recommendations).length) out.push(card('strategy', 'recommendations', 'What the goals stage recommends', '', arr(g.body.recommendations).map(r => r?.text), goalsSource));
   const ch = stage('channels');
   if (ch) out.push(card('strategy', 'channels', 'Channels', '', [...arr(ch.body.organic).map(c => `Organic: ${c.channel}, ${c.account}${c.connected ? '' : ' (not connected)'}`), ...arr(ch.body.paid).map(c => `Paid: ${c.channel}, ${c.account}`)], fromStage('channels', ch)));
   const sale = stage('sale');
