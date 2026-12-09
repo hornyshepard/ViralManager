@@ -98,7 +98,7 @@
 //                                         words; Vetto's own reasoning is a small Claude call (TALK_USD), on the person's yes
 //                                         (confirm: true) or inside the brand's standing yes
 //   GET  /api/v1/talks/:id                the talk: what was said, Vetto's last turn, its ways
-//   POST /api/v1/talks/:id/pick           { way }: the person's pick: the plan is drawn (a flow on Start), its link back
+//   POST /api/v1/talks/:id/pick           { way, words?, said_by? }: the person's pick: the plan is drawn (a flow on Start), its link back
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
 // Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
@@ -122,7 +122,7 @@ import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
 import * as lens from '../lib/lens-api.js';
 import * as design from '../lib/design-engine.js';
-import { brandSetting, answers as cleanAnswers } from '../lib/onboarding.js';
+import { brandSetting, answers as cleanAnswers, SHOWN_MAX } from '../lib/onboarding.js';
 import * as intake from '../lib/intake.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
@@ -312,7 +312,12 @@ function stagesView() {
   const next = list.find(s => s.status !== 'approved' && s.status !== 'skipped') || null;
   return { ...o, stages: list, next: next ? { stage: next.stage, label: next.label, status: next.status } : null };
 }
-apiRouter.get('/api/v1/stages', wrap(async (req, res) => ok(res, { ...stagesView(), goals: goals.withProgress(), next_step: await brandNext() })));
+// One next (VETTO.md, phase 5): next_step is THE next. The first stage not approved is said as what it is, first_open_stage,
+// so an agent never reads two "next" in one answer (round 1 of the phase 6 test set, case C59).
+apiRouter.get('/api/v1/stages', wrap(async (req, res) => {
+  const { next, ...v } = stagesView();
+  ok(res, { ...v, first_open_stage: next, goals: goals.withProgress(), next_step: await brandNext() });
+}));
 apiRouter.get('/api/v1/stages/:stage/method', wrap((req, res) => ok(res, { method: stages.method(req.params.stage) })));
 apiRouter.get('/api/v1/stages/:stage', wrap((req, res) => {
   const latest = stages.latest(req.params.stage);
@@ -544,18 +549,21 @@ apiRouter.get('/api/v1/talks/:id', (req, res) => {
   return t ? ok(res, talkOut(t)) : res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
 });
 apiRouter.post('/api/v1/talks/:id/pick', wrap((req, res) => {
-  const { talk: t, flow } = talk.pick(req.params.id, String(req.body?.way || ''), { userId: req.member.user_id });
+  const b = req.body || {};
+  const { talk: t, flow } = talk.pick(req.params.id, String(b.way || ''), { userId: req.member.user_id, words: b.words, said_by: b.said_by });
   ok(res, { ...talkOut(t), flow: { id: flow.id, name: flow.name, steps: flow.nodes.map(n => n.kind), path: `/flows/${flow.id}` } });
 }));
 
 // ---------------------------------------------------------------- a new brand (lib/api-keys.js)
 apiRouter.get('/api/v1/questions', (req, res) => ok(res, { questions: keys.questions(),
-  note: 'answers: { key: { pick: [option values], text } }. Ask the first questions, then only those whose asked_only_when an answer meets. Leave out what the person did not answer. The website and the accounts may also come apart, as website and accounts. Then POST /api/v1/questions/proposal with the answers: Vetto\'s goal, caps and ways of working, for the person to confirm or change before POST /api/v1/brands.' }));
+  shown_max: SHOWN_MAX,
+  note: `answers: { key: { pick: [option values], text } }. Of the questions this road asks (the first ones, then only those whose asked_only_when an answer meets), ask at most ${SHOWN_MAX}: those with the lowest rank, in this order. The rest are optional: offer them as more questions, and ask them only when the person wants to.`
+    + ' Leave out what the person did not answer. The website and the accounts may also come apart, as website and accounts. Then POST /api/v1/questions/proposal with the answers: Vetto\'s goal, caps and ways of working, for the person to confirm or change before POST /api/v1/brands.' }));
 // What Vetto proposes from the answers (lib/intake.js, phase 3 PR E): free, nothing saved.
 apiRouter.post('/api/v1/questions/proposal', wrap((req, res) => {
   const a = cleanAnswers(req.body?.answers);
   ok(res, { answers: a, ...intake.proposal(a), market: intake.marketOf(a), category: intake.categoryOf(a),
-    note: 'Show the person each value with its why. What they confirm or change goes to POST /api/v1/brands as goal, caps and way (a key of ways), with words: what they said, quoted.' });
+    note: 'Show the person each value with its why. What they confirm or change goes to POST /api/v1/brands as goal, caps and way (a key of ways), with words: what they said, quoted, and said_by: "person" when the words are theirs.' });
 }));
 // The new brand's one next step (lib/next.js), read in the new brand: the same step its Start page shows after the
 // onboarding on the platform.

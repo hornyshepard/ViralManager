@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.25.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.26.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -174,7 +174,7 @@ const TOOLS = [
     run: ({ brand, ...b }) => call(brand, 'POST', '/links', b) },
 
   // ---------------------------------------------------------------- the test file: eight stages, research to content
-  { name: 'vetto_test_file', description: 'Where a brand\'s test stands: each of the eight stages (research, profile, goals, channels, sale, look, system, content) with its state (empty, proposed, approved, vetoed) and what it still lacks, the next stage to work on, the content money (planned budget against what each batch\'s arm spent) and this month\'s spend against the cap. Start every session here.',
+  { name: 'vetto_test_file', description: 'Where a brand\'s test stands: each of the eight stages (research, profile, goals, channels, sale, look, system, content) with its state (empty, proposed, approved, vetoed) and what it still lacks, first_open_stage (the first stage not approved), next_step (THE brand\'s one next step, the same as the platform\'s: follow it), the content money (planned budget against what each batch\'s arm spent) and this month\'s spend against the cap. Start every session here.',
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/stages') },
   { name: 'vetto_method', description: 'Vetto\'s method for one stage, to follow before doing it: what to ask the person, the rules the work is checked against, the shape to save, the approved stages it builds on, what the team said no to before, and the ADC notes for the step. Recommendations rest on this, not on general knowledge.',
     inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE } }, run: ({ brand, stage }) => call(brand, 'GET', `/stages/${stage}/method`) },
@@ -224,12 +224,13 @@ const TOOLS = [
       confirm: { type: 'boolean', description: 'true only after the person said yes to the cost of Vetto\'s reasoning in the chat' },
       words: { type: 'string', description: 'With confirm: the person\'s yes, in their words' } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/talks', b) },
-  { name: 'vetto_pick_way', description: 'The person picked one of the ways Vetto recommended in a talk (vetto_talk): only now is the plan drawn, as a flow on Vetto\'s Start page, and the pick is kept in the decision log. Only on the person\'s own pick in the chat. Answers the flow and its path (send the person the link).',
-    inputSchema: { type: 'object', required: ['talk', 'way'], properties: { ...brandProp, talk: { type: 'integer' }, way: { type: 'string', description: 'The key of the way the person picked' } } },
-    run: ({ brand, talk, way }) => call(brand, 'POST', `/talks/${talk}/pick`, { way }) },
+  { name: 'vetto_pick_way', description: 'The person picked one of the ways Vetto recommended in a talk (vetto_talk): only now is the plan drawn, as a flow on Vetto\'s Start page, and the pick is kept in the decision log. Only on the person\'s own pick in the chat. Pass words (what they said or tapped, quoted) and said_by "person", so the pick keeps their words. Answers the flow and its path (send the person the link).',
+    inputSchema: { type: 'object', required: ['talk', 'way'], properties: { ...brandProp, talk: { type: 'integer' }, way: { type: 'string', description: 'The key of the way the person picked' },
+      words: { type: 'string', description: 'What the person said or tapped when they picked, quoted' }, said_by: { type: 'string', enum: ['person', 'agent'], description: 'person when the words are the person\'s own' } } },
+    run: ({ brand, talk, way, words, said_by }) => call(brand, 'POST', `/talks/${talk}/pick`, { way, ...(words ? { words } : {}), ...(said_by ? { said_by } : {}) }) },
 
   // ---------------------------------------------------------------- money
-  { name: 'vetto_spend', description: 'This month\'s spend of a brand against its cap, by part (text, media, trend data, what the chat paid), and the chat\'s costs.',
+  { name: 'vetto_spend', description: 'This month\'s spend of a brand against its cap, by part (text, media, trend data, what the chat paid), and every cost, newest first: what the chat paid for (source chat) and each turn the talk thought with Claude (source talk).',
     inputSchema: { type: 'object', properties: { ...brandProp } }, run: a => call(a.brand, 'GET', '/spend') },
   { name: 'vetto_spend_check', description: 'Before any paid call (a picture, a clip, a voice, a paid scan, data, an ad budget): does the brand\'s cap allow this much? kind ads asks the ads cap. allowed false stops the call. Then show the estimate to the person and wait for a yes.',
     inputSchema: { type: 'object', required: ['usd'], properties: { ...brandProp, usd: { type: 'number' }, kind: { type: 'string', enum: ['generation', 'ads'], description: 'Which cap: generation (default) or ads' } } },
@@ -354,14 +355,15 @@ const TOOLS = [
   { name: 'vetto_brand_questions', description: 'The onboarding questions of a new brand, which branch: ask the ones marked first (what they sell and to whom, where they are today, what they want, market and language), then only those whose asked_only_when an answer meets. Each has its key, options (pick their value), how many to pick, and what may be written. Call again with answers: Vetto proposes the goal (the number, where it starts, the target, the last day), the monthly and ads caps and 1-3 ways of working, each with why. Show those to the person; what they confirm or change goes to vetto_create_brand.',
     inputSchema: { type: 'object', properties: { ...brandProp, answers: { type: 'object', description: 'Optional: the answers so far, { key: { pick: [option values], text } }, for Vetto\'s proposal' } } },
     run: a => (a.answers ? call(a.brand, 'POST', '/questions/proposal', { answers: a.answers }) : call(a.brand, 'GET', '/questions')) },
-  { name: 'vetto_create_brand', description: 'Make a new brand in Vetto with its onboarding answers; the person behind your key owns it. Only an owner of the key\'s brand (or a Vetto admin) may; someone outside the team makes at most 3 this way, each with a $10 monthly cap. The new brand\'s key is kept by this server (never shown), so the brand works at once under its slug. Then vetto_scan_start and vetto_test_file for the new brand.',
+  { name: 'vetto_create_brand', description: 'Make a new brand in Vetto with its onboarding answers; the person behind your key owns it. With goal, caps or way, pass words (what the person said when they confirmed them, quoted exactly) and said_by "person": their yes to the goal, the caps and the way is kept in the decision log with their words. Never confirm for them. Only an owner of the key\'s brand (or a Vetto admin) may; someone outside the team makes at most 3 this way, each with a $10 monthly cap. The new brand\'s key is kept by this server (never shown), so the brand works at once under its slug. Then vetto_scan_start and vetto_test_file for the new brand.',
     inputSchema: { type: 'object', required: ['name'], properties: { ...brandProp, name: { type: 'string', description: 'What the brand is called' },
       answers: { type: 'object', description: 'From vetto_brand_questions: { key: { pick: [option values], text } }; leave out what was not answered' },
       website: { type: 'string', description: 'The brand\'s website, e.g. brand.com' }, accounts: { type: 'string', description: 'Its social accounts, links or @names' },
       goal: { type: 'object', description: 'The goal the person confirmed or changed, from the proposal: { name, metric, target, baseline (a number, or null for unknown), until (YYYY-MM-DD) }' },
       caps: { type: 'object', description: 'The caps the person confirmed or changed: { monthly_usd, ads_usd } (ads 0 = no ads)' },
       way: { type: 'string', description: 'The key of the way of working the person picked, from the proposal\'s ways' },
-      words: { type: 'string', description: 'With goal, caps or way: what the person said when they confirmed them, quoted (the decision log keeps it). Required then.' } } },
+      words: { type: 'string', description: 'With goal, caps or way: what the person said when they confirmed them, quoted (the decision log keeps it). Required then.' },
+      said_by: { type: 'string', enum: ['person', 'agent'], description: 'Whose words: "person" when they are the person\'s own, quoted, passed on by you; without it the decision log says the words are not a person\'s' } } },
     run: async ({ brand, ...b }) => {
       const { key, ...r } = await call(brand, 'POST', '/brands', b);
       let kept = `the key is kept in ${KEYS_FILE}, for this Vetto (${BASE}); use brand "${r.brand.slug}"`;
