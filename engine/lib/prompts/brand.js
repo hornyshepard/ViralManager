@@ -1,5 +1,5 @@
 // vetto-brand: how the brand enters every prompt (the brand brain as precedents, the playbook, the anchor and the
-// branding level), and the brand's own prompts: the swap test, "Make it more FeedMe", account profiles and
+// branding level), and the brand's own prompts: the swap test, "Make it more <brand>", account profiles and
 // comparisons, and the brand brain's suggested updates.
 import { config, modes } from '../config.js';
 import * as swaptest from '../swaptest.js';
@@ -7,6 +7,7 @@ import { LINE_MAX_WORDS } from '../copylint.js';
 import { ask } from '../claude/client.js';
 import { brandCtx } from '../brand-kit-store.js';
 import { demoWords } from './demo-words.js';
+import { brandVersionOf, whyForBrandOf } from '../legacy-names.js';
 import { mascotOf } from '../shots.js';
 import { str, arr, TEAM_CHOICES, BRANDING_DEFAULT, brandingOf } from './shared.js';
 
@@ -93,10 +94,10 @@ anchor (for "ours": the exact words that only ${name} could say).`, { maxTokens:
   return out;
 }
 
-// ---------------------------------------------------------------- "Make it more FeedMe"
+// ---------------------------------------------------------------- "Make it more <brand>"
 // The swap test measures; it never rewrites by itself (Dumitru, 5 Oct 2026). When the team asks for a piece to be more
-// FeedMe, its hook or line goes back once, with the words the judge quoted when there are any, to be rebuilt on a FeedMe
-// anchor (system/CONTENT-BRAIN.md, layer 6). The idea, the job and the length stay; the caller keeps the original for
+// the brand's, its hook or line goes back once, with the words the judge quoted when there are any, to be rebuilt on the
+// brand's anchor (system/CONTENT-BRAIN.md, layer 6). The idea, the job and the length stay; the caller keeps the original for
 // "Undo". Items are { kind, text, family, format, words, who }.
 const DEMO_REWRITE = (x, w) => ({ text: `[demo] ${w.name}: ${String(x.text).replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 2).join(' ')}`, anchor: `[demo] ${w.name}`, anchor_words: `[demo] ${w.name}`, changed: `[demo] Built on ${w.name}.` });
 export async function rewriteGeneric(items, brand, ctx = brandCtx()) {
@@ -138,7 +139,7 @@ export async function brandProfile(acct, videos, mix, brand, ctx = brandCtx()) {
     return {
       summary: `[demo] ${acct.name} on ${acct.platform}, ${acct.ids.length} video(s) analysed.`,
       how_they_win: [{ claim: '[demo] Opens on a relatable moment.', ids: acct.ids.slice(0, 2), evidence: '[demo] –' }],
-      playbook: [{ structure: '[demo] Setup → twist', how_it_goes: '[demo] premise, turn, payoff', feedme_version: '[demo] the group chat version', ids: acct.ids.slice(0, 1) }],
+      playbook: [{ structure: '[demo] Setup → twist', how_it_goes: '[demo] premise, turn, payoff', brand_version: '[demo] the group chat version', ids: acct.ids.slice(0, 1) }],
       signature: '[demo] –', never_do: '[demo] –', confidence,
     };
   }
@@ -157,13 +158,13 @@ Write this account's profile from these videos only. Every claim cites the #ids 
 Return a JSON object with keys:
 summary (2 sentences: who this account is and how it shows up),
 how_they_win (array of 3-6 {claim, ids (array of #id), evidence (the numbers or what is seen)}),
-playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), feedme_version (how ${name} could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
+playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), brand_version (how ${name} could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
 signature (what only this account does),
 never_do (what they never try: white space ${name} could own).`, { model: config.claude.synthModel, maxTokens: 8000, task: 'profile' });
   return {
     summary: str(r.summary, 500),
     how_they_win: arr(r.how_they_win, 6).map(x => ({ claim: str(x.claim, 300), ids: refs(x.ids), evidence: str(x.evidence, 300) })).filter(x => x.claim),
-    playbook: arr(r.playbook, 4).map(x => ({ structure: str(x.structure, 120), how_it_goes: str(x.how_it_goes, 400), feedme_version: str(x.feedme_version, 400), ids: refs(x.ids) })).filter(x => x.structure),
+    playbook: arr(r.playbook, 4).map(x => ({ structure: str(x.structure, 120), how_it_goes: str(x.how_it_goes, 400), brand_version: str(brandVersionOf(x), 400), ids: refs(x.ids) })).filter(x => x.structure),
     signature: str(r.signature, 400), never_do: str(r.never_do, 400), confidence,
   };
 }
@@ -178,7 +179,7 @@ export async function compareBrands(profiles, brand, ctx = brandCtx()) {
       shared: [{ pattern: '[demo] relatable openings', accounts: [...keys] }],
       divergences: [{ topic: '[demo] where the brand sits', positions: profiles.map(p => ({ account: p.key, stance: '[demo] –' })) }],
       unique: profiles.map(p => ({ account: p.key, move: '[demo] –' })),
-      take: [{ move: '[demo] the setup → twist shape', from: [...keys].slice(0, 1), why_for_feedme: '[demo] –' }],
+      take: [{ move: '[demo] the setup → twist shape', from: [...keys].slice(0, 1), why_for_brand: '[demo] –' }],
     };
   }
   const text = profiles.map(p => `ACCOUNT ${p.key} (${p.name})
@@ -198,12 +199,12 @@ Return a JSON object with keys:
 shared (array of {pattern, accounts}: what several of them do),
 divergences (array of {topic, positions: array of {account, stance}}: where they deliberately differ),
 unique (array of {account, move}: what only one of them does),
-take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the strongest moves for ${name}, remade, never copied).`, { model: config.claude.synthModel, maxTokens: 6000, task: 'compare' });
+take (array of 2-4 {move, from (array of account keys), why_for_brand}: the strongest moves for ${name}, remade, never copied).`, { model: config.claude.synthModel, maxTokens: 6000, task: 'compare' });
   return {
     shared: arr(r.shared, 8).map(x => ({ pattern: str(x.pattern, 300), accounts: ks(x.accounts) })).filter(x => x.pattern),
     divergences: arr(r.divergences, 6).map(x => ({ topic: str(x.topic, 200), positions: arr(x.positions, 4).map(p => ({ account: ks([p.account])[0] || '', stance: str(p.stance, 300) })).filter(p => p.account) })).filter(x => x.topic),
     unique: arr(r.unique, 8).map(x => ({ account: ks([x.account])[0] || '', move: str(x.move, 300) })).filter(x => x.account && x.move),
-    take: arr(r.take, 4).map(x => ({ move: str(x.move, 300), from: ks(x.from), why_for_feedme: str(x.why_for_feedme, 400) })).filter(x => x.move),
+    take: arr(r.take, 4).map(x => ({ move: str(x.move, 300), from: ks(x.from), why_for_brand: str(whyForBrandOf(x), 400) })).filter(x => x.move),
   };
 }
 

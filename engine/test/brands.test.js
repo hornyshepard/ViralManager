@@ -128,3 +128,14 @@ test('pages: brands list, an account, studies kept out of the Radar list, study 
   assert.match(patternsPage, /labeled before this dimension existed/);
   assert.match(patternsPage, /Add them/);
 });
+
+test('a profile and a comparison saved before the rename (feedme_version, why_for_feedme) still show; new ones use the new names', async () => {
+  const p = JSON.parse(one(`SELECT profile FROM brand_profiles WHERE key = 'tiktok:nsrail'`).profile);
+  assert.equal(p.playbook[0].brand_version, 'f', 'an answer with the old field is saved under the new one');
+  assert.equal(p.playbook[0].feedme_version, undefined);
+  run(`UPDATE brand_profiles SET profile = ? WHERE key = 'tiktok:nsrail'`, JSON.stringify({ ...p, playbook: [{ structure: 'Old one', how_it_goes: 'b', feedme_version: 'the old version text', ids: [] }] }));
+  assert.match((await get('/radar/brands/tiktok/nsrail')).text, /FeedMe version:<\/span> the old version text/);
+  const id = Number(run(`INSERT INTO brand_comparisons (brand_id, keys, status, result) VALUES (1, ?, 'done', ?)`, JSON.stringify(['tiktok:nsrail', 'tiktok:fristinederland']),
+    JSON.stringify({ shared: [], divergences: [], unique: [], take: [{ move: 'an old move', from: ['tiktok:nsrail'], why_for_feedme: 'the old why' }] })).lastInsertRowid);
+  assert.match((await get(`/radar/brands/compare/${id}`)).text, /an old move<\/b>[\s\S]*?<br>the old why<\/li>/);
+});

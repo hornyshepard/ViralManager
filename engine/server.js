@@ -1,4 +1,5 @@
 import express from 'express';
+import { oldMoreAddresses } from './lib/legacy-names.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -89,6 +90,7 @@ export function createApp() {
   app.disable('x-powered-by');
   // Behind Caddy (or ngrok on the Mac) the client's address comes from X-Forwarded-For, which only a trusted proxy may set.
   app.set('trust proxy', config.trustProxy);
+  app.use(oldMoreAddresses); // a POST to an old /…/more-feedme address reaches the /…/more-brand handler (lib/legacy-names.js)
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
     next();

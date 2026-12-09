@@ -258,20 +258,37 @@ test('Archive a save asks why after it; Restore takes the no back', async () => 
 test('Undo of "Make it more FeedMe" is a no to the rewrite: on an adaptation and on an ad', async () => {
   fresh();
   const id = save({ adaptations: [{ title: 'Fridge', hook: REWRITE.to, timed_beats: [], swap_rewrite: REWRITE }] });
-  const r = await post(`/radar/${id}/adaptations/0/more-feedme/undo`, {}, 2);
+  const r = await post(`/radar/${id}/adaptations/0/more-brand/undo`, {}, 2);
   assert.match(r.headers.get('location'), new RegExp(`^/radar/${id}\\?ok=The%20original%20hook%20is%20back\\.&why=\\d+#adaptation-1$`));
-  assert.deepEqual(rowOf(whyOf(r)), ['feedme_rewrite', id, 'no', 'swipe. eat. FeedMe it.', '']);
+  assert.deepEqual(rowOf(whyOf(r)), ['brand_rewrite', id, 'no', 'swipe. eat. FeedMe it.', '']);
   assert.equal(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis).adaptations[0].hook, 'swipe. eat.');
 
   const set = Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, data, swap) VALUES (1, ?, 'done', ?, '[]')`, id,
     JSON.stringify({ ads: [{ hook: REWRITE.to, swap_rewrite: REWRITE }, { hook: 'second ad' }] })).lastInsertRowid);
-  const u = await post(`/units/${id}/ads/${set}/0/more-feedme/undo`, {}, 2);
+  const u = await post(`/units/${id}/ads/${set}/0/more-brand/undo`, {}, 2);
   assert.match(u.headers.get('location'), new RegExp(`^/units/${id}\\?set=${set}&why=\\d+&ok=[^#]+#ad-1$`));
-  assert.deepEqual(rowOf(whyOf(u)), ['feedme_rewrite', set, 'no', 'swipe. eat. FeedMe it.', '']);
+  assert.deepEqual(rowOf(whyOf(u)), ['brand_rewrite', set, 'no', 'swipe. eat. FeedMe it.', '']);
 
   // "Suggest ads again": a no to the set on the page, named by its first hooks.
   const again = await post(`/units/${id}/ads`, { count: '4' }, 2);
   assert.deepEqual(rowOf(whyOf(again)), ['ad', set, 'no', 'swipe. eat. / second ad', '']);
+});
+
+test('names from before the "more <brand>" rename: an old taste row still reads, an old address still undoes', async () => {
+  fresh();
+  // A row written before the rename keeps its old kind and reads with the same label as a new one.
+  const old = taste.record({ kind: 'feedme_rewrite', refId: 7, what: 'an old rewrite', reason: 'Too salesy' });
+  assert.equal(taste.kindLabel('feedme_rewrite'), taste.kindLabel('brand_rewrite'));
+  assert.notEqual(taste.kindLabel('feedme_rewrite'), 'feedme rewrite', 'not read as a bare slug');
+  assert.ok(taste.lines().includes(`No to "an old rewrite" (${taste.kindLabel('brand_rewrite')}): Too salesy`));
+  assert.equal(taste.reasonOf('feedme_rewrite', 7), 'Too salesy');
+  assert.equal(rowOf(old)[0], 'feedme_rewrite', 'the old row is left as it was');
+
+  // A page opened before the rename posts to the old address: it reaches the same handler and writes the new kind.
+  const id = save({ adaptations: [{ title: 'Fridge', hook: REWRITE.to, timed_beats: [], swap_rewrite: REWRITE }] });
+  const r = await post(`/radar/${id}/adaptations/0/more-feedme/undo`, {}, 2);
+  assert.match(r.headers.get('location'), new RegExp(`^/radar/${id}\\?ok=The%20original%20hook%20is%20back\\.&why=\\d+#adaptation-1$`));
+  assert.deepEqual(rowOf(whyOf(r)), ['brand_rewrite', id, 'no', 'swipe. eat. FeedMe it.', '']);
 });
 
 test('remixes: "Try again" is a no to the set on the page; its note is the why, else the page asks', async () => {

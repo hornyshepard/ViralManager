@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { one, all, run, tx, brandText, brandVersion, brandSections, json } from './db.js';
 import { B, withBrand } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import { oembed } from './tiktok.js';
@@ -218,21 +219,21 @@ async function swapCheck(table, ids, items, sprintId) {
   } catch (e) { log('swap test', table, e.message); }
 }
 
-// "Make it more FeedMe" on one concept's hook or one line, when a person clicks it: one Claude call (claude.rewriteGeneric).
+// "Make it more <brand>" on one concept's hook or one line, when a person clicks it: one Claude call (claude.rewriteGeneric).
 // The new text replaces the old; swap_rewrite keeps the original, its anchor and its verdict, so "Undo" brings it back.
 const MORE = { concepts: { column: 'hook', item: c => ({ kind: 'concept', text: c.hook, format: c.format }) },
   campaign_lines: { column: 'text', item: l => ({ kind: 'line', text: l.text, family: l.family }) } };
-export async function moreFeedMe(table, id) {
+export async function moreBrand(table, id) {
   const spec = MORE[table];
   const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(id), B());
   if (!row) throw new Error('It does not exist.');
-  if (swaptest.parseRecord(row.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
-  const r = await swaptest.moreFeedMe({ ...spec.item(row), anchor: row.anchor, anchor_words: row.anchor_words }, json(row.swap_test, null),
+  if (swaptest.parseRecord(row.swap_rewrite)?.kept === 'rewrite') throw new Error(`It was already made more ${brandCtx().core.name}: undo it first.`);
+  const r = await swaptest.moreBrand({ ...spec.item(row), anchor: row.anchor, anchor_words: row.anchor_words }, json(row.swap_test, null),
     list => trace.context({ task: 'rewrite', sprint_id: row.sprint_id }, () => claude.rewriteGeneric(list, brandText())));
   run(`UPDATE ${table} SET ${spec.column} = ?, anchor = ?, anchor_words = ?, swap_test = NULL, swap_rewrite = ? WHERE id = ? AND brand_id = ?`,
     r.text, r.anchor || row.anchor, r.anchor_words || row.anchor_words, JSON.stringify(r.record), row.id, B());
 }
-export function undoFeedMe(table, id) {
+export function undoBrand(table, id) {
   const spec = MORE[table];
   const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(id), B());
   const r = swaptest.parseRecord(row?.swap_rewrite);

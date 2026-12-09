@@ -439,7 +439,7 @@ function variantTile(v) {
     <p><a href="/productions/${v.id}"><b>#${v.id}</b> ${v.title || 'Variant'}</a> ${statusPill(v)}</p>
     <p class="small"><span class="pill">${axisLabel(v)}</span>${v.variant_note ? html` ${v.variant_note}` : ''}</p>
     <p class="small">${swaptest.LEAD}: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked'}${v.swap_rewrite ? html`<br>${swaptest.rewriteNote(v.swap_rewrite)}` : ''}</p>
-    ${production.canMoreFeedMe(v) && (v.swap_test || v.swap_rewrite) ? swaptest.moreButton(`/productions/${v.id}/more-feedme`, v.swap_rewrite, v.swap_test) : ''}
+    ${production.canMoreBrand(v) && (v.swap_test || v.swap_rewrite) ? swaptest.moreButton(`/productions/${v.id}/more-brand`, v.swap_rewrite, v.swap_test) : ''}
     ${v.kind === 'generate'
     ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once the owner or an approver approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
     : html`<p class="small">Checks: ${checked ? html`<span class="pill ${CHECK[checked.status]}">${checked.status}</span>` : '–'} · Song: ${songLine(v)}</p>`}
@@ -488,7 +488,7 @@ function variantCard(p, parent, busy) {
   const label = style ? 'Write the shot list again' : words ? 'Render it again' : 'Write it again';
   return html`<section class="card"><p><b>Variant of ${parent ? html`<a href="/productions/${parent.id}">#${parent.id}</a>` : `#${p.parent_id}`} (${axisLabel(p).toLowerCase()})</b>${parent ? '' : ', a video that was deleted'}${p.variant_note ? html` · ${p.variant_note}` : ''}</p>
     ${p.swap_test || p.swap_rewrite ? html`<p class="small">${swaptest.LEAD}: ${p.swap_test ? swaptest.badge(json(p.swap_test, null)) : 'not checked'}${p.swap_rewrite ? html`<br>${swaptest.rewriteNote(p.swap_rewrite)}` : ''}</p>
-      ${production.canMoreFeedMe(p) ? swaptest.moreButton(`/productions/${p.id}/more-feedme`, p.swap_rewrite, p.swap_test) : ''}` : ''}
+      ${production.canMoreBrand(p) ? swaptest.moreButton(`/productions/${p.id}/more-brand`, p.swap_rewrite, p.swap_test) : ''}` : ''}
     ${words?.checks?.length ? html`<ul class="small warn-text">${words.checks.map(c => html`<li>${c}</li>`)}</ul>` : ''}
     <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for the approval of the owner or an approver before anything is paid.'
     : 'New words over its parent\'s footage, rendered on this laptop at no charge.'}</p>
@@ -777,23 +777,23 @@ productions.post('/productions/:id/again', requireUser, (req, res) => {
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
 
-// "Make it more <brand>" on a variant's hook (lib/production.js moreFeedMe): one Claude call, on request. A rendered variant
+// "Make it more <brand>" on a variant's hook (lib/production.js moreBrand): one Claude call, on request. A rendered variant
 // is rendered again with it, here and free; "Undo" brings the original back the same way.
-productions.post('/productions/:id/more-feedme', requireUser, async (req, res) => {
+productions.post('/productions/:id/more-brand', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { render } = await production.moreFeedMe(id, req.user.id);
+    const { render } = await production.moreBrand(id, req.user.id);
     if (render) spawn(render);
     back(res, `/productions/${id}`, `A more ${brandCtx().core.name} hook is in.${render ? ' It renders again, free.' : ''} Undo brings the original back.`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
-productions.post('/productions/:id/more-feedme/undo', requireUser, (req, res) => {
+productions.post('/productions/:id/more-brand/undo', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { render, record } = production.undoFeedMe(id, req.user.id);
+    const { render, record } = production.undoBrand(id, req.user.id);
     if (render) spawn(render);
     // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
-    const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: record.to });
+    const why = taste.record({ kind: 'brand_rewrite', refId: id, userId: req.user.id, what: record.to });
     back(res, askWhy(`/productions/${id}`, why), `The original hook is back.${render ? ' It renders again, free.' : ''}`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
