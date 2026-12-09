@@ -263,6 +263,7 @@ export const STAGES = {
       'origin says whether the idea came from Vetto or from the team.',
       'Approved, each batch becomes a batch on the Board of its account (the channel\'s account, or the one named), linked by its code.',
       'Before any paid generation: the estimate, then a yes (vetto_spend), then vetto_cost after it ran.',
+      'Every static, carousel or banner has an approved brief before it is made (vetto_piece_brief: one question at a time, at least 3 references the person picked, then their yes in their words). Web pages: Vetto does not make them yet.',
     ],
     shape: '{ batches: [ { name, funnel, origin: "vetto"|"team", channel, account: "<@handle on Posting → Accounts>", angle, from, to, mode: "organic"|"paid"|"both", budget_usd, promo_days, code, units: [ { what, format, hook } ] } ] }',
     check(b) {

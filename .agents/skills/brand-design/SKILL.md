@@ -41,8 +41,15 @@ below are relative to the team's Vetto folder (`VETTO_HOME`; on Dumitru's Mac th
   starts from its `VISUAL.md` and `tokens.json`. Worked brand notes: `examples/<brand>.md` (FeedMe:
   `examples/feedme.md`). Never invent a visual identity for a real brand; use what was found or uploaded.
 - No logo, no face, no mascot unless Dumitru or Alina ask for it.
-- If the brief is thin and the piece is costly (an identity, a landing page), ask **one** short question first. For
-  small pieces, make it from a stated guess and ask the question at the end.
+- **A static or a carousel has a full brief in Vetto, approved by the person, before anything is made** (VETTO.md §4,
+  9 Dec 2026). Save the piece (`vetto_new_piece`), then fill its brief with `vetto_piece_brief`: Vetto fills what it
+  knows and gives the next question; ask it, **one at a time**, and write the answer back. The visual part needs at
+  least 3 references the person picked (`vetto_references`, then `vetto_reference_pick` with their words; a pasted
+  Pinterest link is kept as a link), or their reason for none. When it is complete, the person's yes in their own
+  words: `vetto_piece_brief` with `approve: true` and `said_by: "person"`. Until then Vetto refuses to move the piece
+  to generation (Gates 5-6). A piece already made by hand and only saved afterwards passes `skip_brief` with the reason.
+- An identity is not a piece in Vetto: ask **one** short question first when its brief is thin. Web pages and landing
+  pages: Vetto does not make them yet; say so and offer the statics or a carousel for it.
 
 ## Gate 2. Anti-default: name the obvious pick and leave it
 
@@ -280,7 +287,8 @@ piece in Vetto; its three options are its files. The Figma frames stay in Figma;
 
 | When | MCP tool | Or the script (`python3 tools/vetto-cost/vetto_piece.py`) |
 |---|---|---|
-| Gate 1, the brief written | `vetto_new_piece`: `kind` static, carousel, story or page (a landing design); `made_in: figma`, `made_with: brand-design`; the batch (from `ad-ladder`) or a `subject`; the brief and the idea's code as `script` | `new --brand SLUG --kind static --made-in figma --made-with brand-design --batch ID\|CODE --script @brief.md` |
+| Gate 1, the piece saved | `vetto_new_piece`: `kind` static, carousel or story; `made_in: figma`, `made_with: brand-design`; the batch (from `ad-ladder`) or a `subject`; the idea's code as `script` | `new --brand SLUG --kind static --made-in figma --made-with brand-design --batch ID\|CODE --script @brief.md` |
+| Gate 1, the brief | `vetto_piece_brief` one answer at a time; references with `vetto_references` / `vetto_reference_pick`; then `approve: true` with the person's words and `said_by: "person"` | the MCP only |
 | Gate 3/5, the brand's own material or a reference picked | `vetto_piece_files` (role `reference`) and `vetto_piece_state` `reference_found` | `state --piece pc_... --to reference_found --file URL` |
 | Gate 5, a generated picture (paid) | through `vetto-studio`: `studio.py new ... --brand SLUG --piece pc_...` works on this piece, so the call, the picture and its cost land on it | the same |
 | Gate 6, the options built in Figma | `vetto_piece_files` with each frame's Figma link, then `vetto_piece_state` `generated` | `state --piece pc_... --to generated --file "https://www.figma.com/design/...?node-id=..."` |

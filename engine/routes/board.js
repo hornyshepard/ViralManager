@@ -15,6 +15,8 @@ import { brandCtx } from '../lib/brand-kit-store.js';
 import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
 import * as pieces from '../lib/pieces.js';
+import * as briefs from '../lib/briefs.js';
+import * as references from '../lib/references.js';
 
 export const boardRouter = Router();
 
@@ -141,6 +143,18 @@ boardRouter.post('/batches/api/piece/:uid/state', requireUser, api(async req => 
   const r = await pieces.move(String(req.params.uid), { state: b.state, words: b.words, reason: b.reason, said_in: 'page' }, req.user.id);
   return { ...sendBatch(r.piece.batch.id), piece: r.piece };
 }));
+// A design piece's brief on its sheet (research/figma-plugin/PLAN.md §2.3, B2): one question at a time, the references the
+// person picks (lib/references.js), and "Approve the brief" with their words. All of it is said in the page, by a person.
+const pieceOf = uid => pieces.get(String(uid), { history: false });
+boardRouter.get('/batches/api/piece/:uid/brief', requireUser, api(req => ({ brief: briefs.ofPiece(pieceOf(req.params.uid)) })));
+boardRouter.post('/batches/api/piece/:uid/brief', requireUser, api(req => {
+  const p = pieceOf(req.params.uid);
+  const b = req.body || {};
+  const brief = briefs.write({ target: 'piece', piece: p }, { fields: b.fields, approve: b.approve, words: b.words }, req.user.id, { said_in: 'page' });
+  return { brief, piece: pieces.get(p.id, { history: false }).brief };
+}));
+boardRouter.get('/batches/api/references', requireUser, api(req => references.candidates({ purpose: 'brief', brief: req.query.brief || null, ask: req.query.ask || '', limit: 9 })));
+boardRouter.post('/batches/api/references/picks', requireUser, api(req => references.recordPick({ ...(req.body || {}), purpose: 'brief' }, req.user.id, { said_in: 'page' })));
 boardRouter.post('/batches/api/new', requireUser, api(req => sendBatch(board.createBatch(req.body.account, req.body, req.user.id).id)));
 boardRouter.post('/batches/api/angle/delete', requireUser, api(req => { board.removeAngle(req.body.name); return { angles: board.angles(), ownAngles: board.ownAngles() }; }));
 boardRouter.post('/batches/api/angle', requireUser, api(req => { const name = board.addAngle(req.body.name, req.user.id); return { name, angles: board.angles(), ownAngles: board.ownAngles() }; }));
