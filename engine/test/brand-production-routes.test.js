@@ -61,7 +61,7 @@ test('productions page hides the mascot box for Test Brand', async () => {
   const list = await clean('/productions');
   assert.doesNotMatch(list, /name="mascot"/, 'no mascot in its kit: no tick box');
   assert.doesNotMatch(list, /no mascot/);
-  assert.match(list, /e\.g\. Group order, 12.\$/, 'the voucher example is in its own currency and amounts');
+  assert.match(list, /e\.g\. Welcome offer, 12.\$/, 'the voucher example is in its own currency and amounts');
   const one = await clean(`/productions/${ids.draft}`);
   assert.doesNotMatch(one, /name="mascot"/);
 });

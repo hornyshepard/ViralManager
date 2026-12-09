@@ -470,7 +470,7 @@ function iterateCard(p) {
         : html`<p class="small warn-text">This video was made before its footage without text was kept, so only a new style can vary it.</p>`}
       <div class="grid-form">
         <label>How many <select name="count">${Array.from({ length: production.VARIANTS_MAX }, (_, i) => html`<option value="${i + 1}" ${i === 2 ? raw('selected') : ''}>${i + 1}</option>`)}</select></label>
-        <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
+        <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on the offer"></label>
       </div>
       <div class="form-actions"><button class="primary">Write the variants</button></div>
       <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and the owner or an approver approves the spend before anything is generated.</p>
@@ -525,7 +525,7 @@ productions.get('/productions', requireUser, (req, res) => {
         <div class="span2 form-actions"><button>Start the carousel</button></div></form></section>
     <section class="card"><h2>Make a static ad</h2>
       <form method="post" action="/statics" enctype="multipart/form-data" class="grid-form">
-        <label>Name <input name="title" maxlength="120" placeholder="e.g. Group order${amounts.length ? `, ${money(amounts[1] ?? amounts[0], ctx.market)}` : ''}"></label>
+        <label>Name <input name="title" maxlength="120" placeholder="e.g. Welcome offer${amounts.length ? `, ${money(amounts[1] ?? amounts[0], ctx.market)}` : ''}"></label>
         ${amounts.length ? html`<label>Voucher <select name="voucher"><option value="">No voucher</option>${amounts.map(a => html`<option value="${a}">${money(a, ctx.market)} sign-up voucher</option>`)}</select></label>` : ''}
         <label class="span2">Headline <input name="headline" maxlength="120" placeholder="The big words on the image"></label>
         <label>Photo (optional) <input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,.heic"></label>

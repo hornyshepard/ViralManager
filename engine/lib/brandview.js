@@ -124,7 +124,7 @@ const TAGS = [
   [/not our name|pun every food brand/i, 'Not our name'],
   [/nobody has tested|spreads? money|untested/i, 'Untested spend'],
   [/any brand could/i, 'any brand'],
-  [/\bany (?:[a-z]+ )?(?:app|account|restaurant)s?\b|every food (?:account|brand)|generic/i, 'any food app'],
+  [/\bany (?:[a-z]+ )?(?:app|account|restaurant)s?\b|every food (?:account|brand)|generic/i, 'any brand in the category'],
 ];
 export function reasonTag(reason) {
   const r = String(reason ?? '').trim();

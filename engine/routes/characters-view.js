@@ -307,7 +307,7 @@ export function putPage(req, { source, info: srcInfo, from = '' }) {
         <p class="sec"><a href="/radar?add=1">Save a new video</a> · it lands here once Vetto has it.</p>` : ''}
       ${tab === 'drops' ? (drops.length ? html`<ul class="posters">${drops.map(f => poster(`/characters/put${q(`source=footage:${f.id}`, keepWho)}`,
           html`<span class="frame">${f.poster ? html`<img src="/footage/${f.id}/poster" alt="" loading="lazy">` : ''}</span>`, f.kind === 'photo' ? 'A photo' : 'A clip', localTime(f.created_at), `Drop ${f.id}, ${f.note || f.kind}`))}</ul>`
-        : html`<div class="empty-s"><b>No drops yet</b><span>Alina’s own clips land here when she drops them from her phone.</span><a class="button" href="/footage">Drop footage</a></div>`) : ''}
+        : html`<div class="empty-s"><b>No drops yet</b><span>Clips you drop from your phone land here.</span><a class="button" href="/footage">Drop footage</a></div>`) : ''}
       ${tab === 'upload' ? html`<label class="drop">${icon('upload')}<span>A video or a photo with a person in it</span><span class="meta">MP4, MOV, WebM, JPG, PNG or WebP · the first ${swap.MAX_SECONDS} s of a video</span>
         <input type="file" name="file" accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp" required></label><input type="hidden" name="source" value="upload">` : ''}
     </div>`;
