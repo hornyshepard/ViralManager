@@ -126,8 +126,14 @@ test('every tool through the MCP server, in the order a test runs', async () => 
   const t = (name, args) => { used.add(name); return s.tool(name, args); };
   try {
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
-    const names = (await s.ask('tools/list', {})).result.tools.map(x => x.name);
+    const listed = (await s.ask('tools/list', {})).result.tools;
+    const names = listed.map(x => x.name);
     assert.equal(names.length, 60);
+    // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
+    const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
+    for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
+      assert.ok(schemaOf(tool)[field].enum.includes('hand') && schemaOf(tool)[field].enum.includes('by hand'), `${tool} ${field}`);
+    }
 
     // who and where
     const [b] = await t('vetto_brands');
@@ -247,6 +253,10 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     // its post, as social-mcp records it after it went out (phase 4, part C)
     const pp = await t('vetto_piece_post', { id: np.piece.id, platform: 'tiktok', account: '@mcppieces', url: 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', job_id: 'mcpjob1' });
     assert.deepEqual([pp.piece.state, pp.piece.post, pp.post.job_id, pp.post.source], ['posted', 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', 'mcpjob1', 'social-mcp']);
+    // a piece made by hand, in the person's words: stored as "hand", and found by them
+    const byHand = await t('vetto_new_piece', { kind: 'static', made_in: 'by hand', batch: String(np.piece.batch.id), script: 'A poster' });
+    assert.equal(byHand.piece.made_in, 'hand');
+    assert.ok((await t('vetto_pieces', { made_in: 'by hand' })).pieces.some(x => x.id === byHand.piece.id));
     // its checkpoints (phase 5, part 4): a post on an account posted by hand asks for its numbers at 24 h, 48 h and 7 days
     const pn = await t('vetto_piece_numbers', { id: np.piece.id });
     assert.deepEqual(pn.posts[0].checkpoints.map(c => [c.mark, c.state]), [['24h', 'upcoming'], ['48h', 'upcoming'], ['7d', 'upcoming']]);

@@ -86,6 +86,11 @@ test('a piece made in Claude: a new batch, its state, its files, its cost, every
   // a second piece in the same batch, by its code
   const two = await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'figma', batch: 'rain-1', reference: 'https://www.tiktok.com/@a/video/1' } });
   assert.deepEqual([two.piece.code, two.piece.state, two.piece.batch.id], ['Rainy day pasta #2', 'reference_found', p.batch.id]);
+  // "by hand" (and "manual") is "hand", as for a post's source (phase 6, fix F2); the list finds it by either word
+  const byHand = await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'By hand', subject: 'Hand-made poster', script: 'A poster' } });
+  assert.equal(byHand.piece.made_in, 'hand');
+  assert.ok((await api('/pieces?made_in=manual')).pieces.some(x => x.id === byHand.piece.id));
+  assert.match((await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'by pigeon', batch: 'rain-1', script: 'x' } })).error, /made_in: one of engine, claude, figma, hand/);
 
   // the states, forward; approved keeps the person's words; a step back keeps the reason
   assert.equal((await api(`/pieces/${p.id}/state`, { method: 'POST', body: { state: 'sent_to_generation' } })).piece.state, 'sent_to_generation');
