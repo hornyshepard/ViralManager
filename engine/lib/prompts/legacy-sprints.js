@@ -1,10 +1,11 @@
 // The sprint tests (Sprints, Gates, Learnings): tensions from the Radar, concepts and their iterations, campaign
 // lines. Not part of the content flow; no agent owns them (lib/prompts/README.md).
-import { config, modes } from '../config.js';
+import { modes } from '../config.js';
 import * as playbook from '../playbook.js';
 import { ask } from '../claude/client.js';
 import { str, arr, clampScore, kbBlock, validRefs, teamBlock, outputLanguage } from './shared.js';
 import { brandCtx } from '../brand-kit-store.js';
+import * as router from '../router.js';
 import { RULEBOOK, PLAYBOOK, ANCHOR_SPEC, ANCHOR_RULE, cleanAnchor } from './brand.js';
 
 // ---------------------------------------------------------------- tensions
@@ -29,7 +30,7 @@ ${list}
 Group them into 2-6 tensions: lived situations or pains that keep coming back and could become a Core Message.
 A tension is a lived problem ("the group chat never decides"), not a topic ("food").
 Return a JSON array of objects with keys: label (max 8 words), summary (1-2 sentences), item_ids (array of #id numbers), strength (how many saves support it).`,
-  { model: config.claude.synthModel, maxTokens: 3000, task: 'tensions' });
+  { model: router.route('tensions', { asked: true }).model, maxTokens: 3000, task: 'tensions' });
   const valid = new Set(items.map(i => i.id));
   return (Array.isArray(r) ? r : r.tensions || []).map(t => ({
     label: str(t.label, 120), summary: str(t.summary),

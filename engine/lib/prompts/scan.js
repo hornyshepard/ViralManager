@@ -11,6 +11,7 @@ import * as trace from '../trace.js';
 import * as spend from '../spend.js';
 import * as openrouter from '../claude/openrouter.js';
 import { parseJson } from '../claude/client.js';
+import * as router from '../router.js';
 
 export const TASK = 'scan_write';
 export const LINE_WORDS = 25;
@@ -73,7 +74,7 @@ export function cleanScan(answer, keys) {
 export const DEMO = null;
 
 // One call. Throws when it fails (the caller keeps the scan's own words). Logged as its own generation (task scan_write).
-export async function writeScan({ bundle, lines, guardrails = '', team = null, model = config.claude.model, timeoutMs = 60000 }) {
+export async function writeScan({ bundle, lines, guardrails = '', team = null, model = router.route(TASK, { asked: true }).model, timeoutMs = 60000 }) {
   if (modes.claude === 'demo' || !lines.length) return DEMO;
   spend.guard('text');   // SpendCapError at the brand's cap, before the call
   const user = userText({ bundle, lines, guardrails, team });

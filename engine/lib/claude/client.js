@@ -7,6 +7,7 @@ import * as spend from '../spend.js';
 import { SYSTEM } from '../prompts/shared.js';
 import { brandCtx } from '../brand-kit-store.js';
 import { needKit } from '../brand-kit.js';
+import * as router from '../router.js';
 
 export class ClaudeError extends Error {}
 
@@ -41,8 +42,10 @@ export async function readStream(res) {
 // Every answer is recorded in the generation log (lib/trace.js) with its tokens, cost and time, before it is parsed:
 // a cut-off or unreadable answer was paid for too.
 // `effort` (low | medium | high | xhigh | max) sets how much the model thinks before it answers; the model's own default
-// is high. `routeModel` names the OpenRouter model for one call; it is ignored without OpenRouter. Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
-export async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null, routeModel = null } = {}) {
+// is high. `routeModel` names the OpenRouter model for one call; it is ignored without OpenRouter. With no `model`, the
+// model router picks it for the task (lib/router.js); a task with no route yet gets the engine default ('other'). Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
+export async function ask(prompt, { model = null, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null, routeModel = null } = {}) {
+  model ||= router.route(router.placed(task) ? task : 'other', { asked: true }).model;
   const system = SYSTEM(needKit(brandCtx()));   // throws NoBrand outside a brand, KitError on an incomplete kit, before anything is sent
   spend.guard('text');   // throws SpendCapError when the brand's month is at its cap (lib/spend.js), before anything is sent
   const content = images.length

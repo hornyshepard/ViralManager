@@ -12,6 +12,7 @@ import { brandFile } from './brand-files.js';
 import { db, one, run } from './db.js';
 import { B } from './brand-context.js';
 import * as spend from './spend.js';
+import * as router from './router.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS image_calls (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), production_id INTEGER,
@@ -20,9 +21,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS image_calls (
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS image_calls_brand_created ON image_calls (brand_id, created_at)');
 
-export const MODEL = process.env.ENGINE_IMAGE_MODEL || 'black-forest-labs/flux-3-image-klein';
-// The estimate for a cap check, and for a try whose outcome is unknown. flux-3-image-klein lists $0.011 at 1.5K.
-export const IMAGE_USD = Number(process.env.ENGINE_IMAGE_USD ?? 0.02);
+// The model (ENGINE_IMAGE_MODEL, else Flux 3 Klein) and the estimate for a cap check and for a try whose outcome is
+// unknown (ENGINE_IMAGE_USD, else 0.02; flux-3-image-klein lists $0.011 at 1.5K), through the router (lib/router.js).
+export const MODEL = router.route('image.carousel').model;
+export const IMAGE_USD = router.route('image.carousel').usd;
 const URL = 'https://openrouter.ai/api/v1/images';
 const TRIES = 3;
 

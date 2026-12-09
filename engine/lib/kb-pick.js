@@ -12,8 +12,9 @@ import { brandCtx } from './brand-kit-store.js';
 import { needKit } from './brand-kit.js';
 import * as openrouter from './claude/openrouter.js';
 import * as spend from './spend.js';
+import * as router from './router.js';
 
-export const MODEL = process.env.ENGINE_KB_PICK_MODEL || 'claude-sonnet-5-5';
+export const MODEL = router.route('kb_pick', { asked: true }).model;   // ENGINE_KB_PICK_MODEL, else the router's (lib/router.js)
 // Where Claude picks: the campaign room by default; content only with ENGINE_KB_PICK=all. Never in demo mode.
 export const mode = () => (['off', 'all'].includes(process.env.ENGINE_KB_PICK) ? process.env.ENGINE_KB_PICK : 'campaign');
 export const enabled = (scope = 'campaign') => modes.claude === 'real' && (mode() === 'all' || (mode() === 'campaign' && scope === 'campaign'));
