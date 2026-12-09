@@ -19,12 +19,13 @@ import * as trace from './trace.js';
 import { words as wordCount } from './copylint.js';
 import { nameOf } from './brandbook.js';
 import { brandCtx } from './brand-kit-store.js';
+import * as router from './router.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS text_checks (key TEXT PRIMARY KEY, warnings TEXT NOT NULL, model TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
 
 // The cheapest model that proofreads well; no thinking, a short answer. List price $1 in, $5 out per million tokens.
-export const MODEL = process.env.CLAUDE_PROOFREAD_MODEL || 'claude-haiku-4-5';
+export const MODEL = router.route('proofread', { asked: true }).model;   // CLAUDE_PROOFREAD_MODEL, else the router's (lib/router.js)
 const PROMPT_VERSION = 2;
 // Where a hook starts: 3-8 words on its first line (creative/4-create/create-hook-types.md). A starting point.
 export const HOOK_START_WORDS = 8;

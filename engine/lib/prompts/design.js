@@ -23,6 +23,7 @@ import * as trace from '../trace.js';
 import * as spend from '../spend.js';
 import * as openrouter from '../claude/openrouter.js';
 import { parseJson } from '../claude/client.js';
+import * as router from '../router.js';
 
 export const TASKS = { review: 'design_review', plan: 'design_plan', critic: 'design_critic' };
 export const GATES = ['brief', 'anti-default', 'craft', 'checklist'];
@@ -182,7 +183,7 @@ export const demoCritic = () => ({ scores: { one_job: 3, audience: 3, idea: 3, n
 // ---------------------------------------------------------------- the call
 // One call, with the images if any. Throws when it fails (status 502: the engine could not get an answer). The brand's cap
 // is checked before it is sent. Logged as its own generation, which is what the brand's spend counts (lib/spend.js).
-async function call({ task, user, images = [], effort = 'medium', maxTokens = 6000, model = config.claude.model, timeoutMs = 120000 }) {
+async function call({ task, user, images = [], effort = 'medium', maxTokens = 6000, model = router.route(task, { asked: true }).model, timeoutMs = 120000 }) {
   spend.guard('text');   // SpendCapError at the brand's cap, before the call
   const or = openrouter.on();
   if (or) model = openrouter.model();

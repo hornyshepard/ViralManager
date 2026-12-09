@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, one, all, run, json } from './db.js';
 import { currentBrand } from './brand-context.js';
 import { record as ledgerRecord } from './ledger.js';
+import * as models from './models.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS generations (
   id INTEGER PRIMARY KEY, task TEXT NOT NULL, arm TEXT, sprint_id INTEGER, ref_id INTEGER, test_id INTEGER,
@@ -16,16 +17,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS generations (
 )`);
 
 // USD per million tokens: input, output, cache read, cache write (5 minutes, 1.25 × input). Thinking is billed as output.
-// Anthropic list prices, September 2026. A model that is not listed gets no cost rather than a wrong one.
+// From the one model table, lib/models.js (model router, PR 2): every text model there, Anthropic's and OpenRouter's,
+// plus Flux 3 Klein's per image token (1.916 USD per million; how many tokens one image counts is not checked, so its
+// cost here is an estimate). A model that is not listed gets no cost rather than a wrong one. OpenRouter's own
+// usage.cost is used when it comes.
 export const PRICES = {
-  'claude-opus-5-5': [4, 20, 0.2, 5],
-  'claude-sonnet-5-5': [2, 10, 0.2, 2.5],
-  'claude-sonnet-5': [2, 10, 0.2, 2.5],
-  'claude-haiku-4-5': [1, 5, 0.1, 1.25],
-  // OpenRouter's list (openrouter.ai/api/v1/models, read 19 Nov 2026). Haiku 5.5 costs 5 times this above 100k prompt
-  // tokens, which this table does not model. Flux 3 Klein is billed per image token ($1.916 per million); how many tokens
-  // one image counts is not checked, so its cost here is an estimate. OpenRouter's own usage.cost is used when it comes.
-  'anthropic/claude-haiku-5.5': [0.1, 0.5, 0.01, 0.125],
+  ...Object.fromEntries(Object.entries(models.MODELS).filter(([, m]) => m.unit === 'tokens').map(([id, m]) => [id, m.rate])),
   'black-forest-labs/flux-3-image-klein': [0, 1.916, 0, 0],
 };
 export function cost(model, u = {}) {

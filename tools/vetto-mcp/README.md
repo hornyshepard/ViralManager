@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.27.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.29.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -89,6 +89,8 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, about $0.15, under the cap; `confirm: true` after the person's yes) |
 | `vetto_talk` | before anything is drawn: Vetto reads a request, says what it already knows, asks the one thing missing (answers to tap) or recommends 1-2 ways of working (why, steps, stops, cost); "how are we doing", "what next" and "post it now" are answered from Vetto's data with a link; two requests in one message get "which first?". It thinks with Claude under the brand's content cap with a cost line and no stop, and says so when it answers by plain words instead; `said_by` marks whose words they are |
 | `vetto_pick_way` | the person's pick of a way: only now is the plan drawn on Start, and the pick goes into the decision log |
+| `vetto_attach` | the person sends a picture (a path on this machine, up to 6; PNG, JPG, WebP, HEIC, 10 MB each): kept with the brand as A1, A2… in the talk and read with the next `vetto_talk` turn (pass `attachments`), about $0.003 a picture on top of the turn, under the content cap, no stop. Kept 30 days; the person who sent it may take it out. Links are not read yet |
+| `vetto_attachments` | what was sent in a talk: each file's number, its exact state (uploaded, read, held and why, could not read) and what Vetto read from it, with its source |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
 | `lens_trends`, `lens_saves`, `lens_patterns` | TikTok videos rising in the niche, best score first; the team's saves as Claude read them (one in full by `id`); what the saves share, grouped by a label (free) |
@@ -106,7 +108,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
-| `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as the goal's page (Downloads for FeedMe) |
+| `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as the goal's page (its own name, such as Downloads or Orders a week) |
 
 ## Pieces
 
@@ -173,18 +175,17 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 
 ## Design
 
-A better design for one page, ending in a full mock. Install it with `VETTO_TOOLS=design` (or `lens,design`) in front
+A review of one page and a plan of changes, with evidence. Vetto makes no web pages yet (decided 9 Dec 2026), so there is no mock: the person's own team builds the changes. Install it with `VETTO_TOOLS=design` (or `lens,design`) in front
 of the install line's `sh`; it adds the `vetto-design` skill to Claude Code. `VETTO_TOOLS` takes a comma list of
-`lens`, `design`, `all` (the default for the server alone). The agent reads the page and writes the mock; Vetto gives
-the findings, the plan and the checks.
+`lens`, `design`, `all` (the default for the server alone). The agent reads the page; Vetto gives
+the findings, the plan and the check of a new version.
 
 | Tool | What it does |
 |---|---|
 | `design_questions` | the questions about the page and brand, as taps: a form in a client that supports MCP elicitation, else the questions for the agent's own pick-list tool |
 | `design_review` | the page as the agent saw it (tokens, sections, screenshots, answers) in; findings with their evidence out |
 | `design_plan` | the changes, each tied to a finding, and what to keep |
-| `design_check` | the finished mock (`html`, or `path` of the file) against contrast, sections kept and a blind critic |
-| `design_save_mock` | local only: writes the mock to `~/vetto/mocks/<site>/<page>.html` and gives its `file://` link |
+| `design_check` | a new version the team built (`html`, or `path` of the file) against contrast, sections kept and a blind critic |
 
 ## Money and limits
 

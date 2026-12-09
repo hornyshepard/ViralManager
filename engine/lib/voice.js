@@ -19,10 +19,12 @@ import { run, json } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { OLD } from './legacy-names.js';
+import * as router from './router.js';
 
-export const MODEL = 'inworld/tts-2';
-// Published on the model page, checked 5 Oct 2026: $0.000025 per character of text.
-export const RATE = 0.000025;
+// The voice model and its rate per character (published on the model page, checked 5 Oct 2026), from the one model
+// table through the router (lib/models.js, lib/router.js).
+export const MODEL = router.route('voice').model;
+export const RATE = router.route('voice', { characters: 1 }).usd;
 export const TEXT_MAX = 2000;
 // A short list of Inworld's preset voices (Cloudflare's input schema lists about 100), with Inworld's own descriptions
 // (docs.inworld.ai, List TTS Voices, read 5 Oct 2026). Hear them in the first real test before adding more.
