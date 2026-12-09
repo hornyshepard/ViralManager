@@ -284,3 +284,18 @@ details.more[open] summary::before { content: '– '; }
   .chips .x, .m-x { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 1ms !important; animation-duration: 1ms !important; } }
+
+/* a design piece's brief on its sheet (9 Dec 2026): one question at a time, taps where it is a choice, the shared picker */
+.brief .bq { display: grid; gap: var(--g-half); margin: 0; font: var(--t-16); color: var(--text); }
+.brief .bq .meta { font: var(--t-12); }
+.brief .brow { display: flex; gap: var(--g1); align-items: flex-start; }
+.brief .brow .field { flex: 1; min-width: 0; }
+.brief .bmarks { display: grid; gap: var(--g1); }
+.brief .bmark { display: flex; justify-content: space-between; align-items: center; gap: var(--g2); font: var(--t-14); }
+.brief .acts { display: flex; flex-wrap: wrap; gap: var(--g1); }
+.brief .byes { margin: 0; font: var(--t-14); color: var(--ok); }
+.brief .bdone summary { font: var(--t-12); color: var(--muted); cursor: pointer; }
+.brief .bdone dl { display: grid; gap: var(--g1); margin: var(--g1) 0 0; }
+.brief .bdone dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--g1); font: var(--t-12); }
+.brief dt { color: var(--muted); }
+.brief dd { margin: 0; overflow-wrap: anywhere; }

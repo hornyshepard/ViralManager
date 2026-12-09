@@ -420,6 +420,7 @@ export function onBoard(u) {
   const c = u.uid ? one(COST_SQL, u.uid, B()) : { usd: 0, n: 0 };
   const files = json(u.files, []);
   return { uid: u.uid, state: u.state, label: stateLabel(u.state), cost: c.n ? round(c.usd) : null, madeIn: u.made_in || '', madeWith: u.made_with || '', kind: u.kind || '',
+    brief: u.uid ? briefs.pieceLine({ id: u.uid, kind: u.kind }) : null,
     proposal: proposalOut(u.proposal),
     files: (Array.isArray(files) ? files : []).filter(f => f?.url).map(f => ({ url: String(f.url), name: String(f.name || ''), role: String(f.role || '') })) };
 }
