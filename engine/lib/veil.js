@@ -34,8 +34,6 @@ export function veilData(d) {
   const st = d.productions?.status || {};
   const making = n(st.running) + n(st.pictures);
   const units = d.units || {};
-  const boardAll = n(units.idea) + n(units.scripted) + n(units.made) + n(units.posted);
-  const pct = k => (boardAll ? Math.round((n(units[k]) / boardAll) * 100) : 0);
   const topics = (d.radar?.topics || []).slice(0, 6);
   const pending = d.proposals || [];
   const red = n(d.measure?.red);
@@ -65,8 +63,6 @@ export function veilData(d) {
       v: chars.length ? ['people', chars.slice(0, 3).map(c => [`/characters/${c.id}/face?w=96`, c.name, c.look === 'ps2' ? 'PS2 look' : 'Real look'])] : null },
     '/studio': { m: n(units.made) ? `${units.made} ready` : '', s: `${plural(n(units.made), 'piece')} made and not posted yet; ${plural(n(d.productions?.all), 'production')} in all.`,
       v: ['kpi', String(n(units.made)), 'ready to post', prodDays] },
-    '/ideas': { m: n(units.idea) ? String(units.idea) : '', s: 'Every save and what we made from it, by stage.',
-      v: boardAll ? ['prog', [['Ideas', pct('idea')], ['Scripted', pct('scripted')], ['Made', pct('made')], ['Posted', pct('posted')]]] : null },
     '/batches': { m: d.batches?.length ? String(d.batches.length) : '', s: `${plural(n(d.batches?.length), 'batch', 'batches')} on the board, by stage or by day of the week.`,
       v: d.batches?.length ? ['list', d.batches.slice(-4).reverse().map(b => [`${b.level || 'Batch'}`, String(b.name || b.subject || '').slice(0, 28)])] : null },
     '/productions': { m: making ? `${making} making` : '', f: n(st.error) > 0, s: `The videos and statics, with what they cost. ${n(st.done)} done${n(st.error) ? `, ${st.error} stopped` : ''}.`,

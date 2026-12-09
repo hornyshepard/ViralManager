@@ -100,7 +100,7 @@ export function collect({ limit = 6 } = {}) {
 
 // What they said no to, and why (lib/taste.js), newest first: only the nos with a reason. Gate 1's own reasons stay in
 // its line. Each links to the thing when it still has a page (a deleted variant has none).
-const HREF = { radar_save: id => `/radar/${id}`, older_saves: () => '/radar?archived=1', remix: id => `/ideas/${id}`, pictures: id => `/productions/${id}`,
+const HREF = { radar_save: id => `/radar/${id}`, older_saves: () => '/radar?archived=1', remix: id => `/units/${id}`, pictures: id => `/productions/${id}`,
   character_frame: id => `/characters/swaps/${id}` };
 const saidNo = limit => taste.recent({ limit, verdict: 'no' }).map(r => ({ href: r.ref_id && HREF[r.kind] ? HREF[r.kind](r.ref_id) : null,
   reason: r.reason, kind: r.kind, text: taste.sentence(r) }));

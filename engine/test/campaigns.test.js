@@ -119,9 +119,10 @@ test('the room names the goal from the kit: brand 1 reads as before; a brand wit
   try {
     const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'admin', 'tok-tess-goal', CURRENT_TIMESTAMP)`).lastInsertRowid);
     run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'owner', 'm-tess-goal');
-    const now = await get('/b/testbrand/now', await login(uid));
-    assert.match(now, /<h1>Hi, Tess\.<\/h1>/);
-    assert.doesNotMatch(now, /fb-goal/);
+    // Start (/light) is the way in since the Now page left (M10): no goal card there either
+    const start = await get('/b/testbrand/light', await login(uid));
+    assert.match(start, /<title>Start · Vetto<\/title>/);
+    assert.doesNotMatch(start, /fb-goal/);
   } finally { await withTestBrand(async () => saveKitGroup(B(), 'goal', TESTBRAND_KIT.goal)); }
 });
 

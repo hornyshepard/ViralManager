@@ -62,7 +62,8 @@ test('the kit is the required minimum, with every capability off', () => {
 });
 
 test('every page of the round 16 nav, and the accounts, paid, units and brand pages: 200, no brand 1 word', async () => {
-  const pages = withBrand({ id: A, slug: AINEWS.slug, name: AINEWS.name }, () => SPACE_ORDER.flatMap(s => spaceTabs(s).map(([h]) => h)));
+  const pages = withBrand({ id: A, slug: AINEWS.slug, name: AINEWS.name }, () => SPACE_ORDER.flatMap(s => spaceTabs(s).map(([h]) => h)))
+    .map(h => (h === '/' ? '/light' : h));   // / sends to Start (M10)
   // the accounts pages (Atlas has /to-post/accounts), the person's account, the paid page, a unit and its ad plan, the brand
   const extra = ['/account', '/paid', `/units/${unit}`, `/units/${unit}/ad-plan`, '/brand', '/brand/book', '/experiments/boost-tests', '/tiktok'];
   const seen = new Set();

@@ -45,13 +45,13 @@ test('the team that was here before is never asked, and FeedMe counts as set up'
   assert.ok(one('SELECT onboarded_at FROM users WHERE id = 1').onboarded_at, 'Dumitru is onboarded');
   const dumitru = await login(1), alina = await login(2);
   for (const who of [dumitru, alina]) {
-    const r = await get('/', who);
-    assert.equal(r.status, 200, 'the Hub opens');
-    assert.match(await r.text(), /<div id="r16"/);
+    // One start page (M10, 9 Dec 2026): / sends to Start, /light, which opens
+    assert.equal((await get('/', who)).headers.get('location'), '/light');
+    assert.equal((await get('/light', who)).status, 200, 'Start opens');
   }
   assert.equal(onb.due({ id: 1 }), null, 'Dumitru owns FeedMe, which is set up: no brand onboarding');
   assert.equal((await post('/onboarding/brand', dumitru, { name: 'FeedMe' })).status, 409, 'FeedMe cannot be onboarded again');
-  assert.equal((await get('/onboarding/brand', dumitru)).headers.get('location'), '/');
+  assert.equal((await get('/onboarding/brand', dumitru)).headers.get('location'), '/light');
   assert.equal((await (await get('/onboarding/tour.json', dumitru, {})).json()).offer, false, 'no tour pushed on the team; the menu has it');
 });
 
@@ -82,15 +82,15 @@ test('the account onboarding checks what it saves, then the Hub offers the tour 
   assert.equal(one('SELECT onboarded_at FROM users WHERE id = ?', id).onboarded_at, null, 'nothing saved by a refused answer');
   const r = await post('/onboarding/account', pat, { name: '  Pat   Lee ', photo: PNG });
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).next, '/', 'a viewer goes to the Hub: no brand onboarding');
+  assert.equal((await r.json()).next, '/light', 'a viewer goes to the Hub: no brand onboarding');
   const u = one('SELECT name, photo, work, onboarded_at FROM users WHERE id = ?', id);
   assert.equal(u.name, 'Pat Lee');
   assert.equal(u.photo, PNG);
   assert.equal(u.work, null, 'nothing asked, nothing kept');
   assert.ok(u.onboarded_at);
-  assert.equal((await get('/', pat)).status, 200);
+  assert.equal((await get('/light', pat)).status, 200);
   assert.equal((await post('/onboarding/account', pat, { name: 'Again', work: ['core'] })).status, 409, 'once only');
-  assert.equal((await get('/onboarding/account', pat)).headers.get('location'), '/');
+  assert.equal((await get('/onboarding/account', pat)).headers.get('location'), '/light');
   const tour = await (await get('/onboarding/tour.json', pat, {})).json();
   assert.equal(tour.offer, true, 'the Hub offers the tour');
   assert.equal(tour.brand, 'FeedMe');
@@ -149,7 +149,7 @@ test('the owner of a new brand: account, then brand, with the questions; only wh
     },
   });
   assert.equal(r2.status, 200);
-  assert.equal((await r2.json()).next, '/');
+  assert.equal((await r2.json()).next, '/light');
   const b = one('SELECT name, slug, onboarded_at FROM brands WHERE id = ?', fresh);
   assert.equal(b.name, 'Bloom');
   assert.equal(b.slug, 'sample', 'the address stays');
@@ -178,7 +178,7 @@ test('the owner of a new brand: account, then brand, with the questions; only wh
   // what Vetto would start with (piece 1d): suggested from the answers, none changed here
   assert.deepEqual(JSON.parse(setting('needs')), [{ key: 'brand', state: 'start', by: 'vetto' }, { key: 'content', state: 'start', by: 'vetto' }, { key: 'growth', state: 'start', by: 'vetto' }]);
   assert.equal(onb.due({ id }), null);
-  assert.equal((await get('/', olga)).status, 200, 'then the Hub');
+  assert.equal((await get('/light', olga)).status, 200, 'then Start');
   assert.equal((await (await get('/onboarding/tour.json', olga, {})).json()).offer, true, 'with the tour offered');
   assert.equal(one('SELECT name FROM brands WHERE id = 1').name, 'FeedMe', 'another brand is untouched');
 });
@@ -260,12 +260,12 @@ test('editors and viewers of a brand that is not set up never get the brand onbo
   for (const role of ['editor', 'viewer']) {
     const id = person(`An ${role}`, other, role), who = await login(id);
     const r = await post('/onboarding/account', who, { name: `An ${role}`, work: ['lens'] });
-    assert.equal((await r.json()).next, '/', `${role}: straight to the Hub`);
+    assert.equal((await r.json()).next, '/light', `${role}: straight to the Hub`);
     assert.equal(onb.due({ id }), null);
-    assert.equal((await get('/', who)).status, 200);
-    assert.equal((await get('/onboarding/brand', who)).headers.get('location'), '/');
+    assert.equal((await get('/light', who)).status, 200);
+    assert.equal((await get('/onboarding/brand', who)).headers.get('location'), '/light');
     assert.equal((await post('/onboarding/brand', who, { name: 'Taken over' })).status, 403);
-    assert.equal((await get('/?onboarding=brand', who)).status, 200, 'no preview for them either');
+    assert.equal((await get('/light?onboarding=brand', who)).status, 200, 'no preview for them either');
   }
   assert.equal(one('SELECT name, onboarded_at FROM brands WHERE id = ?', other).onboarded_at, null);
 });
@@ -280,15 +280,15 @@ test('an owner can see both onboardings again with ?onboarding=, and nothing is 
   const br = await (await get('/onboarding/brand?preview=1', dumitru)).text();
   assert.match(br, /"name":"FeedMe"/);
   const before = one('SELECT name, work FROM users WHERE id = 1');
-  assert.deepEqual(await (await post('/onboarding/account', dumitru, { name: 'Someone else', work: ['core'], preview: true })).json(), { next: '/', preview: true });
-  assert.deepEqual(await (await post('/onboarding/brand', dumitru, { name: 'Not FeedMe', preview: true })).json(), { next: '/', preview: true });
+  assert.deepEqual(await (await post('/onboarding/account', dumitru, { name: 'Someone else', work: ['core'], preview: true })).json(), { next: '/light', preview: true });
+  assert.deepEqual(await (await post('/onboarding/brand', dumitru, { name: 'Not FeedMe', preview: true })).json(), { next: '/light', preview: true });
   assert.deepEqual({ ...one('SELECT name, work FROM users WHERE id = 1') }, { ...before });
   assert.equal(one('SELECT name FROM brands WHERE id = 1').name, 'FeedMe');
   // without ?preview=1 the done steps stay closed
-  assert.equal((await get('/onboarding/account', dumitru)).headers.get('location'), '/');
+  assert.equal((await get('/onboarding/account', dumitru)).headers.get('location'), '/light');
   const alina = await login(2);
-  assert.equal((await get('/?onboarding=account', alina)).status, 200, 'an editor gets no preview');
-  assert.equal((await get('/onboarding/account?preview=1', alina)).headers.get('location'), '/');
+  assert.equal((await get('/light?onboarding=account', alina)).status, 200, 'an editor gets no preview');
+  assert.equal((await get('/onboarding/account?preview=1', alina)).headers.get('location'), '/light');
 });
 
 test('the tour: in the menu on every framed page, its script loaded, its stops on the round 16 pages', async () => {

@@ -47,7 +47,8 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const PLACE_HREFS = ['/', '/brand', '/radar', '/ideas', '/to-post/posted', '/campaigns', '/to-post/accounts'];
+// One start page and one place for ideas (phase 6, M9-M10): the Hub opens Start, Studio its Batches.
+const PLACE_HREFS = ['/light', '/brand', '/radar', '/batches', '/to-post/posted', '/campaigns', '/to-post/accounts'];
 const PLACE_WORDS = ['Hub', 'Core', 'Lens', 'Studio', 'Signal', 'Stage', 'Atlas'];
 
 test('Index: no bar; the page name unfolds its siblings; the wordmark opens the five verbs stacked, each with its pages; where you are is lit', async () => {
@@ -103,7 +104,7 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     assert.equal(r.status, 200, short);
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
-  for (const [space, tabs] of [['core', ['/core', '/brand', '/core/almanac', '/characters', '/core/scan', '/core/test', '/core/steps']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
+  for (const [space, tabs] of [['core', ['/core', '/brand', '/core/almanac', '/characters', '/core/scan', '/core/test', '/core/steps']], ['studio', ['/studio', '/batches', '/productions', '/to-post', '/studio/judge', '/studio/hooks']],
     ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/experiments', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/spend']],
   ]) {
     const t = await get(`/${space}`, admin);
@@ -183,14 +184,14 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
 });
 
 test('each page lights its space at the bottom', async () => {
-  const cases = [['/', '/'], ['/radar/patterns', '/radar'], ['/library', '/radar'], ['/footage', '/ideas'], ['/ideas', '/ideas'], ['/productions', '/ideas'],
-    ['/to-post', '/ideas'], ['/to-post/tonight', '/to-post/posted'], ['/downloads', '/to-post/posted'], ['/campaigns', '/campaigns'], ['/connect', '/to-post/accounts'],
-    ['/brand', '/brand'], ['/characters', '/brand'], ['/characters/put', '/ideas']];
+  const cases = [['/?tour=1', '/light'], ['/radar/patterns', '/radar'], ['/library', '/radar'], ['/footage', '/batches'], ['/batches', '/batches'], ['/productions', '/batches'],
+    ['/to-post', '/batches'], ['/to-post/tonight', '/to-post/posted'], ['/downloads', '/to-post/posted'], ['/campaigns', '/campaigns'], ['/connect', '/to-post/accounts'],
+    ['/brand', '/brand'], ['/characters', '/brand'], ['/characters/put', '/batches']];
   for (const [page, place] of cases) assert.deepEqual(current(tabbar(await get(page, admin))), [place], `${page} marks ${place} at the bottom`);
 });
 
 test('the old addresses go to their new places (2 Nov 2026): /units to /ideas, /account-plans to How it posts', async () => {
-  for (const [from, to] of [['/units', '/ideas'], ['/units?show=ready', '/ideas?show=ready'], ['/account-plans', '/to-post/accounts#how-it-posts']]) {
+  for (const [from, to] of [['/units', '/ideas'], ['/units?show=ready', '/ideas?show=ready'], ['/ideas', '/batches'], ['/account-plans', '/to-post/accounts#how-it-posts']]) {
     const r = await fetch(base + from, { redirect: 'manual', headers: { cookie: admin } });
     assert.equal(r.status, 301, from);
     assert.equal(r.headers.get('location'), to, `${from} goes to ${to}`);
@@ -202,12 +203,12 @@ test('the old addresses go to their new places (2 Nov 2026): /units to /ideas, /
     assert.equal(r.headers.get('location'), to, `${p} goes to ${to}`);
   }
   assert.doesNotMatch(await get('/to-post/posted', admin), /href="\/(sprints|gates|learnings)"/, 'no door into the sprint flow on Posted');
-  assert.doesNotMatch(await get('/', admin), /Tests · \d+ of 14/);
+  assert.doesNotMatch(await get('/?tour=1', admin), /Tests · \d+ of 14/);
 });
 
 test('no count on the bar', async () => {
   for (const cookie of [admin, editor]) {
-    const t = await get('/', cookie);
+    const t = await get('/?tour=1', cookie);
     assert.doesNotMatch(header(t), /class="count"|Gates · \d/);
     assert.doesNotMatch(tabbar(t).replace(/<svg[\s\S]*?<\/svg>/g, ''), /\d|badge/);
   }

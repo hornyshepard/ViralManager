@@ -111,11 +111,11 @@ function attention({ items, prods, production, batch, remixes, now }) {
   // The remixes of a save not planned yet (lib/remix.js): its newest set stopped, often written by itself with no one
   // watching; or today's cap stopped the automatic ones. Both are a person's click away, on the idea's Plan tab.
   // Now shows an error row without its label's end, so the why says what stopped.
-  for (const i of remixes.stopped) add('error', `Radar #${i.id}${i.author_name ? ` ${i.author_name}` : ''}: the remixes stopped`, `The remixes stopped. ${i.set.error || 'Try again.'}`, `/ideas/${i.id}?tab=plan#remix`, i.set.finished_at || i.set.created_at);
+  for (const i of remixes.stopped) add('error', `Radar #${i.id}${i.author_name ? ` ${i.author_name}` : ''}: the remixes stopped`, `The remixes stopped. ${i.set.error || 'Try again.'}`, `/units/${i.id}#remix`, i.set.finished_at || i.set.created_at);
   if (remixes.capped.length) {
     const n = remixes.capped.length;
     add('waits', `Remixes: ${plural(n, 'save')} held for today`, `Automatic remixes stop at ${remixes.cap} a day (about ${usd(remixes.cap * remixes.usd)}), or at the owner's daily sum. Remix ${n === 1 ? 'it' : 'these'} by hand: about ${usd(remixes.usd)} each.`,
-      `/ideas/${remixes.capped[0].id}?tab=plan#remix`, remixes.capped[0].created_at);
+      `/units/${remixes.capped[0].id}#remix`, remixes.capped[0].created_at);
   }
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind
     && q.radar_item_id === p.radar_item_id && (q.adaptation ?? null) === (p.adaptation ?? null));
@@ -299,14 +299,14 @@ export function pieceStep(f, p = {}) {
   if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href, button: 'Open the plan', tool: null };
   if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href, button: 'Upload', tool: null };
   const fix = f.attention.filter(x => !x.yes);
-  if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/now#attention', button: 'See them', tool: null };
+  if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: fix[0].href || '/light', button: 'Fix it', tool: null };
   // Remixes first (lib/remix.js): nothing is adapted 1:1. A new save gets its 3 by itself; the plan comes with Use.
   const toPick = f.toPick || [];
-  if (toPick.length) return { label: `Pick a remix · ${plural(toPick.length, 'save')}`, why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${toPick[0].id}?tab=plan#remix`, button: 'See the remixes', tool: null };
+  if (toPick.length) return { label: `Pick a remix · ${plural(toPick.length, 'save')}`, why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/units/${toPick[0].id}#remix`, button: 'See the remixes', tool: null };
   const busy = new Set((f.remixing || []).map(x => x.id));
   const toRemix = f.toAdapt.filter(x => !busy.has(x.id));
-  if (toRemix.length) return { label: `Remix a save · ${toRemix.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/ideas/${toRemix[0].id}?tab=plan#remix`, button: 'Remix it', tool: null };
-  if (busy.size) return { label: `Vetto is writing remixes · ${busy.size}`, why: 'About a minute. Then pick one: its plan comes when you Use it.', href: `/ideas/${f.remixing[0].id}?tab=plan#remix`, button: 'Open it', tool: null };
+  if (toRemix.length) return { label: `Remix a save · ${toRemix.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/units/${toRemix[0].id}#remix`, button: 'Remix it', tool: null };
+  if (busy.size) return { label: `Vetto is writing remixes · ${busy.size}`, why: 'About a minute. Then pick one: its plan comes when you Use it.', href: `/units/${f.remixing[0].id}#remix`, button: 'Open it', tool: null };
   return null;
 }
 

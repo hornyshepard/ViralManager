@@ -34,8 +34,8 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const home = async uid => (await fetch(`${base}/now`, { headers: { cookie: cookies[uid] } })).text();
-const nextOf = page => /<section class="card fb-now-next"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
+const home = async uid => (await fetch(`${base}/light`, { headers: { cookie: cookies[uid] } })).text();
+const nextOf = page => /<p class="hz-next" id="hz-next">[\s\S]*?<\/p>/.exec(page)?.[0] || '';
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal, author_name) VALUES (1, ?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 const piece = (fields = {}) => {
@@ -66,7 +66,7 @@ test('an analysed save with nothing adapted is a save to adapt; an account study
   assert.deepEqual(f.toAdapt.map(i => i.id), [fresh], 'the same list as "Adapt several" on the Radar');
   const n = next.pieceStep(f);
   assert.equal(n.label, 'Remix a save · 1 waiting');
-  assert.equal(n.href, `/ideas/${fresh}?tab=plan#remix`, 'remixes first; the parts are one link away');
+  assert.equal(n.href, `/units/${fresh}#remix`, 'remixes first; the parts are one link away');
 });
 
 let film, ai, chatMsg, chatSave;
@@ -192,37 +192,16 @@ test('the cap: a draft that cannot start this month is named, once', async () =>
   assert.match(cap[0].why, /of the \$30\.00 cap is spent or running; it needs about \$/);
 });
 
-test('Now: one next step, "Needs you" with one action a row, the target and the work in progress; each person gets theirs', async () => {
-  // A sprint with no locked rules used to put "Lock the test rules" on Home.
+test('one start page (M10): /now sends to Start, which shows the brand\'s one next step', async () => {
   run(`INSERT INTO sprints (brand_id, number, core_message, status) VALUES (1, 1, 'One swipe decides', 'draft')`);
+  const r = await fetch(`${base}/now`, { redirect: 'manual', headers: { cookie: cookies[1] } });
+  assert.deepEqual([r.status, r.headers.get('location')], [302, '/light']);
   const d = await home(1);
-  const nextCard = nextOf(d);
-  assert.equal((nextCard.match(/class="button primary"/g) || []).length, 1, 'one primary button');
-  assert.doesNotMatch(nextCard, /Lock the test rules|Sprint|Gate/, 'the next step is the brand\'s one rule, not a sprint');
-  assert.ok(nextCard.includes(`<h2 id="h-next">${(await next.brandNext()).label}</h2>`), 'Now shows lib/next.js brandNext');
-  assert.match(d, /<h1>Hi, Dumitru\.<\/h1>/);
-  assert.match(d, /id="attention"/);
-  const list = /<ul class="card fb-list">([\s\S]*?)<\/ul>/.exec(d)?.[1] || '';
-  const rows = (list.match(/<li>/g) || []).length;
-  assert.ok(rows > 0);
-  assert.equal((list.match(/<a class="button" href=/g) || []).length, rows, 'every row ends in one action');
-  assert.match(d, new RegExp(`Needs you <span class="fb-count">${rows}</span>`), 'the count is the rows');
-  assert.match(list, /<span class="pill warn">Ready to fetch<\/span>[\s\S]*?Paid video may be ready\. Fetching is free\./);
-  assert.match(list, /<summary>Details<\/summary><code>InputImageSensitiveContentDetected\.PrivacyInformation<\/code>/, 'the provider code under Details');
-  assert.match(d, /<b>\d+<\/b><span>to approve · \$/);
-  assert.match(d, new RegExp(`<b>${posted.toPost().length}</b><span>ready to post</span>`), 'the same number as /to-post');
-  assert.doesNotMatch(d, /Tests ·/, 'the tests line left the Hub (2 Nov 2026, Q13)');
-  assert.doesNotMatch(d, /Running by itself|Taste is a veto/);
-  const m = downloads.summary();
-  if (m.today <= m.until) assert.match(d, /FeedMe downloads<\/h2>[\s\S]*?<b>0<\/b><span class="fb-muted">of 1,500/);
-
-  const a = await home(2);
-  assert.match(a, /<h1>Hi, Alina\.<\/h1>/);
-  assert.match(a, /<span>with an approver · \$/);
-  assert.doesNotMatch(a, /Tests ·|Lock the test rules|ideas the panel is voting on/);
-  assert.match(a, /id="attention"/);
+  const step = await next.brandNext();
+  assert.ok(nextOf(d).includes(`<a href="${step.href}">${step.label}</a>`), 'Start shows lib/next.js brandNext');
+  assert.doesNotMatch(nextOf(d), /Lock the test rules|Sprint|Gate/, 'the next step is the brand\'s one rule, not a sprint');
+  assert.ok(nextOf(await home(2)).includes('Next: <a href='), 'each person gets theirs');
 });
-
 test('Now\'s rows: a failed TikTok pull first, the evening numbers at 21:00; the yes, the footage and the cap are Dumitru\'s', () => {
   const f = { attention: [{ kind: 'waits', yes: true, label: '#9 Van: its pictures wait for a yes', why: 'Look at them.', href: '/productions/9#pictures', at: 1 },
     { kind: 'footage', label: 'Edit the footage: 2 clips from Alina', why: 'Make a piece.', href: '/footage#send-a', at: 2 },
@@ -258,16 +237,6 @@ test('the goal line: the days left until a day is typed, then the total; nothing
   assert.equal(at('2026-11-02'), '');
 });
 
-test('Now reads the downloads typed on /downloads', async () => {
-  downloads.save({ day: '2026-10-01', downloads: '52' }, 1, { now: new Date('2026-10-08T12:00:00') });
-  const d = await home(1);
-  const m = downloads.summary();
-  if (m.today <= m.until) {
-    assert.match(d, /<b>52<\/b><span class="fb-muted">of 1,500<\/span>/);
-    assert.match(d, /<b>\d+<\/b> days? left · <b>[\d,]+<\/b> a day/, 'the figure first (review of B, #39)');
-  }
-  downloads.remove('2026-10-01');
-});
 
 test('a save without "why it is about us": the field is optional, and no empty quotes are shown', async () => {
   const form = (await (await fetch(`${base}/radar?add=1`, { headers: { cookie: cookies[2] } })).text())

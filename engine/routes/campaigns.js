@@ -68,7 +68,7 @@ function pieceBlock(x, { compact = false } = {}) {
       <p class="cg-hook">“${x.hook}”</p>
       ${x.posts.map(t => html`<p class="meta">${[t.account?.name, posted.PLATFORMS[t.platform], t.posted_at ? localTime(t.posted_at) : ''].filter(Boolean).join(' · ')}${t.url ? html` · <a href="${t.url}" target="_blank" rel="noopener noreferrer">Open post</a>` : ''}</p>
         <p class="cg-numbers tnum">${campaigns.numbersText(t.numbers)}</p>`)}
-      ${compact ? '' : html`${x.format ? html`<p class="meta">Format: ${x.format}${x.save ? html` · from <a href="/ideas/${x.save.id}">save #${x.save.id}</a>` : ''}</p>` : x.save ? html`<p class="meta">From <a href="/ideas/${x.save.id}">save #${x.save.id}</a></p>` : ''}
+      ${compact ? '' : html`${x.format ? html`<p class="meta">Format: ${x.format}${x.save ? html` · from <a href="/units/${x.save.id}">save #${x.save.id}</a>` : ''}</p>` : x.save ? html`<p class="meta">From <a href="/units/${x.save.id}">save #${x.save.id}</a></p>` : ''}
       ${x.worked ? html`<p class="cg-worked">${chip('ok', 'It worked')}${x.worked.parts.map(p => html`<span class="pill">${p}</span>`)}<span class="meta">${names().get(x.worked.user_id) || ''}${x.worked.created_at ? `, ${localTime(x.worked.created_at)}` : ''}</span></p>
         ${x.worked.note ? html`<p class="cg-quote">${x.worked.note}</p>` : ''}${x.worked.comments ? html`<details class="cg-more"><summary>Comments people left</summary><p class="cg-quote">${x.worked.comments}</p></details>` : ''}` : ''}`}
     </div></div>`;
@@ -332,7 +332,7 @@ function madeView(c) {
   const list = campaigns.madeOf(c);
   if (!list.length) return '';
   const row = m => (m.drop ? html`<li>${campaigns.slotOf(m.slot)?.label}: drop <b>${m.drop.product}: “${m.drop.headline}”</b> · ${m.drop.n} reserved</li>`
-    : m.remix ? html`<li>${campaigns.slotOf(m.slot)?.label}: <a href="/ideas/${m.remix.radar_item_id}?tab=plan#remix">remixes of save #${m.remix.radar_item_id}</a> · ${m.remix.status === 'pending' ? 'being written' : m.remix.status}</li>`
+    : m.remix ? html`<li>${campaigns.slotOf(m.slot)?.label}: <a href="/units/${m.remix.radar_item_id}#remix">remixes of save #${m.remix.radar_item_id}</a> · ${m.remix.status === 'pending' ? 'being written' : m.remix.status}</li>`
       : html`<li>${campaigns.slotOf(m.slot)?.label}: <a href="/productions/${m.piece.id}">#${m.piece.id} ${m.piece.title || 'Untitled'}</a>
         ${m.posted ? html` · posted · <a href="/campaigns/new?piece=${m.piece.id}">Worked? Start the next campaign from it</a>` : ` · ${m.piece.status === 'done' ? 'ready to post' : m.piece.status}`}</li>`);
   return html`<section class="card cg-section" id="made"><h2>Made from this campaign</h2><ul class="cg-lines">${list.map(row)}</ul>
@@ -452,7 +452,7 @@ campaignsRouter.post('/campaigns/:id/make/:slot', requireUser, async (req, res) 
       const setId = remix.start(lead.save.id, req.user.id, { note });
       spawn(remix.write(setId));
       campaigns.recordMade(c.id, key, 'remix', setId);
-      return res.redirect(`/ideas/${lead.save.id}?tab=plan&ok=${encodeURIComponent('Vetto is writing 3 remixes for the series. Use one to plan its first post.')}#remix`);
+      return res.redirect(`/units/${lead.save.id}?ok=${encodeURIComponent('Vetto is writing 3 remixes for the series. Use one to plan its first post.')}#remix`);
     }
     if (key === 'statics') {
       const id = await statics.create({ fromProduction: lead.p.id, title: `${c.name}: static`, headline: w.line || w.message, userId: req.user.id });

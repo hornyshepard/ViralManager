@@ -288,7 +288,7 @@ test('Suggest ads runs in the background with a status; a restart marks a runnin
   const busy = await get(`/units/${itemId}`);
   assert.match(busy.text, /http-equiv="refresh"/);
   assert.match(busy.text, /Claude is writing 6 ad suggestions/);
-  assert.match(busy.text, /<button class="primary" disabled>/);
+  assert.match(busy.text, /<button disabled>Suggest ads/, 'not the primary: on an idea\'s page the Next card holds it (M9)');
   assert.match(msg(await post(`/units/${itemId}/ads`)), /already writing/);
   // A restart: the module's recovery marks it interrupted, and the button works again.
   assert.equal(ads.recover(), 1);
@@ -328,11 +328,9 @@ test('the unit page shows the original, the adaptations and every piece, with th
   assert.match(text, /Winning-ads library: 7 examples from Spyglass \(test fixture\)/);
   // The Radar save links to its unit; the list shows the saves with something in them.
   assert.ok((await get(`/radar/${itemId}`)).text.includes(`href="/units/${itemId}"`));
-  // The list (Ideas, routes/ideas.js): one state chip per save, the counts are on its page.
-  const list = (await get('/ideas')).text;
-  assert.ok(list.includes(`href="/ideas/${itemId}"`));
-  assert.match(list, new RegExp(`href="/ideas/${itemId}">[\\s\\S]*?<span class="pill ok">\\d+ ready</span>`));
-  assert.ok(!list.includes(`href="/ideas/${studyId}"`) && !list.includes(`href="/ideas/${emptyId}"`), 'no study without pieces, no empty save');
+  // The unit is the idea's page (M9): its state chip and its next step sit on top.
+  assert.match(text, /<p class="fb-row"><span class="tnum">#\d+<\/span>[\s\S]*?<span class="pill ok">\d+ ready<\/span>/);
+  assert.match(text, /<section class="card fb-next"/);
   assert.equal((await get('/units/99999')).status, 404);
 });
 

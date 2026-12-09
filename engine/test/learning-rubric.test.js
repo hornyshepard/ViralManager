@@ -12,6 +12,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-learning-rubric-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env') });
 
 const { run, one } = await import('../lib/db.js');
+const { writePulled } = await import('../lib/checkpoints.js');   // a pulled checkpoint in post_checkpoints, as capture writes it
 const { B, withBrand } = await import('../lib/brand-context.js');
 await import('../lib/posted.js');
 await import('../lib/r16-data.js');
@@ -58,8 +59,8 @@ test('our own posts\' share and like rates at 7 days add a smaller term', () => 
       const pid = 800000 + (++n);
       ledger.record({ vetto: true }, { kind: 'predict', action: 'rank', subject: { type: 'rubric_set', id: `r${n}` },
         payload: { set: 'x', top: 'a', options: [{ key: 'a', features: { hook_type: hook }, piece: { type: 'production', id: pid } }] } });
-      run(`INSERT INTO result_checkpoints (brand_id, production_id, video_id, tiktok_account_id, mark, posted_at, snapshot_id, taken_at, age_h, views, likes, shares, median_views, median_n, ratio)
-        VALUES (?, ?, 'v', 1, '7d', '2026-11-01 10:00:00', 0, '2026-11-08 10:00:00', 168, 1000, ?, ?, 100, 6, 1)`, id, pid, rate * 1000, rate * 1000);
+      writePulled({ brand_id: id, production_id: pid, video_id: 'v', tiktok_account_id: 1, mark: '7d', posted_at: '2026-11-01 10:00:00', snapshot_id: 0,
+        taken_at: '2026-11-08 10:00:00', age_h: 168, views: 1000, likes: rate * 1000, shares: rate * 1000, median_views: 100, median_n: 6, ratio: 1 });
     }
   }
   const r = rubric.rates();

@@ -183,9 +183,8 @@ const api = async (p, { method = 'GET', body } = {}) => {
 };
 const page = async p => (await fetch(`${base}${p}`, { headers: { cookie } })).text();
 const unhtml = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-// The step each place names: Now's card, the test file's bar, Start's line, the API's two answers, the MCP's two tools.
+// The step each place names: the test file's bar, Start's line, the API's two answers, the MCP's two tools.
 async function everywhere() {
-  const now = unhtml(/<h2 id="h-next">([\s\S]*?)<\/h2>/.exec(await page('/now'))?.[1] || '');
   const file = unhtml(/<div class="next-bar[^"]*"><div><span>Next<\/span><b>([\s\S]*?)<\/b>/.exec(await page('/core/test'))?.[1] || '');
   const start = unhtml(/<p class="hz-next" id="hz-next">Next: <a href="[^"]*">([\s\S]*?)<\/a>/.exec(await page('/light'))?.[1] || '');
   const stages = (await api('/stages')).next_step;
@@ -197,13 +196,13 @@ async function everywhere() {
   const goalPage = hasGoal ? unhtml(/<div class="next-bar[^"]*"><div><span>Next<\/span><b>([\s\S]*?)<\/b>/.exec(await page('/core/test/goals/main'))?.[1] || '') : null;
   const goalApi = hasGoal ? (await api('/goals/main')).next : null;
   const goalMcp = hasGoal ? (await mcp.tool('vetto_scoreboard', { goal: 'main' })).next : null;
-  return { now, file, start, stages, insights, testFile, said, hasGoal, goalPage, goalApi, goalMcp };
+  return { file, start, stages, insights, testFile, said, hasGoal, goalPage, goalApi, goalMcp };
 }
 async function same(branch, label) {
   const e = await everywhere();
   assert.equal(e.stages.branch, branch, `the rule says ${e.stages.branch}: ${e.stages.label}`);
   if (label) assert.equal(e.stages.label, label);
-  for (const [where, l] of Object.entries({ now: e.now, 'test file': e.file, start: e.start })) assert.equal(l, e.stages.label, `the platform's ${where} names the same step`);
+  for (const [where, l] of Object.entries({ 'test file': e.file, start: e.start })) assert.equal(l, e.stages.label, `the platform's ${where} names the same step`);
   assert.deepEqual(e.insights.next_step, e.stages, '/api/v1/insights and /api/v1/stages give the same step');
   assert.deepEqual(e.testFile, e.stages, 'the MCP\'s vetto_test_file gives the same step');
   assert.deepEqual(e.said.next_step, e.stages, 'the MCP\'s vetto_insights gives the same step');

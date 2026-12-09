@@ -118,21 +118,21 @@ test('a new save gets its 3 remixes by itself once it is read, not a plan; the c
   assert.deepEqual({ ...one(`SELECT task, ref_id FROM generations WHERE task = 'remix' ORDER BY id DESC LIMIT 1`) }, { task: 'remix', ref_id: id });
 
   // The idea page, Ideas and Now say what comes next: pick one, and the plan comes with Use.
-  const page = await get(`/ideas/${id}`);
+  const page = await get(`/units/${id}`);
   assert.match(page, /<h2 id="h-next">Pick one of 3 remixes<\/h2><p>Each keeps the trend and makes it ours another way\. Use one, and Vetto writes its plan\.<\/p>/);
-  assert.match(await get(`/radar/${id}`), new RegExp(`<a href="/ideas/${id}\\?tab=plan#remix">Its 3 remixes</a> are written: pick one, and the plan comes when you Use it\\.`));
+  assert.match(await get(`/radar/${id}`), new RegExp(`<a href="/units/${id}#remix">Its 3 remixes</a> are written: pick one, and the plan comes when you Use it\\.`));
   const row = ideas.list().find(r => r.id === id);
   assert.equal(row?.label, '3 remixes', 'on Ideas, with its chip');
   const f = await next.contentFlow();
   assert.deepEqual(f.toPick.map(x => x.id), [id]);
-  assert.deepEqual(next.pieceStep(f), { label: 'Pick a remix · 1 save', why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${id}?tab=plan#remix`, button: 'See the remixes', tool: null });
-  // Now shows the brand's one next step: with the test file's stages done, it is this piece to make.
+  assert.deepEqual(next.pieceStep(f), { label: 'Pick a remix · 1 save', why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/units/${id}#remix`, button: 'See the remixes', tool: null });
+  // Start shows the brand's one next step: with the test file's stages done, it is this piece to make.
   const stages = await import('../lib/stages.js');
   for (const k of stages.ORDER) stages.decide(k, { verdict: 'skipped', reason: 'test: the content flow only', role: 'owner' }, 1);
-  assert.match(await get('/now'), /<h2 id="h-next">Pick a remix · 1 save<\/h2>/);
+  assert.match(await get('/light'), new RegExp(`Next: <a href="/units/${id}#remix">Pick a remix · 1 save</a>`));
 
   // Use: now, and only now, the plan is written (one chat call), and it saves itself.
-  const r = await post(`/ideas/${id}/remix/${s.id}/use`, { k: 1 });
+  const r = await post(`/units/${id}/remix/${s.id}/use`, { k: 1 });
   assert.equal(r.msg, 'Vetto is writing its plan. It shows under Plans and saves itself.');
   await until(() => save(id).chat_status !== 'pending');
   assert.equal(callsOf('chat').length, 1);
@@ -146,7 +146,7 @@ test('the waits say the remixes come by themselves: while it is read, while they
   await post('/radar', { url: url() }, 2);
   const id = one('SELECT MAX(id) id FROM radar_items').id;
   await until(() => save(id).analysis_status === 'pending');
-  const reading = await get(`/ideas/${id}?tab=plan`);
+  const reading = await get(`/units/${id}`);
   assert.match(reading, /<h2 id="h-next">Vetto is reading the video<\/h2><p>About a minute\. Then it writes 3 remixes by itself\.<\/p>/);
   assert.match(reading, /They come by themselves once Vetto has read it\./);
   assert.doesNotMatch(reading, /Remix it · about/, 'no button for what comes by itself');
@@ -157,7 +157,7 @@ test('the waits say the remixes come by themselves: while it is read, while they
   readIt();
   // Read; the remixes are being written.
   await until(() => setsOf(id)[0]?.status === 'pending');
-  const writing = await get(`/ideas/${id}`);
+  const writing = await get(`/units/${id}`);
   assert.match(writing, /<h2 id="h-next">Vetto is writing 3 remixes<\/h2><p>About half a minute\. Then pick one: its plan comes when you Use it\.<\/p>/);
   assert.match(writing, /<meta name="vetto-refresh" content="4">/);
   assert.equal(ideas.list().find(r => r.id === id)?.label, 'Remixing');
@@ -210,7 +210,7 @@ test('the guards hold: no key, switched off, archived, adapted already, a study;
     await new Promise(r => setTimeout(r, 100));
     assert.equal(setsOf(id).length, 0);
     assert.equal(save(id).auto_remix, 0);
-    assert.match(await get(`/ideas/${id}`), /<h2 id="h-next">Remix it<\/h2>/, 'a person can still remix it');
+    assert.match(await get(`/units/${id}`), /<h2 id="h-next">Remix it<\/h2>/, 'a person can still remix it');
     await none(analysed(), 'no key');
   } finally { modes.claude = 'real'; }
   process.env.ENGINE_AUTO_REMIX = 'off';
@@ -236,7 +236,7 @@ test('the daily cap: over it, the save is marked; the idea page and Now say so, 
     assert.equal(setsOf(id).length, 0);
     assert.equal(save(id).auto_remix, 2, 'marked: stopped by the cap');
     const n = remix.autoCap();
-    assert.match(await get(`/ideas/${id}`), new RegExp(`<p>The automatic remixes were held: today&#39;s cap \\(${n}\\) or the owner&#39;s daily sum for automatic work\\. 3 ways to make this trend ours: the brand, an odd mix, the audience\\. About \\$0\\.05\\.</p>`));
+    assert.match(await get(`/units/${id}`), new RegExp(`<p>The automatic remixes were held: today&#39;s cap \\(${n}\\) or the owner&#39;s daily sum for automatic work\\. 3 ways to make this trend ours: the brand, an odd mix, the audience\\. About \\$0\\.05\\.</p>`));
     const f = await next.contentFlow();
     const row = f.attention.find(x => x.label.startsWith('Remixes: '));
     assert.equal(row.kind, 'waits');
@@ -244,11 +244,11 @@ test('the daily cap: over it, the save is marked; the idea page and Now say so, 
     assert.match(row.why, new RegExp(`^Automatic remixes stop at ${n} a day \\(about \\$\\d+\\.\\d\\d\\), or at the owner's daily sum\\. Remix (it|these) by hand: about \\$0\\.05 each\\.$`));
     assert.ok(next.needsYou(f, { admin: false }).some(x => x.name === 'Remixes'), 'Alina sees it too: she can remix by hand');
     // A person's click is not capped.
-    const r = await post(`/ideas/${id}/remix`, {}, 2);
+    const r = await post(`/units/${id}/remix`, {}, 2);
     assert.equal(r.bad, false, r.msg);
     await until(() => setsOf(id)[0]?.status === 'done');
     assert.equal(setsOf(id)[0].auto, 0);
-    assert.ok(!(await next.contentFlow()).attention.some(x => x.href === `/ideas/${id}?tab=plan#remix`), 'remixed: off the list');
+    assert.ok(!(await next.contentFlow()).attention.some(x => x.href === `/units/${id}#remix`), 'remixed: off the list');
   } finally { delete process.env.ENGINE_AUTO_REMIX_DAY; }
 });
 
@@ -263,7 +263,7 @@ test('a failure shows as before: "The remixes stopped" on the idea, and in Needs
     const step = ideas.nextFor(ideas.idea(id));
     assert.deepEqual([step.label, step.button], ['The remixes stopped', 'Try again']);
     assert.equal(ideas.list().find(r => r.id === id)?.label, 'Remixes stopped');
-    const row = (await next.contentFlow()).attention.find(x => x.href === `/ideas/${id}?tab=plan#remix`);
+    const row = (await next.contentFlow()).attention.find(x => x.href === `/units/${id}#remix`);
     assert.deepEqual([row.kind, row.label, row.why], ['error', `Radar #${id} Zgeginho: the remixes stopped`, 'The remixes stopped. Claude wrote no remix. Try again.']);
   } finally { answers.remix = { remixes: REMIXES }; }
 });

@@ -70,7 +70,7 @@ test('a newcomer joins: name, join code, then an account, the brand and a sessio
   assert.ok(code, 'the code shows on this local copy');
   assert.equal(one('SELECT purpose FROM login_codes ORDER BY id DESC LIMIT 1').purpose, `join:${id}`);
   const done = await b.post('/login/verify', { code });
-  assert.equal(done.location, '/b/feedme/hub');
+  assert.equal(done.location, '/b/feedme/light');
   const user = one('SELECT * FROM users WHERE email = ?', 'maria@example.test');
   assert.equal(user.name, 'Maria');
   assert.ok(user.email_verified_at);
@@ -106,7 +106,7 @@ test('a person who already has an account joins another brand with a code, no na
   await b.post(`/join/${token}`, {});
   const code = devCode((await b.get('/login?step=code')).text);
   const done = await b.post('/login/verify', { code });
-  assert.equal(done.location, '/b/second/hub');
+  assert.equal(done.location, '/b/second/light');
   assert.equal(one(`SELECT COUNT(*) AS n FROM users WHERE email = 'dumitru@example.test'`).n, 1, 'no second account');
   assert.equal(one('SELECT role FROM memberships WHERE user_id = 1 AND brand_id = 2').role, 'editor');
 });

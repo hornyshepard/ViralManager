@@ -68,7 +68,8 @@ test('the board: one page in Studio for every account; an account’s old addres
   await get(`/batches?acc=${hongry}`);
   assert.match(await text('/batches'), new RegExp(`data-acc="${hongry}"`), 'the last account looked at');
   assert.equal((await get(`/batches/999`)).status, 404);
-  assert.match(await text('/ideas'), /<nav class="veil-rows" aria-label="Studio tabs"><a class="veil-row" href="\/studio"[\s\S]*?<a class="veil-row cur" href="\/ideas"[^>]*aria-current="page"><span class="veil-n">Ideas<\/span>[\s\S]*?<a class="veil-row" href="\/batches"/, 'the Ideas page is lit in Studio\'s list in the map');
+  assert.match(await text('/batches'), /<nav class="veil-rows" aria-label="Studio tabs"><a class="veil-row" href="\/studio"[\s\S]*?<a class="veil-row cur" href="\/batches"[^>]*aria-current="page"><span class="veil-n">Batches<\/span>/, 'Batches is lit in Studio\'s list in the map, its first tab since Ideas left (M9)');
+  assert.doesNotMatch(await text('/batches'), /class="veil-row[^"]*" href="\/ideas"/, 'no Ideas tab');
 });
 
 test('a new batch: TOFU, named after the day it was made, the level’s three tactics with their types, as short videos; the artifact’s angles are there', async () => {

@@ -74,13 +74,8 @@ test('a concept with productions is a content unit: its pieces, their variants a
   assert.ok(!ads.unit(radar).pieces.some(x => [root, v1, v2].includes(x.id)), "a Radar save's unit keeps to its own pieces");
   assert.deepEqual(conceptProduction.conceptUnits().map(x => [x.id, x.pieces, x.variants, x.finished]), [[cid, 3, 2, 2]], 'only concepts with productions');
 
-  // Ideas (routes/ideas.js) lists the saves; the sprint concepts with pieces fold under "From the tests".
-  const list = (await get('/ideas')).text;
-  assert.match(list, /<summary>From the tests · 1<\/summary>/);
-  assert.match(list, new RegExp(`href="/units/c${cid}"`));
-  assert.match(list, /sprint 9 · 3 pieces/);
-  assert.match(list, new RegExp(`href="/ideas/${radar}"`));
-  assert.doesNotMatch(list, new RegExp(`href="/units/c${empty}"`));
+  // The concept's own page links to its unit (routes/sprints.js); the Ideas list that also listed them left in M9.
+  assert.match((await get(`/concepts/${cid}`)).text, new RegExp(`<a href="/units/c${cid}">Its content unit</a>`));
 
   const page = await get(`/units/c${cid}`);
   assert.equal(page.status, 200);

@@ -239,8 +239,8 @@
             ['Units posted', posted, all ? posted / all : 0],
             ['Posts measured', measured, posted ? measured / posted : 0]]); } },
       next: { title: 'The one thing to do', shell: 'flush', cls: 'hub-next', w: 5, h: 5,
-        render: () => T.checklist({ title: NEXT ? NEXT.label : 'The one thing is on Now', line: NEXT ? NEXT.why : 'Open Now to read it.', items: [[NEXT ? NEXT.button || 'Open' : 'Open Now', false]] }),
-        mount: (el) => { const li = el.querySelector('.b-check li'); if (!li) return; const to = NEXT ? NEXT.href : '/now';
+        render: () => T.checklist({ title: NEXT ? NEXT.label : 'The one thing is on Start', line: NEXT ? NEXT.why : 'Open Start to read it.', items: [[NEXT ? NEXT.button || 'Open' : 'Open Start', false]] }),
+        mount: (el) => { const li = el.querySelector('.b-check li'); if (!li) return; const to = NEXT ? NEXT.href : '/light';
           li.title = 'Open the step'; li.tabIndex = 0; li.onclick = () => { location.href = to; }; li.onkeydown = (e) => e.key === 'Enter' && (location.href = to); } },
       moved: { title: 'What moved', sub: () => `Since ${fmt(D.lastSeen)}`, w: 7, h: 5,
         render: () => rows(moved().map(([k, n, words, when]) => [k, n, words, SP[k].name, `<em>${esc(when)}</em>`]), 'hub-moved') },

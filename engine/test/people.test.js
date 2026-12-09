@@ -101,7 +101,7 @@ test('an invitation to their own brand: join, onboarding, then the brand gets it
   await b.post(`/join/${token}`, { name: 'Ioana' });
   const code = devCode((await b.get('/login?step=code')).text);
   const done = await b.post('/login/verify', { code });
-  assert.match(done.location, /^\/b\/new-[0-9a-f]{8}\/hub$/);
+  assert.match(done.location, /^\/b\/new-[0-9a-f]{8}\/light$/);
   const user = one('SELECT * FROM users WHERE email = ?', 'ioana@example.test');
   const m = one('SELECT m.role, b.slug, b.name, b.onboarded_at FROM memberships m JOIN brands b ON b.id = m.brand_id WHERE m.user_id = ?', user.id);
   assert.equal(m.role, 'owner');
@@ -170,7 +170,7 @@ test('behind Access, the invitation\'s own email joins without a code', async ()
   const page = (await b.get(`/join/${token}`)).text;
   assert.match(page, /no code is needed/);
   const done = await b.post(`/join/${token}`, { name: 'Vlad' });
-  assert.equal(done.location, '/b/feedme/hub');
+  assert.equal(done.location, '/b/feedme/light');
   const user = one('SELECT * FROM users WHERE email = ?', 'vlad@example.test');
   assert.equal(one('SELECT role FROM memberships WHERE user_id = ? AND brand_id = 1', user.id).role, 'editor');
   assert.equal(one('SELECT via FROM sessions WHERE user_id = ? ORDER BY created_at DESC', user.id).via, 'access');
