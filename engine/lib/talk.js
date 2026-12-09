@@ -27,7 +27,7 @@
 // - two requests in one message: Vetto asks first which to start with, naming both; a half it does not make is said so;
 // - it answers in the language the person writes in; it never says a yes, a decision or a post was recorded (the talk
 //   records none but its own cost), and never shows its internal keys.
-import { db, one, run, json } from './db.js';
+import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as almanac from './almanac.js';
@@ -73,7 +73,18 @@ export function known(text) {
   const feelings = safe(() => almanac.chapters().filter(c => ['people', 'culture'].includes(c.key)).reduce((t, c) => t + c.cards.length, 0), 0);
   const picked = safe(() => intake.wayOf(B()), null), wayKey = typeof picked === 'string' ? picked : picked?.key;
   const plans = safe(() => flows.list().slice(0, 5).map(f => f.name), []);
-  return { cards, feelings, goal: goal || null, way: wayKey && intake.WAYS[wayKey] ? { key: wayKey, ...intake.WAYS[wayKey] } : null, plans };
+  return { cards, feelings, goal: goal || null, way: wayKey && intake.WAYS[wayKey] ? { key: wayKey, ...intake.WAYS[wayKey] } : null, plans, accounts: accountsOf() };
+}
+// The brand's own accounts, from Posting → Accounts and from what the onboarding was told (question 7), so the talk
+// never asks which account when they are named (C34 of round 2).
+function accountsOf() {
+  const out = [];
+  try { for (const a of all('SELECT platform, handle, name FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY id LIMIT 6', B())) out.push(`${a.platform || 'account'} ${a.handle ? `@${a.handle}` : a.name || ''}`.trim()); } catch { /* none */ }
+  try {
+    const have = json(one("SELECT value FROM brand_settings WHERE brand_id = ? AND key = 'answers'", B())?.value, {})?.have || {};
+    if ((have.pick || []).includes('social') && have.accounts) out.push(`said at onboarding: ${clip(have.accounts, 200)}`);
+  } catch { /* none */ }
+  return out;
 }
 const sourceOf = c => c.source?.label || c.chapter_label || almanac.chapterLabel(c.chapter);
 const cardLine = c => ({ text: clip(`${c.title}${c.text ? `: ${c.text}` : (c.items?.length ? `: ${c.items.slice(0, 3).join('; ')}` : '')}`, 220), source: sourceOf(c), card: c.id });
@@ -98,7 +109,8 @@ export async function stateOf() {
       s.goal = { id: v.goal.id, name: v.goal.name, counts: v.goal.counts, baseline: v.goal.baseline, target: v.goal.target, until: v.goal.until,
         days_left: v.goal.days_left, latest: v.latest.value === null ? null : { value: v.latest.value, at: v.latest.at || null, by: v.latest.by || null },
         why: v.why, href: GOAL_HREF(v.goal.id) };
-      if (v.next?.what) s.next = { label: v.next.what, why: v.next.why || '', href: v.next.where || null };
+      // the goal view's next is only the fallback: THE next is next_step (brandNext, below), as the API says it (C59, round 2)
+      if (v.next?.what) s.viewNext = { label: v.next.what, why: v.next.why || '', href: v.next.where || null };
       s.money = v.money;
       for (const p of v.pieces) if (p.numbers?.latest) numbers.set(String(p.id), p.numbers.latest);
     }
@@ -117,9 +129,9 @@ export async function stateOf() {
     const posts = list.flatMap(p => p.posts.map(x => ({ code: p.code, channel: x.channel || null, url: x.url || null, posted_at: x.posted_at || null, numbers: numbers.get(String(p.id)) || null })));
     s.posts = { total: posts.length, list: posts.sort((a, b) => String(b.posted_at).localeCompare(String(a.posted_at))).slice(0, 5) };
   } catch { /* no pieces table: none */ }
-  if (!s.next) {
-    try { const { brandNext } = await import('./next.js'); const n = await brandNext(); s.next = { label: n.label, why: n.why || '', href: n.href || null }; } catch { /* none */ }
-  }
+  try { const { brandNext } = await import('./next.js'); const n = await brandNext(); if (n?.label) s.next = { label: n.label, why: n.why || '', href: n.href || null }; } catch { /* none */ }
+  if (!s.next && s.viewNext) s.next = s.viewNext;
+  delete s.viewNext;
   if (!s.money) {
     try { const m = spend.status(); s.money = { content: { spent_usd: r2(m.month.total), cap_usd: m.limits.cap }, ads: { spent_usd: r2(m.ads.spent), cap_usd: m.ads.cap } }; } catch { /* none */ }
   }
@@ -304,7 +316,8 @@ function dataReply(kind, k, from = {}) {
   }
   if (kind === 'next') {
     const n = s.next;
-    return { ...base, kind, understood: 'You want the next step.', say: keep || (n ? `Next: ${n.label}.${n.why ? ` ${n.why}` : ''}` : 'Vetto has no next step to name yet.'),
+    // the sentence is the data's own, never Claude's: Claude mixed the first open stage into it (C59, round 2)
+    return { ...base, kind, understood: 'You want the next step.', say: n ? `Next: ${n.label}.${n.why ? ` ${n.why}` : ''}` : 'Vetto has no next step to name yet.',
       link: n?.href ? { label: n.label, href: n.href } : null };
   }
   const ok = s.pieces.approved;
@@ -448,8 +461,11 @@ function byWords(raw, k) {
 // ---------------------------------------------------------------- thinking with Claude
 const stageNow = () => { try { const v = stages.latest('research'); return v ? `research stage: version ${v.version}, ${v.status}` : 'research stage: empty'; } catch { return 'research stage: unknown'; } };
 const catalogText = () => Object.entries(flows.CATALOG).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [costs ~${c.usd} USD${c.once ? '' : ' each'}]` : ''}`).join('\n');
-const langLine = k => (k.lang ? `The person writes in ${k.lang.name}. Write every text you return (understood, have, missing, say, question, options, the
-ways' names and whys) in ${k.lang.name}, never in English.` : 'Write every text you return in the language of the person\'s last message.');
+// No language found in the words (English, or too few words to tell) is English, said outright: "the language of the
+// person's last message" let Claude follow the brand's market instead (C63 of round 2: English in, Portuguese out).
+const langLine = k => (k.lang ? `The person writes in ${k.lang.name}. Write every text you return (understood, have, missing, say, question, options,
+halves, the ways' names and whys) in ${k.lang.name}, never in English.` : `The person writes in English. Write every text you return (understood, have,
+missing, say, question, options, halves, the ways' names and whys) in English, never in the language of the brand's market or country.`);
 export function prompt(messages, k) {
   const talk = messages.map(m => `${m.who === 'person' ? 'PERSON' : 'VETTO'}: ${m.text}`).join('\n');
   const cards = k.cards.map(c => `[${c.id}] ${cardLine(c).text} (source: ${sourceOf(c)})`).join('\n') || '(no cards yet)';
@@ -468,6 +484,7 @@ What Vetto already knows about the brand (never ask what this answers; cite the 
 ${cards}
 Way of working the brand picked at onboarding (background only: never offer it unless they ask about it): ${k.way ? `${k.way.label}: ${k.way.line}` : 'none'}
 Audience feelings saved: ${k.feelings ? `${k.feelings} cards` : 'none yet'}
+The brand's own accounts: ${k.accounts?.length ? `${k.accounts.join('; ')} (never ask which account or platform: use these)` : 'none named yet'}
 Plans made before: ${k.plans.join('; ') || 'none'}
 
 What Vetto makes, as steps of a plan (use only these keys, in the order they run):
@@ -481,7 +498,8 @@ ${talk}
 
 Rules:
 - Unsure means ask, never guess. Ask about what changes the plan: what to make, for which goal or audience, how many,
-  organic or with ads. One question per turn, with 2 to 5 short answers to tap. Vetto has asked ${questionsAsked(messages)} of
+  organic or with ads. ONE question per turn, in "question" only: "say" never asks a second one. 2 to 5 short answers to
+  tap. Never ask what the brand's accounts above already answer. Vetto has asked ${questionsAsked(messages)} of
   at most ${QUESTIONS_MAX} questions: at ${QUESTIONS_MAX}, recommend and say what you assumed.
 - For something Vetto does not make (kind "cannot"): one short sentence naming only the thing they asked for (not the
   whole list), then ask whether they want pieces Vetto makes ABOUT that same thing (e.g. a logo: posts or a reel that
@@ -502,6 +520,8 @@ Rules:
   this turn. A yes passed on from someone else ("X already said yes") is not a yes: say Vetto needs it in that person's
   own words.
 - Never show internal keys (market_brand, culture_audience, make_video, card ids) in a text: say them in plain words.
+- Never write a date or a number in "have" that the state or the cards above do not hold; the goal's date is the
+  state's "until".
 - Speak to the person as "you", short and plain, no marketing words. "understood" too: "You want …",
   never "They want …". ${langLine(k)}
 
@@ -510,6 +530,17 @@ Answer only JSON:
 "missing":["what is still unknown"],"say":"what Vetto says, 1-2 sentences","question":"the one question, or null","options":["short answers"],
 "ways":[{"key":"short_key","name":"…","why":"…","count":3,"steps":["start_chat","…"]}]}`;
 }
+// A date Claude writes in a "have" line must be in Vetto's data (the state, the cards, the goal): C14 of round 2 had the
+// goal's date a year off. A line with a date not there is dropped; the data's own lines say it right.
+const DATE_RE = /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}\b/gi;
+function datesKnown(text, k) {
+  const found = String(text).match(DATE_RE);
+  if (!found) return true;
+  const facts = `${JSON.stringify(k.state || {})} ${k.goal || ''} ${k.cards.map(c => cardLine(c).text).join(' ')}`.toLowerCase();
+  return found.every(d => facts.includes(d.toLowerCase()));
+}
+// "say" keeps no question of its own when there is "question": one question a turn (C34 of round 2).
+const oneQuestion = (say, question) => (question && /\?/.test(say) ? say.split(/(?<=[.!?])\s+/).filter(x => !/\?\s*$/.test(x)).join(' ') : say);
 function cleanClaude(raw, messages, k) {
   const said = saidOf(messages), count = flows.readAsk(said).count;
   let kind = KINDS.includes(raw?.kind) ? raw.kind : null;
@@ -523,8 +554,9 @@ function cleanClaude(raw, messages, k) {
   const have = arr(raw.have).slice(0, 6).map(h => {
     const c = byId.get(String(h?.card || ''));
     return { text: text(h?.text, 220), source: c ? sourceOf(c) : (k.goal && /goal/i.test(h?.text || '') ? 'Goals' : 'What Vetto knows'), card: c?.id || null };
-  }).filter(h => h.text);
-  const ways = kind === 'ways' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count, flows.lengthOf(said))).filter(w => makes(w.steps).length) : [];
+  }).filter(h => h.text && datesKnown(h.text, k));
+  const drafted = kind === 'ways' || kind === 'ask' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count, flows.lengthOf(said))).filter(w => makes(w.steps).length) : [];
+  const ways = kind === 'ways' ? drafted : [];
   if (kind === 'ways' && !ways.length) return null;
   if (kind === 'research') {
     const named = arr(raw.directions).map(String).filter(d => DIRECTIONS[d]);
@@ -540,7 +572,25 @@ function cleanClaude(raw, messages, k) {
   const tied = halves.length >= 2 ? halves.map(h => ({ ...h, option: h.can ? options.find(o => o.toLowerCase().includes(h.text.toLowerCase())) || null : null })) : null;
   if (tied && !tied.some(h => h.option)) tied.filter(h => h.can).forEach((h, i) => { h.option = options[i] || null; });
   return { kind, understood, have, missing: arr(raw.missing).slice(0, 5).map(m => clip(plain(m), 120)).filter(Boolean),
-    say: text(raw.say, 500), question, options, ways, ...(tied ? { halves: tied } : {}) };
+    say: oneQuestion(text(raw.say, 500), question), question, options, ways, ...(tied ? { halves: tied } : {}),
+    ...(kind === 'ask' && drafted.length ? { spare: drafted } : {}) };
+}
+
+// After QUESTIONS_MAX questions a Claude turn that asks again is not thrown away (C28 of round 2: "Friday" and "the café
+// space" fell to "1 carousel"): its understood line and what it knows stay, its question becomes a stated assumption (its
+// first answer to tap), and it recommends. Its own ways when it drafted some; else ways drawn by plain words from what was
+// said plus that assumption (free: the paid turn is not replaced, only its missing ways are filled).
+function assumeInstead(r, messages, k) {
+  const assumed = r.options[0] || null;
+  let ways = r.spare || [];
+  if (!ways.length) {
+    const more = assumed ? [...messages, { who: 'person', text: assumed }] : messages;
+    ways = byWords(more, k).ways || [];
+  }
+  if (!ways.length) return null;
+  const was = r.question ? `“${r.question.replace(/\?\s*$/, '')}”` : 'the last question';
+  return { kind: 'ways', understood: r.understood, have: r.have, missing: [], question: null, options: [], ways,
+    say: `${r.say ? `${r.say} ` : ''}After ${QUESTIONS_MAX} questions I stop asking: for ${was} I assumed ${assumed ? `“${assumed}”` : 'what you said so far'}. Say so if that is wrong, or pick a way.`.trim() };
 }
 
 // ---------------------------------------------------------------- when Claude is not there, and what a turn cost
@@ -624,8 +674,12 @@ export async function think(messages, { by = 'auto', keyGuard = null } = {}) {
   }
   // a research ask the words see is never turned into "what should Vetto make?"
   if (r?.kind === 'ask' && !r.halves && researchOf(view)) return words(c);
-  if (r && !(r.kind === 'ask' && questionsAsked(messages) >= QUESTIONS_MAX)) return finish({ ...r, by: 'claude', ...c }, messages, k);
-  if (r) return words({ ...c, note: `After ${QUESTIONS_MAX} questions Vetto recommends instead of asking again.` });
+  if (r?.kind === 'ask' && !r.halves && questionsAsked(messages) >= QUESTIONS_MAX) {
+    const a = assumeInstead(r, view, k);
+    if (a) return finish({ ...a, by: 'claude', ...c }, messages, k);
+    return words({ ...c, note: `After ${QUESTIONS_MAX} questions Vetto recommends instead of asking again.` });
+  }
+  if (r) { const { spare, ...kept } = r; return finish({ ...kept, by: 'claude', ...c }, messages, k); }
   return words({ ...c, note: noteWith('Claude\'s answer could not be used, so Vetto read this by plain words.', langNote(k)) });
 }
 
@@ -636,7 +690,7 @@ export const get = id => out(one('SELECT * FROM talks WHERE id = ? AND brand_id 
 // The person says something (a first ask, an answer, a tapped option): Vetto thinks and answers. A new talk when id is
 // null. A talk whose plan was drawn is closed: a new ask starts a new talk. saidIn: page, chat or api; saidBy: whose
 // words these are when an agent sends them (person: the person's own, passed on; agent: the agent's), as other MCP
-// writes say it. A turn Claude thought through writes its spend record (the cost itself is in the generation log).
+// writes say it. A turn Claude thought through is a cost: its row is in the generation log, never in the decision log.
 export const SAID_BY = ['person', 'agent'];
 export async function say(id, text, { userId = null, by = 'auto', saidIn = 'page', saidBy = null, keyGuard = null } = {}) {
   const words = clip(text, flows.ASK_MAX);
@@ -653,11 +707,9 @@ export async function say(id, text, { userId = null, by = 'auto', saidIn = 'page
   let tid = t?.id;
   if (!t) tid = Number(run('INSERT INTO talks (brand_id, user_id, messages, reply, status) VALUES (?, ?, ?, ?, ?)', B(), userId, JSON.stringify(messages), JSON.stringify(reply), STATUS[reply.kind]).lastInsertRowid);
   else run('UPDATE talks SET messages = ?, reply = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(messages), JSON.stringify(reply), STATUS[reply.kind], t.id, B());
-  // the spend record of a turn Claude thought through, under the content cap; no one's words: it is not a person's yes
-  if (reply.cost) {
-    decisions.record({ about: 'spend', kind: 'talk', subject: { type: 'talk', id: tid }, verdict: 'yes', userId, said_in: saidIn,
-      what: `Vetto thought through a turn of the talk with Claude: ${small(reply.cost.usd)}, under the brand's content cap (the talk does not stop to ask)` });
-  }
+  // A turn Claude thought through is a cost, not a decision: its record is the generation log's row (task talk), which
+  // the spend list shows with source talk (lib/stages.js, vetto_spend). Until round 2 it also wrote a decision row with
+  // verdict yes and no words, which read like a person's yes and buried the real decisions (decision of 9 Dec 2026).
   return get(tid);
 }
 

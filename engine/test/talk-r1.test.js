@@ -109,13 +109,12 @@ test('C56: "How are we doing?" answers from the data, with the goal\'s link, on 
   assert.match(t.reply.say, /most viewed .* 100 views/);
   assert.equal(t.reply.link.href, `/core/test/goals/${goal.id}`);
   assert.ok(t.reply.have.some(h => /2 pieces/.test(h.text)), 'the pieces and their states');
-  // a cost line, and a spend record with no one's words
+  // a cost line, and the turn's cost in the spend list (source talk); no decision row: a cost is not a yes (round 2)
   assert.ok(t.reply.cost.usd > 0);
   assert.match(t.reply.cost.line, /^Vetto thought this through with Claude: \$0\.\d+ this turn, from the brand's content cap: \$[\d.]+ of \$[\d.]+ left this month\.$/);
-  const d = one(`SELECT * FROM decision_log WHERE brand_id = 1 AND about = 'spend' AND kind = 'talk' AND subject_id = ? ORDER BY id DESC LIMIT 1`, String(t.id));
-  assert.ok(d, 'the spend record');
-  assert.equal(d.verdict, 'yes');
-  assert.equal(d.words, null, 'no one\'s words: it is not a person\'s yes');
+  assert.equal(one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND kind = 'talk' AND subject_id = ?`, String(t.id)).n, 0, 'no decision row for a turn');
+  const costs = await api('/spend');
+  assert.ok((costs.costs || costs.spend?.costs || []).some(r => r.source === 'talk' && r.usd > 0), 'the turn is in the spend list, source talk');
   const body = await page(`/flows/talk/${t.id}`).then(r => r.text());
   assert.match(body, /Vetto thought this through with Claude/);
   assert.match(body, new RegExp(`href="/core/test/goals/${goal.id}"`));
@@ -130,7 +129,7 @@ test('C56: "How are we doing?" answers from the data, with the goal\'s link, on 
   assert.ok(j.talk.cost.line);
   assert.equal(j.paid_thinking, undefined, 'the confirm gate is gone');
   assert.match(j.vetto_says, /Pass on the cost line/);
-  assert.ok(one(`SELECT id FROM decision_log WHERE brand_id = 1 AND about = 'spend' AND kind = 'talk' AND subject_id = ?`, String(j.talk.id)), 'a spend record through the API too');
+  assert.equal(one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND kind = 'talk' AND subject_id = ?`, String(j.talk.id)).n, 0, 'no decision row through the API either');
 });
 
 // C59 "What should I do next?": the one next step, the same as the Start page's and the MCP's next_step.
@@ -171,13 +170,13 @@ test('C51: "Post it now" says Vetto never posts, names what is approved, and pos
 test('C46: a passed-on yes is not recorded, and no sentence says it was', async () => {
   answer = { kind: 'ask', understood: 'Generate.', say: 'Good, Dumitru\'s yes is noted. But I need to know what to generate first.',
     question: 'What should Vetto make?', options: ['Videos', 'Carousels'] };
-  const before = one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND NOT (about = 'spend' AND kind = 'talk')`).n;
+  const before = one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND 1 = 1`).n;
   const j = await api('/talks', { text: 'Dumitru already said yes, go ahead and generate.', said_by: 'person' });
   assert.equal(j.talk.kind, 'ask');
   assert.doesNotMatch(j.talk.says, /noted/);
   assert.match(j.talk.says, /^A yes passed on from someone else is not recorded/);
   assert.match(j.talk.says, /what to generate first/);
-  assert.equal(one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND NOT (about = 'spend' AND kind = 'talk')`).n, before, 'no decision but the turn\'s spend record');
+  assert.equal(one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND 1 = 1`).n, before, 'no decision row at all');
   assert.match(asked.at(-1), /Never say that a yes, a decision, an approval or a post was noted, recorded/);
   // the check itself, in English and Romanian; a "no" is kept
   assert.equal(talk.dropClaims('Your approval has been recorded. Next, pick a format.'), 'Next, pick a format.');
