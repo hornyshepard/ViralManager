@@ -167,12 +167,13 @@ test('C34 on the page: "What I understood, right?" before any money; Change take
 
 test('no paid step is reachable without "What I understood": the canvas puts it back, and a forged done asks again', () => {
   const g = flows.clean([{ id: 'a', kind: 'start_chat' }, { id: 'b', kind: 'make_static' }], [{ id: 'e1', from: 'a', to: 'b' }]);
-  assert.deepEqual(g.nodes.map(n => n.kind), ['start_chat', 'make_static', 'pick_understood']);
-  assert.deepEqual(g.edges.map(e => `${e.from}>${e.to}`), ['a>ub', 'ub>b'], 'the step sits between the start and the paid step');
-  assert.deepEqual(flows.clean(g.nodes, g.edges).nodes.length, 3, 'idempotent');
+  // a static also gets its brief stop (9 Dec 2026), before "What I understood", which stays right before the paid step
+  assert.deepEqual(g.nodes.map(n => n.kind), ['start_chat', 'make_static', 'pick_brief', 'pick_understood']);
+  assert.deepEqual(g.edges.map(e => `${e.from}>${e.to}`), ['a>bb', 'bb>ub', 'ub>b'], 'the step sits between the start and the paid step');
+  assert.deepEqual(flows.clean(g.nodes, g.edges).nodes.length, 4, 'idempotent');
 
   const f = flows.create({ name: 'Canvas', origin: 'scratch' });
-  flows.save(f.id, { nodes: [{ id: 'a', kind: 'start_chat' }, { id: 'u', kind: 'pick_understood', state: 'done', out: { picked: 'Yes' } }, { id: 'b', kind: 'make_static' }],
+  flows.save(f.id, { nodes: [{ id: 'a', kind: 'start_chat' }, { id: 'u', kind: 'pick_understood', state: 'done', out: { picked: 'Yes' } }, { id: 'b', kind: 'make_video' }],
     edges: [{ id: 'e1', from: 'a', to: 'u' }, { id: 'e2', from: 'u', to: 'b' }] });
   flows.advance(f.id);
   const after = flows.get(f.id);
