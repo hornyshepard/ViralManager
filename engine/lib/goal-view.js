@@ -156,14 +156,14 @@ function latestOf(g, p) {
     // what the number moved: from the total typed on the day before it, else from where the goal started
     const before = r?.day ? one('SELECT day, value FROM goal_days WHERE brand_id = ? AND day < ? AND day >= ? ORDER BY day DESC LIMIT 1', B(), r.day, g.from) : null;
     const previous = before ? { value: before.value, at: before.day } : g.baseline === null || g.baseline === undefined ? null : { value: g.baseline, at: null };
-    return { ...base, at: r?.day || null, by: nameOf(r?.entered_by), note: r?.note || null, previous, from: 'the total so far, typed on Signal' };
+    return { ...base, at: r?.day || null, by: nameOf(r?.entered_by), note: r?.note || null, previous, from: 'the total so far, typed on the goal\'s page' };
   }
   const col = METRICS[g.metric]?.col;
   if (col) {
     const r = one('SELECT COUNT(*) AS n, MAX(day) AS last FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, to);
     const lastRow = r.last ? one('SELECT entered_by, goal_note FROM daily_downloads WHERE brand_id = ? AND day = ?', B(), r.last) : null;
     const by = nameOf(lastRow?.entered_by);
-    return { ...base, at: r.last, by, note: lastRow?.goal_note || null, days: r.n, from: `the sum of ${plural(r.n, 'day')} typed on Downloads` };
+    return { ...base, at: r.last, by, note: lastRow?.goal_note || null, days: r.n, from: `the sum of ${plural(r.n, 'day')} typed on ${g.metric === 'downloads' ? 'Downloads' : 'the goal\'s page'}` };
   }
   if (g.metric === 'followers') {
     const r = one('SELECT MAX(day) AS last FROM account_days WHERE brand_id = ? AND followers IS NOT NULL AND day BETWEEN ? AND ?', B(), g.from, to);
@@ -180,7 +180,7 @@ function latestOf(g, p) {
 // number: it says what was posted before it, and which post had the most views.
 export function why(g, latest, goalPieces) {
   if (latest.value === null) {
-    if (g.metric === 'custom' && !g.main) return `No number yet: only the main goal's own number is typed on Signal, so ${g.label} is not read for this goal.`;
+    if (g.metric === 'custom' && !g.main) return `No number yet: only the main goal's own number is typed on the goal's page, so ${g.label} is not read for this goal.`;
     return `No number has come in yet for ${g.label}: it is ${latest.from}.`;
   }
   const who = latest.by ? ` by ${latest.by}` : '';
@@ -189,7 +189,7 @@ export function why(g, latest, goalPieces) {
   // what the latest number moved, plainly: "up 2 from 20 (the start)"
   const pv = latest.previous, diff = pv ? Math.round((latest.value - pv.value) * 100) / 100 : null;
   const moved = !pv ? '' : `, ${diff === 0 ? 'unchanged from' : `${diff > 0 ? 'up' : 'down'} ${nf(Math.abs(diff))} from`} ${nf(pv.value)} (${pv.at ? short(dayOf(pv.at)) : 'the start'})`;
-  const head = (g.metric === 'custom' ? `${nf(latest.value)} ${g.label} is the total typed${who} on Signal${when}${moved}`
+  const head = (g.metric === 'custom' ? `${nf(latest.value)} ${g.label} is the total typed${who} on the goal's page${when}${moved}`
     : `${nf(latest.value)} ${g.label} is ${latest.from}${latest.at ? `, up to ${short(dayOf(latest.at))}` : ''}${who ? `, typed${who}` : ''}`) + noted;
   const base = g.baseline === null || (latest.previous && !latest.previous.at) ? '' : ` (it started at ${nf(g.baseline)})`;
   const cutoff = latest.at ? dayOf(latest.at) : latest.as_of;

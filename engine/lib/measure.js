@@ -9,7 +9,9 @@ import { one, all, today } from './db.js';
 import { B } from './brand-context.js';
 import './posted.js';
 import './account-numbers.js';
-import './downloads.js';
+import { goalDays } from './downloads.js';
+import { brandCtx } from './brand-kit-store.js';
+import { goalPageOf } from './goal-page.js';
 import './links.js';
 
 const daysAgo = (n, now) => { const d = new Date(now); d.setDate(d.getDate() - n); return today(d); };
@@ -22,12 +24,22 @@ export function week({ now = new Date() } = {}) {
   const from = daysAgo(7, now), until = daysAgo(1, now);
   const rows = [];
 
-  // the day's downloads, typed from App Store Connect or FeedMe's data (lib/downloads.js)
-  const dlDays = safe(() => one('SELECT COUNT(*) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), from, until).n, 0);
-  rows.push({ key: 'downloads', label: 'Downloads typed', got: dlDays, of: 7, value: `${dlDays} of 7 days`,
-    state: dlDays === 7 ? 'green' : dlDays >= 4 ? 'orange' : 'red',
-    line: dlDays === 7 ? 'Every day of the week has its downloads.' : 'One number a day, from App Store Connect. Without it the goal cannot be read.',
-    href: '/downloads', action: 'Type a day' });
+  // the goal's number of each day, typed on the goal's page (lib/goal-page.js): the day's downloads from App Store Connect,
+  // or another brand's own goal under its own name ("Orders a week typed"). No row for a brand with no such page (F4).
+  const gp = safe(() => goalPageOf(brandCtx()), { on: false });
+  if (gp.on && gp.mode === 'days') {
+    const dlDays = safe(() => one('SELECT COUNT(*) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), from, until).n, 0);
+    rows.push({ key: 'downloads', label: 'Downloads typed', got: dlDays, of: 7, value: `${dlDays} of 7 days`,
+      state: dlDays === 7 ? 'green' : dlDays >= 4 ? 'orange' : 'red',
+      line: dlDays === 7 ? 'Every day of the week has its downloads.' : 'One number a day, from App Store Connect. Without it the goal cannot be read.',
+      href: '/downloads', action: 'Type a day' });
+  } else if (gp.on) {
+    const days = safe(() => goalDays(62).filter(r => r.day >= from && r.day <= until).length, 0);
+    rows.push({ key: 'goal', label: `${gp.title} typed`, got: days, of: 7, value: `${days} of 7 days`,
+      state: days === 7 ? 'green' : days >= 4 ? 'orange' : 'red',
+      line: days === 7 ? `Every day of the week has its number.` : `One number a day, on ${gp.title}. Without it the goal cannot be read.`,
+      href: '/downloads', action: 'Type a day' });
+  }
 
   // the posts of the week: each with its link, then with its numbers once it is a day old
   const posts = safe(() => all('SELECT id, production_id, url, posted_at FROM manual_posts WHERE brand_id = ? AND date(posted_at) BETWEEN ? AND ?', B(), from, until), []);

@@ -57,7 +57,6 @@
  {"file":"engine/lib/layout.js","term":"Dumitru","max":1,"reason":"comment credits Dumitru by name (who asked or approved); text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/market.js","term":"€","max":2,"reason":"comment uses brand 1 (€) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/market.js","term":"EUR","max":1,"reason":"comment uses brand 1 (EUR) as the worked example; text only, no runtime effect","slice":"PR5"},
- {"file":"engine/lib/measure.js","term":"FeedMe","max":1,"reason":"comment uses brand 1 (FeedMe) as the worked example; text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/next.js","term":"Alina","max":3,"reason":"comment credits Alina by name (who asked or approved); text only, no runtime effect","slice":"PR5"},
  {"file":"engine/lib/next.js","term":"Dumitru","max":11,"reason":"UI text names Dumitru as approver, editor or contact; becomes the brand's role holders when roles ship","slice":"PR4"},
  {"file":"engine/lib/onboarding.js","term":"FeedMe","max":3,"reason":"comment uses brand 1 (FeedMe) as the worked example; text only, no runtime effect","slice":"PR5"},

@@ -85,8 +85,9 @@ test('3. a typed goal number can carry a note, said in the goal view\'s why, the
   const mcp = fs.readFileSync(new URL('../../tools/vetto-mcp/server.mjs', import.meta.url), 'utf8');
   assert.match(mcp, /note: \{ type: 'string', description: 'A short note kept with the number/);
   assert.match(mcp, /\.\.\.\(note \? \{ note \} : \{\}\)/);
-  const signal = fs.readFileSync(new URL('../public/r16/spaces/signal.js', import.meta.url), 'utf8');
-  assert.match(signal, /data-sig-note/, 'the Signal form has the note field');
+  // the app's place to type it is the goal's page (M11, 9 Dec 2026): its form has the note field
+  const posting = fs.readFileSync(new URL('../routes/posting.js', import.meta.url), 'utf8');
+  assert.match(posting, /<label class="span2">Note <input name="note" maxlength="\$\{downloads\.NOTE_MAX\}"/, 'the goal\'s page has the note field');
 });
 
 test('4. a confirmed goal counts the Goals stage as decided on the test file', async () => {

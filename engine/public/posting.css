@@ -243,3 +243,6 @@ html.fx .bulk-bar:not(.on) { display: none; }
   .q-menu-item:hover { background: var(--hover); }
 }
 html:not(.fx) .q-tools { display: none !important; }
+
+/* the goal's number on Numbers: where it stands and a link to its own page (M11, 9 Dec 2026) */
+.n-card.n-goal { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

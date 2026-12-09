@@ -65,6 +65,9 @@ function allowed(out) {
   if (out.file === 'studio') delete out['block batches render'];
   // 9 Dec 2026: the Hub's "one thing" is the brand's one next step (brandNext), no list of its own (its own test below)
   if (out.file === 'hub') { delete out['block next render']; delete out.status; }
+  // 9 Dec 2026 (phase 6 PR-11, M11): Signal's tonight and Downloads blocks show the goal's number and link to the goal's
+  // page, the one place to type it, instead of a field of their own (test/goal-page.test.js, test/goal-metrics.test.js)
+  if (out.file === 'signal') { delete out['block tonight render']; delete out['block byday render']; }
   if (out.sections) out.sections = out.sections.replace('P, C and A on each account', 'TOF, MOF and BOF on each account');
   return out;
 }

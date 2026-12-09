@@ -113,8 +113,10 @@ test('the goal and the sources come from the kit; no target or no downloads capa
 test('the page: the summary, the form, a day saved, changed and removed', async () => {
   const day = '2026-10-05'; // in the month, and already past
   let page = await get('/downloads');
-  assert.match(page, /<h1[^>]*>Numbers<\/h1>/, 'a part of Posting, under Numbers');
-  assert.match(page, /<a href="\/to-post\/tonight" aria-current="page">Numbers<\/a>/);
+  // FeedMe's page keeps its name, Downloads, and is a Signal tab of its own: the one place to type the day (M11, 9 Dec 2026)
+  assert.match(page, /<h1[^>]*>Downloads<\/h1>/, 'its own page, named Downloads');
+  assert.match(page, /<a href="\/downloads" aria-current="page">Downloads<\/a>/);
+  assert.match(page, /This is the one place to type them/);
   assert.match(page, /Downloads, one number a day\. Goal: 1,500 by 31 Oct\./);
   assert.match(page, /of 1,500, counted from 1 Oct/);
   assert.match(page, /name="downloads"[^>]*required/);
@@ -138,4 +140,10 @@ test('the page: the summary, the form, a day saved, changed and removed', async 
   assert.match(msg(await post(`/downloads/${day}/delete`, {})), /^Removed/);
   assert.equal(one('SELECT COUNT(*) n FROM daily_downloads').n, 0);
   assert.match(msg(await post('/downloads/nope/delete', {})), /had no numbers/);
+
+  // no day: the brand's today, the same rule as POST /api/v1/goal/number (lib/downloads.js todayOf)
+  r = await post('/downloads', { downloads: '3' });
+  assert.match(msg(r), /^Saved: /);
+  assert.equal(one('SELECT day FROM daily_downloads').day, downloads.todayOf());
+  downloads.remove(downloads.todayOf());
 });

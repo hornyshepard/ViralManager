@@ -58,7 +58,9 @@ test('the page: each post typed by hand with its last numbers in grey, then each
   assert.match(page, new RegExp(`<h2>Tonight · ${new Date(`${today()}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</h2>`));
   assert.match(page, /<span>Followers <small>total<\/small><\/span>/, 'what each number counts');
   assert.match(page, /<span>Link clicks <small>today<\/small><\/span>/);
-  assert.match(page, /name="app_downloads"/, 'the app\'s downloads of the day, on the same form');
+  // the downloads have one place to type them, Downloads (M11, 9 Dec 2026): Numbers says where they stand and links there
+  assert.doesNotMatch(page, /name="app_downloads"|name="app_vouchers"/);
+  assert.match(page, /id="goal-number"[\s\S]*?<b>Downloads<\/b>[\s\S]*?<a class="button" href="\/downloads#type">Type the number<\/a>/);
   assert.match(page, /<h2 id="dl-h">Downloads this month<\/h2>/);
   assert.equal([...page.matchAll(/<button class="primary">/g)].length, 1, 'one Spectrum button on Numbers: Save');
   assert.match(page, new RegExp(`name="acct-${meme}-followers"`));
@@ -125,19 +127,14 @@ test('the grey hint is each number\'s last known value, even when the last time 
   assert.match(page, new RegExp(`name="post-${memePost}-tiktok-likes"[^>]*placeholder="90"`));
 });
 
-test('the app downloads of the day, typed with the rest; the other numbers of the day stay', async () => {
+test('the downloads are typed on Downloads, not on Numbers; Numbers shows the day and links there', async () => {
   downloads.save({ day: today(), downloads: '10', store_visits: '300', signups: '4', source: 'asc', note: 'from the queue' }, 2);
-  let r = await post('/to-post/tonight', { day: today(), app_downloads: '52' });
-  assert.equal(msg(r), 'Saved: the downloads.');
-  const d = downloads.get(today());
-  assert.deepEqual([d.downloads, d.store_visits, d.signups, d.vouchers, d.source, d.note], [52, 300, 4, null, 'asc', 'from the queue']);
-  r = await post('/to-post/tonight', { day: today(), app_downloads: '', [`acct-${meme}-vouchers`]: '3' });
+  // an old form that still sends app_downloads saves the rest and leaves the day as it is
+  const r = await post('/to-post/tonight', { day: today(), app_downloads: '52', [`acct-${meme}-vouchers`]: '3' });
   assert.equal(msg(r), 'Saved: 1 account.');
-  assert.equal(downloads.get(today()).downloads, 52, 'empty leaves the day as it is');
-  r = await post('/to-post/tonight', { day: today(), app_downloads: 'many' });
-  assert.equal(r.status, 400);
-  assert.match(await r.text(), /Downloads: type a whole number/);
-  assert.match(await get('/to-post/tonight'), /name="app_downloads" inputmode="numeric" maxlength="12" value="52"/);
+  const d = downloads.get(today());
+  assert.deepEqual([d.downloads, d.store_visits, d.signups, d.vouchers, d.source, d.note], [10, 300, 4, null, 'asc', 'from the queue']);
+  assert.match(await get('/to-post/tonight'), /<b>Downloads<\/b><span class="n-meta">10 downloads today, typed /);
   downloads.remove(today());
 });
 
