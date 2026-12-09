@@ -19,6 +19,7 @@
 import { db, one, all, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as spend from './spend.js';
+import * as router from './router.js';
 import * as ledger from './ledger.js';
 import * as taste from './taste.js';
 import * as decisions from './decisions.js';
@@ -47,6 +48,10 @@ addColumn('brand_stages', 'decided_request', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS outside_costs (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), what TEXT NOT NULL, provider TEXT NOT NULL DEFAULT '',
   usd REAL NOT NULL, stage TEXT, made_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+
+// The model it ran on and the router's task kind (lib/router.js), when the caller says them (model router, PR 3).
+addColumn('outside_costs', 'model', 'TEXT');
+addColumn('outside_costs', 'task', 'TEXT');
 
 // What the chat paid for (a scan of its own, a picture, a clip): counted under the brand's cap with the media.
 spend.countAlso((key, brandId) => {
@@ -263,6 +268,7 @@ export const STAGES = {
       'origin says whether the idea came from Vetto or from the team.',
       'Approved, each batch becomes a batch on the Board of its account (the channel\'s account, or the one named), linked by its code.',
       'Before any paid generation: the estimate, then a yes (vetto_spend), then vetto_cost after it ran.',
+      'Every static, carousel or banner has an approved brief before it is made (vetto_piece_brief: one question at a time, at least 3 references the person picked, then their yes in their words). Web pages: Vetto does not make them yet.',
     ],
     shape: '{ batches: [ { name, funnel, origin: "vetto"|"team", channel, account: "<@handle on Posting → Accounts>", angle, from, to, mode: "organic"|"paid"|"both", budget_usd, promo_days, code, units: [ { what, format, hook } ] } ] }',
     check(b) {
@@ -481,15 +487,30 @@ export function canSpend(usd, kind = 'generation') {
     spend.guard('media', n, B()); return { allowed: true, kind, after_usd: r2(spend.brandMonth(B()).total + n), cap_usd: spend.limits(B()).cap };
   } catch (e) { if (e.name === 'SpendCapError') return { allowed: false, kind, why: e.message }; throw e; }
 }
+// The price of a paid call from the model router (lib/router.js), so the chat quotes what the platform would: a task
+// kind and what sets its price (count, seconds, characters, input), and the model when the person picked one the task
+// offers. { usd, model, label, confirmed, why, offer } or a 400 for a task or model the router does not have.
+export function estimate({ task, model = null, count, seconds, characters, input } = {}) {
+  const bad = m => Object.assign(new Error(m), { status: 400 });
+  if (!router.placed(task)) throw bad(`task: one of ${router.KINDS.join(', ')}.`);
+  const opts = { count: count ?? 1, seconds: seconds ?? 0, characters: characters ?? 0, ...(input ? { input } : {}) };
+  const offer = router.offer(task, opts);
+  const m = model ? offer.find(x => x.model === model || x.short === model) : offer[0];
+  if (!m) throw bad(`model: one of ${offer.map(x => x.model).join(', ')} for ${task}.`);
+  if (m.usd === null) throw bad(`No price for ${task} without its token counts: give usd instead.`);
+  return { usd: m.usd, model: m.model, label: m.label, confirmed: m.confirmed, why: m.why, offer: offer.map(({ model: id, label, usd, confirmed, why, best }) => ({ model: id, label, usd, confirmed, why, best })) };
+}
 // After a paid call made from the chat: what it was, who was paid, how much.
-export function addCost({ what, provider = '', usd, stage = null } = {}, userId = null) {
+export function addCost({ what, provider = '', usd, stage = null, model = null, task = null } = {}, userId = null) {
   const n = Number(usd);
   if (!str(what)) throw new Error('what: say what was paid for.');
   if (!num(n)) throw new Error('usd must be a number of 0 or more.');
   const st = stage ? stageOf(stage) : null;
-  const id = Number(run('INSERT INTO outside_costs (brand_id, what, provider, usd, stage, made_by) VALUES (?, ?, ?, ?, ?, ?)',
-    B(), String(what).slice(0, 200), String(provider || '').slice(0, 60), Math.round(n * 10000) / 10000, st, userId).lastInsertRowid);
-  ledger.record({ userId }, { kind: 'cost', action: 'outside', subject: { type: 'outside_cost', id }, payload: { what: String(what).slice(0, 200), provider, usd: n, stage: st } });
+  if (task && !router.placed(task)) throw new Error(`task: one of ${router.KINDS.join(', ')}.`);
+  const m = model ? String(model).slice(0, 80) : null, t = task ? router.kindOf(task) : null;
+  const id = Number(run('INSERT INTO outside_costs (brand_id, what, provider, usd, stage, made_by, model, task) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    B(), String(what).slice(0, 200), String(provider || '').slice(0, 60), Math.round(n * 10000) / 10000, st, userId, m, t).lastInsertRowid);
+  ledger.record({ userId }, { kind: 'cost', action: 'outside', subject: { type: 'outside_cost', id }, payload: { what: String(what).slice(0, 200), provider, usd: n, stage: st, ...(m ? { model: m } : {}), ...(t ? { task: t } : {}) } });
   return { id, month_usd: Math.round(spend.brandMonth(B()).total * 100) / 100 };
 }
 // The brand's costs, newest first: what the chat paid for (outside_costs, source "chat") and the talk's own thinking, each
@@ -499,9 +520,9 @@ export const TALK_COST_WHAT = 'Vetto thinking in the chat (one talk turn)';
 export function costs(limit = 50) {
   const n = Math.min(200, Number(limit) || 50);
   return all(`SELECT * FROM (
-      SELECT id, ? AS what, COALESCE(model, '') AS provider, cost_usd AS usd, NULL AS stage, created_at, 'talk' AS source FROM generations
+      SELECT id, ? AS what, COALESCE(model, '') AS provider, cost_usd AS usd, NULL AS stage, created_at, 'talk' AS source, model, 'text.talk' AS task FROM generations
         WHERE brand_id = ? AND task = 'talk' AND cost_usd IS NOT NULL
       UNION ALL
-      SELECT id, what, provider, usd, stage, created_at, 'chat' AS source FROM outside_costs WHERE brand_id = ?)
+      SELECT id, what, provider, usd, stage, created_at, 'chat' AS source, model, task FROM outside_costs WHERE brand_id = ?)
     ORDER BY created_at DESC, id DESC LIMIT ?`, TALK_COST_WHAT, B(), B(), n);
 }

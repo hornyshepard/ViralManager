@@ -27,12 +27,13 @@ import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
 import * as router from './router.js';
+import * as models from './models.js';
 import * as playbook from './playbook.js';
 import * as shotlist from './shots.js';
 import * as hypitSource from './hypit-source.js';
 import { scriptIssues } from './copylint.js';
 import { learningsText } from './learnings.js';
-import { teamChoices } from './decisions.js';
+import { teamChoices, record as recordDecision } from './decisions.js';
 import { bin, download as downloadVideo, photoPostId } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
@@ -87,6 +88,9 @@ export function markCharacter(id, characterId) {
 }
 // The brand end clip a generated video was made with (lib/end-clip.js): { file, duration }, or empty.
 addColumn('productions', 'end_clip', 'TEXT');
+// The Seedance model the person picked at the cost stop (lib/router.js video.from_brief, by its short key). Empty for a
+// piece from before the pick: it was planned on Seedance 2.0 mini, and keeps it.
+addColumn('productions', 'video_model', 'TEXT');
 // How branded the piece is, chosen by the team (claude.BRANDING: human, light or branded; empty means light), and whether
 // its video ends with the brand end clip (1 or 0; empty means: only when it is branded). Variants keep their parent's.
 addColumn('productions', 'branding', 'TEXT');
@@ -130,10 +134,23 @@ export const REWRITABLE = ['draft', 'error', 'pictures'];
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
 export const MONTHLY_CAP_USD = Number(process.env.ENGINE_PRODUCE_MONTHLY_USD ?? 30);
-// A 2K Nano Banana Pro image, and a second of the video Productions make (Seedance 2.0 Mini from pictures, at 720p), from
-// the one model table through the router (lib/models.js, lib/router.js). Its own sound (generate_audio) has no separate
-// price on the model page (checked 4 Oct 2026). Cloudflare bills from prepaid credits; this token cannot read the real spend.
+// A 2K Nano Banana Pro image, and a second of the video of a piece nobody picked a model for (Seedance 2.0 mini from
+// pictures, at 720p), from the one model table through the router (lib/models.js, lib/router.js). Its own sound
+// (generate_audio) has no separate price on the model page (checked 4 Oct 2026). Cloudflare bills from prepaid credits;
+// this token cannot read the real spend.
 export const RATES = { image: router.route('image.picture').usd, second: router.made('video.from_brief', { seconds: 1, input: 'image' }).usd };
+// The models the cost stop offers for the clips, best first, and the Hypit model of each (<seedance:FrameVideo model>:
+// the Hypit Seedance package's standard, fast and mini).
+export const VIDEO_TASK = 'video.from_brief';
+const HYPIT_MODEL = { 'seedance-2.0': 'standard', 'seedance-2.0-fast': 'fast', 'seedance-2.0-mini': 'mini' };
+// The clips' model of a piece (or of a short key): the person's pick, or the one a piece from before the pick takes.
+// { short, label, hypit, rate, confirmed, best }
+export function videoOf(pOrKey) {
+  const key = (typeof pOrKey === 'string' ? pOrKey : pOrKey?.video_model) || models.get(router.made(VIDEO_TASK).model).short;
+  const m = router.pick(VIDEO_TASK, key, { seconds: 1 });
+  if (!HYPIT_MODEL[m.short]) throw new Error(`${m.label} is not made through Hypit yet.`);
+  return { short: m.short, label: m.label, hypit: HYPIT_MODEL[m.short], rate: m.usd, confirmed: m.confirmed, best: m.best };
+}
 // How much of an uploaded video a piece keeps: 15 s unless its maker asks for more (createUpload's maxSeconds, such as an
 // account's length: a twin 30 s, the person on camera 60 s), up to UPLOAD_LONGEST_SECONDS.
 export const UPLOAD_MAX_SECONDS = 15;
@@ -237,12 +254,14 @@ export function readiness() {
 
 // ---------------------------------------------------------------- money
 // With a voice (lib/voice.js), its characters are paid too, at inworld/tts-2's rate: usually under a cent.
-export function estimate(script, { voice: voiceId = null } = {}) {
+// model: the clips' model (a short key; empty: the one a piece from before the pick takes).
+export function estimate(script, { voice: voiceId = null, model = null } = {}) {
+  const second = videoOf(model).rate;
   const shots = script?.shots || [];
   const seconds = shots.reduce((a, s) => a + shotlist.billed(s), 0);
   const characters = voiceId ? voice.characters(script) : 0;
   return { images: shots.length, seconds, ...(voiceId ? { characters, voiceUsd: characters * voice.RATE } : {}),
-    usd: Math.round((shots.length * RATES.image + seconds * RATES.second + characters * voice.RATE) * 100) / 100 };
+    usd: Math.round((shots.length * RATES.image + seconds * second + characters * voice.RATE) * 100) / 100 };
 }
 // This calendar month (UTC): what finished productions cost, what running ones are expected to cost, and what paid
 // builds that gave no video may have been charged (lib/spend.js). monthCharged is that last part.
@@ -352,7 +371,7 @@ export async function writeScript(id) {
     });
     run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
       JSON.stringify({ ...sc, title: ad.title, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      estimate(sc, { voice: p.voice_id }).usd, id, B());
+      estimate(sc, { voice: p.voice_id, model: p.video_model }).usd, id, B());
   } catch (e) {
     log('script', id, e.message);
     run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, e.message, id, B());
@@ -392,16 +411,16 @@ export function checks(p, ctx = brandCtx()) {
   if (m && p.mascot && sc.locked && !cast) blocking.push(`the mascot is on but ${m.name} is in no shot: write it again`);
   blocking.push(...characterIssues(sc));
   const warnings = [...scriptIssues(sc).filter(x => !blocking.includes(x)), ...shotlist.realism(sc)];
-  return { blocking, warnings, beforePaying: beforePaying(sc) };
+  return { blocking, warnings, beforePaying: beforePaying(sc, videoOf(p).rate) };
 }
 // What may make a paid picture or clip come back wrong, shown where the spend is approved, each with the method note
 // that explains it (lib/method-checks.js): the realism checks of the shot list, then the method's own (equipment drawn
 // as an object, someone talking in a silent clip, a fade, a line said twice, seconds paid and cut away). The copy checks
 // stay with the words: the words are typeset afterwards, for free. None of them blocks: the team decides.
-export function beforePaying(sc) {
+export function beforePaying(sc, rate = RATES.second) {
   if (!sc?.locked) return [];
   return [...shotlist.realism(sc).map(text => ({ text, note: methodChecks.explain(text), kind: 'warning' })),
-    ...methodChecks.check(sc, { rate: RATES.second })];
+    ...methodChecks.check(sc, { rate })];
 }
 
 // ---------------------------------------------------------------- the build in two steps (PLAN-PRODUCTIE.md 1.5)
@@ -417,14 +436,14 @@ export function beforePaying(sc) {
 // takes each one whose request did not change from the build that made it (hypit-source.js stepRun), and Hypit sends no
 // request for it. A clip is taken only with the very picture it started from.
 // A video made in one build before this (its `step` empty) is left as it was: its page, its pick-up and its cost.
-const usdOf = r => Math.round((r.kind === 'image' ? RATES.image : (Number(r.seconds) || 0) * RATES.second) * 100) / 100;
+const usdOf = (r, second = RATES.second) => Math.round((r.kind === 'image' ? RATES.image : (Number(r.seconds) || 0) * second) * 100) / 100;
 const sum = xs => Math.round(xs.reduce((a, x) => a + x, 0) * 100) / 100;
 // The paid requests of a piece's shot list, as its Source sends them (the frames and clips do not depend on the words,
 // the layers, the voice or the end clip).
 export function paidRequests(p) {
   const sc = json(p?.script, null);
   if (!sc?.shots?.length) return [];
-  return hypitSource.requests(hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets: '' }).svml);
+  return hypitSource.requests(hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets: '', model: videoOf(p).hypit }).svml);
 }
 // What the next build makes and what it takes. A request is taken when a build already gave back the same request
 // (same key) made from the same pictures; `redo` makes every picture again (the team asked for new ones), and so every
@@ -439,7 +458,8 @@ export function stepPlan(p, { redo = false } = {}) {
     if (same) kept[r.name] = rec.build;
     else make.push(r);
   }
-  return { kept, make, usd: { pictures: sum(make.filter(r => r.kind === 'image').map(usdOf)), clips: sum(make.filter(r => r.kind === 'video').map(usdOf)) } };
+  const second = videoOf(p).rate;
+  return { kept, make, usd: { pictures: sum(make.filter(r => r.kind === 'image').map(r => usdOf(r))), clips: sum(make.filter(r => r.kind === 'video').map(r => usdOf(r, second))) } };
 }
 const keepList = kept => Object.entries(kept).map(([output, build]) => ({ output, build }));
 // What the clips of a piece add up to, paid or not, for the page: seconds and dollars.
@@ -516,8 +536,12 @@ function readyToPay(p) {
 // Step A, from "Generate the video": the pictures. The cap is checked for the whole video (pictures and clips), so no
 // picture is paid for a video that could not be finished this month. A video that failed before keeps what it paid for.
 // `endClip` is the box on the generate form: whether this video ends with the brand end clip. Left out, the choice stays.
-export function startGenerate(id, userId, { endClip } = {}) {
-  const p = get(id);
+// `model` is the person's pick at the cost stop (a short key of lib/router.js video.from_brief); a model not offered is
+// refused, and a pick that is not the best one goes into the decision log. Left out, the piece keeps its model.
+export function startGenerate(id, userId, { endClip, model } = {}) {
+  const found = get(id);
+  const picked = model ? videoOf(String(model)) : null;
+  const p = picked && found ? { ...found, video_model: picked.short } : found;
   if (!p || p.kind !== 'generate') throw new Error('Only a production from a shot list is generated.');
   if (p.status === 'running') throw new Error('It is already being made.');
   if (p.status === 'done') throw new Error('It is already made. Write the shot list again for a new version.');
@@ -530,6 +554,16 @@ export function startGenerate(id, userId, { endClip } = {}) {
   const voiceUsd = estimate(json(p.script), { voice: p.voice_id }).voiceUsd || 0;
   canSpend(sum([plan.usd.pictures, plan.usd.clips, voiceUsd]), 'this video');
   if (endClip !== undefined) run('UPDATE productions SET end_clip_on = ? WHERE id = ? AND brand_id = ?', endClip ? 1 : 0, p.id, B());
+  if (picked) {
+    run('UPDATE productions SET video_model = ? WHERE id = ? AND brand_id = ?', picked.short, p.id, B());
+    if (!picked.best) {
+      const best = videoOf(router.route(VIDEO_TASK).short);
+      const seconds = estimate(json(p.script)).seconds;
+      recordDecision({ about: 'spend', kind: 'production_model', subject: { type: 'production', id: p.id }, verdict: 'yes', userId,
+        what: `${p.title || `Production ${p.id}`}: the clips on ${picked.label}, ${seconds} s at ${picked.rate} USD/s (the cheaper choice; the best was ${best.label} at ${best.rate} USD/s${best.confirmed ? '' : ', price not confirmed'})`,
+        words: `Picked ${picked.label}`, origin: `production:${p.id}:model:${Date.now()}` });
+    }
+  }
   spend.keep(p);
   // A build from before the two steps that failed: what it gave back is taken too (absorbed before its files are rewritten).
   const legacy = p.status === 'error' && p.build_id && !p.step && !attemptsOf(p).some(a => a.build === p.build_id) ? p.build_id : null;
@@ -693,7 +727,7 @@ export async function layoutCheck(p) {
   const words = p.kind === 'generate' ? hypitSource.textLayers(sc.beats, sc.cta, duration) : hypitSource.textLayers(overlay.beats, overlay.cta, duration);
   let layers = [];
   try { layers = withLayerLooks(p, p.layers ? json(p.layers, []) || [] : plannedLayers(p, Number(p.kind === 'generate' ? sc.duration : duration))); } catch { layers = []; }
-  const shots = p.kind === 'generate' ? (sc.shots || []).map(s => ({ start: s.start, end: s.end, usd: shotlist.billed(s) * RATES.second + RATES.image })) : [];
+  const shots = p.kind === 'generate' ? (sc.shots || []).map(s => ({ start: s.start, end: s.end, usd: shotlist.billed(s) * videoOf(p).rate + RATES.image })) : [];
   const spoken = p.kind === 'generate' && p.voice_id ? voice.linesOf(sc) : [];   // the captions of the voice, at the shot list's times
   const plan = layout.planOf({ beats: words.beats, end: words.end, layers, shots, spoken, look: pieceLook(p) });
 
@@ -751,7 +785,7 @@ async function runPictures(id, { redo = false, legacy = null } = {}) {
     if (targets.length) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `making ${targets.length} picture${targets.length === 1 ? '' : 's'}`, id, B());
       hypitSource.installCharacters(sc, path.join(HYPIT_DIR, 'assets'), { mascot: Boolean(p.mascot) });
-      const project = writeProject(id, ({ assets }) => ({ ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p) }),
+      const project = writeProject(id, ({ assets }) => ({ ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p), model: videoOf(p).hypit }),
         run: hypitSource.stepRun(targets, keepList(plan.kept)) }), { runName: 'pictures' });
       buildId = await buildVideo(id, project);
       came = await absorb(id, buildId, { complete: true });
@@ -823,7 +857,7 @@ async function runClips(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
       if (tail) fs.copyFileSync(endClip.fileOf(clip), path.join(dir, 'assets', tail));
-      return { ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p),
+      return { ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p), model: videoOf(p).hypit,
         endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')),
         voice: made && { lines: made.lines.map((l, i) => {
           fs.copyFileSync(upFile(l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));

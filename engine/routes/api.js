@@ -10,6 +10,12 @@
 //   POST /api/v1/outreach/:id             { name?, messages?, goal?, link_code?, archived? }: change it
 //   POST /api/v1/outreach/:id/people      { name, outlet?, tier?, contact?, note? } or { people: [...] }: someone to write to
 //   POST /api/v1/outreach/people/:id      { state: to_write|written|answered|covered|declined, on?, note? }: where they stand
+// Coverage (lib/coverage.js, Signal → Coverage, 9 Dec 2026): what the press wrote, collected daily from free sources.
+//   GET  /api/v1/coverage                 the list (?show=mentions|to_check|off), counts, share of voice, what is searched
+//   POST /api/v1/coverage                 { url, title?, outlet?, published_on?, note? }: a pasted link (a mention)
+//   POST /api/v1/coverage/settings        { on?, terms?, competitors?, feeds? }: what is searched
+//   POST /api/v1/coverage/collect         collect now (free: GDELT, Google News, the alert feeds)
+//   POST /api/v1/coverage/items/:id       { keep: yes|no, note? }: the person's check
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -34,7 +40,9 @@
 //                                         otherwise { needs_yes, estimate_usd } and nothing is paid
 //   GET  /api/v1/insights                 what Vetto sees in its own data, worst first (?about=experiments|stages|…); free
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
-//   POST /api/v1/spend/check              { usd, kind? }: does the cap (generation, or kind 'ads') allow a paid call?   POST /api/v1/costs  { what, provider, usd, stage? }
+//   POST /api/v1/spend/check              { usd, kind? } or { task, model?, count?, seconds?, characters?, input? }: does the cap (generation, or kind 'ads') allow a paid call? With a task the router prices it (estimate)
+//   GET  /api/v1/route?task=&count=&seconds=&characters=&input=   which model a task takes, its price, why, and the other choices (lib/router.js; free)
+//   POST /api/v1/costs                    { what, provider, usd, stage?, model?, task? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
@@ -73,7 +81,7 @@
 //                                         step back keeps the reason; posted asks for the account when the batch has none
 //                                         (409 when the brand has none); post (the post's link) puts it in Numbers
 //   POST /api/v1/pieces/:id/files         { files: [{ url, name?, role? }] }: links to its files (a Mac path is fine)
-//   POST /api/v1/pieces/:id/costs         { usd, what, provider? }: what was paid for it, counted under the brand's cap
+//   POST /api/v1/pieces/:id/costs         { usd, what, provider?, model?, task? }: what was paid for it, counted under the brand's cap
 //   POST /api/v1/pieces/:id/post          { platform, account, url | post_id, posted_at?, job_id?, source? }: a post of the
 //                                         piece (phase 4 part C): from social-mcp after it posted, or by hand on any channel;
 //                                         moves it to posted, puts a TikTok/Instagram post into Numbers and, on a connected
@@ -128,6 +136,7 @@ import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as outreach from '../lib/outreach.js';
+import * as coverage from '../lib/coverage.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
@@ -158,6 +167,7 @@ import * as references from '../lib/references.js';
 import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
+import * as router from '../lib/router.js';
 import * as att from '../lib/attachments.js';
 import multer from 'multer';
 
@@ -291,6 +301,12 @@ apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
   ok(res, { added, list: outreach.get(req.params.id) });
 }));
 apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
+// Coverage (lib/coverage.js): what the press wrote, the person's checks, the share of voice.
+apiRouter.get('/api/v1/coverage', (req, res) => ok(res, coverage.list({ show: String(req.query.show || 'all'), limit: req.query.limit })));
+apiRouter.post('/api/v1/coverage', wrap((req, res) => ok(res, { item: coverage.add(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/coverage/settings', wrap((req, res) => ok(res, { settings: coverage.saveSettings(req.body || {}) })));
+apiRouter.post('/api/v1/coverage/collect', wrap(async (req, res) => ok(res, { collected: await coverage.collect(), ...coverage.list({ limit: 50 }) })));
+apiRouter.post('/api/v1/coverage/items/:id', wrap((req, res) => ok(res, { item: coverage.check(req.params.id, req.body || {}) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
 apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));
@@ -412,9 +428,18 @@ apiRouter.get('/api/v1/spend', (req, res) => {
     ads: { spent_usd: st.ads.spent, cap_usd: st.ads.cap, level: st.ads.level },
     standing_yes: { usd_per_day: yes?.usd_per_day ?? 0, used_today_usd: standing.spentToday(), given_at: yes?.given_at ?? null } });
 });
+apiRouter.get('/api/v1/route', wrap((req, res) => {
+  const q = req.query || {};
+  const n = v => (v === undefined || v === '' ? undefined : Number(v));
+  if (!router.placed(q.task)) throw Object.assign(new Error(`task: one of ${router.KINDS.join(', ')}.`), { status: 400 });
+  ok(res, { route: router.route(String(q.task), { count: n(q.count) ?? 1, seconds: n(q.seconds) ?? 0, characters: n(q.characters) ?? 0, ...(q.input ? { input: String(q.input) } : {}) }) });
+}));
 apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   const kind = req.body?.kind === undefined ? 'generation' : req.body.kind;
-  const r = stages.canSpend(req.body?.usd, kind);
+  // a task: the router prices the call, so the chat quotes the platform's own estimate (model router, PR 3)
+  const est = req.body?.task !== undefined && kind !== 'ads' ? stages.estimate(req.body) : null;
+  if (est) req.body.usd = est.usd;
+  const r = { ...stages.canSpend(req.body?.usd, kind), ...(est ? { estimate: est } : {}) };
   const k = kind === 'ads' ? null : keys.keyCap(req.member.membership_id);   // a key's own cap counts generation only
   if (k && r.allowed) {
     // the key's own guard says it, so the check and the refusal use the same words ("reached", or over what is left)

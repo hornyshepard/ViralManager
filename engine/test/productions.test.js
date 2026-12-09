@@ -181,24 +181,24 @@ test('realism checks show with the copy checks on the production page, as warnin
   assert.match(page, /<dt>Props<\/dt><dd>a coral mug, a phone charger cable, a folded tea towel<\/dd>/);
   assert.match(page, /Opens on: \[demo\] Sam already sits at the desk/);
   assert.match(page, /Ends: \[demo\] Sam still at the desk/);
-  assert.match(page, /<b>Clip \(Seedance 2\.0 Mini\)<\/b>/);
+  assert.match(page, /<b>Clip \(Seedance\)<\/b>/);
   run('DELETE FROM productions WHERE id = ?', id);
 });
 
 test('only Dumitru generates, after ticking the estimate, within the monthly cap; the video comes back to download', async () => {
   const p = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = 1`, itemId);
-  assert.equal((await post(`/productions/${p.id}/generate`, { confirm: '1' }, 2)).status, 403);
+  assert.equal((await post(`/productions/${p.id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' }, 2)).status, 403);
   assert.match(msg(await post(`/productions/${p.id}/generate`, {})), /Tick the box/);
   const page = (await get(`/productions/${p.id}`)).text;
   assert.match(page, /I approve spending about \$/);
 
   // The cap: $3 this month, with $2.50 already spent.
   run(`INSERT INTO productions (brand_id, kind, status, cost_usd, approved_at, outputs) VALUES (1, 'generate', 'done', 2.5, CURRENT_TIMESTAMP, '[]')`);
-  assert.match(msg(await post(`/productions/${p.id}/generate`, { confirm: '1' })), /This month's cap is \$3/);
+  assert.match(msg(await post(`/productions/${p.id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' })), /This month's cap is \$3/);
   run(`DELETE FROM productions WHERE cost_usd = 2.5`);
 
   builds.length = 0;
-  const r = await post(`/productions/${p.id}/generate`, { confirm: '1' });
+  const r = await post(`/productions/${p.id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' });
   assert.match(msg(r), /Started/);
   // Two steps (test/two-step.test.js): the pictures first, then the clips after a yes.
   await until(() => production.get(p.id).status === 'pictures');
@@ -241,7 +241,7 @@ test('only Dumitru generates, after ticking the estimate, within the monthly cap
   assert.match(dl.headers.get('content-disposition'), new RegExp(`attachment; filename="FeedMe-${p.id}-.+\\.mp4"`));
   assert.equal((await get(`/productions/${p.id}/file/5`)).status, 404);
   assert.match((await get('/productions')).text, new RegExp(`#${p.id} `));
-  assert.match(msg(await post(`/productions/${p.id}/generate`, { confirm: '1' })), /already made/);
+  assert.match(msg(await post(`/productions/${p.id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' })), /already made/);
 });
 
 test('your own photo gets the words and the design: a video and a static, with no charge', async () => {

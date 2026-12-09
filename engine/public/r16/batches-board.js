@@ -117,6 +117,148 @@
       vt(render);
     }, () => {});
   }
+  // ---------------------------------------------------------------- a design piece's brief (9 Dec 2026, VETTO.md §4)
+  // A static or a carousel is made only after its brief is approved. The sheet asks one thing at a time (the engine's
+  // `next`), with taps where the answer is a choice; references are picked with the shared picker (public/fx/picker.js)
+  // from what Vetto already holds, or pasted as a Pinterest link (kept as a link, never fetched); "Approve the brief"
+  // takes the person's words. Everything is said in the page (lib/briefs.js write, lib/references.js recordPick).
+  const MARK_WORDS = { logo: 'Logo', face: 'Face', mascot: 'Mascot', character: 'A character' };
+  const BLOCK_WORDS = { headline: 'Headline', body: 'Body', picture: 'Picture', product: 'Product', price: 'Price', offer: 'Offer', cta: 'CTA', logo: 'Logo', person: 'Person', list: 'List', number: 'Number' };
+  const shown = v => (v === true ? 'yes' : v === false ? 'no' : Array.isArray(v) ? v.map(x => (x && typeof x === 'object' ? x.ref : x)).join(', ')
+    : v && typeof v === 'object' ? (v.none ? `none: ${v.none}` : Object.entries(v).map(([k, x]) => `${MARK_WORDS[k] || k} ${x ? 'yes' : 'no'}`).join(', ')) : String(v ?? ''));
+  function briefAsk(br) {
+    const n = br.next, k = n.key, f = br.fields || {}, d = S.bd[br.target_id] || (S.bd[br.target_id] = {});
+    const q = `<p class="bq"><span class="meta">${esc(n.group || '')}</span>${esc(n.ask)}</p>`;
+    if (k === 'references') {
+      const have = Array.isArray(f.references) ? f.references : [];
+      return `${q}${have.length ? `<p class="meta">${have.length} picked: ${esc(have.map(x => x.words || x.ref).join(' · '))}</p>` : ''}
+        <div data-bref-pick></div>
+        <div class="acts">${d.cards ? '' : '<button type="button" class="btn small" data-bref-show>Show references</button>'}</div>
+        <div class="brow"><input class="field" data-bin="pin" placeholder="Or paste a Pinterest pin or board link" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Pinterest link"><button type="button" class="btn small" data-bgo="pin">Add</button></div>
+        <div class="brow"><input class="field" data-bin="none" placeholder="No references, because…" maxlength="300" autocomplete="off" aria-label="Why no references"><button type="button" class="btn small" data-bgo="none">Save</button></div>`;
+    }
+    if (k === 'marks') {
+      const m = { ...(f.marks || {}), ...(d.marks || {}) };
+      return `${q}<div class="bmarks">${n.options.map(x => `<div class="bmark"><span>${esc(MARK_WORDS[x] || x)}</span><span class="chips">
+        <button type="button" data-bmark="${x}:yes" aria-pressed="${m[x] === true}">Yes</button><button type="button" data-bmark="${x}:no" aria-pressed="${m[x] === false}">No</button></span></div>`).join('')}</div>`;
+    }
+    if (k === 'blocks') {
+      const on = d.blocks || [];
+      return `${q}<div class="chips">${n.options.map(x => `<button type="button" data-bblock="${x}" aria-pressed="${on.includes(x)}">${on.includes(x) ? `${on.indexOf(x) + 1} · ` : ''}${esc(BLOCK_WORDS[x] || x)}</button>`).join('')}</div>
+        <div class="acts"><button type="button" class="btn small" data-bgo="blocks" ${on.length ? '' : 'disabled'}>Save the order</button></div>`;
+    }
+    if (n.options) return `${q}<div class="chips">${n.options.map(x => `<button type="button" data-bopt="${esc(x)}">${esc(x === 'figma-hand' ? 'Figma by hand' : x === 'figma-claude' ? 'Figma by Claude' : x === 'engine' ? 'Vetto' : x)}</button>`).join('')}</div>`;
+    const long = ['copy', 'facts', 'purpose'].includes(k);
+    return `${q}<div class="brow">${long ? `<textarea class="field" data-bin="${k}" rows="3" maxlength="2000" aria-label="${esc(n.ask)}"></textarea>`
+      : `<input class="field" data-bin="${k}" ${k === 'slides' ? 'type="number" min="1" max="20" inputmode="numeric"' : 'maxlength="500"'} autocomplete="off" aria-label="${esc(n.ask)}">`}<button type="button" class="btn small" data-bgo="${k}">Save</button></div>`;
+  }
+  function briefField(u) {
+    const line = u.piece?.brief;
+    if (!line) return '';
+    const br = S.briefs[u.uid];
+    if (!br) return `<div class="fl brief" data-brief><span>Brief · ${esc(String(line.state_label).replace(/^brief /, ''))}</span><p class="meta">Loading the brief…</p></div>`;
+    if (br.error) return `<div class="fl brief" data-brief><span>Brief</span><div class="check bad"><span class="w">${esc(br.error)}</span></div></div>`;
+    const answered = Object.entries(br.fields || {}).filter(([, v]) => v !== undefined && v !== null && v !== '');
+    const list = answered.length ? `<details class="bdone"><summary>Answered (${answered.length})</summary><dl>${answered.map(([k, v]) => `<div><dt>${esc(k.replace(/_/g, ' '))}</dt><dd>${esc(shown(v))}${br.from?.[k] ? ` <i class="meta">from ${esc(br.from[k])}</i>` : ''}</dd></div>`).join('')}</dl></details>` : '';
+    const left = br.missing?.length ? `${br.missing.length} left` : '';
+    let body;
+    if (br.state === 'approved') body = `<p class="byes">Approved${br.approved?.words ? `: “${esc(br.approved.words)}”` : ''}${br.approved?.by ? ` · ${esc(br.approved.by)}` : ''}. The piece may be made.</p>`;
+    else if (br.next) body = briefAsk(br);
+    else body = `<label class="wl"><span>The brief is complete. Your yes, in your words</span><textarea class="field" data-bin="words" rows="2" maxlength="500" placeholder="What you say yes to"></textarea></label>
+      <div class="acts"><button type="button" class="btn small" data-bgo="approve">Approve the brief</button></div>`;
+    return `<div class="fl brief" data-brief><span>Brief · ${esc(String(br.state_label).replace(/^brief /, ''))}${left ? ` <i class="meta">${left}</i>` : ''}</span>${body}${list}
+      <span class="fl-note">A static or a carousel is made only after its brief is approved.</span></div>`;
+  }
+  // the block alone is drawn again (the rest of the sheet keeps what is typed)
+  function drawBrief(uid) {
+    if (S.open !== uid) return;
+    const el = sheet().querySelector('[data-brief]'), u = byUid(uid).u;
+    if (!el || !u) return;
+    el.outerHTML = briefField(u);
+    const d = S.bd[u.piece.uid];
+    if (d?.cards) mountPicker(uid, d.cards);
+    const br = S.briefs[uid];
+    if (br?.next && br.next.key !== 'references') sheet().querySelector('[data-brief] [data-bin]')?.focus({ preventScroll: true });
+  }
+  function loadBrief(uid) {
+    const u = byUid(uid).u;
+    if (!u?.piece?.brief || S.briefs[uid]) return;
+    call(`/piece/${encodeURIComponent(u.piece.uid)}/brief`).then(j => { S.briefs[uid] = j.brief; }, e => { S.briefs[uid] = { error: e.message }; }).finally(() => drawBrief(uid));
+  }
+  function briefSaved(uid, j) {
+    const { b, u } = byUid(uid);
+    if (j.brief) S.briefs[uid] = j.brief;
+    if (u?.piece && j.piece) u.piece.brief = j.piece;
+    else if (u?.piece && j.brief) u.piece.brief = { id: j.brief.id, state: j.brief.state, state_label: j.brief.state_label, missing: j.brief.missing.length };
+    drawBrief(uid);
+    if (b) vt(render);
+  }
+  function answer(uid, fields, extra = {}) {
+    const { b, u } = byUid(uid);
+    return send(b.id, `/piece/${encodeURIComponent(u.piece.uid)}/brief`, { fields, ...extra }).then(j => { delete S.bd[u.piece.uid]; briefSaved(uid, j); return j; });
+  }
+  const ensurePicker = () => (window.VettoPicker ? Promise.resolve() : new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = '/static/fx/picker.js'; s.onload = ok; s.onerror = () => no(new Error('The picker did not load. Reload the page.')); document.head.append(s);
+  }));
+  function mountPicker(uid, cards) {
+    const el = sheet().querySelector('[data-bref-pick]'), br = S.briefs[uid];
+    if (!el || !br) return;
+    const have = Array.isArray(br.fields?.references) ? br.fields.references.length : 0;
+    if (!cards.length) { el.innerHTML = '<p class="meta">Vetto holds no references for this brand yet. Paste a Pinterest link, or say why none.</p>'; return; }
+    window.VettoPicker.picker(el, { mode: 'grid', cards, pick: Math.max(1, Math.min(3 - have, cards.length)), label: 'Pick the references that feel right', onPick: ({ cards: chosen }) => pickRefs(uid, chosen) });
+    el.querySelector('[data-done]')?.classList.add('btn', 'small');   // the board draws in a shadow root: its own button
+  }
+  async function pickRefs(uid, chosen) {
+    const { b, u } = byUid(uid), br = S.briefs[uid];
+    let last = null;
+    try {
+      for (const c of chosen) last = await send(b.id, '/references/picks', { brief: br.id, card_id: c.id, source: c.source, url: c.url, thumb: c.thumb, verdict: 'yes', ask: 'Pick the references that feel right' });
+    } catch { return; }
+    delete S.bd[u.piece.uid];
+    if (last?.brief) briefSaved(uid, { brief: last.brief });
+    toast(`${chosen.length} reference${chosen.length === 1 ? '' : 's'} kept.`);
+  }
+  function briefClick(e) {
+    const u = byUid(S.open).u;
+    if (!u?.piece?.brief || !e.target.closest('[data-brief]')) return false;
+    const br = S.briefs[u.uid], pid = u.piece.uid, d = S.bd[pid] || (S.bd[pid] = {}), val = k => sheet().querySelector(`[data-bin="${k}"]`)?.value.trim() || '';
+    const opt = e.target.closest('[data-bopt]');
+    if (opt) { answer(u.uid, { [br.next.key]: opt.dataset.bopt }).catch(() => {}); return true; }
+    const mk = e.target.closest('[data-bmark]');
+    if (mk) {
+      const [m, v] = mk.dataset.bmark.split(':');
+      d.marks = { ...(br.fields.marks || {}), ...(d.marks || {}), [m]: v === 'yes' };
+      if (br.next.options.every(x => typeof d.marks[x] === 'boolean')) answer(u.uid, { marks: d.marks }).catch(() => {}); else drawBrief(u.uid);
+      return true;
+    }
+    const bl = e.target.closest('[data-bblock]');
+    if (bl) { const x = bl.dataset.bblock, on = d.blocks || []; d.blocks = on.includes(x) ? on.filter(y => y !== x) : [...on, x]; drawBrief(u.uid); return true; }
+    if (e.target.closest('[data-bref-show]')) {
+      Promise.all([ensurePicker(), call(`/references?brief=${encodeURIComponent(br.id || '')}`)]).then(([, j]) => { d.cards = j.cards || []; drawBrief(u.uid); }, err => toast(err.message, { bad: true }));
+      return true;
+    }
+    const go = e.target.closest('[data-bgo]');
+    if (!go) return false;
+    const k = go.dataset.bgo;
+    if (k === 'blocks') { answer(u.uid, { blocks: d.blocks }).catch(() => {}); return true; }
+    if (k === 'pin') {
+      const link = val('pin');
+      if (!link) return true;
+      send(byUid(u.uid).b.id, '/references/picks', { brief: br.id, url: link, verdict: 'yes', ask: 'A Pinterest link' }).then(j => { if (j.brief) briefSaved(u.uid, { brief: j.brief }); toast('Kept as a link.'); }, () => {});
+      return true;
+    }
+    if (k === 'none') { const why = val('none'); if (!why) { toast('Say why no references first.', { bad: true }); return true; } answer(u.uid, { references: { none: why } }).catch(() => {}); return true; }
+    if (k === 'approve') {
+      const words = val('words');
+      if (!words) { toast('Write your words first: what you say yes to.', { bad: true }); return true; }
+      answer(u.uid, {}, { approve: true, words }).then(() => toast('The brief is approved.'), () => {});
+      return true;
+    }
+    const v = val(k);
+    if (!v) return true;
+    answer(u.uid, { [k]: v }).catch(() => {});
+    return true;
+  }
   const day = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
   const fmt = (d, o = { weekday: 'short', day: 'numeric' }) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', o);
   const findB = id => D.batches.find(x => x.id === id);
@@ -242,7 +384,7 @@
     return `<button class="card tcard${S.fresh.has(u.uid) ? ' new' : ''}${off ? ' dim' : ''}" draggable="true" data-uid="${u.uid}" style="view-transition-name:c${u.uid}">
       <span class="main"><span class="top">${week ? '' : `<span class="lvl">${lvl(b.level)}</span>`}<span class="code">${S.acc ? '' : `${esc(account(b.account).name)} · `}${esc(code(b, u))}</span>${u.owner ? `<span class="avatar" data-p="${personIndex(u.owner)}" title="${esc(person(u.owner).name)}">${esc(person(u.owner).i)}</span>` : ''}</span>
       <span class="name">${esc(u.script || u.tactic || 'No script yet')}</span>
-      <span class="tags">${u.tactic ? `<span class="chip">${esc(u.tactic)}</span>` : ''}${u.piece ? `<span class="chip" title="State of the piece">${esc(pieceLine(u))}</span>` : ''}${tail}${u.prep.length && early ? `<span class="when">Prep ${u.prep.filter(x => x.done).length}/${u.prep.length}</span>` : ''}${place && early ? `<span class="when" title="Location">· ${esc(place)}</span>` : ''}</span></span>
+      <span class="tags">${u.tactic ? `<span class="chip">${esc(u.tactic)}</span>` : ''}${u.piece ? `<span class="chip" title="State of the piece">${esc(pieceLine(u))}</span>` : ''}${u.piece?.brief && u.piece.brief.state !== 'approved' ? `<span class="chip" title="A static or a carousel is made only after its brief is approved">${esc(u.piece.brief.state_label)}</span>` : ''}${tail}${u.prep.length && early ? `<span class="when">Prep ${u.prep.filter(x => x.done).length}/${u.prep.length}</span>` : ''}${place && early ? `<span class="when" title="Location">· ${esc(place)}</span>` : ''}</span></span>
       ${media ? `<video class="thumb" src="${esc(media.url)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}
     </button>`;
   }
@@ -293,7 +435,7 @@
 
   // ---------------------------------------------------------------- the page
   function shell() {
-    R.innerHTML = `<link rel="stylesheet" href="${css}">
+    R.innerHTML = `<link rel="stylesheet" href="${css}"><link rel="stylesheet" href="/static/picker.css">
       <div class="tools">
         <div class="seg" id="accs" role="group" aria-label="Accounts"></div><span class="sp"></span>
         <div class="seg" id="who" role="group" aria-label="Show the work of"></div>
@@ -607,6 +749,7 @@
         <div class="stagebar" role="group" aria-label="Stage"><span class="knob" style="transform:translateX(calc(${si} * (100% + 4px)))"></span>${D.statuses.map(([s, l]) => `<button type="button" class="st-${s}" data-s="${s}" aria-pressed="${s === stage}">${l}</button>`).join('')}</div>
         <div class="stagebody ${dir || ''}">${stageBody(b, u, stage)}</div>
         ${pieceFiles(u)}
+        ${briefField(u)}
         ${decideField(u)}
         <details class="more"><summary>More: tactic, type, format, owner, day</summary><div class="grid2">
           <label>Tactic${tacticSelect('data-f="tactic"', u.tactic)}</label>
@@ -619,6 +762,7 @@
       </div>
       <footer><button type="button" class="btn quiet small danger" data-rm ${b.units.length <= 1 ? 'disabled' : ''}>Remove ${esc(code(b, u))}</button><button type="button" class="btn quiet small" data-more ${b.units.length >= D.unitsMax ? 'disabled' : ''}>+ Video</button><span class="sp"></span><span class="meta">Saves as you type</span><button type="button" class="btn" data-close>Done</button></footer>`;
     showSheet();
+    if (u.piece?.brief && !S.briefs[uid]) loadBrief(uid); else if (S.bd[u.piece?.uid]?.cards) mountPicker(uid, S.bd[u.piece.uid].cards);
     if (S.look === 'posted' && !u.final) setTimeout(() => sheet().querySelector('[data-post-link]')?.focus(), 380);
   }
   function showSheet() { sheet().classList.add('on'); $('scrim').classList.add('on'); sheet().setAttribute('aria-hidden', 'false'); }
@@ -679,6 +823,8 @@
       if (el && e.key === 'Enter') { e.preventDefault(); if (el.value.trim()) takeLink(S.open, el.value); return; }
       const r = e.target.closest?.('[data-m-link]');
       if (r && e.key === 'Enter') { e.preventDefault(); if (r.value.trim()) { setUnit(S.open, { ref: r.value.trim() }); openSheet(S.open); } return; }
+      const bi = e.target.closest?.('[data-brief] input[data-bin]');
+      if (bi && e.key === 'Enter') { e.preventDefault(); sheet().querySelector(`[data-bgo="${bi.dataset.bin}"]`)?.click(); return; }
       const p = e.target.closest?.('[data-prep-add]');
       if (p && e.key === 'Enter') {
         e.preventDefault();
@@ -720,6 +866,7 @@
       if (S.sheetMode === 'film') return;
       const { b, u } = byUid(S.open);
       if (!u) return;
+      if (briefClick(e)) return;
       if (e.target.closest('[data-pa]')) return decide(u.uid, 'approved');
       if (e.target.closest('[data-pv]')) return decide(u.uid, 'script_written');
       const pr = e.target.closest('[data-prep-rm]');
@@ -822,7 +969,7 @@
     D = data;
     const who = Number(D.pick?.who) || 0;
     const acc = Number(host.dataset.acc) || D.accounts[0]?.id || 0;
-    S = { dw: {}, acc, lastAcc: acc, view: host.dataset.view === 'week' ? 'week' : 'board', who: D.people.some(p => p.id === who) ? who : 0, focus: null, step: 0, dir: '', d: null, newAngle: false, newTactic: null,
+    S = { dw: {}, briefs: {}, bd: {}, acc, lastAcc: acc, view: host.dataset.view === 'week' ? 'week' : 'board', who: D.people.some(p => p.id === who) ? who : 0, focus: null, step: 0, dir: '', d: null, newAngle: false, newTactic: null,
       fresh: new Set(), freshB: null, open: null, sheetMode: 'unit', look: null, pending: null, lastUid: null, week: 0, ownTactics: [], uploading: null };
     // a link to one batch (/batches/<account>#b-<id>) opens its account with only that batch
     const m = location.hash.match(/^#b-(\d+)$/), fb = m && findB(Number(m[1]));

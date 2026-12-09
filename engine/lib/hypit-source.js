@@ -632,7 +632,9 @@ export const totalLength = (script, endClip = null) => Math.round((Number(script
 // `layers` are the team's material on top (layerParts), in the final render and in the footage without text.
 // `branding` is the piece's level (lib/claude.js BRANDING): it picks the text look (lib/text-looks.js lookFor), TikTok
 // Classic unless the piece is "Branded"; `look` names one directly.
-export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null, layers = [], branding = null, look = lookFor(branding), ctx }) {
+// `model` is the clips' Seedance model, as the Hypit Seedance package names it (standard, fast, mini): the person's pick
+// (lib/production.js videoOf); mini for a piece from before the pick.
+export function generatedSource(script, { mascot, assets, resolution = '720p', model = 'mini', voice = null, endClip = null, layers = [], branding = null, look = lookFor(branding), ctx }) {
   const shots = script.shots;
   const duration = Number(script.duration);
   const total = totalLength(script, endClip);
@@ -654,7 +656,7 @@ ${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i
     parts.push(`  <text:Value id="frame-${n}-prompt">${esc(framePrompt(script, s, { mascot, index: i, ctx }))}</text:Value>
   <nano:ProImage id="frame-${n}" prompt={frame-${n}-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg"${refs.length ? `>\n${refs.join('\n')}\n  </nano:ProImage>` : '/>'}
   <text:Value id="shot-${n}-prompt">${esc(shotPrompt(script, s, ctx))}</text:Value>
-  <seedance:FrameVideo id="shot-${n}" model="mini" prompt={shot-${n}-prompt} duration="${billed(s)}" resolution="${resolution}" aspect-ratio="9:16"
+  <seedance:FrameVideo id="shot-${n}" model="${model}" prompt={shot-${n}-prompt} duration="${billed(s)}" resolution="${resolution}" aspect-ratio="9:16"
     generate-audio="true" first-frame={frame-${n}.image} first-frame-person-reference="${personFlag(script, s, { mascot, index: i, ctx })}"/>`);
   });
   parts.push(`  <time:Clock id="clock" frame-rate="30"/>

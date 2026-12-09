@@ -90,8 +90,9 @@ export const VIDEO_MODELS = Object.fromEntries(['bytedance/seedance-2.0', 'byted
 const ROUTE_OF = { video: 'video.from_brief', character: 'video.character' };
 // What a paid step offers, best first. A character goes in with Kling only (the team's pick of 15 Oct 2026).
 export const MODEL_CHOICES = Object.fromEntries(Object.entries(ROUTE_OF).map(([k, task]) => [k, router.offer(task).map(m => m.short)]));
-// The model the deep app makes each with today: Productions through Hypit's seedance-2-mini (hypit.runtime), the
-// character page with Kling (lib/character-swap.js). The pick in a plan is not passed on yet: said.
+// The model the deep app takes when nobody picked one: Productions, for a piece from before the pick, Seedance 2.0 mini;
+// the character page Kling (lib/character-swap.js). Productions asks for the model again at its own cost stop and makes
+// the clips with the one picked there (lib/production.js videoOf).
 export const MADE_WITH = Object.fromEntries(Object.entries(ROUTE_OF).map(([k, task]) => { const r = router.route(task); return [k, models.get(r.makes || r.model).short]; }));
 export const DEFAULT_LENGTH = 8; // seconds, when the ask names none (said as an assumption)
 const r2 = x => Math.round(x * 100) / 100;
@@ -597,7 +598,7 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null, model = 
     const what = m ? `${n.out.count} × ${n.out.length} s on ${m.label}` : `${k.label}, ${n.out.count} × about ${k.usd.toFixed(2)} USD`;
     // honest (C34): this plan makes nothing by itself; the yes covers this estimate, and the piece is made where it says
     n.out = { ...n.out, approved: true, usd, ...(m ? { model: m.key } : {}),
-      text: `Yes to about ${usd} USD: ${what}. This yes covers that estimate only. The plan does not make the piece itself: it is made in ${k.deep ? `the deep app (${k.deep})` : 'the deep app'}, which shows its own cost again and spends only after a yes there.${m && MADE_WITH[k.models] && MADE_WITH[k.models] !== m.key ? ` It makes it with ${VIDEO_MODELS[MADE_WITH[k.models]].label} today: your pick of ${m.label} is kept here and in the decision log, and is not passed on yet.` : ''}` };
+      text: `Yes to about ${usd} USD: ${what}. This yes covers that estimate only. The plan does not make the piece itself: it is made in ${k.deep ? `the deep app (${k.deep})` : 'the deep app'}, which shows its own cost again and spends only after a yes there.${m && models.length > 1 ? ` The deep app offers the same models before it spends and makes it with the one picked there; your pick of ${m.label} is kept here and in the decision log.` : ''}` };
     n.state = 'done';
     decisions.record({ about: 'spend', kind: m ? 'flow_model' : 'flow_cost', subject: { type: 'flow', id: f.id }, verdict: 'yes', userId, said_in: saidIn,
       what: `${f.name}: ${what}, about ${usd} USD${m && !m.best ? ` (the cheaper choice; the best was ${models[0].label} at about ${models[0].usd} USD)` : ''}${m && !m.confirmed ? ' (price not confirmed)' : ''}`,

@@ -42,7 +42,7 @@ const BY_SPACE = {
   signal: ['posts', 'posts_copied', 'manual_posts', 'piece_posts', 'publications', 'result_checkpoints', 'post_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'goal_days', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads',
-    'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'tiktok_account_links', 'brand_targets', 'experiments', 'experiment_arms', 'experiment_days'],
+    'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'tiktok_account_links', 'brand_targets', 'experiments', 'experiment_arms', 'experiment_days', 'coverage_items', 'coverage_counts'],
   stage: ['campaigns', 'standing_yes', 'auto_spend', 'campaign_steps', 'ad_suggestions', 'ad_launches', 'drops', 'reservations', 'store_reads', 'store_audits', 'store_choices',
     'boost_tests', 'boost_test_reads', 'outreach_lists', 'outreach_people'],
   atlas: ['social_accounts', 'tiktok_accounts', 'instagram_accounts', 'social_account_picks', 'brand_connections'],

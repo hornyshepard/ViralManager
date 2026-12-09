@@ -278,7 +278,7 @@ test('Claude writes a step from the room and its notes; the step keeps its cost,
     if (!String(url).includes('api.anthropic.com')) return was.fetch(url, opts);
     const body = JSON.parse(opts.body);
     sent.push(body);
-    const text = body.model === 'claude-sonnet-5-5' ? '{"ids": ["INS-043", "IDE-023", "NOPE-001"]}'
+    const text = body.model === 'claude-haiku-5-5' ? '{"ids": ["INS-043", "IDE-023", "NOPE-001"]}'
       : JSON.stringify({ truth: 'we all want to eat together', tension: 't', evidence: 'e', avoid: 'a', kb_refs: ['INS-043', 'ZZZ-000'], risk: '' });
     return new Response(JSON.stringify({ content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 10000, output_tokens: 2000 } }), { status: 200 });
   };
