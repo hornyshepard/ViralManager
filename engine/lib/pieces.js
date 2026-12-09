@@ -223,12 +223,17 @@ const postedOrLater = state => rank(state) >= rank('posted');
 
 function cleanFiles(list, userId) {
   if (list === undefined || list === null) return [];
-  if (!Array.isArray(list)) throw bad('files: a list of { url, name?, role? }.');
+  if (!Array.isArray(list)) throw bad('files: a list of { url, name?, role?, made_in?, made_with? }.');
   return list.slice(0, MAX.files).map((f, i) => {
     const url = str(typeof f === 'string' ? f : f?.url, MAX.url);
     if (!url) throw bad(`files[${i}]: url is the file's link (https, figma, or a path on a Mac).`);
     const role = ROLES.includes(f?.role) ? f.role : 'final';
-    return { url, name: str(f?.name, MAX.name) || url.split(/[/\\]/).filter(Boolean).pop()?.slice(0, MAX.name) || 'file', role, at: new Date().toISOString(), by: userId };
+    // where this file was made, kept per file: two makers of one piece (the Figma plugin and Claude) keep both links
+    const madeIn = f?.made_in ? madeInOf(f.made_in) : null;
+    if (madeIn && !MADE_IN.includes(madeIn)) throw bad(`files[${i}].made_in: one of ${MADE_IN.join(', ')}.`);
+    const madeWith = str(f?.made_with, 60);
+    return { url, name: str(f?.name, MAX.name) || url.split(/[/\\]/).filter(Boolean).pop()?.slice(0, MAX.name) || 'file', role,
+      ...(madeIn ? { made_in: madeIn } : {}), ...(madeWith ? { made_with: madeWith } : {}), at: new Date().toISOString(), by: userId };
   });
 }
 
@@ -397,6 +402,11 @@ export function addFiles(uid, files, userId = null) {
   const now = json(r.files, []);
   const all0 = [...(Array.isArray(now) ? now : []), ...add.filter(f => !now.some(x => x.url === f.url))].slice(-MAX.files);
   run('UPDATE board_units SET files = ? WHERE uid = ? AND brand_id = ?', JSON.stringify(all0), r.uid, B());
+  // a piece not made yet is made where its first final file says (the Figma plugin's frame: figma, figma-plugin); a piece
+  // already made keeps its own, and the file keeps where it came from
+  const maker = add.find(f => f.role === 'final' && f.made_in);
+  if (maker && rank(r.state) < rank('generated'))
+    run('UPDATE board_units SET made_in = ?, made_with = ? WHERE uid = ? AND brand_id = ?', maker.made_in, maker.made_with || null, r.uid, B());
   return get(r.uid);
 }
 
