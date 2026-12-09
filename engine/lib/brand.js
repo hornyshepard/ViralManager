@@ -58,6 +58,7 @@ export const BRAND_TABLES = [
   'campaigns',
   'flows',          // Vetto light (lib/flows.js)
   'talks',          // the talk before a plan (lib/talk.js)
+  'attachments',    // what a person sends in the talk (lib/attachments.js)
   'campaign_steps',
   'content_worked',
   'character_swaps',
