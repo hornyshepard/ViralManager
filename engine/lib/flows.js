@@ -63,6 +63,8 @@ export const CATALOG = {
   pick_idea: { group: 'pick', label: 'Pick an idea', sub: 'You choose one; Vetto emails you', space: 'studio', pick: true },
   pick_approve: { group: 'pick', label: 'Approve or veto', sub: 'Nothing goes out without a yes', space: 'studio', pick: true },
   pick_understood: { group: 'pick', label: 'What I understood', sub: 'Format, count, length: you say right or change', space: 'studio', pick: true },
+  // a static or a carousel is made only after its brief is approved (VETTO.md §4, 9 Dec 2026; lib/briefs.js)
+  pick_brief: { group: 'pick', label: 'Write the brief', sub: 'Purpose, look, references, blocks: then your yes', space: 'studio', pick: true, deep: '/batches' },
   brand_check: { group: 'brand', label: 'Brand check', sub: 'Voice, precedents, what we said no to', space: 'core', deep: '/brand' },
   plan_ideas: { group: 'plan', label: 'Write 3 ideas', sub: 'Remixes of the pain point', space: 'studio', deep: '/batches' },
   plan_brief: { group: 'plan', label: 'Campaign brief', sub: 'Objective, insight, one benefit', space: 'stage', deep: '/campaigns' },
@@ -199,6 +201,7 @@ export function stepsFor(ask, picked = null) {
     'plan_ideas',
     'pick_idea',
     'plan_script',
+    DESIGN_STEPS.includes(a.format) ? 'pick_brief' : null,
     'pick_understood',
     a.format,
     'pick_approve',
@@ -208,10 +211,27 @@ export function stepsFor(ask, picked = null) {
   ].filter(Boolean);
 }
 
-// No paid step without "What I understood" before it (C34): the step goes in right before the first paid step of a list.
-export function withUnderstood(kinds) {
+// The steps that make a design piece: each gets "Write the brief" before it (lib/briefs.js: no static or carousel is
+// made before its brief is approved). Its brief stop goes before "What I understood".
+export const DESIGN_STEPS = ['make_static', 'make_carousel'];
+export function withBrief(kinds) {
   const out = [];
   for (const k of kinds) {
+    if (k === 'pick_brief' && out.includes('pick_brief')) continue;
+    if (DESIGN_STEPS.includes(k) && !out.includes('pick_brief')) {
+      const u = out.lastIndexOf('pick_understood');
+      if (u >= 0 && u === out.length - 1) out.splice(u, 0, 'pick_brief'); else out.push('pick_brief');
+    }
+    out.push(k);
+  }
+  return out.some(k => DESIGN_STEPS.includes(k)) ? out : out.filter(k => k !== 'pick_brief');
+}
+
+// No paid step without "What I understood" before it (C34): the step goes in right before the first paid step of a list.
+// A design step also gets its brief stop (withBrief).
+export function withUnderstood(kinds) {
+  const out = [];
+  for (const k of withBrief(kinds)) {
     if (kindOf(k)?.usd && !out.includes('pick_understood')) out.push('pick_understood');
     if (k === 'pick_understood' && out.includes('pick_understood')) continue;
     out.push(k);
@@ -222,6 +242,33 @@ export function withUnderstood(kinds) {
 
 // The same rule on a graph from the canvas: every paid step gets a "What I understood" upstream; the edges into the paid
 // step go into it instead. Idempotent.
+// A design step on a graph (from the canvas, or redrawn when "What I understood" changed the format) gets "Write the
+// brief" right before it when none is upstream. Idempotent.
+export function ensureBrief(nodes, edges) {
+  const ns = [...nodes], es = [...edges];
+  const has = (id, seen = new Set()) => es.filter(e => e.to === id).some(e => {
+    if (seen.has(e.from)) return false;
+    seen.add(e.from);
+    return ns.find(n => n.id === e.from)?.kind === 'pick_brief' || has(e.from, seen);
+  });
+  for (const d of nodes) {
+    if (!DESIGN_STEPS.includes(d.kind) || has(d.id)) continue;
+    // "What I understood" stays right before the paid step: the brief goes before it when it is the one step there and
+    // not answered yet (an answered one already let the plan on: then the brief goes right before the paid step)
+    const into = es.filter(e => e.to === d.id), u = into.length === 1 ? ns.find(x => x.id === into[0].from && x.kind === 'pick_understood' && (!x.state || x.state === 'idle')) : null;
+    const n = u || d;
+    let id = `b${d.id}`.slice(0, 24);
+    for (let i = 2; ns.some(x => x.id === id); i++) id = `b${i}${n.id}`.slice(0, 24);
+    ns.push({ id, kind: 'pick_brief', x: n.x, y: Math.max(0, (n.y || 0) - 60),
+      ...(n.cx !== undefined ? { cx: n.cx, cy: Math.max(0, (n.cy || 0) - 60) } : {}), state: 'idle', out: null, note: '' });
+    for (const e of es) if (e.to === n.id) e.to = id;
+    let eid = `e${id}`.slice(0, 24);
+    for (let i = 2; es.some(x => x.id === eid); i++) eid = `e${i}${id}`.slice(0, 24);
+    es.push({ id: eid, from: id, to: n.id });
+  }
+  return { nodes: ns, edges: es.map(e => ({ ...e })) };
+}
+
 export function ensureUnderstood(nodes, edges) {
   const ns = [...nodes], es = [...edges];
   const has = (id, seen = new Set()) => es.filter(e => e.to === id).some(e => {
@@ -335,7 +382,8 @@ export function clean(nodes, edges) {
     es.push({ id: /^[\w-]{1,24}$/.test(String(e.id)) ? String(e.id) : `e${es.length + 1}`, from, to });
   }
   // a paid step put on the canvas gets its "What I understood" (C34); a person cannot take it away
-  const g = ensureUnderstood(ns, es);
+  const g0 = ensureBrief(ns, es);   // a design step gets its brief stop, then "What I understood"
+  const g = ensureUnderstood(g0.nodes, g0.edges);
   if (g.nodes.length > NODES_MAX) throw new Error(`A flow holds at most ${NODES_MAX} steps, with a "What I understood" before each paid step.`);
   return g;
 }
@@ -381,7 +429,10 @@ function upstream(f, id, test) {
   }
   return null;
 }
-const OWN_ITEMS = ['pick_approve', 'pick_understood']; // their items and picks are a yes or a no, never content
+// The brief stop (pick_brief): the plan has no piece yet, so the stop says what comes first and asks for a yes or a stop.
+const BRIEF_TEXT = 'Before any static or carousel is made, its brief is written and approved: Vetto asks one question at a time (purpose, look, at least 3 references you pick, the blocks and the words), then your yes in your words. It is done on each piece\'s sheet on Studio → Batches, or in Claude with vetto_piece_brief. Vetto makes no web pages yet.';
+const BRIEF_ITEMS = [{ title: 'Yes: each piece gets its brief first', why: 'Nothing is made before its brief is approved.' }, { title: 'No, stop here' }];
+const OWN_ITEMS = ['pick_approve', 'pick_understood', 'pick_brief']; // their items and picks are a yes or a no, never content
 const pickedText = (f, id) => upstream(f, id, n => n.out?.picked && !OWN_ITEMS.includes(n.kind))?.out.picked || '';
 const optionsFor = (f, id) => upstream(f, id, n => !OWN_ITEMS.includes(n.kind) && Array.isArray(n.out?.items) && n.out.items.length)?.out.items || [];
 
@@ -506,8 +557,9 @@ const agreed = (f, id) => {
 export function advance(id, { userId = null } = {}) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
-  // a plan saved before C34 gets its "What I understood" now
-  const g = ensureUnderstood(f.nodes, f.edges);
+  // a plan saved before C34 gets its "What I understood" now, and a design step its brief stop (9 Dec 2026)
+  const g0 = ensureBrief(f.nodes, f.edges);
+  const g = ensureUnderstood(g0.nodes, g0.edges);
   f.nodes = g.nodes; f.edges = g.edges;
   const asked = [];
   for (let guard = 0; guard < NODES_MAX * 2; guard++) {
@@ -527,8 +579,9 @@ export function advance(id, { userId = null } = {}) {
         asked.push(n);
         continue;
       } else if (k.pick) {
-        const items = n.kind === 'pick_approve' ? [{ title: 'Yes, go on' }, { title: 'No, stop here' }] : optionsFor(f, n.id);
-        n.out = { items, text: items.length ? '' : 'Nothing to pick from: write your own.' };
+        const items = n.kind === 'pick_approve' ? [{ title: 'Yes, go on' }, { title: 'No, stop here' }]
+          : n.kind === 'pick_brief' ? BRIEF_ITEMS : optionsFor(f, n.id);
+        n.out = { items, text: n.kind === 'pick_brief' ? BRIEF_TEXT : items.length ? '' : 'Nothing to pick from: write your own.' };
         n.state = 'waiting';
         asked.push(n);
         continue;
@@ -585,6 +638,8 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null, model = 
     const text = String(own || '').trim().slice(0, 200) || items[Number(pick)]?.title;
     if (!text) throw new Error('Pick one, or write your own.');
     if (n.kind === 'pick_approve' && Number(pick) === 1) return stop(f, n, 'Vetoed. The flow stops here.');
+    if (n.kind === 'pick_brief' && Number(pick) === 1) return stop(f, n, 'No brief, so nothing is made: a static or a carousel is made only after its brief is approved. The flow stops here.');
+    if (n.kind === 'pick_brief' && String(own || '').trim()) throw new Error('Pick one: the brief comes first, or stop here.');
     n.out = { ...n.out, picked: text };
     n.state = 'done';
   } else if (n.state === 'cost') {

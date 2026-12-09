@@ -170,7 +170,7 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
 
   const read = await (await get('/flows/api/read?ask=2%20carousels%20and%20boost%20it')).json();
   assert.equal(read.ok, true);
-  assert.equal(read.picks, 4, 'pain, idea, what I understood, approve');
+  assert.equal(read.picks, 5, 'pain, idea, the brief (a carousel), what I understood, approve');
   assert.equal(read.usd, 5.3, '2 carousels × 0.15 + 5 a day for the boost');
   assert.ok(read.steps.some(st => st.kind === 'make_carousel'));
 
