@@ -124,7 +124,7 @@ test('the Brand brain\'s "What we\'re learning" shows the nos and their why, wit
   const l = decisions.learning();
   const head = l.find(x => x.head);
   assert.equal(head.text, 'What you said no to, and why (most often: "too generic" 2 times):');
-  assert.deepEqual(l.filter(x => x.no).map(x => [x.text, x.href]), [['No to "POV: tram pizza" (remixes of a save): too generic.', '/ideas/4'],
+  assert.deepEqual(l.filter(x => x.no).map(x => [x.text, x.href]), [['No to "POV: tram pizza" (remixes of a save): too generic.', '/units/4'],
     ['No to "Tram guy eats a whole pizza" (a Radar save): too generic.', '/radar/4']]);
   const page = await get('/brand?g=shows');
   assert.match(page, /<b>What you said no to, and why \(most often: &quot;too generic&quot; 2 times\):<\/b>/);
@@ -296,15 +296,15 @@ test('remixes: "Try again" is a no to the set on the page; its note is the why, 
   const REMIXES = JSON.stringify([{ axis: 'brand', title: 'Dinner decided, live' }, { axis: 'odd', title: 'Fridge index' }, { axis: 'audience', title: 'Over 30' }]);
   const withNote = save(), without = save();
   for (const id of [withNote, without]) run(`INSERT INTO remix_sets (brand_id, radar_item_id, status, remixes) VALUES (1, ?, 'done', ?)`, id, REMIXES);
-  const a = await post(`/ideas/${withNote}/remix`, { note: 'stranger, and for people over 30' }, 2);
+  const a = await post(`/units/${withNote}/remix`, { note: 'stranger, and for people over 30' }, 2);
   assert.equal(whyOf(a), null, 'the note is the why: nothing more to ask');
   const row = one(`SELECT * FROM taste_reasons WHERE kind = 'remix' AND ref_id = ?`, withNote);
   assert.deepEqual([row.what, row.reason], ['Dinner decided, live / Fridge index / Over 30', 'stranger, and for people over 30']);
-  const b = await post(`/ideas/${without}/remix`, {}, 2);
-  assert.match(b.headers.get('location'), new RegExp(`^/ideas/${without}\\?tab=plan&why=\\d+#remix$`));
+  const b = await post(`/units/${without}/remix`, {}, 2);
+  assert.match(b.headers.get('location'), new RegExp(`^/units/${without}\\?why=\\d+#remix$`));
   assert.deepEqual(rowOf(whyOf(b)), ['remix', without, 'no', 'Dinner decided, live / Fridge index / Over 30', '']);
   const first = save();
-  assert.equal(whyOf(await post(`/ideas/${first}/remix`, {}, 2)), null, 'the first set is no no');
+  assert.equal(whyOf(await post(`/units/${first}/remix`, {}, 2)), null, 'the first set is no no');
 });
 
 test('deleting a variant Vetto wrote is a no, named by its hook before it goes; a piece of the team\'s own is not', async () => {

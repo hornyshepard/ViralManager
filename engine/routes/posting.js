@@ -566,8 +566,8 @@ posting.get('/to-post', requireUser, (req, res) => {
   const row = x => queueRow(x, acct, req.user?.id, choices, ctx);
   const groups = choices.length ? queueGroups(shown, choices).filter(g => g.items.length) : [{ a: null, items: shown, flat: true }];
   const empty = picked ? html`<div class="card q-empty" role="status"><h3>Nothing waiting for ${picked.name}</h3>
-      <p class="muted">${paces.get(picked.id)?.target ? `It aims for ${picked.daily_target} a day. ` : ''}The next piece for it comes from a save with a plan.</p><a class="button" href="/ideas">Open the saves</a></div>`
-    : html`<div class="card q-empty" role="status"><h3>Nothing to post</h3><p class="muted">Every finished piece is posted. The next one comes from a save with a plan.</p><a class="button" href="/ideas">Open the saves</a></div>`;
+      <p class="muted">${paces.get(picked.id)?.target ? `It aims for ${picked.daily_target} a day. ` : ''}The next piece for it comes from a batch.</p><a class="button" href="/batches">Open Batches</a></div>`
+    : html`<div class="card q-empty" role="status"><h3>Nothing to post</h3><p class="muted">Every finished piece is posted. The next one comes from a batch.</p><a class="button" href="/batches">Open Batches</a></div>`;
   res.send(postingPage(req, '/to-post', html`
     ${choices.length ? accountStrip('/to-post', pick, choices, paces, all) : html`<div class="stats"><div class="stat"><b>${posted.postedToday()}</b><span>posted today, of the ${AIM} a day</span></div></div>`}
     ${shown.length ? nextCard(nextOf(shown, choices, paces), acct, choices, ctx) : ''}

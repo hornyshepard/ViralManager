@@ -210,7 +210,7 @@ export function slotLive(b, u, which, error = '') {
   const save = which === 'ref' ? board.saveOf(u.ref_link) : null;
   const counted = which === 'final' ? countView(u, error) : '';
   // no space between them: an empty slot is :empty, and takes no room
-  return html`${save ? html`<a class="pill tint bd-saveref" href="/ideas/${save.id}">From Radar · save #${save.id}${save.title ? ` · ${save.title}` : ''}</a>` : ''}${counted}${fileView(b, `u${u.n}_${which}`, u[`${which}_file`])}`;
+  return html`${save ? html`<a class="pill tint bd-saveref" href="/units/${save.id}">From Radar · save #${save.id}${save.title ? ` · ${save.title}` : ''}</a>` : ''}${counted}${fileView(b, `u${u.n}_${which}`, u[`${which}_file`])}`;
 }
 // Why the account's units are made, across its batches, next to the rough guide for social media. data-mix carries the
 // counts, so the page swaps it only when they change.

@@ -44,7 +44,7 @@ const get = (url, cookie) => req('GET', url, { cookie });
 const post = (url, cookie, form, ip) => req('POST', url, { cookie, form, ip });
 const login = (uid, password, ip) => post('/login', null, { uid: String(uid), password }, ip);
 const msg = r => decodeURIComponent((/[?&](?:ok|err)=([^&]*)/.exec(r.location) || [])[1] || '');
-const loggedIn = async cookie => (await get('/', cookie)).status === 200;
+const loggedIn = async cookie => (await get('/light', cookie)).status === 200;
 
 test('own passwords: scrypt with a salt each; the shared password only until a person has their own', async () => {
   const [h1, h2] = [await auth.hashPassword('correct horse battery'), await auth.hashPassword('correct horse battery')];
@@ -58,7 +58,7 @@ test('own passwords: scrypt with a salt each; the shared password only until a p
   // Alina has no password yet: the shared one lets her in, and she is asked to set her own.
   const shared = await login(2, SHARED);
   assert.equal(shared.status, 302);
-  assert.equal(shared.location, '/account?next=%2Fhub');
+  assert.equal(shared.location, '/account?next=%2Flight');
   assert.match(shared.setCookie, /HttpOnly/);
   assert.match(shared.setCookie, /SameSite=Lax/);
   assert.match(shared.setCookie, /Secure/, 'PUBLIC_BASE_URL is https');
@@ -79,7 +79,7 @@ test('own passwords: scrypt with a salt each; the shared password only until a p
   // From now on only her own password works for her.
   assert.match(msg(await login(2, SHARED)), /Wrong password/);
   const own = await login(2, 'alina-own-password');
-  assert.equal(own.location, '/hub', 'no page asked for: the welcome');
+  assert.equal(own.location, '/light', 'no page asked for: Start');
   assert.ok(await loggedIn(own.cookie));
   assert.ok(!(await get('/', own.cookie)).text.includes('scrypt:'), 'the hash never reaches a page');
 });
@@ -253,7 +253,7 @@ test('doctor: tools and versions, env names never values, data folders, Hypit, C
     assert.match(pageText, /This machine/);
     assert.match(pageText, /CLOUDFLARE_API_TOKEN/);
     for (const secret of ['sentinel-cloudflare-value-7f3a', KEY, SHARED]) assert.ok(!pageText.includes(secret));
-    assert.match((await get('/', D)).text, /href="\/admin\/doctor"/, 'in the account menu');
+    assert.match((await get('/light', D)).text, /href="\/admin\/doctor"/, 'in the account menu');
   } finally { delete process.env.CLOUDFLARE_API_TOKEN; }
 
   // npm run doctor prints the same list and changes nothing.

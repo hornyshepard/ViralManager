@@ -53,7 +53,7 @@ export const CATALOG = {
   pick_idea: { group: 'pick', label: 'Pick an idea', sub: 'You choose one; Vetto emails you', space: 'studio', pick: true },
   pick_approve: { group: 'pick', label: 'Approve or veto', sub: 'Nothing goes out without a yes', space: 'studio', pick: true },
   brand_check: { group: 'brand', label: 'Brand check', sub: 'Voice, precedents, what we said no to', space: 'core', deep: '/brand' },
-  plan_ideas: { group: 'plan', label: 'Write 3 ideas', sub: 'Remixes of the pain point', space: 'studio', deep: '/ideas' },
+  plan_ideas: { group: 'plan', label: 'Write 3 ideas', sub: 'Remixes of the pain point', space: 'studio', deep: '/batches' },
   plan_brief: { group: 'plan', label: 'Campaign brief', sub: 'Objective, insight, one benefit', space: 'stage', deep: '/campaigns' },
   plan_script: { group: 'plan', label: 'Hook and script', sub: 'The first second, then the beats', space: 'studio', deep: '/batches' },
   make_video: { group: 'make', label: 'Make videos', sub: 'Seedance, about 8 s each', space: 'studio', usd: 0.72, deep: '/productions' },

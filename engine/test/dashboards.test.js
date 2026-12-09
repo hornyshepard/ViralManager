@@ -26,7 +26,7 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 const get = (p, headers = auth) => fetch(base + p, { headers, redirect: 'manual' });
 
 test('the seven base pages draw their dashboard, with the still head on Overview only', async () => {
-  for (const [p, name] of [['/', 'Hub'], ['/core', 'Core'], ['/lens', 'Lens'], ['/studio', 'Studio'], ['/signal', 'Signal'], ['/stage', 'Stage'], ['/atlas', 'Atlas']]) {
+  for (const [p, name] of [['/?tour=1', 'Hub'], ['/core', 'Core'], ['/lens', 'Lens'], ['/studio', 'Studio'], ['/signal', 'Signal'], ['/stage', 'Stage'], ['/atlas', 'Atlas']]) {
     const t = await (await get(p)).text();
     assert.match(t, new RegExp(`<div id="r16"[^>]*data-space="${name.toLowerCase()}"`), p);
     assert.match(t, new RegExp(`<h1>${name}</h1>`), `${p} has its still head`);
@@ -36,7 +36,8 @@ test('the seven base pages draw their dashboard, with the still head on Overview
   assert.doesNotMatch(tab, /class="head"/, 'a tab page has no dashboard head');
   assert.match(tab, /<h1>Saves<\/h1>/);
   assert.match((await get('/lens', {})).headers.get('location'), /^\/login/, 'signed-in only');
-  assert.equal((await get('/now')).status, 200, 'the old Now page keeps an address');
+  // One start page (M10, 9 Dec 2026): /, /now and /hub send to Start; the Hub's dashboard is drawn only for the tour.
+  for (const p of ['/', '/now', '/hub', '/?tab=Overview']) assert.equal((await get(p)).headers.get('location'), '/light', p);
 });
 
 test('the live data has every field the spaces read, and zero is zero', async () => {

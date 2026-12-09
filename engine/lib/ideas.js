@@ -284,22 +284,22 @@ export function nextFor(d, { admin = true } = {}) {
   }
   if (d.counts.posted) return { label: 'Add its numbers', why: 'Views and vouchers, per account, in the evening.', href: '/to-post/tonight', button: 'Add numbers' };
   // The plan being written, or stopped: never a silent wait.
-  if (d.i.chat_status === 'pending') return { label: 'Vetto is writing the plan', why: 'It shows on the Plan tab in about a minute. Nothing to do.', href: `/ideas/${d.i.id}?tab=plan`, button: 'Open the plans', quiet: true };
+  if (d.i.chat_status === 'pending') return { label: 'Vetto is writing the plan', why: 'It shows under Plans in about a minute. Nothing to do.', href: `/units/${d.i.id}#plans`, button: 'Open the plans', quiet: true };
   if (d.i.chat_status === 'error') return { label: 'The plan stopped', why: d.i.chat_error || 'Claude did not answer.', href: `/radar/${d.i.id}#chat`, button: 'Ask again' };
   // Not planned yet: three remixes first, so nothing is adapted 1:1 (lib/remix.js); a new save gets them by itself.
   // An account study is read for its format only, so it keeps the parts.
   const s = d.remix;
   const usd = `about $${remix.REMIX_USD.toFixed(2)}`;
   if (d.i.signal !== 'study' && d.a.format_name !== undefined) {
-    if (s?.status === 'pending') return { label: 'Vetto is writing 3 remixes', why: 'About half a minute. Then pick one: its plan comes when you Use it.', href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'Open them', quiet: true };
+    if (s?.status === 'pending') return { label: 'Vetto is writing 3 remixes', why: 'About half a minute. Then pick one: its plan comes when you Use it.', href: `/units/${d.i.id}#remix`, button: 'Open them', quiet: true };
     if (s?.status === 'done' && s.remixes.length) {
       return { label: s.remixes.length === 1 ? 'Use the remix' : `Pick one of ${s.remixes.length} remixes`, why: 'Each keeps the trend and makes it ours another way. Use one, and Vetto writes its plan.',
-        href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'See the remixes' };
+        href: `/units/${d.i.id}#remix`, button: 'See the remixes' };
     }
     // Today's cap stopped the automatic ones (lib/remix.js auto): a person's click still works, with its cost.
     const capped = Number(d.i.auto_remix) === 2 ? `The automatic remixes were held: today's cap (${remix.autoCap()}) or the owner's daily sum for automatic work. ` : '';
-    if (!s) return { label: 'Remix it', why: `${capped}3 ways to make this trend ours: the brand, an odd mix, the audience. ${usd[0].toUpperCase()}${usd.slice(1)}.`, post: `/ideas/${d.i.id}/remix`, button: 'Remix it' };
-    if (s.status === 'error') return { label: 'The remixes stopped', why: `${s.error} Again: ${usd}.`, post: `/ideas/${d.i.id}/remix`, button: 'Try again' };
+    if (!s) return { label: 'Remix it', why: `${capped}3 ways to make this trend ours: the brand, an odd mix, the audience. ${usd[0].toUpperCase()}${usd.slice(1)}.`, post: `/units/${d.i.id}/remix`, button: 'Remix it' };
+    if (s.status === 'error') return { label: 'The remixes stopped', why: `${s.error} Again: ${usd}.`, post: `/units/${d.i.id}/remix`, button: 'Try again' };
   }
   return { label: 'Plan it part by part', why: `Give each of its 4 parts a direction; Claude writes the plan (about $${batch.adaptCostOf(d.i).toFixed(2)}).`, href: `/radar/${d.i.id}#parts`, button: 'Plan it' };
 }

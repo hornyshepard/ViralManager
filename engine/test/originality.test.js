@@ -116,7 +116,7 @@ test('the page: the format\'s chip with who uses it, a chip on every remix and p
   const a = { ...CAT, adaptations: [{ deep: true, title: 'Our autotune cat', hook: 'haters will say it is autotune', route: 'film', format: 'video',
     timed_beats: [{ t: '0-2s', role: 'hook', ours: 'the cat in a blazer sings, the paw goes up', on_screen: 'me on stage, the high note' }] }] };
   run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify(a), catId);
-  const page = await get(`/ideas/${catId}?tab=plan`);
+  const page = await get(`/units/${catId}`);
   assert.match(page, /<span class="fb-sec">The trend's format<\/span> <span class="pill warn">Everyone&#39;s doing it<\/span> <span class="fb-sec">9 brands already use it\.<\/span>/);
   assert.match(page, /<summary>Who uses it<\/summary><p class="fb-proof">NS, Fristi, Uber Eats[^<]*<span class="fb-sec">\(Ads library: Meme\)<\/span><\/p>/);
   assert.match(page, /<b>In the Radar:<\/b> <a href="\/radar\/\d+">#\d+ NS · Dog Lip-Sync Commute<\/a>, <a href="\/radar\/\d+">#\d+ Fristi · Grandma Taste Test<\/a>\./);

@@ -160,7 +160,8 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
   assert.match(home, /id="fl-locus"/, 'the Locus');
   assert.match(home, /action="\/flows\/new"/, 'from scratch');
   assert.match(home, /<div class="veil" id="veil" popover/, 'the app\'s menu (Veil): Start lives inside the app, not beside it');
-  assert.match(home, /href="\/"[^>]*><span class="veil-n">Today</, 'today\'s overview, one tab away');
+  assert.doesNotMatch(home, /<span class="veil-n">Today</, 'one start page (M10): Start lists only itself');
+  assert.match(home, /href="\/light"[^>]*><span class="veil-n">What to make</);
   assert.match(home, /Your plans/, 'the Timeline');
 
   const read = await (await get('/flows/api/read?ask=2%20carousels%20and%20boost%20it')).json();

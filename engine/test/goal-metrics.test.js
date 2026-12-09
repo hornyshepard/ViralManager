@@ -96,7 +96,7 @@ test('a goal of your own needs a name; its words come from it, and Downloads sta
   assert.deepEqual([after.metrics.progress, after.tonight.goal], [42, 42]);
 });
 
-test('followers as the goal: read by Vetto, nothing to type for it, and the Now card says where it comes from', async () => {
+test('followers as the goal: read by Vetto, nothing to type for it, and Signal says where it comes from (the Now card left in M10)', async () => {
   const r = await postJson('/signal/goal.json', { metric: 'followers', value: '1000', until: '2099-12-31' });
   assert.equal(r.status, 200);
   assert.deepEqual([r.goal.metric, r.goal.label, r.goal.unit], ['followers', 'New followers', 'new followers']);
@@ -105,9 +105,10 @@ test('followers as the goal: read by Vetto, nothing to type for it, and the Now 
   const g = await withBrand(T, () => goalOf());
   assert.deepEqual([g.kind, g.daily, g.missing], ['followers', false, []]);
   assert.ok(g.daysLeft > 0);
-  const now = await (await fetch(`${base}/b/metricbrand/now`, { headers: { cookie } })).text();
-  assert.match(now, /followers typed per account/);
-  assert.doesNotMatch(now, /from the numbers typed on Downloads/);
+  const { liveData } = await import('../lib/r16-data.js');
+  const gm = withBrand(T, () => liveData({ brandId: T })).goalMetrics.find(m => m.key === 'followers');
+  assert.match(gm.from, /followers typed per account/);
+  assert.doesNotMatch(gm.from, /from the numbers typed on Downloads/);
 });
 
 test('a daily goal other than downloads sums its own column on Downloads', async () => {

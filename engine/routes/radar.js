@@ -430,9 +430,9 @@ function partsView(a, i) {
   // The remixes (lib/remix.js) are the other way in: Vetto writes three, the team picks one. A new save gets them by
   // itself (remix.auto), so the line says where they are.
   const rx = remix.latest(i.id);
-  const remixLine = rx?.status === 'done' && rx.remixes.length ? html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Its ${rx.remixes.length} remixes</a> are written: pick one, and the plan comes when you Use it.</p>`
-    : rx?.status === 'pending' || (!rx && remix.autoOn() && Number(i.auto_remix) === 1) ? html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Its 3 remixes</a> are on the way: pick one, and the plan comes when you Use it.</p>`
-    : html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Or let Vetto remix it</a>: 3 ways to make it ours (the brand, an odd mix, the audience), and you pick one.</p>`;
+  const remixLine = rx?.status === 'done' && rx.remixes.length ? html`<p class="small"><a href="/units/${i.id}#remix">Its ${rx.remixes.length} remixes</a> are written: pick one, and the plan comes when you Use it.</p>`
+    : rx?.status === 'pending' || (!rx && remix.autoOn() && Number(i.auto_remix) === 1) ? html`<p class="small"><a href="/units/${i.id}#remix">Its 3 remixes</a> are on the way: pick one, and the plan comes when you Use it.</p>`
+    : html`<p class="small"><a href="/units/${i.id}#remix">Or let Vetto remix it</a>: 3 ways to make it ours (the brand, an odd mix, the audience), and you pick one.</p>`;
   const readingNow = i.parts_status === 'pending';
   const readForm = (label, primary) => html`<form method="post" action="/radar/${i.id}/parts/read" class="row" data-busy="Reading the parts…">
     <button class="${primary ? 'primary' : 'small'}" ${readingNow ? raw('disabled') : ''}>${label}</button><span class="small muted">${costOf(parts.READ_USD)}</span></form>`;
@@ -848,9 +848,10 @@ radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {
 radar.post('/radar/:id/chat/:mid/make', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const mid = Number(req.params.mid);
-  // From an idea's page (routes/ideas.js) the answer goes back there; only that page's own address is taken.
-  const idea = String(req.body?.back || '') === `/ideas/${id}`;
-  const done = (msg, bad = false) => res.redirect(idea ? `/ideas/${id}?tab=pieces&${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`
+  // From an idea's page (/units/:id, routes/ideas.js makeSheet) the answer goes back there; only that page's own address
+  // is taken (and /ideas/:id, its address before M9, for a page still open from before).
+  const idea = [`/units/${id}`, `/ideas/${id}`].includes(String(req.body?.back || ''));
+  const done = (msg, bad = false) => res.redirect(idea ? `/units/${id}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}#pieces`
     : `/radar/${id}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}#msg-${mid}`);
   try {
     const m = adapt.messages(id).find(x => x.id === mid);
