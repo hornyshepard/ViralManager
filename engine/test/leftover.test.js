@@ -10,7 +10,7 @@ import { FORBIDDEN } from './brand1-words.js';
 
 const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.resolve(ENGINE, '..');
-const ROOTS = ['engine/lib', 'engine/routes', 'engine/public', 'engine/scripts', 'cloudflare'];
+const ROOTS = ['engine/lib', 'engine/routes', 'engine/public', 'engine/scripts', 'engine/server.js', 'engine/package.json', 'cloudflare'];
 const SKIP_FILES = new Set(['engine/scripts/brand1-kit.js', 'engine/scripts/brand1-import.js', 'engine/scripts/brand1-accounts.json']);
 const WHOLE = new Set(['NL', 'EUR']);
 const SLICES = new Set(['PR2b', 'PR3', 'PR4', 'PR5', 'demo', 'import-data', 'permanent']);
@@ -18,6 +18,7 @@ const SLICES = new Set(['PR2b', 'PR3', 'PR4', 'PR5', 'demo', 'import-data', 'per
 function* walk(rel) {
   const abs = path.join(ROOT, rel);
   if (!fs.existsSync(abs)) throw new Error(`leftover check: ${rel} does not exist; update ROOTS`);
+  if (fs.statSync(abs).isFile()) { yield rel; return; }
   for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
     const r = `${rel}/${e.name}`;
     if (e.isDirectory()) { if (e.name !== 'node_modules') yield* walk(r); }

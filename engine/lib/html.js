@@ -287,7 +287,7 @@ export function signalTabs() {
 }
 // Stage: how we make it bigger.
 // Boost tests moved to Signal → Experiments (/experiments/boost-tests, 9 Dec 2026, M13): one place for a test.
-export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/spend', 'Spend']];
+export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/outreach', 'Outreach'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/spend', 'Spend']];
 export const stageTabs = () => { const off = offPages(); return STAGE_TABS.filter(([h]) => !off.has(h)); };
 // Atlas: where it all sits.
 export const ATLAS_TABS = [['/to-post/accounts', 'Accounts'], ['/connect', 'TikTok']];

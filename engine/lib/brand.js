@@ -66,6 +66,8 @@ export const BRAND_TABLES = [
   'ct_downloads',    // PRIMARY KEY (brand_id, code, from_day, until_day)
   'link_clicks',
   'tracked_links',   // the code stays unique across brands: it is a public address (/go/<code>)
+  'outreach_lists',  // lib/outreach.js: Stage → Outreach, the people a push writes to and its key messages
+  'outreach_people',
   'demo_videos',
   'footage',
   'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)
@@ -140,6 +142,8 @@ export const BRAND_TABLES = [
   'posts_copied',
   // lib/post-checkpoints.js (every post's 24 h, 48 h and 7 days checkpoints, typed by hand where not pulled, 8 Dec 2026)
   'post_checkpoints',
+  // lib/briefs.js and lib/references.js (the brief before a design piece or an avatar, and the references picked, 9 Dec 2026)
+  'briefs', 'reference_picks',
 ];
 
 export const PERSON_BRAND_TABLES = [

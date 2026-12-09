@@ -4,11 +4,13 @@
 //   OLD.rewriteKind  the taste kind → brand_rewrite (old rows keep their kind and read with the same label)
 //   OLD.version      a profile playbook entry's field → brand_version
 //   OLD.why          a comparison move's field → why_for_brand
+//   OLD.wordsTag     the comment tag a voice file's word timings sit under → vetto-words: (lib/voice.js, the Hypit Provider)
 export const OLD = Object.freeze({
   more: 'more-feedme',
   rewriteKind: 'feedme_rewrite',
   version: 'feedme_version',
   why: 'why_for_feedme',
+  wordsTag: 'feedme-words:',
 });
 
 export const MORE = 'more-brand';

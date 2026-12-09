@@ -16,6 +16,7 @@ import { todayIn } from './market.js';
 import * as goals from './goals.js';
 import * as spend from './spend.js';
 import * as decisions from './decisions.js';
+import * as outreach from './outreach.js';
 
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 const picked = (a, k) => (a?.[k]?.pick || []);
@@ -254,6 +255,8 @@ export function confirm(brandId, a, { goal, caps, way, words = null, said_in = n
       decisions.record({ ...decisions.wayRow(chosen), ...s, brandId });   // the one decision log (lib/decisions.js)
       run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'way', ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value`, brandId, value);
       out.way = { key: w.key, label: w.label };
+      // outreach: the brand's first list on Stage → Outreach, waiting for its key messages and its people (lib/outreach.js)
+      if (w.key === 'outreach') out.way.outreach_list = outreach.ensureFor(brandId, { userId });
     }
   }
   return out;

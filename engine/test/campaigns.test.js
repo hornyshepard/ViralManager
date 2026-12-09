@@ -201,7 +201,7 @@ test('the gates: either of them approves; a no (brief, route, channel, veto) goe
   const veto = await post(`/campaigns/${cid}/steps/idea/reopen`, {}, dumitru);
   assert.match(where(veto).search, /why=\d+/);
   const v = one(`SELECT * FROM taste_reasons WHERE kind = 'campaign_route' ORDER BY id DESC LIMIT 1`);
-  assert.deepEqual([v.verdict, v.user_id, v.what], ['no', 1, '[demo] Route A: "[demo] dinner, decided."']);
+  assert.deepEqual([v.verdict, v.user_id, v.what], ['no', 1, '[demo] Route A: "[demo] decided, together."']);
   const st = campaigns.steps(cid);
   assert.deepEqual([st.idea.status, st.idea.data.chosen, st.channels.status, st.brief.status], ['proposed', null, 'proposed', 'approved']);
   await post(`/campaigns/${cid}/steps/idea/approve`, { route: '2' }, dumitru);

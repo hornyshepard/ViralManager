@@ -1,8 +1,8 @@
 {
-  "name": "feedme-engine",
+  "name": "vetto-engine",
   "version": "0.1.0",
   "private": true,
-  "description": "FeedMe Engine: radar, brand brain, gates, lab and publish in one local web app.",
+  "description": "Vetto engine: the web app of Vetto, a taste suite for any brand.",
   "type": "module",
   "engines": {
     "node": ">=24"

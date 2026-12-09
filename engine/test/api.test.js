@@ -91,7 +91,8 @@ test('the MCP server: lists its tools and reads the scoreboard through the API',
   const child = spawn(process.execPath, [MCP], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS: `feedme=${key}`, VETTO_KEYS_FILE: path.join(dir, "keys.json") }, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = [];
   let wake = null;
-  child.stdout.on('data', d => { lines.push(...String(d).split('\n').filter(Boolean)); wake?.(); });
+  let rest = '';   // a reply longer than one pipe chunk (64 KB: tools/list) arrives in parts; only whole lines are read
+  child.stdout.on('data', d => { const parts = (rest + d).split('\n'); rest = parts.pop(); lines.push(...parts.filter(Boolean)); wake?.(); });
   const ask = async (id, method, params) => {
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     for (;;) {

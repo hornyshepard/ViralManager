@@ -162,7 +162,8 @@ before(async () => {
   const child = spawn(process.execPath, [MCP], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS: `feedme=${key}` }, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = [];
   let wake = null, id = 0;
-  child.stdout.on('data', d => { lines.push(...String(d).split('\n').filter(Boolean)); wake?.(); });
+  let rest = '';   // a reply longer than one pipe chunk (64 KB: tools/list) arrives in parts; only whole lines are read
+  child.stdout.on('data', d => { const parts = (rest + d).split('\n'); rest = parts.pop(); lines.push(...parts.filter(Boolean)); wake?.(); });
   const ask = async (method, params) => {
     const n = ++id;
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`);
@@ -291,7 +292,8 @@ test('kit, on a new brand made through the API with nothing known: its next step
   const child = spawn(process.execPath, [MCP], { env: { ...process.env, VETTO_URL: base, VETTO_KEYS: `${r.brand.slug}=${r.key}` }, stdio: ['pipe', 'pipe', 'inherit'] });
   try {
     const lines = [];
-    child.stdout.on('data', d => lines.push(...String(d).split('\n').filter(Boolean)));
+    let rest = '';
+    child.stdout.on('data', d => { const parts = (rest + d).split('\n'); rest = parts.pop(); lines.push(...parts.filter(Boolean)); });
     const send = (id, method, params) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     const wait = async id => { for (;;) { const hit = lines.map(l => JSON.parse(l)).find(m => m.id === id); if (hit) return hit; await new Promise(res => setTimeout(res, 50)); } };
     send(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });

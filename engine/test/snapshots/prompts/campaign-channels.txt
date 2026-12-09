@@ -103,7 +103,7 @@ Return a JSON object with keys: slots (an object with one key per slot: ads, sta
     "slots": {
       "ads": {
         "role": "[demo] MOFU: turns the post's viewers into downloads",
-        "message": "[demo] Paid ads: the group swipes, dinner is decided.",
+        "message": "[demo] Paid ads: the group stops debating, it is decided.",
         "format": "[demo] Paid ads format",
         "kpi": "[demo] downloads",
         "cost_eur": 100,
@@ -111,7 +111,7 @@ Return a JSON object with keys: slots (an object with one key per slot: ads, sta
       },
       "statics": {
         "role": "[demo] BOFU: the voucher at the moment of choice",
-        "message": "[demo] Banners and statics: the group swipes, dinner is decided.",
+        "message": "[demo] Banners and statics: the group stops debating, it is decided.",
         "format": "[demo] Banners and statics format",
         "kpi": "[demo] downloads",
         "cost_eur": 0,
@@ -119,13 +119,13 @@ Return a JSON object with keys: slots (an object with one key per slot: ads, sta
       },
       "merch": {
         "role": "[demo] Love: a keepsake for the people who already order",
-        "message": "[demo] Merch: the group swipes, dinner is decided.",
+        "message": "[demo] Merch: the group stops debating, it is decided.",
         "format": "[demo] Merch format",
         "kpi": "[demo] drop reservations",
         "cost_eur": 50,
         "owner": "Dumitru",
         "product": "T-shirt",
-        "line": "[demo] dinner, decided."
+        "line": "[demo] decided, together."
       }
     }
   },

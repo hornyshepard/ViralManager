@@ -4,6 +4,12 @@
 // writes that brand only. The key is made on Signal → Experiments ("Claude's key"); making a new one ends the old.
 //   GET  /api/v1/brand                    who the key is, the brand, its money, the A/B rule
 //   GET  /api/v1/links                    the tracked links with their taps;  POST /api/v1/links  a new link
+// Outreach (lib/outreach.js, Stage → Outreach, 9 Dec 2026): the people a push writes to and its key messages. Vetto sends nothing.
+//   GET  /api/v1/outreach                 the open lists (?archived=1: all), each with its messages, people and counts;  GET /api/v1/outreach/:id  one
+//   POST /api/v1/outreach                 { name, messages: [main, …], goal?, link_code? }: a new list
+//   POST /api/v1/outreach/:id             { name?, messages?, goal?, link_code?, archived? }: change it
+//   POST /api/v1/outreach/:id/people      { name, outlet?, tier?, contact?, note? } or { people: [...] }: someone to write to
+//   POST /api/v1/outreach/people/:id      { state: to_write|written|answered|covered|declined, on?, note? }: where they stand
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -123,6 +129,7 @@ import { B, withBrand } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
+import * as outreach from '../lib/outreach.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
@@ -148,6 +155,8 @@ import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
+import * as briefs from '../lib/briefs.js';
+import * as references from '../lib/references.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 import * as router from '../lib/router.js';
@@ -268,6 +277,22 @@ apiRouter.post('/api/v1/links', wrap((req, res) => {
   const l = links.add(req.body || {}, req.member.user_id);
   ok(res, { link: linkOut(l) });
 }));
+
+// Outreach (lib/outreach.js): the lists of the people a push writes to, with the key messages coverage is checked against.
+apiRouter.get('/api/v1/outreach', (req, res) => ok(res, { lists: outreach.lists({ archived: ['1', 'true'].includes(String(req.query.archived)) }), states: outreach.STATES }));
+apiRouter.get('/api/v1/outreach/:id', (req, res) => {
+  const l = outreach.get(req.params.id);
+  if (!l) return res.status(404).json({ ok: false, error: 'That outreach list is not in Vetto.' });
+  ok(res, { list: l });
+});
+apiRouter.post('/api/v1/outreach', wrap((req, res) => ok(res, { list: outreach.create(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/outreach/people/:id', wrap((req, res) => ok(res, { person: outreach.setState(req.params.id, req.body || {}) })));
+apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
+  const b = req.body || {};
+  const added = (Array.isArray(b.people) ? b.people : [b]).map(p => outreach.addPerson(req.params.id, p, req.member.user_id));
+  ok(res, { added, list: outreach.get(req.params.id) });
+}));
+apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
 apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));
@@ -435,7 +460,7 @@ apiRouter.post('/api/v1/pieces', wrap((req, res) => {
 }));
 apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
   const b = req.body || {};
-  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, skip_brief: b.skip_brief, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
 }));
 apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
   ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));
@@ -444,6 +469,31 @@ apiRouter.get('/api/v1/pieces/:id/measure', wrap((req, res) => ok(res, postCheck
 apiRouter.get('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.due())));
 apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.enter(req.body || {}, req.member.user_id, { said_in: saidIn(req) }))));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
+// The brief before a design piece, and a brand's AI avatar (lib/briefs.js): fields, what is missing, the next question,
+// and the person's yes. A page has none: Vetto makes no web pages yet.
+const briefTarget = r => (r.target === 'piece' ? { target: 'piece', piece: pieces.get(r.target_id, { history: false }) } : { target: r.target, id: r.id });
+apiRouter.get('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.ofPiece(pieces.get(req.params.id, { history: false })) })));
+apiRouter.post('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.write({ target: 'piece', piece: pieces.get(req.params.id, { history: false }) }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) })));
+apiRouter.post('/api/v1/briefs', wrap((req, res) => {
+  const t = String(req.body?.target || '').toLowerCase();
+  if (t === 'page') throw Object.assign(new Error(briefs.CANNOT_PAGE), { status: 422 });
+  if (t !== 'avatar') throw Object.assign(new Error('target: "avatar" (a piece\'s brief is at POST /api/v1/pieces/:id/brief).'), { status: 400 });
+  ok(res, { brief: briefs.write({ target: 'avatar' }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+apiRouter.get('/api/v1/briefs/:id', wrap((req, res) => ok(res, { brief: briefs.get(req.params.id) })));
+apiRouter.post('/api/v1/briefs/:id', wrap((req, res) => {
+  const b = briefs.get(req.params.id);
+  ok(res, { brief: briefs.write(briefTarget(b), req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+// The reference picker (lib/references.js): candidates from what Vetto holds, and the person's picks.
+apiRouter.get('/api/v1/references', wrap((req, res) => {
+  const q = req.query;
+  ok(res, references.candidates({ purpose: q.purpose || 'brief', brief: q.brief || null, set_id: q.set_id || null, ask: q.ask || '', q: q.q || '',
+    sources: q.sources ? String(q.sources).split(',').filter(Boolean) : null, limit: q.limit }));
+}));
+apiRouter.get('/api/v1/references/picks', wrap((req, res) => ok(res, { picks: references.picks({ brief: req.query.brief || null, set_id: req.query.set_id || null, purpose: req.query.purpose || null, limit: req.query.limit }) })));
+apiRouter.post('/api/v1/references/picks', wrap((req, res) => ok(res, references.recordPick(req.body || {}, req.member.user_id,
+  { said_in: saidIn(req), said_by: req.body?.said_by, request: res.get('X-Vetto-Request') || null }))));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));

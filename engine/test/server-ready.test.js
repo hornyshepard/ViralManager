@@ -303,7 +303,7 @@ test('npm run up on a server: no ngrok, no stay-awake, the app starts', async ()
   child.stdout.on('data', d => { out += d; });
   try {
     const t0 = Date.now();
-    while (!/FeedMe Engine is running/.test(out)) {
+    while (!/Vetto engine is running/.test(out)) {
       if (Date.now() - t0 > 20000) throw new Error(`the app did not start:\n${out}`);
       await new Promise(r => setTimeout(r, 50));
     }

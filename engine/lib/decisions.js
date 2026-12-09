@@ -244,7 +244,7 @@ addColumn('decision_log', 'written_by', 'TEXT');
 addColumn('decision_log', 'words_by', 'TEXT');
 export const WRITERS = ['person', 'agent'];
 const WRITER_OF_SAID = { page: 'person', chat: 'agent', api: 'agent' };
-export const ABOUT = ['stage', 'piece', 'spend', 'way', 'goal', 'proposal', 'finding', 'warning'];
+export const ABOUT = ['stage', 'piece', 'brief', 'spend', 'way', 'goal', 'proposal', 'finding', 'warning'];
 export const DECISION_VERDICTS = ['yes', 'no', 'edit', 'skip'];
 export const SAID_IN = ['page', 'chat', 'api'];
 const NOTE_VERDICTS = ['why', 'undo'];

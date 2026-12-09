@@ -52,8 +52,8 @@ function demoAudit() {
   return {
     tier: 'challenger',
     parts: STORE_PARTS.map(([key, label], i) => ({ key, score: [3, 7, 6, 2, 5, 5][i], saw: `[demo] what the audit saw in the ${label.toLowerCase()}` })),
-    quick_wins: ['[demo] Promotional text that names the voucher', '[demo] A subtitle with searched words', '[demo] A first video frame with food and words'],
-    texts: [{ field: 'subtitle', next: '[demo] Food delivery, picked', why: '[demo] searched words in an indexed field' },
+    quick_wins: ['[demo] Promotional text that names the voucher', '[demo] A subtitle with searched words', '[demo] A first video frame with the product and words'],
+    texts: [{ field: 'subtitle', next: '[demo] Searched words first', why: '[demo] searched words in an indexed field' },
       { field: 'promo', next: '[demo] New here? Sign up and a voucher is waiting in the app.', why: '[demo] the offer, without an amount' }],
     bigger: ['[demo] One custom product page per account'], cannot_see: ['[demo] Page views and conversion are in App Store Connect'],
   };
@@ -103,8 +103,8 @@ function demoHooks() {
   const segments = ['Jane', 'Andrew', 'Nico'].map((n, i) => ({ name: `[demo] ${n}`, who: '[demo] who they are', motivation: '[demo] what moves them', source: '[demo] audience sheet' }));
   const formats = ['POV text', 'Reaction + demo', 'Greenscreen'].map(n => ({ name: `[demo] ${n}`, how: '[demo] how it is shot' }));
   const cells = segments.flatMap((_, s) => formats.map((__, f) => ({ segment: s, format: f, see: '[demo] what you see in the first 3 seconds',
-    hear: '[demo] the first words', read: '[demo] the words on screen', ad_text: '[demo] Everyone swipes, one order.', voucher: s === 1 && f === 1 ? VOUCHERS()[1] : null })));
-  return { segments, formats, cells, hypotheses: ['[demo] Group ordering beats "learns what you like" on 6-second views'], note: '[demo] the audience sheets are guesses' };
+    hear: '[demo] the first words', read: '[demo] the words on screen', ad_text: '[demo] Everyone picks, one step.', voucher: s === 1 && f === 1 ? VOUCHERS()[1] : null })));
+  return { segments, formats, cells, hypotheses: ['[demo] The main feature beats the second one on 6-second views'], note: '[demo] the audience sheets are guesses' };
 }
 
 export async function hookMatrix({ brief, skill, context = '', audience = '', posts = [], ctx = brandCtx() }) {

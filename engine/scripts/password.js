@@ -1,5 +1,5 @@
 // Sets a person's own password from this machine's terminal: for the first login on a server, or when one is forgotten.
-//   npm run password -- Dumitru
+//   npm run password -- <name>
 // It asks twice and does not show what is typed. That person's other sessions end. The app can keep running.
 import readline from 'node:readline';
 
