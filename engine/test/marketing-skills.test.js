@@ -34,7 +34,7 @@ test('the skill loader reads a skill whole, with its references, and says when o
   assert.match(t, /Vetto note/, 'the house rules note on top of the skill goes in');
   assert.match(t, /=== aso\/references\/scoring-criteria\.md ===/);
   assert.doesNotMatch(t, /^---\nname:/m, 'no front matter');
-  assert.match(skills.context(), /FeedMe/);
+  assert.equal(skills.context(), '', 'no shared context file any more: the brand context is read from Vetto');
   assert.throws(() => skills.text('cold-email'), /No skill called/);
 });
 

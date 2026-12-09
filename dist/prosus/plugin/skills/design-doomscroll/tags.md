@@ -20,5 +20,5 @@ Use these words. Add a new tag only when none fits, and add it here in the same 
 **Sector**: `food`, `drink`, `retail`, `fashion`, `beauty`, `tech`, `finance`, `culture`, `music`, `sport`,
 `health`, `education`, `public`, `hospitality`, `property`, `nonprofit`, `media`
 
-**Fit for us**: `fit-food` (food, delivery, group ordering, young, playful), `fit-saas` (SaaS, taste, brand tools),
+**Fit for us**: `fit-brand` (the brand at hand: its audience and category), `fit-saas` (SaaS, taste, brand tools),
 `fit-merch` (drops, tees, totes)
