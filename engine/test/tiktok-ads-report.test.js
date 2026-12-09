@@ -165,7 +165,7 @@ test('demo mode: simulated ads on the brand\'s own videos, boosted, no fetch, an
 });
 
 test('demo ads never boost a real video, and a later pull clears a flag that came from demo data', async () => {
-  run('DELETE FROM tiktok_video_snapshots');
+  run('DELETE FROM metric_snapshots WHERE video_id IS NOT NULL');
   const dash = await import('../lib/tiktok-dashboard.js');
   // Two real Display videos (oldest first) and one demo video.
   for (const [id, source, at] of [['7001', 'display', '2026-10-01T10:00:00Z'], ['7002', 'display', '2026-10-02T10:00:00Z'], ['demo-x', 'demo', '2026-10-03T10:00:00Z']]) {
@@ -190,7 +190,7 @@ test('demo ads never boost a real video, and a later pull clears a flag that cam
   stub(() => answer([row('a1', '2026-11-09', { tiktok_item_id: '7002' })]));
   await tta.pullReport(B1, { now: NOW });
   assert.deepEqual(boosted(), ['7002', 'demo-x'], 'the demo flag on a real video is gone; a real ad still boosts its post');
-  run('DELETE FROM tiktok_video_snapshots');
+  run('DELETE FROM metric_snapshots WHERE video_id IS NOT NULL');
 });
 
 test('demo mode with no videos: ads with no post, nothing boosted', async () => {

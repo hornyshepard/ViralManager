@@ -2,7 +2,10 @@
 // a TikTok account's numbers per day, and the monthly targets. Written by the sync jobs, read by the dashboard.
 // Every function takes the brand first, and every query names brand_id. A metric the source cannot give is null,
 // never 0; pulling twice adds no row to the days and videos (snapshots are one row per pull, on purpose).
-import { db, one, run } from './db.js';
+// Since phase 6 (M1, 9 Dec 2026) a video's snapshots are rows of metric_snapshots, the one table for a post's numbers
+// (lib/db.js): source 'business', 'display' or 'demo', with video_id, and production_id while the video is a piece's
+// post. tiktok_video_snapshots is still made, unwritten, so its rows are copied in on every start and kept.
+import { db, one, run, migratePostNumbers, sqlTime, stampPiece } from './db.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS tiktok_videos (
   brand_id INTEGER NOT NULL REFERENCES brands(id), video_id TEXT NOT NULL, account_ref TEXT, created_at TEXT, duration_s REAL,
@@ -14,6 +17,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS tiktok_video_snapshots (
   views INTEGER, likes INTEGER, comments INTEGER, shares INTEGER, saves INTEGER, reach INTEGER,
   avg_watch_s REAL, completion_rate REAL, for_you_share REAL)`);
 db.exec('CREATE INDEX IF NOT EXISTS tiktok_video_snapshots_video ON tiktok_video_snapshots (brand_id, video_id, taken_at)');
+migratePostNumbers();
 db.exec(`CREATE TABLE IF NOT EXISTS tiktok_account_days (
   brand_id INTEGER NOT NULL REFERENCES brands(id), account_ref TEXT NOT NULL, day TEXT NOT NULL, source TEXT,
   followers INTEGER, followers_gained INTEGER, followers_lost INTEGER, profile_views INTEGER, video_views INTEGER, likes_total INTEGER,
@@ -40,11 +44,14 @@ export function upsertVideo(brandId, v) {
     t(v.format) || null, n(v.production_id), t(v.format) || null);
 }
 
-// One row per pull: the numbers of a video at a moment. Returns the row id.
+// One row per pull: the numbers of a video at a moment, in metric_snapshots. s.production_id: the piece the video is
+// posted as (lib/tiktok-organic.js productionOf); its earlier rows get the piece too (stampPiece). Returns the row id.
 export function addSnapshot(brandId, videoId, s = {}) {
   if (!['business', 'display', 'demo'].includes(s.source)) throw new Error(`Unknown snapshot source: ${s.source}`);
-  return Number(run(`INSERT INTO tiktok_video_snapshots (brand_id, video_id, taken_at, source, views, likes, comments, shares, saves, reach, avg_watch_s, completion_rate, for_you_share)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id(brandId), String(videoId), s.taken_at || new Date().toISOString(), s.source,
+  const piece = n(s.production_id);
+  if (piece !== null) stampPiece(brandId, piece, String(videoId));
+  return Number(run(`INSERT INTO metric_snapshots (brand_id, video_id, production_id, taken_at, source, views, likes, comments, shares, saves, reach, avg_watch_s, completion_rate, for_you_share)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id(brandId), String(videoId), piece, sqlTime(s.taken_at || Date.now()) || sqlTime(Date.now()), s.source,
   n(s.views), n(s.likes), n(s.comments), n(s.shares), n(s.saves), n(s.reach), n(s.avg_watch_s), n(s.completion_rate), n(s.for_you_share)).lastInsertRowid);
 }
 

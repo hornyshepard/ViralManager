@@ -12,7 +12,7 @@
 //   format when they are known. The posts with numbers, ranked by share rate, are the results.
 // teamChoices() is the short text the prompts get, as preference and never as a rule; learning() is the Brand brain's
 // "What we're learning"; proposals.suggest() turns it into rule changes a person can use or dismiss.
-import { db as logDb, one, all, run, json, addColumn } from './db.js';
+import { db as logDb, one, all, run, json, addColumn, pieceRows } from './db.js';
 import * as steps from './steps.js';
 import { B } from './brand-context.js';
 import { postFormatStats, FORMAT_KIND } from './learnings.js';
@@ -32,7 +32,7 @@ const hasColumn = (table, column) => hasTable(table) && all(`PRAGMA table_info($
 // snapshot typed in the evening may hold only some of them.
 function numbers(column, id) {
   const last = k => one(`SELECT ${k} AS v FROM metric_snapshots WHERE ${column === 'variant' ? 'variant_id' : 'production_id'} = ? AND brand_id = ? AND ${k} IS NOT NULL
-    ORDER BY taken_at DESC, id DESC LIMIT 1`, id, B())?.v ?? null;
+    AND ${pieceRows()} ORDER BY taken_at DESC, id DESC LIMIT 1`, id, B())?.v ?? null;
   const views = last('views');
   if (!views) return { views: 0, rate: null, text: '' };
   const rate = (last('shares') || 0) / views;

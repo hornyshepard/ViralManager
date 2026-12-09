@@ -57,8 +57,9 @@ export function postsFor({ source = 'own' } = {}) {
   return ownPosts().map(p => ({ ...p, target: p.views }));
 }
 const ownPosts = () => all(`SELECT v.video_id, v.caption, v.production_id, v.account_ref, s.views, s.likes, s.comments, s.shares
-  FROM tiktok_videos v JOIN tiktok_video_snapshots s ON s.id = (
-    SELECT id FROM tiktok_video_snapshots WHERE brand_id = v.brand_id AND video_id = v.video_id AND views IS NOT NULL ORDER BY taken_at DESC, id DESC LIMIT 1)
+  FROM tiktok_videos v JOIN metric_snapshots s ON s.id = (
+    SELECT id FROM metric_snapshots WHERE brand_id = v.brand_id AND video_id = v.video_id AND views IS NOT NULL AND source IN ('business', 'display', 'demo', 'tiktok')
+    ORDER BY source = 'tiktok', taken_at DESC, id DESC LIMIT 1)
   WHERE v.brand_id = ? AND v.boosted = 0 ORDER BY v.video_id`, B());
 
 const tiktokIdOf = i => i.video_id || String(i.source || '').match(/^trend:(\d+)$/)?.[1] || String(i.url || '').match(/\/(?:video|photo)\/(\d+)/)?.[1] || null;

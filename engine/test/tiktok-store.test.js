@@ -50,13 +50,13 @@ test('a pull with no format keeps the stored one; the first insert defaults to v
 test('snapshots are one row per pull and a missing metric is null, never 0', () => {
   store.addSnapshot(B1, 'v1', { source: 'display', views: 100, likes: 0 });
   store.addSnapshot(B1, 'v1', { source: 'display', views: 120, likes: 0 });
-  const rows = all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? AND video_id = ? ORDER BY id', B1, 'v1');
+  const rows = all('SELECT * FROM metric_snapshots WHERE brand_id = ? AND video_id = ? ORDER BY id', B1, 'v1');
   assert.equal(rows.length, 2);
   assert.equal(rows[0].likes, 0, 'a real zero stays 0');
   assert.equal(rows[0].reach, null);
   assert.equal(rows[0].saves, null);
   assert.equal(rows[0].completion_rate, null);
-  assert.equal(all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ?', B2).length, 0);
+  assert.equal(all('SELECT * FROM metric_snapshots WHERE brand_id = ?', B2).length, 0);
   assert.throws(() => store.addSnapshot(B1, 'v1', { source: 'guess', views: 1 }));
 });
 

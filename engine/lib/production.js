@@ -18,7 +18,7 @@ import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { ROOT, modes } from './config.js';
 import { brandFile, brandFileForRead, uploadDir } from './brand-files.js';
-import { db, one, all, run, json, brandText, addColumn } from './db.js';
+import { db, one, all, run, json, brandText, addColumn, stampPiece } from './db.js';
 import { B, withBrand, currentBrand } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { money } from './market.js';
@@ -1713,7 +1713,9 @@ export function remove(id) {
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
   spend.keep(p, { deleting: true });
-  run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ?', p.id, B());
+  // Its numbers go with it; the TikTok dashboard's readings of its post stay, as the account's, without the piece.
+  run(`DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source NOT IN ('business', 'display', 'demo')`, p.id, B());
+  stampPiece(B(), p.id, null);
   for (const f of filesOf(p)) fs.rmSync(newFile(path.basename(f)), { force: true });
   for (const d of [`p${p.id}`, `p${p.id}-voice`]) fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', d), { recursive: true, force: true });
   run('DELETE FROM productions WHERE id = ? AND brand_id = ?', p.id, B());

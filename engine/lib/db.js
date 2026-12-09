@@ -235,6 +235,94 @@ export function tx(fn) {
 // the seed below reads FeedMe's rulebook by brand. server.js runs it again once every module has made its tables.
 migrateBrands(db, { backupDir: path.join(DATA_DIR, 'backups'), quiet: true });
 
+// ---------------------------------------------------------------- one table for a post's numbers (phase 6, M1, 9 Dec 2026)
+// metric_snapshots holds every post's numbers over time, one row per reading, with where it came from (source):
+//   'tiktok'                      the 6-hour pull of a linked piece's TikTok post (lib/posted.js, lib/scheduler.js);
+//   'business', 'display', 'demo' the TikTok dashboard's pull of the brand's accounts (lib/tiktok-organic.js);
+//   'typed:<platform>'            typed from the app (lib/posted.js, lib/post-checkpoints.js);
+//   'import:<platform>'           read from a stats file (lib/stats-import.js);
+//   'manual', 'tiktok_ads'...     a retired sprint variant's numbers (routes/sprints.js, lib/tiktok-ads.js).
+// A pulled row knows its TikTok video (video_id); a dashboard row knows the piece the video is linked to (production_id).
+// taken_at is SQLite's UTC 'YYYY-MM-DD HH:MM:SS' for every row, so rows of different sources sort by time.
+// tiktok_video_snapshots (13 Nov to 9 Dec 2026) is the dashboard's older table. It is no longer written: on every start
+// its rows are copied here once (copied_from keeps the old id, so a row is never copied twice), and it stays so nothing
+// is lost and a revert still finds them.
+for (const [c, type] of [['video_id', 'TEXT'], ['reach', 'INTEGER'], ['avg_watch_s', 'REAL'], ['completion_rate', 'REAL'], ['for_you_share', 'REAL'], ['copied_from', 'INTEGER']]) {
+  addColumn('metric_snapshots', c, type);
+}
+db.exec(`CREATE INDEX IF NOT EXISTS metric_snapshots_video ON metric_snapshots (brand_id, video_id, taken_at);
+  CREATE INDEX IF NOT EXISTS metric_snapshots_pull ON metric_snapshots (brand_id, production_id, source);
+  CREATE UNIQUE INDEX IF NOT EXISTS metric_snapshots_copied ON metric_snapshots (copied_from) WHERE copied_from IS NOT NULL;`);
+
+// The columns metric_snapshots had before M1: what a reader of a piece's numbers gives, so its answer keeps its shape.
+export const SNAPSHOT_ROW = ['id', 'brand_id', 'variant_id', 'production_id', 'source', 'impressions', 'views', 'views_2s', 'likes', 'comments', 'shares',
+  'saves', 'clicks', 'results', 'spend', 'taken_at'];
+// The dashboard's pull, and every pull.
+export const DASHBOARD_PULLS = ['business', 'display', 'demo'];
+export const PULLS = ['tiktok', ...DASHBOARD_PULLS];
+// A moment as metric_snapshots keeps it: 'YYYY-MM-DD HH:MM:SS' (UTC). ISO text, a Date or ms in; null when unreadable.
+export function sqlTime(v) {
+  const t = v instanceof Date ? v.getTime() : typeof v === 'number' ? v
+    : Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d(\.\d+)?)?$/.test(String(v)) ? `${String(v).replace(' ', 'T')}Z` : String(v));
+  return Number.isFinite(t) ? new Date(t).toISOString().replace('T', ' ').slice(0, 19) : null;
+}
+
+// THE CLASH RULE. Two pulls can read the same TikTok post at about the same time and give different counts (the
+// dashboard's Display or Business call and the 6-hour pull count a little differently). A reader never mixes the two
+// pulls for one post: it keeps the pull it read before M1 and takes the other only for a post its own pull has no row
+// of. So nothing is counted twice, no chain of readings jumps between two counters, and a number changes only where it
+// was missing before.
+// A piece's numbers (Signal, the goal view, Numbers, checkpoints, precedents, measure, learning): every row that is not
+// from the dashboard; and the dashboard's rows of the piece only when the 6-hour pull has no row of the piece, Business
+// before Display (the dashboard's own order). Demo rows never. A dashboard row carries production_id only while its
+// video is the piece's linked post (stampPiece). `a` is the outer table's name or alias.
+export const pieceRows = (a = 'metric_snapshots') => `(${a}.source NOT IN ('business', 'display', 'demo')
+  OR (${a}.source IN ('business', 'display')
+    AND NOT EXISTS (SELECT 1 FROM metric_snapshots o WHERE o.brand_id = ${a}.brand_id AND o.production_id = ${a}.production_id
+      AND (o.source = 'tiktok' OR (${a}.source = 'display' AND o.source = 'business')))))`;
+// Keeps the dashboard's rows tied to the piece a video is posted as: the rows of `videoId` get the piece, and the piece's
+// rows of any other video lose it (a piece linked to a new post). videoId null: the piece has no post any more.
+export function stampPiece(brandId, productionId, videoId) {
+  run(`UPDATE metric_snapshots SET production_id = NULL WHERE brand_id = ? AND production_id = ? AND source IN ('business', 'display', 'demo')
+    AND video_id IS NOT ?`, Number(brandId), Number(productionId), videoId == null ? null : String(videoId));
+  if (videoId != null) {
+    run(`UPDATE metric_snapshots SET production_id = ? WHERE brand_id = ? AND video_id = ? AND source IN ('business', 'display', 'demo')
+      AND production_id IS NOT ?`, Number(productionId), Number(brandId), String(videoId), Number(productionId));
+  }
+}
+// The TikTok dashboard, the judges and the ads pull read by video: the dashboard's own rows (lib/tiktok-dashboard.js
+// pickSnapshots: real before demo, Business before Display), and the 6-hour pull's rows only for a video the dashboard's
+// pull has no row of.
+
+const tableExists = t => Boolean(one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t));
+// Copies the rows of tiktok_video_snapshots that are not here yet, with their time in this table's form, the piece the
+// video is linked to, and the old id in copied_from. Then gives the 6-hour pull's older rows their video. Idempotent:
+// run on every start (here, and by lib/tiktok-store.js once it made the old table), it changes nothing the second time.
+// Returns how many rows it copied.
+export function migratePostNumbers() {
+  const linked = tableExists('productions') && db.prepare('PRAGMA table_info(productions)').all().some(c => c.name === 'tiktok_video_id');
+  const piece = s => (linked ? `(SELECT pr.id FROM productions pr WHERE pr.brand_id = ${s}.brand_id AND pr.tiktok_video_id = ${s}.video_id ORDER BY pr.id LIMIT 1)` : 'NULL');
+  let copied = 0;
+  if (tableExists('tiktok_video_snapshots')) {
+    copied = Number(run(`INSERT OR IGNORE INTO metric_snapshots (brand_id, video_id, production_id, source, taken_at, views, likes, comments, shares, saves,
+        reach, avg_watch_s, completion_rate, for_you_share, copied_from)
+      SELECT t.brand_id, t.video_id, ${piece('t')}, t.source, COALESCE(strftime('%Y-%m-%d %H:%M:%S', t.taken_at), t.taken_at), t.views, t.likes, t.comments,
+        t.shares, t.saves, t.reach, t.avg_watch_s, t.completion_rate, t.for_you_share, t.id
+      FROM tiktok_video_snapshots t ORDER BY t.id /* every brand */`).changes);
+  }
+  if (linked) {
+    // Each linked piece's dashboard rows carry it (a copy made before productions existed, a link made by older code).
+    for (const p of all('SELECT id, brand_id, tiktok_video_id FROM productions WHERE tiktok_video_id IS NOT NULL /* every brand */')) {
+      run(`UPDATE metric_snapshots SET production_id = ? WHERE brand_id = ? AND video_id = ? AND source IN ('business', 'display', 'demo') AND production_id IS NULL`,
+        p.id, p.brand_id, String(p.tiktok_video_id));
+    }
+    run(`UPDATE metric_snapshots SET video_id = (SELECT pr.tiktok_video_id FROM productions pr WHERE pr.id = metric_snapshots.production_id AND pr.brand_id = metric_snapshots.brand_id)
+      WHERE source = 'tiktok' AND production_id IS NOT NULL AND video_id IS NULL /* every brand */`);
+  }
+  return copied;
+}
+migratePostNumbers();
+
 // ---------------------------------------------------------------- seed
 if (!one('SELECT id FROM users LIMIT 1')) {
   run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Dumitru', 'admin', token());

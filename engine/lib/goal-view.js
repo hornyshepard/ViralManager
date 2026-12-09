@@ -12,7 +12,7 @@
 // Three parts are read through one function each (`sources`), because other parts of phase 5 are making them one thing:
 // the "next" rule, the decision log, and the measurement per piece. Each is swapped for the new one by replacing its
 // function here, and the page, the API and the MCP follow. The next step is the brand's one rule (lib/next.js).
-import { one, all } from './db.js';
+import { one, all, pieceRows, PULLS } from './db.js';
 import { B } from './brand-context.js';
 import * as goals from './goals.js';
 import { METRICS } from './goal-metrics.js';
@@ -61,7 +61,7 @@ function numbersToday(piece) {
   let at = null, from = null;
   for (const k of Object.keys(NUMBERS)) {
     const r = one(`SELECT ${k} AS v, taken_at, source FROM metric_snapshots WHERE brand_id = ? AND production_id IN (${ids.map(() => '?').join(', ')})
-      AND ${k} IS NOT NULL ORDER BY taken_at DESC, id DESC LIMIT 1`, B(), ...ids);
+      AND ${k} IS NOT NULL AND ${pieceRows()} ORDER BY taken_at DESC, id DESC LIMIT 1`, B(), ...ids);
     if (!r) continue;
     latest[k] = r.v;
     if (!at || r.taken_at > at) { at = r.taken_at; from = r.source; }
@@ -69,7 +69,7 @@ function numbersToday(piece) {
   const checkpoints = ids.flatMap(id => forProduction(id)).map(c => ({ mark: c.mark, views: c.views, likes: c.likes, comments: c.comments,
     shares: c.shares, taken_at: c.taken_at, late: Boolean(c.late), usual_views: c.median_views, against_usual: round(c.ratio) }));
   const measured = Object.keys(latest).length > 0;
-  return { measured, latest: measured ? latest : null, at, from: from ? (from === 'tiktok' ? 'pulled from TikTok' : from.startsWith('typed:') ? `typed on Numbers (${from.slice(6)})` : from) : null, checkpoints };
+  return { measured, latest: measured ? latest : null, at, from: from ? (PULLS.includes(from) ? 'pulled from TikTok' : from.startsWith('typed:') ? `typed on Numbers (${from.slice(6)})` : from) : null, checkpoints };
 }
 
 // The decision log, today: the team's word on each stage of the test file (brand_stages: approved, vetoed, not needed,

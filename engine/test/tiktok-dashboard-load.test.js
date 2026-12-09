@@ -31,7 +31,9 @@ function fullLoad(b, window, now, { vettoOnly = false } = {}) {
   const display = all('SELECT * FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL', b);
   return d.build({
     videos: all('SELECT * FROM tiktok_videos WHERE brand_id = ?', b),
-    snapshots: all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? ORDER BY video_id, taken_at', b),
+    // The video readings are rows of metric_snapshots since phase 6 (M1), read in the dashboard's old columns and ISO time.
+    snapshots: all(`SELECT id, brand_id, video_id, strftime('%Y-%m-%dT%H:%M:%fZ', taken_at) AS taken_at, source, views, likes, comments, shares, saves, reach,
+      avg_watch_s, completion_rate, for_you_share FROM metric_snapshots WHERE brand_id = ? AND video_id IS NOT NULL ORDER BY video_id, taken_at`, b),
     accountDays: all('SELECT * FROM tiktok_account_days WHERE brand_id = ?', b),
     paidRows: all(`SELECT * FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok'`, b),
     target: store.getTarget(b, d.TARGET_METRIC, d.localDay(now, timeZone).slice(0, 7)), timeZone,
@@ -47,8 +49,8 @@ function fullHub(b, now) {
   return { views: x.organic.views, demo: x.demo, href: '/tiktok', top: top && { caption: top.caption, views: top.views, label: top.label, share_url: top.share_url } };
 }
 
-const insert = db.prepare(`INSERT INTO tiktok_video_snapshots (brand_id, video_id, taken_at, source, views, likes, comments, shares, saves, reach, avg_watch_s)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+const insert = db.prepare(`INSERT INTO metric_snapshots (brand_id, video_id, taken_at, source, views, likes, comments, shares, saves, reach, avg_watch_s)
+  VALUES (?, ?, strftime('%Y-%m-%d %H:%M:%S', ?), ?, ?, ?, ?, ?, ?, ?, ?)`);
 // A video's snapshots every `every` ms from `from` to `to`: lifetime counts that grow (and now and then drop), each field
 // unknown on some pulls when `holes`; reach and saves only from Business.
 function pulls(b, id, source, from, to, { every = 6 * H, rand, holes = 0, size = 1 } = {}) {
@@ -126,7 +128,7 @@ test('about 100k snapshots: hubCard and load(\'7d\') stay well under 2 s', () =>
     pulls(b, id, 'display', Math.max(created, NOW - 90 * DAY), NOW, { rand: r });
   }
   db.exec('COMMIT');
-  const n = one('SELECT COUNT(*) AS n FROM tiktok_video_snapshots WHERE brand_id = ?', b).n;
+  const n = one('SELECT COUNT(*) AS n FROM metric_snapshots WHERE brand_id = ? AND video_id IS NOT NULL', b).n;
   assert.ok(n > 90000, `${n} snapshots`);
   const time = f => { const t = performance.now(); f(); return performance.now() - t; };
   d.hubCard(b, NOW);   // warm

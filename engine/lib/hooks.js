@@ -6,7 +6,7 @@
 //                   only the used ones), the account's most and least viewed posts, the confirmed offer facts
 //   choose(...)   → keep or veto one cell; a veto goes to the taste log
 // The people come from guesses (the audience sheets); the matrix says so. Nothing is filmed, posted or paid from here.
-import { db, one, all, run, json } from './db.js';
+import { db, one, all, run, json, pieceRows } from './db.js';
 import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as skills from './marketing-skills.js';
@@ -39,9 +39,9 @@ export const cellKey = (s, f) => `${'ABCDEFGH'[s]}${f + 1}`;
 // The account's posts with their last numbers, most viewed first (TikTok, views known).
 export function postsOf(accountId) {
   const rows = all(`SELECT m.id, s.name AS account, p.title, p.overlay,
-      (SELECT MAX(views) FROM metric_snapshots x WHERE x.production_id = m.production_id) AS views,
-      (SELECT MAX(likes) FROM metric_snapshots x WHERE x.production_id = m.production_id) AS likes,
-      (SELECT MAX(shares) FROM metric_snapshots x WHERE x.production_id = m.production_id) AS shares
+      (SELECT MAX(views) FROM metric_snapshots x WHERE x.production_id = m.production_id AND ${pieceRows('x')}) AS views,
+      (SELECT MAX(likes) FROM metric_snapshots x WHERE x.production_id = m.production_id AND ${pieceRows('x')}) AS likes,
+      (SELECT MAX(shares) FROM metric_snapshots x WHERE x.production_id = m.production_id AND ${pieceRows('x')}) AS shares
     FROM manual_posts m JOIN productions p ON p.id = m.production_id LEFT JOIN social_accounts s ON s.id = m.account_id
     WHERE p.brand_id = ? AND m.platform = 'tiktok' AND (? IS NULL OR m.account_id = ?)`, B(), accountId ?? null, accountId ?? null)
     .filter(r => r.views !== null).sort((a, b) => b.views - a.views)

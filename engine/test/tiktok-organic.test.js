@@ -31,6 +31,7 @@ beforeEach(() => {
     return r({ u, init });
   };
   for (const t of ['tiktok_accounts', 'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'brand_connections', 'productions']) run(`DELETE FROM ${t}`);
+  run('DELETE FROM metric_snapshots');   // a video's snapshots are rows of metric_snapshots since phase 6 (M1)
 });
 after(() => { globalThis.fetch = realFetch; });
 
@@ -51,7 +52,7 @@ test('Display: every page is read; snapshots have views, likes, comments, shares
   const r = await pullOrganic(B1, { now: NOW });
   assert.deepEqual([r.videos, r.snapshots, r.errors.length], [4, 4, 0]);
   assert.equal(calls.length, 3, 'three pages, no user info call');
-  const s = one(`SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? AND video_id = 'b'`, B1);
+  const s = one(`SELECT * FROM metric_snapshots WHERE brand_id = ? AND video_id = 'b'`, B1);
   assert.equal(s.source, 'display');
   assert.deepEqual([s.views, s.likes, s.comments, s.shares], [200, 20, 2, 4]);
   for (const k of ['saves', 'reach', 'avg_watch_s', 'completion_rate', 'for_you_share']) assert.equal(s[k], null, k);
@@ -117,16 +118,16 @@ test('Business: days and richer snapshots; gaps are not filled; pulling twice ad
   const days = all('SELECT * FROM tiktok_account_days WHERE brand_id = ? ORDER BY day', B1);
   assert.deepEqual(days.map(d => d.day), ['2026-11-08', '2026-11-09'], 'no row for 10 Nov: the data lags');
   assert.deepEqual([days[0].followers_gained, days[0].followers_lost, days[0].profile_views], [30, 5, 90]);
-  const s = one(`SELECT * FROM tiktok_video_snapshots WHERE video_id = 'x1'`);
+  const s = one(`SELECT * FROM metric_snapshots WHERE video_id = 'x1'`);
   assert.deepEqual([s.source, s.saves, s.reach, s.avg_watch_s, s.completion_rate], ['business', 30, 800, 5.5, 0.3]);
-  assert.equal(one(`SELECT saves FROM tiktok_video_snapshots WHERE video_id = 'x2'`).saves, null);
+  assert.equal(one(`SELECT saves FROM metric_snapshots WHERE video_id = 'x2'`).saves, null);
   assert.equal(one(`SELECT format FROM tiktok_videos WHERE video_id = 'x2'`).format, 'carousel');
   assert.equal(conns.getConnection(B1, 'tiktok_business').last_error, null);
   assert.equal(conns.listConnections(B1, NOW)[0].health === 'failing', false);
   await pullOrganic(B1, { now: NOW });
   assert.equal(all('SELECT * FROM tiktok_account_days').length, 2);
   assert.equal(all('SELECT * FROM tiktok_videos').length, 2);
-  assert.equal(all('SELECT * FROM tiktok_video_snapshots').length, 4, 'one snapshot per pull');
+  assert.equal(all('SELECT * FROM metric_snapshots').length, 4, 'one snapshot per pull');
 });
 
 test('a cursor that never ends stops at the page cap and says so; an empty cursor ends the paging', async () => {
@@ -210,16 +211,16 @@ test('demo: 30 days of simulated videos and snapshots, deterministic, no fetch',
   const r = await pullOrganic(B1, { now: NOW });
   assert.equal(r.errors.length, 0);
   assert.equal(r.accounts.length, 2);
-  const sources = new Set(all('SELECT source FROM tiktok_video_snapshots').map(s => s.source));
+  const sources = new Set(all('SELECT source FROM metric_snapshots').map(s => s.source));
   assert.deepEqual([...sources], ['demo']);
   assert.equal(all('SELECT * FROM tiktok_account_days WHERE account_ref = ?', 'demo-business').length, 30);
   const vids = all('SELECT * FROM tiktok_videos WHERE account_ref = ?', 'demo-business');
   assert.ok(vids.length >= 10);
   assert.ok(vids.every(v => v.created_at >= '2026-10-11'));
-  const snap = () => all(`SELECT video_id, views FROM tiktok_video_snapshots WHERE taken_at LIKE '%T%' AND video_id IN (SELECT video_id FROM tiktok_videos WHERE account_ref = 'demo-business') ORDER BY video_id, taken_at`);
+  const snap = () => all(`SELECT video_id, views FROM metric_snapshots WHERE source = 'demo' AND video_id IN (SELECT video_id FROM tiktok_videos WHERE account_ref = 'demo-business') ORDER BY video_id, taken_at`);
   const first = snap();
   const ids = vids.map(v => v.video_id).sort();
-  run('DELETE FROM tiktok_video_snapshots'); run('DELETE FROM tiktok_videos'); run('DELETE FROM tiktok_account_days');
+  run('DELETE FROM metric_snapshots'); run('DELETE FROM tiktok_videos'); run('DELETE FROM tiktok_account_days');
   await pullOrganic(B1, { now: NOW });
   assert.deepEqual(all(`SELECT video_id FROM tiktok_videos WHERE account_ref = 'demo-business'`).map(v => v.video_id).sort(), ids);
   assert.deepEqual(snap(), first);
