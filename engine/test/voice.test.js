@@ -266,7 +266,7 @@ test('the voice choice: none by default, behind the switch, and in the estimate 
   page = (await get(`/productions/${id}`)).text;
   assert.match(page, /<option value="Ashley" selected>Ashley: a warm, natural woman<\/option>/);
   assert.match(page, new RegExp(`and a voice of ${chars} characters \\(Ashley, inworld/tts-2, under \\$0\\.01\\)`), 'the generate card\'s cost line');
-  assert.match(page, new RegExp(`About <b>\\$${est.usd.toFixed(2)}</b> on Cloudflare`));
+  assert.match(page, new RegExp(`<b>Seedance 2\\.0 mini</b>: about \\$${est.usd.toFixed(2)} for the video`), 'the voice is in each model\'s total');
 
   const silent = draft({ ...sc, voice: [] });
   assert.match(msg(await post(`/productions/${silent}/voice`, { voice: 'Ashley' })), /no voice lines/);

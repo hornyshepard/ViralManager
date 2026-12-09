@@ -239,7 +239,7 @@ export function lockView(lock) {
 export function modelChoice(choices, picked) {
   if (!choices.length) return '';
   const best = choices[0];
-  return html`<fieldset class="stack"><legend><b>The model for the clips</b></legend>
+  return html`<fieldset class="rule"><legend>The model for the clips</legend>
     ${choices.map(m => { const less = Math.round((best.total - m.total) * 100) / 100; return html`<label class="check"><input type="radio" name="model" value="${m.short}" required ${picked === m.short ? raw('checked') : ''}>
       <span><b>${m.label}</b>${m.best ? ' (Vetto recommends it)' : ''}: about ${usd(m.total)} for the video, the clips ${usd(m.clips)} at ${usd(m.usd)}/s${m.confirmed ? '' : ' (price not confirmed)'}${!m.best && less > 0 ? `, ${usd(less)} less` : ''}. <span class="muted">${m.why}.</span></span></label>`; })}
   </fieldset>`;
