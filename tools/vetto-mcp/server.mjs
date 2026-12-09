@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.29.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.30.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -279,6 +279,17 @@ const TOOLS = [
       if (!id) throw new Error('Pass id (br_…), or new: "avatar" to start an avatar\'s brief.');
       return b.fields || b.approve ? call(brand, 'POST', `/briefs/${encodeURIComponent(id)}`, b) : call(brand, 'GET', `/briefs/${encodeURIComponent(id)}`);
     } },
+  { name: 'vetto_references', description: 'References for the person to pick from, for a brief (brief: br_…), an avatar or the taste game: cards from what Vetto already holds (the approved look, Lens saves, winning ads, earlier picks), each with its source and why; a card the person said no to is never shown again. Show them, ask the question (ask), and let the person choose. Pinterest is not searched: the person can paste a pin or board link, kept with vetto_reference_pick. Read only, free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, brief: { type: 'string', description: 'The brief (br_…) the references are for' },
+      purpose: { type: 'string', enum: ['brief', 'avatar', 'taste'] }, ask: { type: 'string', description: 'The question shown with the cards' },
+      q: { type: 'string', description: 'Words to narrow the cards' }, limit: { type: 'number' } } },
+    run: ({ brand, ...b }) => call(brand, 'GET', `/references?${new URLSearchParams(Object.entries(b).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]))}`) },
+  { name: 'vetto_reference_pick', description: 'Keep the person\'s verdict on one reference: yes, no, neither or more, with their reason in their words. A yes with a brief joins the brief\'s references. A pasted Pinterest link (pin, board or pin.it) is kept as a link only, never fetched or copied. Only the person picks: said_by "person". Free.',
+    inputSchema: { type: 'object', required: ['verdict'], properties: { ...brandProp, brief: { type: 'string' }, purpose: { type: 'string', enum: ['brief', 'avatar', 'taste'] },
+      card_id: { type: 'string', description: 'The card from vetto_references' }, source: { type: 'string' }, url: { type: 'string', description: 'The card\'s link, or a Pinterest link the person pasted' },
+      verdict: { type: 'string', enum: ['yes', 'no', 'neither', 'more'] }, reason: { type: 'string', description: 'The person\'s own words' },
+      said_by: { type: 'string', enum: ['person', 'agent'] } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/references/picks', b) },
   { name: 'vetto_piece_files', description: 'Add links to a piece\'s files: an https link, a Figma link, or a path on the Mac for a large file (Vetto keeps the link, not the file). role: final, reference, source or other. Free.',
     inputSchema: { type: 'object', required: ['id', 'files'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, files: PIECE_FILES } },
     run: ({ brand, id, files }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/files`, { files }) },

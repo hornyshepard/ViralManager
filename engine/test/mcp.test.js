@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 61);   // design_save_mock went on 9 Dec 2026 (no web pages yet); the two brief tools came
+    assert.equal(names.length, 63);   // design_save_mock went on 9 Dec 2026 (no web pages yet); the two brief tools and the reference picker's two came
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -248,6 +248,11 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal((await t('vetto_piece_brief', { id: np.piece.id, approve: true, words: 'Yes, go', said_by: 'person' })).brief.state, 'approved');
     const av = await t('vetto_brief', { new: 'avatar', fields: { who: 'A pizza chef' } });
     assert.equal((await t('vetto_brief', { id: av.brief.id })).brief.fields.who, 'A pizza chef');
+    // the reference picker: cards to pick from, Pinterest only as a pasted link, the person's pick joins the avatar's brief
+    const refs = await t('vetto_references', { brief: av.brief.id, purpose: 'avatar', ask: 'Which chef feels like us?' });
+    assert.deepEqual([refs.ask, refs.pinterest.search], ['Which chef feels like us?', false]);
+    const pk = await t('vetto_reference_pick', { brief: av.brief.id, purpose: 'avatar', url: 'https://www.pinterest.com/pin/42/', verdict: 'yes', reason: 'that apron', said_by: 'person' });
+    assert.deepEqual([pk.pick.source, pk.brief.fields.references.length], ['pinterest', 1]);
     assert.equal((await t('vetto_piece_state', { id: np.piece.id, state: 'generated' })).piece.state_label, 'generated');
     // only a person approves: the agent's own approve is a proposal, the piece stays generated
     const pr = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'The checker passed it' });

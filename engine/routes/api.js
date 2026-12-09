@@ -141,6 +141,7 @@ import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
 import * as briefs from '../lib/briefs.js';
+import * as references from '../lib/references.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 
@@ -441,6 +442,15 @@ apiRouter.post('/api/v1/briefs/:id', wrap((req, res) => {
   const b = briefs.get(req.params.id);
   ok(res, { brief: briefs.write(briefTarget(b), req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
 }));
+// The reference picker (lib/references.js): candidates from what Vetto holds, and the person's picks.
+apiRouter.get('/api/v1/references', wrap((req, res) => {
+  const q = req.query;
+  ok(res, references.candidates({ purpose: q.purpose || 'brief', brief: q.brief || null, set_id: q.set_id || null, ask: q.ask || '', q: q.q || '',
+    sources: q.sources ? String(q.sources).split(',').filter(Boolean) : null, limit: q.limit }));
+}));
+apiRouter.get('/api/v1/references/picks', wrap((req, res) => ok(res, { picks: references.picks({ brief: req.query.brief || null, set_id: req.query.set_id || null, purpose: req.query.purpose || null, limit: req.query.limit }) })));
+apiRouter.post('/api/v1/references/picks', wrap((req, res) => ok(res, references.recordPick(req.body || {}, req.member.user_id,
+  { said_in: saidIn(req), said_by: req.body?.said_by, request: res.get('X-Vetto-Request') || null }))));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));
