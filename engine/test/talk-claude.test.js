@@ -56,9 +56,9 @@ test('Claude\'s ways are checked: catalog steps only, a yes before posting, a wa
   assert.equal(t.status, 'ready');
   assert.equal(t.reply.question, null);
   assert.equal(t.reply.ways.length, 1, 'at most 2 read; the one that makes nothing is dropped');
-  assert.deepEqual(t.reply.ways[0].steps, ['start_chat', 'make_video', 'pick_approve', 'post_queue']);
+  assert.deepEqual(t.reply.ways[0].steps, ['start_chat', 'pick_understood', 'make_video', 'pick_approve', 'post_queue']);
   assert.equal(t.reply.ways[0].key, 'fastone');
-  assert.equal(t.reply.ways[0].usd, Math.round(4 * 0.72 * 100) / 100);
+  assert.equal(t.reply.ways[0].usd, Math.round(4 * 8 * 0.15 * 100) / 100, 'best model × 8 s × 4');
   const { flow } = talk.pick(t.id, 'fastone');
   assert.equal(flow.count, 4);
 });

@@ -12,9 +12,17 @@
 // Prototype honesty: the steps do not call Claude or a paid model yet. Research reads what Vetto already has (Feelings,
 // saves, the ads library) or says it has nothing; the other steps write a draft from the flow's own words; a paid step
 // stops at its cost and, after the yes, points to the place in the deep app where the piece is made today.
+//
+// Case C34 of round 1 (9 Dec 2026, .claude/board/AUDIT-R1-FIXES-2026-12-09.md section 4): before any paid step Vetto says
+// back what it understood (pick_understood: format, count, length, platform, goal, brand material, assumptions) and asks
+// "Right?"; no paid step is reachable without it (withUnderstood, ensureUnderstood, and a check in advance). A video's
+// cost stop offers the best model first and one cheaper, priced from one table (VIDEO_MODELS) × length × count.
 import { db, one, all, run, json, addColumn } from './db.js';
 import { send } from './mail.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import * as goals from './goals.js';
+import * as decisions from './decisions.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS flows (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, ask TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'scratch',
@@ -52,20 +60,60 @@ export const CATALOG = {
   pick_pain: { group: 'pick', label: 'Pick a pain point', sub: 'You choose one; Vetto emails you', space: 'lens', pick: true },
   pick_idea: { group: 'pick', label: 'Pick an idea', sub: 'You choose one; Vetto emails you', space: 'studio', pick: true },
   pick_approve: { group: 'pick', label: 'Approve or veto', sub: 'Nothing goes out without a yes', space: 'studio', pick: true },
+  pick_understood: { group: 'pick', label: 'What I understood', sub: 'Format, count, length: you say right or change', space: 'studio', pick: true },
   brand_check: { group: 'brand', label: 'Brand check', sub: 'Voice, precedents, what we said no to', space: 'core', deep: '/brand' },
   plan_ideas: { group: 'plan', label: 'Write 3 ideas', sub: 'Remixes of the pain point', space: 'studio', deep: '/batches' },
   plan_brief: { group: 'plan', label: 'Campaign brief', sub: 'Objective, insight, one benefit', space: 'stage', deep: '/campaigns' },
   plan_script: { group: 'plan', label: 'Hook and script', sub: 'The first second, then the beats', space: 'studio', deep: '/batches' },
-  make_video: { group: 'make', label: 'Make videos', sub: 'Seedance, about 8 s each', space: 'studio', usd: 0.72, deep: '/productions' },
+  make_video: { group: 'make', label: 'Make videos', sub: 'The model and the length you pick', space: 'studio', usd: 1.2, models: 'video', deep: '/productions' },
   make_carousel: { group: 'make', label: 'Make carousels', sub: 'Slides with native text', space: 'studio', usd: 0.15, deep: '/productions' },
   make_static: { group: 'make', label: 'Make statics', sub: 'One image each', space: 'studio', usd: 0.08, deep: '/productions' },
-  make_character: { group: 'make', label: 'Put a character in', sub: 'Fred or Frank in a clip', space: 'studio', usd: 1.36, deep: '/characters/put' },
+  make_character: { group: 'make', label: 'Put a character in', sub: 'Fred or Frank in a clip', space: 'studio', usd: 1.34, models: 'character', deep: '/characters/put' },
   post_queue: { group: 'post', label: 'Add to To post', sub: 'On the account you pick', space: 'studio', deep: '/to-post' },
   measure_numbers: { group: 'measure', label: 'Read the numbers', sub: 'Views, follows, downloads', space: 'signal', deep: '/to-post/posted' },
   measure_boost: { group: 'measure', label: 'Boost the winner', sub: 'About 5 USD a day', space: 'stage', usd: 5, once: true, deep: '/paid' },
   wait_day: { group: 'control', label: 'Wait a day', sub: 'Then go on', space: 'hub' },
 };
 export const kindOf = k => CATALOG[k] || null;
+
+// ---------------------------------------------------------------- the price of a second of video: one table
+// Prices per second at 720p, from the repo (9 Dec 2026). confirmed: the provider's page gives it. Seedance 2.0 has no rate
+// on its Cloudflare page: studio.py's 0.15 USD/s, which Hypit's gate.js takes too, is marked unconfirmed. Kling V3 Omni's
+// 0.168 USD/s was measured on a Replicate bill for a swap with a video as its base (lib/character-swap.js RATES), not read
+// from a price page. best: the model Vetto recommends first for that kind of piece (VETTO.md §3.7 and §12: quality first, a
+// cheaper choice next to it, never picked for the person).
+export const VIDEO_MODELS = {
+  'seedance-2.0': { id: 'bytedance/seedance-2.0', label: 'Seedance 2.0', usd_s: 0.15, confirmed: false,
+    source: 'studio.py and production/hypit gate.js; no rate on its Cloudflare page', why: 'the best Seedance: the most detail and the steadiest motion' },
+  'seedance-2.0-fast': { id: 'bytedance/seedance-2.0-fast', label: 'Seedance 2.0 fast', usd_s: 0.12, confirmed: true,
+    source: 'its Cloudflare model page; production/hypit gate.js', why: 'between the two' },
+  'seedance-2.0-mini': { id: 'bytedance/seedance-2.0-mini', label: 'Seedance 2.0 mini', usd_s: 0.09, confirmed: true,
+    source: 'its Cloudflare model page; lib/production.js RATES.second', why: 'cheaper, with less detail and simpler motion' },
+  'kling-v3-omni': { id: 'kwaivgi/kling-v3-omni-video', label: 'Kling V3 Omni', usd_s: 0.168, confirmed: false,
+    source: 'measured on a Replicate bill for a swap (lib/character-swap.js RATES)', why: 'keeps the moves of the clip under the character' },
+};
+// What a paid step offers, best first. A character goes in with Kling only (the team's pick of 15 Oct 2026).
+export const MODEL_CHOICES = { video: ['seedance-2.0', 'seedance-2.0-mini'], character: ['kling-v3-omni'] };
+// The model the deep app makes each with today: Productions through Hypit's seedance-2-mini (hypit.runtime, production.js
+// RATES.second 0.09), the character page with Kling (lib/character-swap.js). The pick in a plan is not passed on yet: said.
+export const MADE_WITH = { video: 'seedance-2.0-mini', character: 'kling-v3-omni' };
+export const DEFAULT_LENGTH = 8; // seconds, when the ask names none (said as an assumption)
+const r2 = x => Math.round(x * 100) / 100;
+// The offer of a paid step: each model with its price for count pieces of length seconds.
+export function offerOf(kind, count, length = DEFAULT_LENGTH) {
+  const k = kindOf(kind);
+  if (!k?.models) return [];
+  return MODEL_CHOICES[k.models].map((key, i) => ({ key, ...VIDEO_MODELS[key], best: i === 0, usd: r2(VIDEO_MODELS[key].usd_s * length * count) }));
+}
+// What a paid step costs, at the model recommended first (or the one picked).
+export function stepUsd(kind, count, length = DEFAULT_LENGTH, model = null) {
+  const k = kindOf(kind);
+  if (!k?.usd) return 0;
+  if (k.once) return k.usd;
+  const offer = offerOf(kind, count, length);
+  if (offer.length) return (offer.find(m => m.key === model) || offer[0]).usd;
+  return r2(k.usd * count);
+}
 
 // ---------------------------------------------------------------- chat → a flow
 // What a person asks, read by plain words (no paid call): how many pieces, which format, a campaign or not. The flow it
@@ -98,10 +146,24 @@ export const notMadeOf = text => NOT_MADE.find(([, re]) => re.test(String(text |
 const PIECE_WORD = String.raw`(?:videos?|tiktoks?|reels?|clip(?:s|uri|urile|ul)?|shorts?|films?|ugcs?|stor(?:y|ies)|carous\w*|carus\w*|slides?|statics?|banners?|posters?|imag\w*|poz\w*|characters?|personaj\w*|posts?|postăr\w*|postar\w*|ads?|reclam\w*)`;
 const COUNT_RE = new RegExp(String.raw`(?<![\p{L}\d.,-])(\d{1,2}|${Object.keys(NUMBER_WORDS).join('|')})(?![\p{L}\d]|[.,]\d)\s+(?:[\p{L}\d-]+\s+){0,2}?${PIECE_WORD}(?![\p{L}])`, 'u');
 export function countOf(text) {
-  const m = COUNT_RE.exec(String(text || '').toLowerCase());
+  // "a 15 second video": the length is joined to its number first ("15-second"), so 15 is never read as a count
+  const m = COUNT_RE.exec(String(text || '').toLowerCase().replace(LENGTH_GAP, '$1-$2'));
   if (!m) return null;
   return /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[m[1]];
 }
+// How long each piece is, in seconds: "15 second", "15s", "30-second", "15 secunde". A length, never a count (C34).
+const SECOND_WORD = String.raw`(?:s|secs?|seconds?|secunde|secundă|secunda)`;
+const LENGTH_GAP = new RegExp(String.raw`(\d{1,3})\s+(${SECOND_WORD})(?![\p{L}])`, 'gu');
+const LENGTH_RE = new RegExp(String.raw`(?<![\p{L}\d.,])(\d{1,3})\s*-?\s*${SECOND_WORD}(?![\p{L}])`, 'u');
+export function lengthOf(text) {
+  const m = LENGTH_RE.exec(String(text || '').toLowerCase());
+  const s = m ? Number(m[1]) : 0;
+  return s >= 1 && s <= 180 ? s : null;
+}
+// Where the pieces go, when the words say it.
+const PLATFORMS = [['TikTok', /tik ?tok/], ['Instagram Reels', /\breels?\b/], ['Instagram', /instagram|\binsta\b|\big\b/],
+  ['YouTube Shorts', /youtube|\bshorts\b/], ['LinkedIn', /linkedin/], ['Facebook', /facebook|\bfb\b/]];
+export const platformOf = text => { const t = String(text || '').toLowerCase(); return PLATFORMS.find(([, re]) => re.test(t))?.[0] || null; };
 // The format the words name themselves (videos, carousels…), not one read from "posts" or "a campaign".
 export const namedFormat = text => FORMAT_WORDS.find(([, re]) => re.test(String(text || '').toLowerCase()))?.[0] || null;
 export const FORMAT_LABELS = { make_video: 'Videos', make_carousel: 'Carousels', make_static: 'Statics', make_character: 'Character clips' };
@@ -115,6 +177,9 @@ export function readAsk(text, picked = null) {
   const format = named || (!notMade && CONTENT_WORDS.test(t) ? 'make_video' : null);
   return {
     count: Math.min(Math.max(n, 1), 10),
+    counted: Boolean(countOf(t)),
+    length: lengthOf(t),
+    platform: platformOf(t),
     format,
     ...(format ? {} : { notMade }),
     campaign: /campaign|campanie/.test(t),
@@ -138,12 +203,48 @@ export function stepsFor(ask, picked = null) {
     'plan_ideas',
     'pick_idea',
     'plan_script',
+    'pick_understood',
     a.format,
     'pick_approve',
     'post_queue',
     'measure_numbers',
     a.ads ? 'measure_boost' : null,
   ].filter(Boolean);
+}
+
+// No paid step without "What I understood" before it (C34): the step goes in right before the first paid step of a list.
+export function withUnderstood(kinds) {
+  const out = [];
+  for (const k of kinds) {
+    if (kindOf(k)?.usd && !out.includes('pick_understood')) out.push('pick_understood');
+    if (k === 'pick_understood' && out.includes('pick_understood')) continue;
+    out.push(k);
+  }
+  // a "What I understood" with no paid step after it asks for nothing: it goes
+  return out.some(k => kindOf(k)?.usd) ? out : out.filter(k => k !== 'pick_understood');
+}
+
+// The same rule on a graph from the canvas: every paid step gets a "What I understood" upstream; the edges into the paid
+// step go into it instead. Idempotent.
+export function ensureUnderstood(nodes, edges) {
+  const ns = [...nodes], es = [...edges];
+  const has = (id, seen = new Set()) => es.filter(e => e.to === id).some(e => {
+    if (seen.has(e.from)) return false;
+    seen.add(e.from);
+    return ns.find(n => n.id === e.from)?.kind === 'pick_understood' || has(e.from, seen);
+  });
+  for (const n of nodes) {
+    if (!kindOf(n.kind)?.usd || has(n.id)) continue;
+    let id = `u${n.id}`.slice(0, 24);
+    for (let i = 2; ns.some(x => x.id === id); i++) id = `u${i}${n.id}`.slice(0, 24);
+    ns.push({ id, kind: 'pick_understood', x: n.x, y: Math.max(0, (n.y || 0) - 60),
+      ...(n.cx !== undefined ? { cx: n.cx, cy: Math.max(0, (n.cy || 0) - 60) } : {}), state: 'idle', out: null, note: '' });
+    for (const e of es) if (e.to === n.id) e.to = id;
+    let eid = `e${id}`.slice(0, 24);
+    for (let i = 2; es.some(x => x.id === eid); i++) eid = `e${i}${id}`.slice(0, 24);
+    es.push({ id: eid, from: id, to: n.id });
+  }
+  return { nodes: ns, edges: es.map(e => ({ ...e })) };
 }
 
 // A chain of steps placed one under the other, each joined to the next.
@@ -180,9 +281,9 @@ export function preview(ask, picked = null) {
   const a = readAsk(ask, picked);
   if (!a.format) return { name: nameFor(ask), count: a.count, known: false, say: question(ask), notMade: a.notMade, steps: [], picks: 0, usd: 0 };
   const kinds = stepsFor(ask, picked);
-  const usd = kinds.reduce((s, k) => s + (CATALOG[k].usd ? CATALOG[k].usd * (CATALOG[k].once ? 1 : a.count) : 0), 0);
-  return { name: nameFor(ask), count: a.count, steps: kinds.map(k => ({ kind: k, label: CATALOG[k].label, space: CATALOG[k].space })),
-    picks: kinds.filter(k => CATALOG[k].pick).length, usd: Math.round(usd * 100) / 100, known: true };
+  const usd = kinds.reduce((s, k) => s + stepUsd(k, a.count, a.length || DEFAULT_LENGTH), 0);
+  return { name: nameFor(ask), count: a.count, length: a.length, steps: kinds.map(k => ({ kind: k, label: CATALOG[k].label, space: CATALOG[k].space })),
+    picks: kinds.filter(k => CATALOG[k].pick).length, usd: r2(usd), known: true };
 }
 
 export function setRules(id, rules) {
@@ -207,7 +308,7 @@ export function create({ name, ask = '', origin = 'scratch', userId = null, form
 
 // A plan from the way the person picked in the talk (lib/talk.js pick): its steps were checked there; drawn only now.
 export function createPlan({ name, ask = '', kinds = [], count = null, userId = null }) {
-  const graph = chain(kinds.filter(k => kindOf(k)).slice(0, NODES_MAX));
+  const graph = chain(withUnderstood(kinds.filter(k => kindOf(k))).slice(0, NODES_MAX));
   if (!graph.nodes.length) throw new Error('That way has no steps.');
   const n = Number.isFinite(Number(count)) && Number(count) > 0 ? Math.min(Math.round(Number(count)), 10) : null;
   const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', B(),
@@ -237,7 +338,10 @@ export function clean(nodes, edges) {
     seen.add(key);
     es.push({ id: /^[\w-]{1,24}$/.test(String(e.id)) ? String(e.id) : `e${es.length + 1}`, from, to });
   }
-  return { nodes: ns, edges: es };
+  // a paid step put on the canvas gets its "What I understood" (C34); a person cannot take it away
+  const g = ensureUnderstood(ns, es);
+  if (g.nodes.length > NODES_MAX) throw new Error(`A flow holds at most ${NODES_MAX} steps, with a "What I understood" before each paid step.`);
+  return g;
 }
 function reaches(edges, from, to) {
   const stack = [from], seen = new Set();
@@ -281,8 +385,9 @@ function upstream(f, id, test) {
   }
   return null;
 }
-const pickedText = (f, id) => upstream(f, id, n => n.out?.picked && n.kind !== 'pick_approve')?.out.picked || '';
-const optionsFor = (f, id) => upstream(f, id, n => Array.isArray(n.out?.items) && n.out.items.length)?.out.items || [];
+const OWN_ITEMS = ['pick_approve', 'pick_understood']; // their items and picks are a yes or a no, never content
+const pickedText = (f, id) => upstream(f, id, n => n.out?.picked && !OWN_ITEMS.includes(n.kind))?.out.picked || '';
+const optionsFor = (f, id) => upstream(f, id, n => !OWN_ITEMS.includes(n.kind) && Array.isArray(n.out?.items) && n.out.items.length)?.out.items || [];
 
 // What Vetto already knows, for research. Real rows where they exist; an honest empty list where they do not.
 function research(kind) {
@@ -317,10 +422,97 @@ const DONE_TEXT = {
   wait_day: () => 'Waited a day (in this prototype it goes on at once).',
 };
 
+// ---------------------------------------------------------------- what Vetto understood (C34)
+// The brief a "What I understood" step says back, from the plan's ask, the person's changes (kept on the step) and the
+// brand's own data. Every guess is named in assumed.
+const PIECE_NAMES = { make_video: ['video', 'videos'], make_carousel: ['carousel', 'carousels'], make_static: ['static', 'statics'], make_character: ['character clip', 'character clips'] };
+const madeAfter = (f, id) => downstream(f, id).find(n => kindOf(n.kind)?.usd && kindOf(n.kind).group === 'make');
+function goalLine() {
+  try {
+    const g = goals.main();
+    if (!g) return null;
+    return `${g.name || g.label}${g.target !== null && g.target !== undefined ? `: ${g.target} ${g.unit || ''}`.trimEnd() : ''}${g.until ? ` by ${g.until}` : ''}`;
+  } catch { return null; }
+}
+function materialLines(format) {
+  const out = [];
+  try {
+    const k = brandCtx() || {};
+    const colours = (k.look?.colours || []).map(c => c.name).filter(Boolean);
+    const font = k.look?.fonts?.display?.family || k.look?.fonts?.display?.name || null;
+    if (colours.length) out.push(`the brand's colours (${colours.slice(0, 4).join(', ')})`);
+    if (font) out.push(`its display font (${font})`);
+    if (k.words && Object.keys(k.words).length) out.push('its voice, from the brand kit');
+  } catch { /* no kit: said below */ }
+  if (format === 'make_character') out.push('a character (Fred or Frank: you pick in Studio)');
+  return out;
+}
+export function briefOf(f, id, change = null) {
+  const a = readAsk(f.ask);
+  const n = f.nodes.find(x => x.id === id);
+  const kept = n?.out?.brief || {};
+  const made = madeAfter(f, id);
+  const format = kept.format || made?.kind || a.format || 'make_video';
+  const count = kept.count || f.count || (a.counted ? a.count : null);
+  const timed = format === 'make_video' || format === 'make_character';
+  const length = timed ? kept.length || a.length || null : null;
+  const platform = kept.platform || a.platform || null;
+  const assumed = [];
+  if (!count) assumed.push(`${a.count} pieces: the ask named no number`);
+  if (timed && !length) assumed.push(`${DEFAULT_LENGTH} seconds each: the ask named no length`);
+  if (!platform) assumed.push('vertical 9:16, for TikTok and Instagram Reels: the ask named no platform');
+  if (!kept.format && !made && !a.format) assumed.push('videos: the ask named no format');
+  const b = { format, count: count || a.count, length: timed ? length || DEFAULT_LENGTH : null, platform: platform || 'TikTok and Instagram Reels',
+    goal: goalLine(), material: materialLines(format), assumed, changes: kept.changes || [] };
+  if (change) b.changes = [...b.changes, change].slice(-5);
+  return b;
+}
+export function sayBrief(b) {
+  const [one, many] = PIECE_NAMES[b.format] || ['piece', 'pieces'];
+  const lines = [
+    `What I understood: ${b.count} ${b.count === 1 ? one : many}${b.length ? ` of ${b.length} seconds${b.count === 1 ? '' : ' each'}` : ''}, for ${b.platform}.`,
+    b.goal ? `It serves the main goal: ${b.goal}.` : 'The brand has no approved main goal yet, so it serves no goal of record.',
+    b.material.length ? `From the brand it uses ${b.material.join(', ')}. The logo only if you say so.` : 'The brand kit has no look or voice filled in yet, so nothing from it goes in.',
+    b.assumed.length ? `I assumed ${b.assumed.join('; ')}.` : 'I assumed nothing else.',
+    ...(b.changes.length ? [`Your changes: ${b.changes.map(c => `“${c}”`).join(', ')}.`] : []),
+    'Right?',
+  ];
+  return lines.join(' ');
+}
+const UNDERSTOOD_ITEMS = [{ title: 'Yes' }, { title: 'Change something' }];
+// The person's change, in their own words: what it names is kept, the rest stays a note; the paid step after it follows.
+function change(f, n, words) {
+  const b = briefOf(f, n.id, words);
+  const c = { count: countOf(words), length: lengthOf(words), platform: platformOf(words), format: namedFormat(words) };
+  if (c.count) b.count = Math.min(Math.max(c.count, 1), 10);
+  if (c.length && b.length !== null) b.length = c.length;
+  if (c.platform) b.platform = c.platform;
+  if (c.format && c.format !== b.format) {
+    b.format = c.format;
+    const made = madeAfter(f, n.id);
+    if (made && made.kind !== 'make_character') made.kind = c.format; // the step after redraws to the new format
+    b.length = c.format === 'make_video' || c.format === 'make_character' ? (c.length || b.length || DEFAULT_LENGTH) : null;
+  }
+  // what the words settled is no longer assumed
+  b.assumed = b.assumed.filter(x => !(c.count && /pieces:/.test(x)) && !(c.length && /seconds each/.test(x)) && !(c.platform && /platform/.test(x)) && !(c.format && /format/.test(x)));
+  if (c.count) f.count = b.count;
+  n.out = { brief: b, text: sayBrief(b), items: UNDERSTOOD_ITEMS };
+  n.state = 'waiting';
+}
+// Every "What I understood" upstream of a step is answered Yes.
+const agreed = (f, id) => {
+  const ups = [], seen = new Set(), stack = [...before(f, id)];
+  while (stack.length) { const x = stack.pop(); if (seen.has(x.id)) continue; seen.add(x.id); if (x.kind === 'pick_understood') ups.push(x); stack.push(...before(f, x.id)); }
+  return { ok: ups.length > 0 && ups.every(x => x.state === 'done' && x.out?.agreed === true), ups };
+};
+
 // Runs every ready step until the flow stops (a pick, a cost) or ends. Returns the steps that now wait on a person.
 export function advance(id, { userId = null } = {}) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
+  // a plan saved before C34 gets its "What I understood" now
+  const g = ensureUnderstood(f.nodes, f.edges);
+  f.nodes = g.nodes; f.edges = g.edges;
   const asked = [];
   for (let guard = 0; guard < NODES_MAX * 2; guard++) {
     const ready = f.nodes.filter(n => n.state === 'idle' && before(f, n.id).every(finished));
@@ -332,6 +524,12 @@ export function advance(id, { userId = null } = {}) {
         const items = safeResearch(n.kind);
         n.out = items.length ? { items, text: `${items.length} found in what Vetto already has.` }
           : { items: [], text: 'Nothing yet in Vetto for this. In the deep app it fills as the team saves.' };
+      } else if (n.kind === 'pick_understood') {
+        const b = briefOf(f, n.id);
+        n.out = { brief: b, text: sayBrief(b), items: UNDERSTOOD_ITEMS };
+        n.state = 'waiting';
+        asked.push(n);
+        continue;
       } else if (k.pick) {
         const items = n.kind === 'pick_approve' ? [{ title: 'Yes, go on' }, { title: 'No, stop here' }] : optionsFor(f, n.id);
         n.out = { items, text: items.length ? '' : 'Nothing to pick from: write your own.' };
@@ -340,8 +538,22 @@ export function advance(id, { userId = null } = {}) {
         continue;
       } else if (n.kind === 'plan_ideas') n.out = { items: ideas(f, n.id), text: 'Three remixes, drafts to pick from.' };
       else if (k.usd) {
-        const count = k.once ? 1 : f.count || readAsk(f.ask).count;
-        n.out = { usd: Math.round(k.usd * count * 100) / 100, count, text: `${count} × about ${k.usd.toFixed(2)} USD.` };
+        // never a cost stop without a Yes to "What I understood" before it: ask that again instead
+        const u = agreed(f, n.id);
+        if (!u.ok) {
+          for (const x of u.ups) if (x.state === 'done' && x.out?.agreed !== true) { x.state = 'idle'; x.out = null; }
+          if (!u.ups.length) throw new Error('A paid step has no "What I understood" before it.');
+          continue;
+        }
+        const b = u.ups.map(x => x.out.brief).find(Boolean) || {};
+        const count = k.once ? 1 : b.count || f.count || readAsk(f.ask).count;
+        const offer = k.once ? [] : offerOf(n.kind, count, b.length || DEFAULT_LENGTH);
+        if (offer.length) {
+          const [best, cheap] = offer, length = b.length || DEFAULT_LENGTH;
+          const price = m => `${m.label}, ${m.usd_s} USD a second${m.confirmed ? '' : ' (price not confirmed)'}: about ${m.usd} USD`;
+          n.out = { usd: best.usd, count, length, model: best.key, models: offer.map(({ key, label, usd_s, usd, confirmed, best: top, why }) => ({ key, label, usd_s, usd, confirmed, best: top, why })),
+            text: `${count} × ${length} s. Vetto recommends ${price(best)}, ${best.why}.${cheap ? ` Cheaper: ${price(cheap)}, ${cheap.why}; ${r2(best.usd - cheap.usd)} USD less.` : ''} You pick.` };
+        } else n.out = { usd: r2(k.usd * count), count, text: `${count} × about ${k.usd.toFixed(2)} USD.` };
         n.state = 'cost';
         asked.push(n);
         continue;
@@ -350,16 +562,28 @@ export function advance(id, { userId = null } = {}) {
     }
   }
   const status = f.nodes.every(finished) ? 'done' : f.nodes.some(n => n.state === 'waiting' || n.state === 'cost') ? 'waiting' : 'running';
-  run('UPDATE flows SET nodes = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), status, f.id, B());
+  run('UPDATE flows SET nodes = ?, edges = ?, status = ?, count = COALESCE(?, count), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?',
+    JSON.stringify(f.nodes), JSON.stringify(f.edges), status, f.count ?? null, f.id, B());
   if (asked.length) notify(get(f.id), asked, userId);
   return asked;
 }
 
 // A person's answer to a step that waits: a pick (an option's index, or their own words), or a yes/no on money.
-export function answer(id, nodeId, { pick = null, own = '', yes = null } = {}, { userId = null } = {}) {
+// model: the key of the model picked at a video's cost stop (the one recommended first when none); words: what the person
+// tapped or typed, kept in the decision log as theirs.
+export function answer(id, nodeId, { pick = null, own = '', yes = null, model = null, words = '' } = {}, { userId = null, saidIn = 'page' } = {}) {
   const f = get(id);
   const n = f?.nodes.find(x => x.id === String(nodeId));
   if (!n) throw new Error('That step is gone.');
+  if (n.state === 'waiting' && n.kind === 'pick_understood') {
+    const said = String(own || '').trim().slice(0, 200);
+    if (said) change(f, n, said);
+    else if (Number(pick) === 1) throw new Error('Say what to change, in your own words.');
+    else { n.out = { ...n.out, picked: 'Yes', agreed: true, text: `${n.out?.text || ''} Yes.`.trim() }; n.state = 'done'; }
+    run('UPDATE flows SET nodes = ?, count = COALESCE(?, count), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.count ?? null, f.id, B());
+    if (n.state === 'done') advance(f.id, { userId });
+    return get(f.id);
+  }
   if (n.state === 'waiting') {
     const items = n.out?.items || [];
     const text = String(own || '').trim().slice(0, 200) || items[Number(pick)]?.title;
@@ -369,8 +593,19 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null } = {}, {
     n.state = 'done';
   } else if (n.state === 'cost') {
     if (!yes) return stop(f, n, 'No to the cost. Nothing was spent.');
-    n.out = { ...n.out, approved: true, text: `Yes to about ${n.out.usd} USD. In this prototype nothing is spent: the piece is made in the deep app.` };
+    const models = n.out.models || [];
+    if (model && models.length && !models.some(m => m.key === model)) throw new Error('Pick one of the models offered.');
+    const m = models.find(x => x.key === model) || models[0] || null;
+    const usd = m ? m.usd : n.out.usd;
+    const k = kindOf(n.kind);
+    const what = m ? `${n.out.count} × ${n.out.length} s on ${m.label}` : `${k.label}, ${n.out.count} × about ${k.usd.toFixed(2)} USD`;
+    // honest (C34): this plan makes nothing by itself; the yes covers this estimate, and the piece is made where it says
+    n.out = { ...n.out, approved: true, usd, ...(m ? { model: m.key } : {}),
+      text: `Yes to about ${usd} USD: ${what}. This yes covers that estimate only. The plan does not make the piece itself: it is made in ${k.deep ? `the deep app (${k.deep})` : 'the deep app'}, which shows its own cost again and spends only after a yes there.${m && MADE_WITH[k.models] && MADE_WITH[k.models] !== m.key ? ` It makes it with ${VIDEO_MODELS[MADE_WITH[k.models]].label} today: your pick of ${m.label} is kept here and in the decision log, and is not passed on yet.` : ''}` };
     n.state = 'done';
+    decisions.record({ about: 'spend', kind: m ? 'flow_model' : 'flow_cost', subject: { type: 'flow', id: f.id }, verdict: 'yes', userId, said_in: saidIn,
+      what: `${f.name}: ${what}, about ${usd} USD${m && !m.best ? ` (the cheaper choice; the best was ${models[0].label} at about ${models[0].usd} USD)` : ''}${m && !m.confirmed ? ' (price not confirmed)' : ''}`,
+      words: String(words || '').trim().slice(0, 200) || `Yes, ${m ? m.label : 'go on'}, about ${usd} USD`, origin: `flow:${f.id}:${n.id}:${Date.now()}` });
   } else throw new Error('That step does not wait for an answer.');
   run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
   advance(f.id, { userId });

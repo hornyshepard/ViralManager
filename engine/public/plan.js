@@ -81,7 +81,7 @@ window.VettoPlan = (() => {
     }
     const foot = { idle: 'Not started', running: `${k.label}…`, waiting: 'Needs your pick', cost: 'Needs your yes', done: said(n), skipped: 'Skipped' }[st] || '';
     const go = st === 'waiting' ? `<button type="button" class="pl-go" data-go="${n.id}">Pick</button>`
-      : st === 'cost' ? `<button type="button" class="pl-go" data-yes="${n.id}">Yes, ${money(o.usd)}</button>` : '';
+      : st === 'cost' ? `<button type="button" class="pl-go" data-yes="${n.id}"${o.models?.length ? ` data-model="${esc(o.models[0].key)}"` : ''}>Yes, ${o.models?.length ? `${esc(o.models[0].label)}, ` : ''}${money(o.usd)}</button>` : '';
     const cost = k.usd ? `<span class="pl-cost">${o.usd ? money(o.usd) : `≈ ${money(k.usd)}`}</span>` : '';
     let more = '';
     if (st === 'done' && Array.isArray(o.items) && o.items.length) more = o.items.slice(0, 3).map(it => `<span class="pl-mr${o.picked === it.title ? ' picked' : ''}">${esc(it.title)}</span>`).join('');
@@ -550,7 +550,7 @@ window.VettoPlan = (() => {
   }
   function onClick(e) {
     if (M.justDragged) return;
-    const yes = e.target.closest('[data-yes]'); if (yes) { e.stopPropagation(); return M.ctx.act('/answer', { node: yes.dataset.yes, yes: true }); }
+    const yes = e.target.closest('[data-yes]'); if (yes) { e.stopPropagation(); return M.ctx.act('/answer', { node: yes.dataset.yes, yes: true, model: yes.dataset.model || null, words: yes.textContent.trim() }); }
     const go = e.target.closest('[data-go]'); if (go) { e.stopPropagation(); return M.ctx.open(go.dataset.go); }
     const nd = e.target.closest('.pl-n:not(.ghost)'); if (!nd) { closePicker(); return; }
     if (nd.classList.contains('folded')) return unfold(spaceOf(nd.dataset.id));

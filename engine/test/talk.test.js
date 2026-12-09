@@ -88,12 +88,12 @@ test('what Vetto already knows is said, with where it comes from (T38)', async (
 });
 
 test('the steps of a way are checked: catalog only, one start, a yes before posting, at most 16', () => {
-  assert.deepEqual(talk.cleanSteps(['make_video', 'nonsense', 'post_queue']), ['start_chat', 'make_video', 'pick_approve', 'post_queue']);
-  assert.deepEqual(talk.cleanSteps(['start_save', 'start_week', 'make_static', 'make_static']), ['start_save', 'make_static']);
+  assert.deepEqual(talk.cleanSteps(['make_video', 'nonsense', 'post_queue']), ['start_chat', 'pick_understood', 'make_video', 'pick_approve', 'post_queue'], 'a "What I understood" before the paid step (C34)');
+  assert.deepEqual(talk.cleanSteps(['start_save', 'start_week', 'make_static', 'make_static']), ['start_save', 'pick_understood', 'make_static']);
   assert.ok(talk.cleanSteps(Array(40).fill(0).map((_, i) => (i % 2 ? 'wait_day' : 'plan_ideas'))).length <= talk.STEPS_MAX);
   const w = talk.wayOut({ name: 'Ads', steps: ['make_video', 'measure_boost'], count: 99 }, 0, 3);
   assert.equal(w.count, 10, 'at most 10 pieces');
-  assert.equal(w.usd, 10 * 0.72 + 5, 'the boost counted once');
+  assert.equal(w.usd, 10 * 8 * 0.15 + 5, 'the boost counted once; videos at the best model, 8 s each when no length was said');
 });
 
 test('the API and so the MCP: free by plain words, the same talk, the pick draws the plan (T39)', async () => {
