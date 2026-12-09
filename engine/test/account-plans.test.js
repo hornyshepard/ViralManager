@@ -151,7 +151,7 @@ test('"Make it now" in the chat takes the account too; the card counts today\'s 
   assert.deepEqual([p.account_id, p.branding, p.look], [meme, 'light', 'tiktok-classic'], 'Meme\'s start: Light, by hand');
   for (let i = 0; i < 100 && ['writing', 'running'].includes(production.get(p.id).status); i++) await new Promise(r => setTimeout(r, 50));
   // A post marked today on Meme: its card says 1 today.
-  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at, account_id) VALUES (1, ?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
+  run(`INSERT INTO posts (brand_id, production_id, platform, url, posted_at, account_id) VALUES (1, ?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
   assert.match(await get('/to-post/accounts'), /<dt>How often<\/dt><dd>3 a day · 1 posted today<\/dd>/);
 });
 

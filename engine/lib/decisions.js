@@ -8,7 +8,7 @@
 // - what they said no to, and why (the taste log, lib/taste.js): a suggestion dismissed, a save archived, a remix passed
 //   over…, with the one line of why they gave;
 // - what they posted, and how it did (metric_snapshots): a TikTok video linked to its piece, a post marked by hand or
-//   made outside Vetto (manual_posts, the daily log in lib/results-log.js), a test variant; with its account and its
+//   made outside Vetto (posts kept by hand, the daily log in lib/results-log.js), a test variant; with its account and its
 //   format when they are known. The posts with numbers, ranked by share rate, are the results.
 // teamChoices() is the short text the prompts get, as preference and never as a rule; learning() is the Brand brain's
 // "What we're learning"; proposals.suggest() turns it into rule changes a person can use or dismiss.
@@ -51,8 +51,8 @@ function posts(limit) {
   const acct = hasColumn('productions', 'account_id') ? 'p.account_id' : 'NULL';
   const linked = all(`SELECT p.id, p.title, COALESCE(p.tiktok_linked_at, p.finished_at, p.created_at) AS at, ${acct} AS account_id FROM productions p
     WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, B(), limit);
-  const marked = hasTable('manual_posts') ? all(`SELECT p.id, p.title, MAX(m.posted_at) AS at, COALESCE(${acct}, MAX(m.account_id)) AS account_id
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id AND p.brand_id = m.brand_id WHERE p.brand_id = ? AND p.tiktok_video_id IS NULL GROUP BY p.id ORDER BY at DESC LIMIT ?`, B(), limit) : [];
+  const marked = hasTable('posts') ? all(`SELECT p.id, p.title, MAX(m.posted_at) AS at, COALESCE(${acct}, MAX(m.account_id)) AS account_id
+    FROM hand_posts m JOIN productions p ON p.id = m.production_id AND p.brand_id = m.brand_id WHERE p.brand_id = ? AND p.tiktok_video_id IS NULL GROUP BY p.id ORDER BY at DESC LIMIT ?`, B(), limit) : [];
   return [
     ...[...linked, ...marked].map(p => ({ n: numbers('production', p.id), href: `/productions/${p.id}`, name: cut(p.title, 60), at: String(p.at || ''), facts: postFacts(p.account_id, p.id) })),
     ...all(`SELECT v.id, v.sprint_id, v.created_at, c.hook FROM variants v JOIN concepts c ON c.id = v.concept_id AND c.brand_id = v.brand_id WHERE v.brand_id = ? AND v.tiktok_video_id IS NOT NULL ORDER BY v.id DESC LIMIT ?`, B(), limit)

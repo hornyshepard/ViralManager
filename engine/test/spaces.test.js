@@ -77,7 +77,7 @@ test('a record moves on as its idea does: save → Studio → Signal → Stage; 
   assert.deepEqual(spaces.spaceOf('radar_items', row()), { home: 'lens', now: 'studio' });
   assert.deepEqual(spaces.spaceOf('productions', prod()), { home: 'studio', now: 'studio' });
 
-  run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url) VALUES (1, ?, 'tiktok', '999', 'https://www.tiktok.com/@us/video/999')`, pid);
+  run(`INSERT INTO posts (brand_id, production_id, platform, post_id, url) VALUES (1, ?, 'tiktok', '999', 'https://www.tiktok.com/@us/video/999')`, pid);
   assert.equal(spaces.spaceOf('productions', prod()).now, 'signal');
   assert.equal(spaces.spaceOf('radar_items', row()).now, 'signal');
 

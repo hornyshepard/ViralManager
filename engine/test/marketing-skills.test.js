@@ -81,7 +81,7 @@ test('diagnosis: the same caption on two accounts within two hours is one group;
   const fmpt2 = acc('FMPT2'), hongry = acc('Hongry Royalty');
   const postOf = (account, caption, at, views) => {
     const pid = Number(run(`INSERT INTO productions (brand_id, kind, title, overlay, status, account_id) VALUES (1, 'upload', ?, ?, 'done', ?)`, caption.slice(0, 40), JSON.stringify({ caption }), account).lastInsertRowid);
-    run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_at, account_id) VALUES (1, ?, ?, ?, ?, ?, ?)', pid, 'tiktok', String(pid), `https://www.tiktok.com/@x/video/${pid}`, at, account);
+    run('INSERT INTO posts (brand_id, production_id, platform, post_id, url, posted_at, account_id) VALUES (1, ?, ?, ?, ?, ?, ?)', pid, 'tiktok', String(pid), `https://www.tiktok.com/@x/video/${pid}`, at, account);
     if (views !== null) run("INSERT INTO metric_snapshots (brand_id, production_id, source, views) VALUES (1, ?, 'import', ?)", pid, views);
   };
   postOf(fmpt2, 'We asked the questions. They exposed each other 👀 #ceo', '2026-10-31 18:00:00', 5);

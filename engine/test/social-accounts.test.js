@@ -71,9 +71,9 @@ test('before any account is added, a post is marked without one, as before', asy
   const id = make({ title: 'No accounts yet', outputs: [{ kind: 'image', file: 's.jpg', label: 'One', mime: 'image/jpeg' }], kind: 'static' });
   const r = await posted.markPosted(id, 'https://www.tiktok.com/@feedme/photo/7412345678901230001');
   assert.equal(r.account, null);
-  assert.equal(one('SELECT account_id FROM manual_posts WHERE production_id = ?', id).account_id, null);
+  assert.equal(one('SELECT account_id FROM hand_posts WHERE production_id = ?', id).account_id, null);
   production.remove(id);
-  run('DELETE FROM manual_posts WHERE production_id = ?', id);
+  run('DELETE FROM posts WHERE production_id = ? AND brand_id = 1', id);
 });
 
 let feedme, dublura, meme, alina, insta;
@@ -129,7 +129,7 @@ test('mark as posted: a video on an account posted by hand is kept with typed nu
   let r = await posted.markPosted(memeVid, 'https://www.tiktok.com/@meme.food/video/7412345678901231001', { userId: 2, accountId: meme, numbers: { views: '1.5K' } });
   assert.equal(r.account.id, meme);
   assert.equal(r.measured, false);
-  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', memeVid);
+  const m = one('SELECT * FROM hand_posts WHERE production_id = ?', memeVid);
   assert.deepEqual([m.platform, m.post_id, m.account_id], ['tiktok', '7412345678901231001', meme]);
   assert.equal(production.get(memeVid).tiktok_video_id, null, 'not linked for the 6-hourly pull');
   assert.equal(posted.latest(memeVid).views, 1500);
@@ -238,7 +238,7 @@ test('several pieces at once: moved, sent to the drafts, marked as posted; the l
   const none = make({ title: 'Bulk, no account' });
   r = await bulk({ do: 'posted' }, [b, c, none]);
   assert.equal(msg(r), `Marked as posted: #${b}, #${c}. Paste their links on Posted once they are up. Not done: #${none}: it has no account yet: move it to one first.`);
-  const kept = id => one('SELECT * FROM manual_posts WHERE production_id = ?', id);
+  const kept = id => one('SELECT * FROM hand_posts WHERE production_id = ?', id);
   assert.deepEqual([kept(b).platform, kept(b).url, kept(b).account_id], ['tiktok', null, feedme]);
   assert.equal(kept(c).account_id, meme);
   assert.ok(!posted.toPost().some(x => [b, c].includes(x.p.id)), 'they leave the queue');
@@ -263,7 +263,7 @@ test('several pieces at once: moved, sent to the drafts, marked as posted; the l
   assert.match(msg(r), new RegExp(`#${b} has its link on FeedMe\\. The first numbers were pulled\\.`));
   assert.ok(!kept(b), 'linked through the API: no longer a post kept by hand');
   assert.ok(production.get(b).tiktok_video_id);
-  for (const id of [a, b, c, none]) { run('DELETE FROM manual_posts WHERE production_id = ?', id); production.remove(id); }
+  for (const id of [a, b, c, none]) { run('DELETE FROM posts WHERE production_id = ? AND brand_id = 1', id); production.remove(id); }
 });
 
 test('the Accounts page: add, change, link, archive and restore', async () => {

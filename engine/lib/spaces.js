@@ -39,7 +39,7 @@ const BY_SPACE = {
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',
     'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'image_calls', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
     'hook_matrices', 'hook_choices', 'cover_drafts', 'judge_runs', 'judge_scores'],
-  signal: ['manual_posts', 'piece_posts', 'publications', 'result_checkpoints', 'post_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'goal_days', 'account_days', 'sprints',
+  signal: ['posts', 'posts_copied', 'manual_posts', 'piece_posts', 'publications', 'result_checkpoints', 'post_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'goal_days', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads',
     'tiktok_videos', 'tiktok_video_snapshots', 'tiktok_account_days', 'tiktok_account_links', 'brand_targets', 'experiments', 'experiment_arms', 'experiment_days'],
@@ -59,7 +59,7 @@ const columns = table => new Set(all(`PRAGMA table_info(${table})`).map(c => c.n
 
 // The productions a campaign is built on: campaigns.proof, a JSON list of production ids (the first is the main one).
 const inCampaign = id => all('SELECT id, proof FROM campaigns WHERE brand_id = ?', B()).some(c => json(c.proof, []).map(Number).includes(Number(id)));
-const isPosted = p => Boolean(p.tiktok_video_id) || Boolean(one('SELECT 1 FROM manual_posts WHERE production_id = ? AND brand_id = ? LIMIT 1', p.id, B()));
+const isPosted = p => Boolean(p.tiktok_video_id) || Boolean(one('SELECT 1 FROM hand_posts WHERE production_id = ? AND brand_id = ? LIMIT 1', p.id, B()));
 
 function productionNow(p) {
   if (inCampaign(p.id)) return 'stage';
@@ -91,7 +91,7 @@ export function spaceOf(table, row = {}) {
 
 // ---------------------------------------------------------------- the thread of one idea
 // kind: 'save' (radar_items), 'production', 'unit' (batch id and n: { batch, n }) or 'campaign'. The links that
-// exist: productions.radar_item_id, productions.parent_id, manual_posts / content_worked .production_id,
+// exist: productions.radar_item_id, productions.parent_id, posts / content_worked .production_id,
 // board_units.production_id and its reference (saveOf), campaigns.proof, drops.campaign_id.
 export function threadOf(kind, id) {
   let saveId = null;
@@ -124,7 +124,7 @@ export function threadOf(kind, id) {
   const hasUnitProduction = columns('board_units').has('production_id');
   const units = all('SELECT * FROM board_units WHERE brand_id = ? ORDER BY batch_id, n', B()).filter(u => (hasUnitProduction && pids.has(u.production_id))
     || (save && u.ref_link && saveOf(u.ref_link)?.id === save.id));
-  const posts = all('SELECT * FROM manual_posts WHERE brand_id = ? ORDER BY id', B()).filter(m => pids.has(m.production_id));
+  const posts = all('SELECT * FROM hand_posts WHERE brand_id = ? ORDER BY id', B()).filter(m => pids.has(m.production_id));
   const worked = all('SELECT production_id, note, created_at FROM content_worked WHERE brand_id = ?', B()).filter(w => pids.has(w.production_id));
   const campaigns = all('SELECT id, name, proof, archived_at FROM campaigns WHERE brand_id = ? ORDER BY id', B()).filter(c => json(c.proof, []).map(Number).some(i => pids.has(i)));
   const cids = new Set(campaigns.map(c => c.id));

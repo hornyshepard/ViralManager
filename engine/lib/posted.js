@@ -19,6 +19,7 @@ import * as production from './production.js';
 import * as ailabel from './ailabel.js';
 import * as social from './social-accounts.js';
 import { detect, parseCount } from './platforms.js';
+import * as records from './post-records.js';
 
 for (const c of ['tiktok_video_id', 'tiktok_share_url', 'tiktok_linked_at']) addColumn('productions', c, 'TEXT');
 // A post made by hand: on Instagram, or on TikTok for a piece with no video (a carousel or a static, as a photo post).
@@ -27,6 +28,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS manual_posts (
   posted_by INTEGER, posted_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
 db.exec('CREATE INDEX IF NOT EXISTS manual_posts_production ON manual_posts (production_id)');
 addColumn('manual_posts', 'account_id', 'INTEGER');
+// Since M3 (9 Dec 2026) manual_posts is no longer written: every post is a row of `posts` (lib/post-records.js), and the
+// posts kept by hand are read through the view hand_posts, with manual_posts' columns. Its rows are copied in once.
+records.migratePosts();
 // A linked TikTok video's account: the piece's, else the account of the API connection the post was found on.
 const LINKED_ACCOUNT = `COALESCE(p.account_id, (SELECT s.id FROM social_accounts s WHERE s.tiktok_account_id = p.tiktok_account_id AND s.brand_id = p.brand_id ORDER BY s.id LIMIT 1))`;
 
@@ -77,7 +81,7 @@ function saveSnapshot(productionId, vid, videoId = vid.id) {
 // asked first): that account becomes the piece's, and its first numbers are pulled. A new post replaces the earlier
 // one and its numbers. `accountId` is the account it is posted on (lib/social-accounts.js); without it, the account
 // linked to the API connection the post was found on, when there is one.
-export async function link(id, text, { follow, accountId = null, userId = null, supersedes = null } = {}) {
+export async function link(id, text, { follow, accountId = null, userId = null, supersedes = null, row = null } = {}) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
   if (p.status !== 'done') throw new Error('Only a finished piece is posted.');
@@ -96,6 +100,8 @@ export async function link(id, text, { follow, accountId = null, userId = null, 
        tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?`,
     post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id, B());
   stampPiece(B(), p.id, post.id);   // the dashboard's readings of the new post are this piece's; those of an earlier post no longer
+  // the one post record (lib/post-records.js): `row` (a post kept by hand getting its link), the row of this post, or a new one
+  records.linked(p.id, { post_id: post.id, url: vid?.share_url || post.url, account_id: onAccount, posted_by: userId, row });
   if (vid) saveSnapshot(p.id, vid, post.id);
   // The caption the video went out with against the one live on TikTok (null when TikTok gave none to compare).
   const sent = captionOf(p), live = vid?.video_description ?? null;
@@ -103,8 +109,9 @@ export async function link(id, text, { follow, accountId = null, userId = null, 
   return { id: post.id, measured: Boolean(vid), account: found.account };
 }
 
-// manual_posts.id is a plain rowid and is reused after a delete (also by results-log and stats-import), so the ledger keys
-// its rows by a generation: manual_posts:<mid>:posted:<g> where g counts this brand's earlier events for that mid.
+// A post kept by hand is keyed in the decision log by its id: manual_posts:<mid>:posted:<g>, where g counts this brand's
+// earlier events for that mid. manual_posts.id was a plain rowid, reused after a delete; since M3 the id is posts.id (the
+// copied rows kept theirs), and a post is removed, never deleted, so an id is no longer reused. The generation stays.
 const keyRange = (mid) => { const lo = `manual_posts:${mid}:posted:`; return [lo, lo.slice(0, -1) + ';']; };
 const nextGen = (mid) => {
   try { return one('SELECT COUNT(*) AS n FROM learning_events WHERE brand_id = ? AND dedupe_key >= ? AND dedupe_key < ?', B(), ...keyRange(mid))?.n || 0; } catch { return 0; }
@@ -199,7 +206,7 @@ const groupOf = x => (x.route === 'original' ? 3 : x.voucher ? 2 : x.route === '
 export function toPost() {
   const rows = all(`SELECT * FROM productions p WHERE p.brand_id = ? AND p.status = 'done' AND p.tiktok_video_id IS NULL
     AND COALESCE(p.upload_source, '') != 'outside'
-    AND NOT EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id AND m.brand_id = p.brand_id)`, B());
+    AND NOT EXISTS (SELECT 1 FROM hand_posts m WHERE m.production_id = p.id AND m.brand_id = p.brand_id)`, B());
   return rows.map(p => { const ai = ailabel.isAi(p); return { p, ai, route: routeOf(p, ai), voucher: isVoucher(p), account: social.pieceAccount(p) }; })
     .sort((a, b) => groupOf(a) - groupOf(b) || Number(Boolean(b.p.publish_id)) - Number(Boolean(a.p.publish_id))
       || String(a.p.finished_at || a.p.created_at).localeCompare(String(b.p.finished_at || b.p.created_at)) || a.p.id - b.p.id);
@@ -269,13 +276,12 @@ export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
   if (p.status !== 'done') throw new Error('it is not finished yet.');
-  if (p.tiktok_video_id || one('SELECT id FROM manual_posts WHERE production_id = ? AND brand_id = ?', p.id, B())) throw new Error('it is posted already.');
+  if (p.tiktok_video_id || one('SELECT id FROM hand_posts WHERE production_id = ? AND brand_id = ?', p.id, B())) throw new Error('it is posted already.');
   const account = accountId ? social.get(accountId) : social.pieceAccount(p);
   if (account?.archived_at) throw new Error(`it is for ${account.name}, which is archived.`);
   if (!account && social.list().length) throw new Error('it has no account yet: move it to one first.');
   const platform = account?.platform || 'tiktok';
-  const mid = run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
-    B(), p.id, platform, userId, account?.id || null).lastInsertRowid;
+  const mid = records.add({ kind: 'hand', production_id: p.id, platform, post_id: null, url: null, posted_by: userId, account_id: account?.id || null }, { fresh: true }).id;
   if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', account.id, p.id, B());
   recordPosted(p.id, userId, 'manual', `manual_posts:${mid}:posted:${nextGen(mid)}`);
   return { account, platform };
@@ -285,7 +291,7 @@ export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
 // API, the post is linked like any other (link(): its numbers are pulled from then on) and the row kept by hand goes.
 // Returns { measured, account, note, productionId }.
 export async function addLink(postId, text, { follow, userId = null } = {}) {
-  const m = one('SELECT * FROM manual_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
+  const m = one('SELECT * FROM hand_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
   if (!m) throw new Error('That post was removed.');
   const p = production.get(m.production_id);
   if (!p) throw new Error('This production does not exist.');
@@ -293,21 +299,22 @@ export async function addLink(postId, text, { follow, userId = null } = {}) {
   if (platform !== m.platform) throw new Error(`This post is marked on ${PLATFORMS[m.platform]}: paste its ${PLATFORMS[m.platform]} link.`);
   const { account, note } = social.forPost({ chosen: m.account_id, url: where, platform });
   if (pulled(p, platform, account)) {
-    const r = await link(p.id, typed, { follow, accountId: account?.id, userId, supersedes: lastPosted(m.id, p.id) });
-    run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());
+    // the row kept by hand becomes the linked post (lib/post-records.js linked): it is no longer deleted
+    const r = await link(p.id, typed, { follow, accountId: account?.id, userId, supersedes: lastPosted(m.id, p.id), row: m.id });
     return { measured: r.measured, account, note, productionId: p.id };
   }
-  const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND id != ? AND brand_id = ?', platform, post.id, m.id, B());
+  const other = one('SELECT production_id FROM hand_posts WHERE platform = ? AND post_id = ? AND id != ? AND brand_id = ?', platform, post.id, m.id, B());
   if (other) throw new Error(`This post is already linked to production #${other.production_id}.`);
-  run('UPDATE manual_posts SET post_id = ?, url = ?, account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?', post.id, post.url, account?.id || null, m.id, B());
+  run('UPDATE posts SET post_id = ?, url = ?, account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?', post.id, post.url, account?.id || null, m.id, B());
   return { measured: false, account, note, productionId: p.id };
 }
 function keep(p, platform, postId, url, userId, accountId = null) {
-  const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND production_id != ? AND brand_id = ?', platform, postId, p.id, B());
+  const other = one('SELECT production_id FROM hand_posts WHERE platform = ? AND post_id = ? AND production_id != ? AND brand_id = ?', platform, postId, p.id, B());
   if (other) throw new Error(`This post is already linked to production #${other.production_id}.`);
-  const had = one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND post_id = ? AND brand_id = ?', p.id, platform, postId, B());
+  const had = one('SELECT id FROM hand_posts WHERE production_id = ? AND platform = ? AND post_id = ? AND brand_id = ?', p.id, platform, postId, B());
   if (had) return null;   // already kept: its posted row was recorded then
-  const mid = run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), p.id, platform, postId, url, userId, accountId).lastInsertRowid;
+  // a post a piece already recorded (lib/pieces.js recordPost) is filled in, not added again (the duplicate rule)
+  const mid = records.add({ kind: 'hand', production_id: p.id, platform, post_id: postId, url, posted_by: userId, account_id: accountId, source: 'hand' }).id;
   // The piece keeps the account it was made for; a piece with none takes the account of its first post.
   if (accountId) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', accountId, p.id, B());
   return mid;
@@ -316,10 +323,10 @@ function keep(p, platform, postId, url, userId, accountId = null) {
 // A post marked by mistake: gone, with its typed (or imported) numbers. The piece is back in the queue, unless it was
 // made outside Vetto (it has no file to post).
 export function unmark(postId, { userId = null } = {}) {
-  const m = one('SELECT * FROM manual_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
+  const m = one('SELECT * FROM hand_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
   if (!m) return null;
-  run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());
-  if (!one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ?', m.production_id, m.platform, B())) {
+  records.remove(m.id);   // removed, not deleted
+  if (!one('SELECT id FROM hand_posts WHERE production_id = ? AND platform = ? AND brand_id = ?', m.production_id, m.platform, B())) {
     run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (?, ?)', m.production_id, B(), `typed:${m.platform}`, `import:${m.platform}`);
   }
   const last = lastPosted(m.id, m.production_id);
@@ -336,20 +343,20 @@ export function recent({ days = 7 } = {}) {
     p.tiktok_linked_at AS posted_at, NULL AS manual_id, ${LINKED_ACCOUNT} AS account_id
     FROM productions p WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL AND p.tiktok_linked_at >= datetime('now', ?)`, B(), since);
   const made = all(`SELECT m.production_id, p.title, m.platform, m.url, m.post_id, m.posted_at, m.id AS manual_id, m.account_id
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id AND p.brand_id = m.brand_id WHERE p.brand_id = ? AND m.posted_at >= datetime('now', ?)`, B(), since);
+    FROM hand_posts m JOIN productions p ON p.id = m.production_id AND p.brand_id = m.brand_id WHERE p.brand_id = ? AND m.posted_at >= datetime('now', ?)`, B(), since);
   return [...linked, ...made].sort((a, b) => String(b.posted_at).localeCompare(String(a.posted_at)))
     .map(x => ({ ...x, numbers: latest(x.production_id, x.platform) }));
 }
 // How many posts were linked or marked today, on the laptop's calendar.
 export const postedToday = () => one(`SELECT
   (SELECT COUNT(*) FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL AND date(tiktok_linked_at, 'localtime') = date('now', 'localtime'))
-  + (SELECT COUNT(*) FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = date('now', 'localtime')) AS n`, B(), B()).n;
+  + (SELECT COUNT(*) FROM hand_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = date('now', 'localtime')) AS n`, B(), B()).n;
 // The same, per account: a Map from the account's id (null: no account) to today's posts.
 export function postedTodayBy() {
   const rows = all(`SELECT account_id, COUNT(*) AS n FROM (
       SELECT ${LINKED_ACCOUNT} AS account_id FROM productions p
         WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL AND date(p.tiktok_linked_at, 'localtime') = date('now', 'localtime')
-      UNION ALL SELECT account_id FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = date('now', 'localtime'))
+      UNION ALL SELECT account_id FROM hand_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = date('now', 'localtime'))
     GROUP BY account_id`, B(), B());
   return new Map(rows.map(r => [r.account_id, r.n]));
 }

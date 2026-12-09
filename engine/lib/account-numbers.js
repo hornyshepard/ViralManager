@@ -54,7 +54,7 @@ export function save(accountId, day, n, userId = null, { now = new Date() } = {}
 export function totals() {
   const brand = B();
   const posts = all(`SELECT x.account_id, COUNT(*) AS posts, SUM(m.views) AS views, SUM(m.likes) AS likes FROM (
-      SELECT account_id, production_id FROM manual_posts WHERE account_id IS NOT NULL AND brand_id = ?
+      SELECT account_id, production_id FROM hand_posts WHERE account_id IS NOT NULL AND brand_id = ?
       UNION SELECT account_id, id FROM productions WHERE tiktok_video_id IS NOT NULL AND account_id IS NOT NULL AND brand_id = ?) x
     LEFT JOIN (SELECT production_id, MAX(views) AS views, MAX(likes) AS likes FROM metric_snapshots
       WHERE production_id IS NOT NULL AND brand_id = ? AND ${pieceRows()} GROUP BY production_id) m

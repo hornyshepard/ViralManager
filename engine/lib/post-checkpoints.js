@@ -52,8 +52,10 @@ export function markOf(v) {
 
 // ---------------------------------------------------------------- the brand's posts
 // Every post of the brand, one per key:
-//   p<production>:<platform>   a post in Numbers: a TikTok video linked to its piece, or a post kept by hand (manual_posts)
-//   pp<id>                     a piece's post that is not in Numbers (another channel, or a piece's second post)
+//   p<production>:<platform>   a post in Numbers: a TikTok video linked to its piece, or a post kept by hand (posts, kind 'hand')
+//   pp<id>                     a piece's post that is not in Numbers (another channel, or a piece's second post): <id>
+//                              is its piece_posts id when it was recorded before M3 (9 Dec 2026, posts_copied keeps it),
+//                              else its posts id; post<id> when an older post holds pp<id> already
 // Each: { key, production_id, piece, platform, channel, account, url, posted_at (ISO), how: 'pulled' | 'hand' }.
 function posts() {
   const map = new Map();
@@ -70,7 +72,7 @@ function posts() {
     put(`p${p.id}:tiktok`, { production_id: p.id, piece: pieceOf.get(p.id) || null, platform: 'tiktok', account: accountName(acct), url: p.tiktok_share_url || null,
       posted_at: iso(at), how: pulled ? 'pulled' : 'hand' });
   }
-  for (const m of all(`SELECT production_id, platform, MIN(posted_at) AS posted_at, MAX(url) AS url, MAX(account_id) AS account_id FROM manual_posts
+  for (const m of all(`SELECT production_id, platform, MIN(posted_at) AS posted_at, MAX(url) AS url, MAX(account_id) AS account_id FROM hand_posts
       WHERE brand_id = ? GROUP BY production_id, platform`, B())) {
     const at = ms(m.posted_at);
     const key = `p${m.production_id}:${m.platform}`;
@@ -79,16 +81,25 @@ function posts() {
       posted_at: iso(at), how: 'hand' });
   }
   // A piece's post says when it really went out; when it is also in Numbers, it is the same post.
-  for (const pp of all('SELECT * FROM piece_posts WHERE brand_id = ? ORDER BY id', B())) {
+  // a post recorded before M3 keeps its piece_posts id in its key; one recorded since takes its posts id, unless an older
+  // post holds that key already (then post<id>)
+  const oldKey = new Map(all("SELECT copied_from, post FROM posts_copied WHERE brand_id = ? AND copied_from >= 'piece_posts:' AND copied_from < 'piece_posts;'", B())
+    .map(r => [r.post, `pp${r.copied_from.slice('piece_posts:'.length)}`]));
+  const taken = new Set(oldKey.values());
+  const keyOf = id => oldKey.get(id) || (taken.has(`pp${id}`) ? `post${id}` : `pp${id}`);
+  for (const pp of all('SELECT * FROM posts WHERE brand_id = ? AND piece IS NOT NULL AND removed_at IS NULL ORDER BY id', B())) {
     const at = ms(pp.posted_at);
     if (!Number.isFinite(at)) continue;
-    const key = pp.production_id && ON_NUMBERS.includes(pp.platform) ? `p${pp.production_id}:${pp.platform}` : `pp${pp.id}`;
+    const key = pp.production_id && ON_NUMBERS.includes(pp.platform) ? `p${pp.production_id}:${pp.platform}` : keyOf(pp.id);
     const had = map.get(key);
     put(key, { production_id: pp.production_id || null, platform: pp.platform, how: 'hand', ...had,
       piece: pp.piece, account: pp.account || had?.account || null, url: pp.url || had?.url || null, posted_at: iso(at) });
   }
   return [...map.values()];
 }
+
+// Every post of the brand with its key, as above (the M3 test reads the keys).
+export const postKeys = () => posts().map(p => ({ key: p.key, piece: p.piece, production_id: p.production_id, platform: p.platform }));
 
 const NUMBER_COLS = Object.keys(NUMBERS);
 const numbersOf = r => Object.fromEntries(NUMBER_COLS.map(k => [k, r?.[k] ?? null]));

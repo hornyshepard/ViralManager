@@ -146,7 +146,7 @@ test('mark as posted: a TikTok video is linked and measured, an Instagram post a
 
   r = await post(`/to-post/${carousel}/posted`, { url: 'instagram.com/p/DEMOcar8/?igsh=abc', views: '1.2K', likes: '80', saves: '' });
   assert.match(msg(r), /is posted on Instagram\. The numbers are saved\./);
-  const ig = one('SELECT * FROM manual_posts WHERE production_id = ?', carousel);
+  const ig = one('SELECT * FROM hand_posts WHERE production_id = ?', carousel);
   assert.deepEqual([ig.platform, ig.post_id, ig.url, ig.posted_by], ['instagram', 'DEMOcar8', 'https://www.instagram.com/p/DEMOcar8/', 2]);
   const m = posted.latest(carousel, 'instagram');
   assert.deepEqual([m.source, m.views, m.likes, m.saves, m.share_rate], ['typed:instagram', 1200, 80, null, null]);
@@ -154,13 +154,13 @@ test('mark as posted: a TikTok video is linked and measured, an Instagram post a
 
   r = await post(`/to-post/${statik}/posted`, { url: 'https://www.tiktok.com/@feedme/photo/7412345678901234599' });
   assert.match(msg(r), /is posted on TikTok\. Type its numbers tonight, at 21:00\./);
-  assert.equal(one('SELECT platform FROM manual_posts WHERE production_id = ?', statik).platform, 'tiktok');
+  assert.equal(one('SELECT platform FROM hand_posts WHERE production_id = ?', statik).platform, 'tiktok');
   assert.equal(production.get(statik).tiktok_video_id, null, 'a photo post is kept by hand, not pulled');
 
   assert.match(msg(await post(`/to-post/${cut}/posted`, { url: 'https://www.instagram.com/reel/DEMOcar8/' })), /already linked to production #/, 'a reel and a post share the shortcode');
   assert.match(msg(await post(`/to-post/${cut}/posted`, { url: 'https://example.com/post/1' })), /Paste the link of the post, from TikTok or Instagram/);
   assert.match(msg(await post(`/to-post/${cut}/posted`, { url: 'https://www.instagram.com/reel/NEWreel/', views: 'lots' })), /Views: type a number/);
-  assert.equal(one('SELECT COUNT(*) n FROM manual_posts WHERE production_id = ?', cut).n, 0, 'nothing kept when a number is wrong');
+  assert.equal(one('SELECT COUNT(*) n FROM hand_posts WHERE production_id = ?', cut).n, 0, 'nothing kept when a number is wrong');
 
   const q = posted.toPost().map(x => x.p.id);
   assert.deepEqual(q, [ai, cut, drafted, original], 'the posted pieces leave the queue');
@@ -182,10 +182,10 @@ test('numbers typed later, the posts of the week, and a post marked by mistake',
   assert.doesNotMatch(page, /no numbers after 48 h/);
 
   // Not posted after all: the post and its typed numbers go, and the piece is back in the queue.
-  run(`UPDATE manual_posts SET posted_at = datetime('now', '-3 days') WHERE production_id = ?`, statik);
+  run(`UPDATE posts SET posted_at = datetime('now', '-3 days') WHERE production_id = ?`, statik);
   run(`DELETE FROM metric_snapshots WHERE production_id = ?`, statik);
   assert.match(await get('/to-post/posted'), /1 post has no numbers after 48 h/);
-  const m = one('SELECT id FROM manual_posts WHERE production_id = ?', carousel);
+  const m = one('SELECT id FROM hand_posts WHERE production_id = ?', carousel);
   const r = await post(`/to-post/posts/${m.id}/remove`, {});
   assert.match(msg(r), new RegExp(`#${carousel} is back in the queue`));
   assert.equal(posted.latest(carousel, 'instagram'), null);

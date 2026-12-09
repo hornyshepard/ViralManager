@@ -3,7 +3,7 @@
 // day, on a phone, a person types what was posted and how it did, on Posting → Numbers (routes/posting.js):
 // - a post made outside Vetto (addPost): its link, its account, the day, its hook and its format, and, when there is
 //   one, the Radar save it came from. It comes in the way lib/stats-import.js brings a post in, with no new table: a
-//   finished upload with upload_source 'outside' and no file (its hook as its first words), its post in manual_posts,
+//   finished upload with upload_source 'outside' and no file (its hook as its first words), its post in posts (lib/post-records.js, kind 'hand'),
 //   its content format (POV, a skit…) as a precedent (lib/precedents.js, kind FORMAT_KIND). A post of a Vetto piece is
 //   marked as posted the usual way (posted.markPosted), with its content format.
 // - each recent post's views, likes, comments, shares and saves at about 24 h (posted.typeNumbers): the posts that are
@@ -17,6 +17,7 @@ import * as posted from './posted.js';
 import * as social from './social-accounts.js';
 import * as tiktok from './tiktok.js';
 import * as precedents from './precedents.js';
+import * as records from './post-records.js';
 import { OUTSIDE, postedAtOf } from './stats-import.js';
 import { FORMAT_KIND } from './learnings.js';
 
@@ -80,7 +81,7 @@ function postedAt(platform, postId, day, now) {
 }
 
 // The piece a post already is in Vetto (a post kept by hand, or a TikTok video linked to its piece): its id, or null.
-export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, postId, B())
+export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM hand_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, postId, B())
   || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', postId, B()) : null))?.production_id ?? null;
 
 // ADD a post from the daily log. `body`: { url, account, day, hook, format, piece, save }. With `piece`, the post is that
@@ -95,9 +96,9 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
   const pieceId = Number(body.piece) || null;
   if (pieceId) {
     const r = await posted.markPosted(pieceId, url, { userId, follow, accountId });
-    const m = one('SELECT * FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', pieceId, r.platform, B());
+    const m = one('SELECT * FROM hand_posts WHERE production_id = ? AND platform = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', pieceId, r.platform, B());
     const at = m ? postedAt(r.platform, m.post_id, body.day, now) : null;
-    if (m) run('UPDATE manual_posts SET posted_at = ? WHERE id = ? AND brand_id = ?', at, m.id, B());
+    if (m) run('UPDATE posts SET posted_at = ? WHERE id = ? AND brand_id = ?', at, m.id, B());
     if (format) precedents.record({ kind: FORMAT_KIND, value: format, piece: pieceId, userId });
     return { productionId: pieceId, platform: r.platform, account: r.account, note: r.note, postedAt: at, outside: false };
   }
@@ -117,8 +118,8 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
         created_by, created_at, finished_at) VALUES (?, 'upload', ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
     B(), title, JSON.stringify({ beats: hook ? [{ start: 0, end: 3, text: hook }] : [], caption: '' }), photo ? 'photo' : 'video', OUTSIDE,
     account?.id ?? null, saveId, userId, at, at).lastInsertRowid);
-    run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      B(), pid, platform, post.id, post.url, userId, at, account?.id ?? null);
+    // a post a piece already recorded (lib/pieces.js recordPost) is filled in, not added again (lib/post-records.js)
+    records.add({ kind: 'hand', production_id: pid, platform, post_id: post.id, url: post.url, posted_by: userId, posted_at: at, account_id: account?.id ?? null, source: 'hand' });
     if (format) precedents.record({ kind: FORMAT_KIND, value: format, piece: pid, userId });
     return { productionId: pid, platform, account, note, postedAt: at, outside: true };
   });

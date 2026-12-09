@@ -331,22 +331,22 @@ test('Posted, with the post’s link: the post comes into Numbers once, on the b
   assert.equal(d.live.u1_final, '<a class="pill ok" href="/to-post/posted">In Numbers</a>');
   const p = one('SELECT * FROM productions WHERE id = ?', u.production_id);
   assert.deepEqual([p.title, p.account_id, p.radar_item_id, p.upload_source, p.status], [`${L}1`, acct, save, 'outside', 'done']);
-  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', p.id);
+  const m = one('SELECT * FROM hand_posts WHERE production_id = ?', p.id);
   assert.deepEqual([m.platform, m.url, m.account_id], ['tiktok', link, acct]);
   assert.ok(Date.now() - Date.parse(`${m.posted_at.replace(' ', 'T')}Z`) > 29 * 3.6e6, 'posted when its link says, not when it was marked');
   assert.match(await text('/to-post/posted'), new RegExp(`${L}1`), 'on Posted, where its numbers are typed');
   // saving the card again adds nothing
   await post(`/batches/${id}`, { u1_script: 'new words' }, { json: true });
-  assert.equal(one('SELECT COUNT(*) n FROM manual_posts WHERE url = ?', link).n, 1);
+  assert.equal(one('SELECT COUNT(*) n FROM hand_posts WHERE url = ?', link).n, 1);
   // a link changed after: the same post, on the new link
   const link2 = tiktokLink('numbers.lab', 20);
   d = await (await post(`/batches/${id}`, { u1_final_link: link2 }, { json: true })).json();
   assert.equal(board.get(id).units[0].production_id, p.id);
-  assert.deepEqual(all('SELECT url FROM manual_posts WHERE production_id = ?', p.id).map(r => r.url), [link2]);
+  assert.deepEqual(all('SELECT url FROM hand_posts WHERE production_id = ?', p.id).map(r => r.url), [link2]);
   assert.match(d.live.u1_final, /In Numbers/);
   // back from Posted: the post was posted, so it stays
   await post(`/batches/${id}`, { u1_status: 'made' }, { json: true });
-  assert.ok(one('SELECT id FROM manual_posts WHERE production_id = ?', p.id));
+  assert.ok(one('SELECT id FROM hand_posts WHERE production_id = ?', p.id));
   assert.equal(board.uncounted().filter(x => x.batch_id === id).length, 0);
 });
 
@@ -360,7 +360,7 @@ test('a post already in Vetto is tied, not added twice; no link, a link that is 
   let d = await (await post(`/batches/${id}`, { u1_final_link: link, u1_status: 'posted' }, { json: true })).json();
   assert.equal(board.get(id).units[0].production_id, before.productionId, 'tied to the post that was there');
   assert.equal(board.get(id).units[0].post_made, 0);
-  assert.equal(one('SELECT COUNT(*) n FROM manual_posts WHERE url = ?', link).n, 1);
+  assert.equal(one('SELECT COUNT(*) n FROM hand_posts WHERE url = ?', link).n, 1);
   assert.match(d.live.u1_final, /In Numbers/);
   // Posted with no link: the card asks for it
   d = await (await post(`/batches/${id}`, { u2_status: 'posted' }, { json: true })).json();

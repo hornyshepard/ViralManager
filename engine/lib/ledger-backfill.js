@@ -22,7 +22,7 @@ import './remix.js';        // remix_sets
 import './adapt.js';        // adapt_messages
 import './production.js';   // productions
 import './pictures.js';     // picture_jobs
-import './posted.js';       // manual_posts
+import './posted.js';       // posts (manual_posts copied in)
 import './trace.js';        // generations
 
 // What the past did not keep, for the script to say out loud.
@@ -234,7 +234,7 @@ export function backfill({ dryRun = false } = {}) {
       }
     },
     posting_manual() {
-      for (const m of all(`SELECT * FROM manual_posts WHERE brand_id = ? ORDER BY id`, brand)) {
+      for (const m of all(`SELECT * FROM hand_posts WHERE brand_id = ? ORDER BY id`, brand)) {
         if (db.prepare('SELECT 1 FROM learning_events WHERE brand_id = ? AND dedupe_key >= ? AND dedupe_key < ? LIMIT 1').get(brand, `manual_posts:${m.id}:`, `manual_posts:${m.id};`)) { skip('posting_manual'); continue; }
         put('posting_manual', { kind: 'outcome', action: 'posted', subject: { type: 'production', id: m.production_id }, dedupeKey: `manual_posts:${m.id}:posted:0`, at: iso(m.posted_at),
           payload: { posted: true, how: 'manual' } }, { userId: num(m.posted_by) });

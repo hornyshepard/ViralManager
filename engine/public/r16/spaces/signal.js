@@ -212,7 +212,7 @@
       render: () => funnel([['Posted', posted], ['Measured', measured], ['With a result', TB.piece_results || 0]])
         + `<p class="sig-note">${measured ? `<b>${num(TB.piece_results || 0)} pieces</b> have a result linked.` : `<b>It stops at measuring.</b> ${num(TB.metric_snapshots || 0)} metric snapshots in the engine.`}</p>` },
     engine: { title: 'What the engine holds', sub: 'Counted, not typed here', w: 3, h: 5,
-      render: () => `<ul class="sig-tests">${[[TB.metric_snapshots, 'Metric snapshots'], ...(DLON ? [[TB.daily_downloads, 'Days of downloads']] : []), [TB.account_days, 'Account days'], [TB.manual_posts, 'Posts typed by hand']]
+      render: () => `<ul class="sig-tests">${[[TB.metric_snapshots, 'Metric snapshots'], ...(DLON ? [[TB.daily_downloads, 'Days of downloads']] : []), [TB.account_days, 'Account days'], [TB.hand_posts, 'Posts typed by hand']]
         .map(([n, l]) => `<li>${count(n || 0)}<span>${esc(l)}</span></li>`).join('')}</ul>` },
     nights: { title: 'Downloads, day by day', sub: 'The last days typed into Vetto', w: 4, h: 5,
       render: () => { const rows = DLD.slice(-5).reverse();

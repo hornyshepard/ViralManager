@@ -22,6 +22,7 @@ import { mascotOf } from './shots.js';
 import { itemsOfProduction, styleOf } from './textcheck.js';
 import { BRANDING } from './claude.js';
 import * as ledger from './ledger.js';
+import * as records from './post-records.js';
 
 // A precedent is unique per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`
@@ -42,6 +43,10 @@ CREATE TABLE IF NOT EXISTS piece_results (
   production_id INTEGER PRIMARY KEY, posts TEXT NOT NULL DEFAULT '[]', numbers TEXT NOT NULL DEFAULT '{}',
   note TEXT NOT NULL DEFAULT '', updated_by INTEGER, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );`);
+// Since M3 (9 Dec 2026) the posts part of piece_results is no longer written: a link attached to a result is a row of
+// `posts` (lib/post-records.js, kind 'result' unless the post is already there), read from there. The numbers part and the
+// note stay here: they are what a result adds. The old lists are copied in once.
+records.migratePosts();
 
 // ---------------------------------------------------------------- the words
 export const STRENGTH_LABELS = { strong: 'Strong precedent', experiment: 'Experiment', open: 'Open', didnt_work: "Didn't work" };
@@ -228,7 +233,8 @@ export function record({ kind, value, piece = null, source = 'team choice', note
 }
 
 // ATTACH what a posted piece did (vetto-publish): a post link and its numbers. Numbers merge with what is there (the
-// newest value of each wins); posts add up. The TikTok link and metric_snapshots are read as they are, so this is for what
+// newest value of each wins); the link goes into the one post record (lib/post-records.js), once.
+// The answer's posts: every link of the piece's posts, as the evidence reads them (postUrls). The TikTok link and metric_snapshots are read as they are, so this is for what
 // they do not hold: an Instagram post, downloads from a tracked link, an ad's results.
 //   precedents.attachResult({ piece, post: 'https://…', numbers: { views: 1200, shares: 14, downloads: 9 }, note })
 // Returns { piece, posts, numbers }.
@@ -239,13 +245,16 @@ export function attachResult({ piece, post = null, numbers = null, note = '', us
   const text = clean(note, 500);
   if (!url && !Object.keys(nums).length && !text) throw new Error('Attach a post link, numbers or a note.');
   const was = one('SELECT * FROM piece_results WHERE production_id = ? AND brand_id = ?', id, B());
-  const posts = [...new Set([...json(was?.posts, []), ...(url ? [url] : [])])];
   const merged = { ...json(was?.numbers, {}), ...nums };
-  run(`INSERT INTO piece_results (brand_id, production_id, posts, numbers, note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT (production_id) DO UPDATE SET posts = excluded.posts, numbers = excluded.numbers,
+  if (url && !one('SELECT id FROM posts WHERE brand_id = ? AND production_id = ? AND url = ? AND removed_at IS NULL', B(), id, url)) {
+    records.add({ kind: 'result', production_id: id, platform: records.platformOfUrl(url) || 'other', url, posted_by: userId, source: 'result' });
+  }
+  // the posts column keeps what it held before M3, unwritten
+  run(`INSERT INTO piece_results (brand_id, production_id, numbers, note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (production_id) DO UPDATE SET numbers = excluded.numbers,
     note = CASE WHEN excluded.note != '' THEN excluded.note ELSE piece_results.note END, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP`,
-  B(), id, JSON.stringify(posts), JSON.stringify(merged), text, userId);
-  return { piece: id, posts, numbers: merged };
+  B(), id, JSON.stringify(merged), text, userId);
+  return { piece: id, posts: postUrls(id), numbers: merged };
 }
 
 // The voice of one piece, read from its words: how its lines start, the name as it writes it, its hook's length.
@@ -272,8 +281,7 @@ function finishedPieces() {
   if (!hasTable('productions')) return [];
   const cols = columns('productions');
   const or = [cols.has('tiktok_video_id') && 'tiktok_video_id IS NOT NULL',
-    hasTable('manual_posts') && 'id IN (SELECT production_id FROM manual_posts WHERE brand_id = productions.brand_id)',
-    'id IN (SELECT production_id FROM piece_results WHERE brand_id = productions.brand_id AND posts != \'[]\')'].filter(Boolean);
+    hasTable('posts') && 'id IN (SELECT production_id FROM posts WHERE brand_id = productions.brand_id AND removed_at IS NULL AND production_id IS NOT NULL)'].filter(Boolean);
   return all(`SELECT * FROM productions WHERE brand_id = ? AND (status = 'done' OR ${or.join(' OR ')}) ORDER BY id`, B());
 }
 
@@ -299,7 +307,7 @@ function signature() {
   const posted = cols.has('tiktok_video_id') ? 'tiktok_video_id IS NOT NULL' : '0';
   const r = one(`SELECT COUNT(*) AS n, MAX(id) AS m, ${cols.has('finished_at') ? 'MAX(finished_at)' : 'NULL'} AS f, SUM(${text}) AS t, SUM(${posted}) AS p
     FROM productions WHERE brand_id = ? AND (status = 'done' OR ${posted})`, B());
-  const manual = hasTable('manual_posts') ? one('SELECT COUNT(*) AS n, MAX(id) AS m FROM manual_posts WHERE brand_id = ?', B()) : null;
+  const manual = hasTable('posts') ? one('SELECT COUNT(*) AS n, MAX(id) AS m FROM posts WHERE brand_id = ? AND removed_at IS NULL AND production_id IS NOT NULL', B()) : null;
   const results = one(`SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM piece_results WHERE brand_id = ?`, B());
   return JSON.stringify([r, manual, results]);
 }
@@ -371,8 +379,7 @@ function postedSet() {
   const out = new Set();
   if (!hasTable('productions')) return out;
   if (columns('productions').has('tiktok_video_id')) for (const r of all('SELECT id FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL', B())) out.add(r.id);
-  if (hasTable('manual_posts')) for (const r of all('SELECT DISTINCT production_id AS id FROM manual_posts WHERE brand_id = ?', B())) out.add(r.id);
-  for (const r of all(`SELECT production_id AS id FROM piece_results WHERE brand_id = ? AND posts != '[]'`, B())) out.add(r.id);
+  if (hasTable('posts')) for (const r of all('SELECT DISTINCT production_id AS id FROM posts WHERE brand_id = ? AND removed_at IS NULL AND production_id IS NOT NULL', B())) out.add(r.id);
   return out;
 }
 function piecesInfo(ids, posted) {
@@ -387,7 +394,9 @@ function piecesInfo(ids, posted) {
   }
   const found = [...out.keys()];
   if (!found.length) return out;
-  if (hasTable('manual_posts')) for (const m of all(`SELECT production_id, url FROM manual_posts WHERE brand_id = ? AND production_id IN (${marks(found)}) AND url IS NOT NULL`, B(), ...found)) out.get(m.production_id).posts.push(m.url);
+  // the posts' links: the linked TikTok post as its production has it (above), every other one from the one record
+  if (hasTable('posts')) for (const m of all(`SELECT production_id, url FROM posts WHERE brand_id = ? AND production_id IN (${marks(found)}) AND url IS NOT NULL
+    AND removed_at IS NULL AND kind != 'linked' ORDER BY id`, B(), ...found)) out.get(m.production_id).posts.push(m.url);
   if (hasTable('metric_snapshots') && columns('metric_snapshots').has('production_id')) {
     for (const s of all(`SELECT s.* FROM metric_snapshots s WHERE s.brand_id = ? AND s.production_id IN (${marks(found)})
       AND s.id = (SELECT MAX(id) FROM metric_snapshots x WHERE x.brand_id = s.brand_id AND x.production_id = s.production_id AND ${pieceRows('x')})`, B(), ...found)) {
@@ -398,13 +407,14 @@ function piecesInfo(ids, posted) {
   }
   for (const r of all(`SELECT * FROM piece_results WHERE brand_id = ? AND production_id IN (${marks(found)})`, B(), ...found)) {
     const x = out.get(r.production_id);
-    x.posts.push(...json(r.posts, []));
     Object.assign(x.numbers, json(r.numbers, {}));
     if (Number.isFinite(x.numbers.views)) x.views = Math.max(x.views ?? 0, x.numbers.views);
   }
   for (const x of out.values()) x.posts = [...new Set(x.posts)];
   return out;
 }
+// Every link of a piece's posts, as the evidence reads them: { posts } of piecesInfo.
+const postUrls = id => piecesInfo([id], postedSet()).get(id)?.posts || [];
 const bestViews = list => { const v = list.map(x => x.views).filter(n => n !== null && n !== undefined); return v.length ? Math.max(...v) : null; };
 
 // How one kind's evidence reads in a sentence, on the pieces the evidence counts.

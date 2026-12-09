@@ -26,7 +26,7 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => {
-  for (const t of ['link_clicks', 'tracked_links', 'ct_downloads', 'daily_downloads', 'account_days', 'manual_posts', 'metric_snapshots', 'social_accounts']) run(`DELETE FROM ${t}`);
+  for (const t of ['link_clicks', 'tracked_links', 'ct_downloads', 'daily_downloads', 'account_days', 'manual_posts', 'posts', 'metric_snapshots', 'social_accounts']) run(`DELETE FROM ${t}`);
   fmpt2 = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle, ct, daily_target, position) VALUES (1, 'FMPT2', 'tiktok', 'feedmeplzthanks2', 'fmpt2', 2, 1)`).lastInsertRowid);
   fred = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle, daily_target, position) VALUES (1, 'Fred Mey (PS2)', 'tiktok', 'plsfeedmefirst', 1, 2)`).lastInsertRowid);
 });

@@ -38,7 +38,7 @@ const approvedPiece = async (subject, extra = {}) => {
   assert.equal(ap.piece.state, 'approved', ap.error);
   return made.piece;
 };
-const postsOf = uid => all('SELECT * FROM piece_posts WHERE brand_id = 1 AND piece = ?', uid);
+const postsOf = uid => all('SELECT * FROM posts WHERE brand_id = 1 AND piece = ? AND removed_at IS NULL', uid);
 
 test('a post made by hand on LinkedIn: the piece shows posted with the link, with no social account at all', async () => {
   assert.equal(one('SELECT COUNT(*) n FROM social_accounts WHERE brand_id = 1').n, 0, 'the brand starts with no account');
@@ -102,7 +102,7 @@ test('social-mcp records its post: posted, the link on the piece, into Numbers; 
   assert.equal(r.piece.batch.account, 'Café Bica', 'the brand-level batch takes the account the post went out on');
   assert.deepEqual([r.post.source, r.post.job_id, r.post.post_id, r.post.account], ['social-mcp', 'a1b2c3d4e5', '7400000000000000021', '@cafebica']);
   assert.ok(r.numbers?.production_id, `into Numbers: ${JSON.stringify(r.numbers)}`);
-  assert.equal(one('SELECT url FROM manual_posts WHERE production_id = ? AND brand_id = 1', r.numbers.production_id).url, url);
+  assert.equal(one('SELECT url FROM hand_posts WHERE production_id = ? AND brand_id = 1', r.numbers.production_id).url, url);
   assert.equal(postsOf(p.id)[0].production_id, r.numbers.production_id);
   assert.deepEqual([r.measurement.checkpoints, r.measurement.numbers_from], [['24h', '48h', '7d'], 'hand'], 'an account posted by hand: its checkpoints ask for the numbers');
   assert.match(r.measurement.how, /@cafebica is posted by hand in Vetto/);
@@ -168,7 +168,11 @@ test('a TikTok video on a connected account: linked, so the 24 h / 48 h / 7 days
     assert.ok(r.measurement.due['24h'] && r.measurement.due['7d']);
     const prod = one('SELECT tiktok_video_id, tiktok_account_id FROM productions WHERE id = ? AND brand_id = 1', r.numbers.production_id);
     assert.deepEqual([prod.tiktok_video_id, prod.tiktok_account_id], [vid, tt], 'linked: the 6-hour run pulls it and keeps its checkpoints');
-    assert.equal(one('SELECT COUNT(*) n FROM manual_posts WHERE production_id = ? AND brand_id = 1', r.numbers.production_id).n, 0, 'the row kept by hand became the linked post');
+    assert.equal(one('SELECT COUNT(*) n FROM hand_posts WHERE production_id = ? AND brand_id = 1', r.numbers.production_id).n, 0, 'the row kept by hand became the linked post');
+    // M3: one post, one row: the piece's record, counted into Numbers and linked, is the same row, kept (not deleted)
+    assert.deepEqual(all('SELECT kind, piece, post_id, job_id, source FROM posts WHERE brand_id = 1 AND production_id = ? AND removed_at IS NULL', r.numbers.production_id).map(x => ({ ...x })),
+      [{ kind: 'linked', piece: p.id, post_id: vid, job_id: 'live-job', source: 'social-mcp' }]);
+    assert.equal(r.post.post_id, vid, 'the answer still shows the piece\'s post');
     assert.ok(one(`SELECT id FROM metric_snapshots WHERE production_id = ? AND brand_id = 1 AND source = 'tiktok'`, r.numbers.production_id), 'its first numbers are in');
   } finally { globalThis.fetch = realFetch; }
 });
