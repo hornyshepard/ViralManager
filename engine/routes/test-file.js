@@ -22,6 +22,7 @@ import * as goals from '../lib/goals.js';
 import * as goalView from '../lib/goal-view.js';
 import * as stages from '../lib/stages.js';
 import * as ex from '../lib/experiments.js';
+import * as strategies from '../lib/strategies.js';
 
 export const testFileRouter = Router();
 
@@ -190,6 +191,13 @@ function goalsTable() {
   </tbody></table></div>`;
 }
 
+// The ways to reach the goals (routes/strategies.js): a part of the Goals stage, one line here with what waits.
+function strategiesLine() {
+  const c = strategies.overview().counts;
+  const open = c.ideas - c.picked - c.vetoed;
+  return html`<p class="small"><a href="/core/test/strategies">Strategies: the ways to reach the goals →</a> <span class="muted">${c.ideas ? `${c.ideas} ideas, ${c.picked} picked${open ? `, ${open} to decide` : ''}` : 'no ideas yet'}</span></p>`;
+}
+
 testFileRouter.get('/core/test', requireUser, async (req, res) => {
   const o = stages.overview();
   // The brand's one next step (lib/next.js brandNext): the same as Now's and the MCP's, not only the next stage.
@@ -211,6 +219,7 @@ testFileRouter.get('/core/test', requireUser, async (req, res) => {
       <div class="stat"><b>${firstOpen ? firstOpen.label : 'None'}</b><span>${firstOpen ? 'first stage not approved' : 'every stage approved'}</span></div>
     </div>
     ${goalsTable()}
+    ${strategiesLine()}
     <ol class="card tf-rows">${o.stages.map(s => stageRow(req, s, open === s.stage))}${measureRow()}</ol>
     <p class="small muted">Stages are written from Claude with the Vetto MCP (<code>vetto_save_stage</code>). ${canDecide(req) ? 'A decision here is the same as one in the chat: a veto goes to the taste log, so the next version starts from it.' : 'You can read the file; an owner or an editor decides.'}</p>`;
   res.send(page(req, 'Test file', body));

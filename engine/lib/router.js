@@ -17,7 +17,7 @@ import * as models from './models.js';
 export const TEXT_TASKS = {
   'text.check': ['proofread', 'kb_pick', 'learning_rank', 'judge', 'inspect_image', 'design_critic'],
   'text.talk': ['talk'],
-  'text.think': ['profile', 'compare', 'tensions', 'campaign_diverge', 'campaign_converge', 'analysis', 'store_audit', 'stage_recommend', 'scan_write',
+  'text.think': ['profile', 'compare', 'tensions', 'campaign_diverge', 'campaign_converge', 'analysis', 'store_audit', 'stage_recommend', 'strategy_ideas', 'scan_write',
     'design_review', 'design_plan'],
   'text.write': ['script', 'rewrite', 'headlines', 'ads', 'overlay', 'remix', 'swap', 'parts', 'iterate', 'concepts', 'daily_carousel',
     'cover_directions', 'brand_suggest', 'hook_matrix', 'lines', 'trend_scan', 'adapt_chat', 'other'],

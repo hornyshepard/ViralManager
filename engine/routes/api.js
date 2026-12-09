@@ -19,6 +19,12 @@
 //   GET  /api/v1/coverage/score           pull-through: the estimate, the last run, per message, the "lost" to check
 //   POST /api/v1/coverage/score           { confirm: true }: run it, paid (Workers AI), after the person's yes on the estimate
 //   POST /api/v1/coverage/scores/:id      { found: yes|no }: the person's check on a verdict
+// Strategies (lib/strategies.js, Core → Test file → Strategies, 10 Dec 2026): the ways to reach the goals, a part of the Goals stage.
+//   GET  /api/v1/strategies               the criteria, the latest proposal (PESO mix, ideas with scores), the team's ideas, decided before
+//   POST /api/v1/strategies/propose       { ask?, material?, confirm }: Vetto proposes 3 to 5 ideas, one Claude call, on the person's yes
+//   POST /api/v1/strategies/ideas         { kind, title, serves?, why?, headline?, key_messages?, format?, measure? }: the team's own idea
+//   POST /api/v1/strategies/ideas/:id/decide  { verdict: picked|vetoed, reason, account?, words? }: a pick opens an outreach
+//                                         list (PR) or a batch (activation); both go to the decision and taste logs
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -140,6 +146,7 @@ import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as outreach from '../lib/outreach.js';
 import * as coverage from '../lib/coverage.js';
+import * as strategies from '../lib/strategies.js';
 import * as coverageScore from '../lib/coverage-score.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
@@ -305,6 +312,22 @@ apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
   ok(res, { added, list: outreach.get(req.params.id) });
 }));
 apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
+// Strategies (lib/strategies.js): Vetto's ideas for the goals, the team's own, picks and vetoes.
+apiRouter.get('/api/v1/strategies', (req, res) => ok(res, { ...strategies.overview(), method: strategies.method() }));
+apiRouter.post('/api/v1/strategies/propose', wrap(async (req, res) => {
+  const b = req.body || {};
+  keys.guard(req.member.membership_id, strategies.PROPOSE_USD);
+  if (b.confirm !== true) return ok(res, { needs_yes: true, estimate_usd: strategies.PROPOSE_USD,
+    says: `Vetto's strategy ideas are one Claude call, about $${strategies.PROPOSE_USD.toFixed(2)}, counted under the brand's cap. Ask the person; on their yes, call again with confirm: true.` });
+  decisions.record({ about: 'spend', kind: 'strategy_propose', subject: { type: 'strategy_proposal', id: 'next' }, verdict: 'yes',
+    what: `Vetto's strategy ideas, about $${strategies.PROPOSE_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
+  ok(res, await strategies.propose({ ask: b.ask, material: b.material }, req.member.user_id));
+}));
+apiRouter.post('/api/v1/strategies/ideas', wrap((req, res) => ok(res, { idea: strategies.addOwn(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/strategies/ideas/:id/decide', wrap((req, res) => {
+  const b = req.body || {};
+  ok(res, strategies.decide(req.params.id, { verdict: b.verdict, reason: b.reason, account: b.account ?? null, words: b.words ?? null, said_in: b.said_in ?? null }, req.member.user_id));
+}));
 // Coverage (lib/coverage.js): what the press wrote, the person's checks, the share of voice.
 apiRouter.get('/api/v1/coverage', (req, res) => ok(res, { ...coverage.list({ show: String(req.query.show || 'all'), limit: req.query.limit }), pull_through: coverageScore.pullThrough() }));
 apiRouter.post('/api/v1/coverage', wrap((req, res) => ok(res, { item: coverage.add(req.body || {}, req.member.user_id) })));
