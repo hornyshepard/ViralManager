@@ -16,7 +16,8 @@ export const BRANDS_DIR = path.join(DATA_DIR, 'brands');
 // read fallback during the one-week window use it; nothing makes it or writes to it.
 export const LEGACY_UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 // The kinds of file a brand owns, one folder each.
-export const KINDS = ['uploads', 'characters', 'look', 'radar', 'thumbs'];
+// attachments: what a person sends in the talk (lib/attachments.js), 9 Dec 2026.
+export const KINDS = ['uploads', 'characters', 'look', 'radar', 'thumbs', 'attachments'];
 
 // A brand file that may not be reached: a bad kind, id or name. Routes answer 404.
 export class BrandFileError extends Error {
