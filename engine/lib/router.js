@@ -28,8 +28,9 @@ export const TEXT_KINDS = Object.keys(TEXT_TASKS);
 export const TEXT_PREFIXES = { campaign_: 'text.think' };
 
 // The kinds of paid media work. offer: what the cost stop shows, best first (VETTO.md §3.7: quality first, a cheaper
-// choice next to it, never picked for the person). makes: the model the deep app makes it with today, when that is not
-// the first one offered (a plan's pick is not passed on yet: PR 4). input: what goes in when the caller does not say.
+// choice next to it, never picked for the person). makes: the model a piece takes when nobody picked one (a production
+// written before the pick, PR 4 of the router), when that is not the first one offered. input: what goes in when the
+// caller does not say.
 export const MEDIA_KINDS = {
   'image.picture': { offer: ['google/nano-banana-pro'], input: 'text' },
   'image.carousel': { offer: ['black-forest-labs/flux-3-image-klein'], input: 'text' },
@@ -108,7 +109,8 @@ function line(id, kind, opts) {
 //   { task, kind, model, label, provider, unit, usd, confirmed, why, source, alternatives, makes }
 // - input: 'text', 'image' or 'video', what goes in (it can change the price: Seedance mini from a video costs twice);
 // - alternatives: the other models the cost stop offers, each with its price and why (empty for text today);
-// - makes: the model the deep app really makes it with, when it differs from the one recommended (until PR 4).
+// - makes: the model a piece takes when nobody picked one (a piece from before the pick), when it differs from the one
+//   recommended.
 export function route(task, opts = {}) {
   const kind = kindOf(task);
   if (TEXT_TASKS[kind]) {
@@ -123,8 +125,7 @@ export function route(task, opts = {}) {
   return { task, kind, ...best, source: 'default', alternatives: rest, makes: k.makes && k.makes !== best.model ? k.makes : null };
 }
 
-// The model the deep app really makes a task with, and its price: the one recommended, or `makes` when they differ
-// (until a plan's pick is passed on, PR 4).
+// The model a piece takes when nobody picked one, and its price: the one recommended, or `makes` when they differ.
 export function made(task, opts = {}) {
   const r = route(task, opts);
   return { ...line(r.makes || r.model, r.kind, opts), source: r.source };
@@ -135,4 +136,27 @@ export function offer(task, opts = {}) {
   const r = route(task, opts);
   const { alternatives, makes, task: t, kind, source, ...best } = r;
   return [{ ...best, best: true }, ...alternatives.map(a => ({ ...a, best: false }))];
+}
+
+// The person's pick at a cost stop, by its id or short key: the offered line with its price. A model that is not offered
+// is refused (PLAN.md section 4: the best first, at most two others, a pick outside the offer refused).
+export function pick(task, key, opts = {}) {
+  const lines = offer(task, opts);
+  const m = lines.find(x => x.model === key || (x.short && x.short === key));
+  if (!m) throw new RouteError(`Pick one of the models offered: ${lines.map(x => x.short || x.model).join(', ')}.`);
+  return m;
+}
+
+// The cost stop in words (PLAN.md section 4): the best first with its price and why, then at most two cheaper or other
+// choices, each with what it saves. Nothing is picked for the person.
+const money = x => `${Number(x).toFixed(2)} USD`;
+export function stopText(task, opts = {}) {
+  const [best, ...rest] = offer(task, opts);
+  const unconfirmed = m => (m.confirmed ? '' : ' (price not confirmed)');
+  const head = `Vetto recommends ${best.label}: about ${money(best.usd)}${unconfirmed(best)}, ${best.why}.`;
+  const others = rest.slice(0, 2).map(m => {
+    const less = Math.round((best.usd - m.usd) * 100) / 100;
+    return `${less > 0 ? 'Cheaper' : 'Also'}: ${m.label}, about ${money(m.usd)}${unconfirmed(m)}, ${m.why}${less > 0 ? `; ${money(less)} less` : ''}.`;
+  });
+  return [head, ...others, rest.length ? 'You pick.' : ''].filter(Boolean).join(' ');
 }

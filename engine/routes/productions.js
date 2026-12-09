@@ -16,6 +16,7 @@ import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, 
 import { requireUser, requireApprover, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
+import * as router from '../lib/router.js';
 import * as ledger from '../lib/ledger.js';
 import * as endClip from '../lib/end-clip.js';
 import * as shotlist from '../lib/shots.js';
@@ -232,12 +233,24 @@ export function lockView(lock) {
     <dt>Food</dt><dd>${named(lock.food)}</dd></dl>`;
 }
 
+// The cost stop for the clips (PLAN.md of the model router, section 4): the best first, then the cheaper one, each with
+// what the whole video and its clips cost on it, its price a second and why; an unconfirmed price says so. Nothing is
+// ticked for the person unless the piece already has their pick.
+export function modelChoice(choices, picked) {
+  if (!choices.length) return '';
+  const best = choices[0];
+  return html`<fieldset class="stack"><legend><b>The model for the clips</b></legend>
+    ${choices.map(m => { const less = Math.round((best.total - m.total) * 100) / 100; return html`<label class="check"><input type="radio" name="model" value="${m.short}" required ${picked === m.short ? raw('checked') : ''}>
+      <span><b>${m.label}</b>${m.best ? ' (Vetto recommends it)' : ''}: about ${usd(m.total)} for the video, the clips ${usd(m.clips)} at ${usd(m.usd)}/s${m.confirmed ? '' : ' (price not confirmed)'}${!m.best && less > 0 ? `, ${usd(less)} less` : ''}. <span class="muted">${m.why}.</span></span></label>`; })}
+  </fieldset>`;
+}
+
 // What a shot opens on and ends with, and the two prompts the models get, exactly as they are sent.
 export function shotDetail(sc, s, i, mascot) {
   return html`${s.opening ? html`<span class="meta">Opens on: ${s.opening}</span>` : ''}${s.end_state ? html`<span class="meta">Ends: ${s.end_state}</span>` : ''}
     <details><summary class="small">Prompts for the models</summary>
       <p class="small"><b>First frame (Nano Banana Pro)</b><br>${framePrompt(sc, s, { mascot, index: i }).split('\n').map((l, k) => html`${k ? html`<br>` : ''}${l}`)}</p>
-      <p class="small"><b>Clip (Seedance 2.0 Mini)</b><br>${shotPrompt(sc, s) || '–'}</p></details>`;
+      <p class="small"><b>Clip (Seedance)</b><br>${shotPrompt(sc, s) || '–'}</p></details>`;
 }
 
 // The TikTok sound to add when posting, said where the video is downloaded.
@@ -298,7 +311,7 @@ function picturesCard(p, { admin, own, hints, before = [] }) {
   return html`<section class="card" id="pictures"><div class="card-head"><h2>The pictures</h2>
       <span class="pill ${all.length ? 'warn' : 'ok'}">${all.length ? `${all.length} hint${all.length > 1 ? 's' : ''}` : 'clear'}</span></div>
     <p>Each shot's first frame, before any clip is paid. Paid so far: <b>${usd(p.paid_usd || 0)}</b>. The clips: about <b>${usd(p.estimate_usd)}</b>
-      (${clips.seconds} s of Seedance 2.0 Mini${keptClips ? `; ${keptClips} clip${keptClips > 1 ? 's' : ''} from an earlier build ${keptClips > 1 ? 'are' : 'is'} kept, not paid again` : ''}).</p>
+      (${clips.seconds} s of ${production.videoOf(p).label}${keptClips ? `; ${keptClips} clip${keptClips > 1 ? 's' : ''} from an earlier build ${keptClips > 1 ? 'are' : 'is'} kept, not paid again` : ''}).</p>
     <ol class="slide-grid">${rec.frames.map(f => { const s = sc?.shots?.[f.n - 1]; return html`<li><figure>
       <img src="/productions/${p.id}/pictures/${f.n}" width="${f.width || 1080}" height="${f.height || 1920}" alt="Picture ${f.n}: the first frame of shot ${f.n}" loading="lazy">
       <figcaption class="small">Shot ${f.n}${s ? ` · ${s.start}–${s.end} s` : ''}${f.faces?.length ? html` · <span class="muted">${f.faces.length} face${f.faces.length > 1 ? 's' : ''}</span>` : ''}</figcaption></figure></li>`; })}</ol>
@@ -554,7 +567,11 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   const sc = json(p.script, null);
   const overlay = json(p.overlay, null);
   const { blocking, warnings, beforePaying } = production.checks(p);
-  const est = sc ? production.estimate(sc, { voice: p.voice_id }) : null;
+  const est = sc ? production.estimate(sc, { voice: p.voice_id, model: p.video_model }) : null;
+  // The cost stop for the clips (lib/router.js video.from_brief): every model offered, best first, with what the whole
+  // video and its clips cost on it. Nothing is picked for the person; a piece that already has a pick shows it ticked.
+  const choices = p.kind === 'generate' && sc ? router.offer(production.VIDEO_TASK, { seconds: 1 }).map(m => ({ ...m,
+    total: production.estimate(sc, { voice: p.voice_id, model: m.short }).usd, clips: production.stepPlan({ ...p, video_model: m.short }).usd.clips })) : [];
   // What the next generation pays, step by step, and what it keeps from earlier builds (lib/production.js stepPlan).
   const next = p.kind === 'generate' && sc ? production.stepPlan(p) : null;
   const kept = next ? Object.keys(next.kept).length : 0;
@@ -602,16 +619,17 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
       ${sc?.locked ? html`${layoutView(p, hints)}${textView(p)}` : ''}
       ${voiceCard(p, sc)}
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
-        <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
+        <p>On Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound at 720p, on the model you pick (Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
         ${beforePayingView(beforePaying, 'pictures')}
-        <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, <b>${usd(next.usd.clips)}</b>, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
+        <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, at the price of the model you pick, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
         ${retriesLine(p, { quiet: true })}
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">The owner or an approver approves the spend and starts it.</p>`
         : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
         : blocking.length ? html`<p class="muted">Fix the shot list first.</p>`
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
+            ${modelChoice(choices, p.video_model)}
             ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
               <input type="hidden" name="end_clip_box" value="1">` : ''}
             <label class="check"><input type="checkbox" name="confirm" value="1" required> ${beforePaying.length ? html`Use anyway, with the ${beforePaying.length + hints.length} hints above: `
@@ -662,7 +680,8 @@ productions.post('/productions/:id/generate', requireUser, requireApprover, requ
   const id = Number(req.params.id);
   if (req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
   try {
-    spawn(production.startGenerate(id, req.user.id, { endClip: endClipOf(req.body) }));
+    if (!req.body.model) return back(res, `/productions/${id}`, 'Pick the model for the clips.', true);
+    spawn(production.startGenerate(id, req.user.id, { endClip: endClipOf(req.body), model: String(req.body.model) }));
     back(res, `/productions/${id}`, 'Started. The page updates by itself.');
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });

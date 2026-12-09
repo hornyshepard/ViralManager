@@ -155,13 +155,14 @@ test('C34 on the page: "What I understood, right?" before any money; Change take
   assert.equal(row.words_by, 'person');
   assert.match(row.what, /the cheaper choice; the best was Seedance 2\.0 at about 4\.5 USD/);
 
-  // the best model picked: said plainly that the deep app makes it with another one today
+  // the best model picked: the deep app asks again and makes it with the model picked there
   const g = flows.createPlan({ name: 'Best', ask: ASK, kinds: ['start_chat', 'make_video'], count: 1, userId: 1 });
   flows.advance(g.id);
   flows.answer(g.id, flows.get(g.id).nodes.find(n => n.kind === 'pick_understood').id, { pick: 0 });
   const best = flows.answer(g.id, flows.get(g.id).nodes.find(n => n.kind === 'make_video').id, { yes: true }, { userId: 1 }).nodes.find(n => n.kind === 'make_video');
   assert.equal(best.out.model, 'seedance-2.0', 'no model named: the one recommended first');
-  assert.match(best.out.text, /It makes it with Seedance 2\.0 mini today: your pick of Seedance 2\.0 is kept here and in the decision log, and is not passed on yet\./);
+  assert.match(best.out.text, /The deep app offers the same models before it spends and makes it with the one picked there; your pick of Seedance 2\.0 is kept here and in the decision log\./);
+  assert.doesNotMatch(best.out.text, /not passed on/);
 });
 
 test('no paid step is reachable without "What I understood": the canvas puts it back, and a forged done asks again', () => {
