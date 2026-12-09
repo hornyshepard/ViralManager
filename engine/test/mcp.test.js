@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 68);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two
+    assert.equal(names.length, 70);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + the taste game's two
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -271,6 +271,20 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.deepEqual([refs.ask, refs.pinterest.search], ['Which chef feels like us?', false]);
     const pk = await t('vetto_reference_pick', { brief: av.brief.id, purpose: 'avatar', url: 'https://www.pinterest.com/pin/42/', verdict: 'yes', reason: 'that apron', said_by: 'person' });
     assert.deepEqual([pk.pick.source, pk.brief.fields.references.length], ['pinterest', 1]);
+    // the taste game: the same play as the page; only the person picks; the last pick proposes a Visual language version
+    let tg = await t('vetto_taste_game', { start: true });
+    assert.deepEqual([tg.playing, tg.mode, tg.n, tg.cards.length], [true, 'pair', 1, 2]);
+    assert.match(tg.play_url, /\/core\/taste$/);
+    assert.match(tg.cards[0].colours.bg, /^#[0-9a-f]{6}$/i);
+    await assert.rejects(t('vetto_taste_pick', { n: 1, pick: 'left', said_by: 'agent' }), /Only the person picks/);
+    assert.equal((await t('vetto_taste_game', {})).n, 1, 'a refused pick does not move the game');
+    tg = await t('vetto_taste_pick', { n: 1, pick: 'neither', reason: 'Too cold', said_by: 'person' });
+    for (let n = 2; n <= 12; n++) tg = await t('vetto_taste_pick', { n, pick: n % 2 ? 'left' : 'right', said_by: 'person' });
+    assert.equal(tg.mode, 'grid');
+    tg = await t('vetto_taste_pick', { grid: tg.cards.slice(0, 3).map(c => c.id), said_by: 'person' });
+    assert.equal(tg.done, true);
+    assert.ok(tg.proposed.version, 'a Visual language version is proposed');
+    assert.equal((await t('vetto_taste_game', {})).last.version, tg.proposed.version);
     assert.equal((await t('vetto_piece_state', { id: np.piece.id, state: 'generated' })).piece.state_label, 'generated');
     // only a person approves: the agent's own approve is a proposal, the piece stays generated
     const pr = await t('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'The checker passed it' });

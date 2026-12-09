@@ -155,6 +155,7 @@ import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
 import * as briefs from '../lib/briefs.js';
 import * as references from '../lib/references.js';
+import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 import * as att from '../lib/attachments.js';
@@ -482,6 +483,24 @@ apiRouter.get('/api/v1/references', wrap((req, res) => {
 apiRouter.get('/api/v1/references/picks', wrap((req, res) => ok(res, { picks: references.picks({ brief: req.query.brief || null, set_id: req.query.set_id || null, purpose: req.query.purpose || null, limit: req.query.limit }) })));
 apiRouter.post('/api/v1/references/picks', wrap((req, res) => ok(res, references.recordPick(req.body || {}, req.member.user_id,
   { said_in: saidIn(req), said_by: req.body?.said_by, request: res.get('X-Vetto-Request') || null }))));
+// The taste game (lib/taste-play.js, routes/taste-game.js): the same play as the page. The chat shows each card (its
+// words: palette, font, layout and colours) or sends the person to the page to see them drawn; only the person picks.
+const TASTE_HOW = 'Show the two cards (their colours, font and layout), or send the person to play_url to see them drawn. Ask "Which feels more like you?" and pass their own pick: left, right, or neither with their reason. At the end, the 3 of the grid they would post. Only the person picks: said_by "person". Free: nothing is generated or paid.';
+const tasteOut = v => ({ ...v, play_url: `${config.baseUrl}/core/taste`, how: TASTE_HOW,
+  cards: (v.cards || []).map(c => ({ id: c.id, title: c.title, axes: c.axes, colours: c.draw ? { bg: c.draw.bg, ink: c.draw.ink, accent: c.draw.accent } : null, font: c.draw?.font || null, layout: c.draw?.layout || null })) });
+apiRouter.get('/api/v1/taste', wrap((req, res) => {
+  const now = tastePlay.current();
+  ok(res, { playing: Boolean(now), ...(now ? tasteOut(tastePlay.view(now)) : { play_url: `${config.baseUrl}/core/taste`, how: 'No game going on: start one (POST /api/v1/taste/start, vetto_taste_game start: true).' }), last: tastePlay.result() });
+}));
+apiRouter.post('/api/v1/taste/start', wrap((req, res) => {
+  const now = tastePlay.current() || tastePlay.start(req.member.user_id);
+  ok(res, { playing: true, ...tasteOut(tastePlay.view(now)) });
+}));
+apiRouter.post('/api/v1/taste/pick', wrap((req, res) => {
+  const b = req.body || {};
+  const p = Array.isArray(b.grid) ? { grid: b.grid } : { n: b.n, pick: b.pick, reason: b.reason };
+  ok(res, tasteOut(tastePlay.pick(p, req.member.user_id, { said_in: saidIn(req), said_by: b.said_by, request: res.get('X-Vetto-Request') || null })));
+}));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));
