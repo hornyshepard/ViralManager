@@ -1,0 +1,138 @@
+// The model router: one answer to "which model for this task, what will it cost, and why". A task goes in (a task kind
+// such as 'video.from_brief', or the engine's own task name of a text call such as 'proofread'); out come the model, the
+// price estimate (and whether that price is confirmed on the provider's page), the reason, where the choice came from,
+// and the other models the person may pick instead. Plan: research/model-router/PLAN.md (approved 9 Dec 2026).
+//
+// The router never calls a model and never spends: the brand's cap (lib/spend.js guard) is still asked before every
+// paid call, by the code that makes it. Prices come from one table, lib/models.js.
+//
+// PR 1 of the router: nothing calls route() yet, and its answers are today's choices, model by model (the day-one rule:
+// no behaviour change). test/router.test.js pins them. Later PRs move the callers here (PR 2), add the records and the MCP
+// (PR 3), the cost stop for every paid step (PR 4) and the new text defaults approved on 9 Dec 2026 (PR 5).
+import { config } from './config.js';
+import * as models from './models.js';
+
+// The text tiers, and every engine task name of a text call in one of them. A task not listed is refused, so a new
+// text call has to be placed in a tier (test/router.test.js scans lib/ for task names). A campaign step's task is
+// `campaign_<step>` (lib/campaigns.js), placed by its prefix.
+export const TEXT_TASKS = {
+  'text.check': ['proofread', 'kb_pick', 'learning_rank', 'judge', 'inspect_image', 'design_critic'],
+  'text.talk': ['talk'],
+  'text.think': ['profile', 'compare', 'tensions', 'campaign_diverge', 'campaign_converge', 'analysis', 'store_audit', 'stage_recommend', 'scan_write',
+    'design_review', 'design_plan'],
+  'text.write': ['script', 'rewrite', 'headlines', 'ads', 'overlay', 'remix', 'swap', 'parts', 'iterate', 'concepts', 'daily_carousel',
+    'cover_directions', 'brand_suggest', 'hook_matrix', 'lines', 'trend_scan', 'adapt_chat', 'other'],
+  'text.top': [],
+};
+export const TEXT_KINDS = Object.keys(TEXT_TASKS);
+export const TEXT_PREFIXES = { campaign_: 'text.think' };
+
+// The kinds of paid media work. offer: what the cost stop shows, best first (VETTO.md §3.7: quality first, a cheaper
+// choice next to it, never picked for the person). makes: the model the deep app makes it with today, when that is not
+// the first one offered (a plan's pick is not passed on yet: PR 4). input: what goes in when the caller does not say.
+export const MEDIA_KINDS = {
+  'image.picture': { offer: ['google/nano-banana-pro'], input: 'text' },
+  'image.carousel': { offer: ['black-forest-labs/flux-3-image-klein'], input: 'text' },
+  'video.from_brief': { offer: ['bytedance/seedance-2.0', 'bytedance/seedance-2.0-mini'], makes: 'bytedance/seedance-2.0-mini', input: 'image' },
+  'video.character': { offer: ['kwaivgi/kling-v3-omni-video'], input: 'video' },
+  'video.swap_real': { offer: ['kwaivgi/kling-v3-omni-video', 'pruna/p-video-animate', 'pruna/p-video-replace'], input: 'video' },
+  'video.swap_other': { offer: ['bytedance/seedance-2.0-mini'], input: 'video' },
+  voice: { offer: ['inworld/tts-2'], input: 'text' },
+  cutout: { offer: ['bria/v-rmbg-3.0'], input: 'video' },
+};
+export const KINDS = [...TEXT_KINDS, ...Object.keys(MEDIA_KINDS)];
+
+export class RouteError extends Error {}
+
+// Whether a task has a route (kindOf would not throw).
+export const placed = task => { try { kindOf(task); return true; } catch { return false; } };
+
+// The kind of a task: a kind itself, or the tier a text task name sits in. Throws RouteError for anything else.
+export function kindOf(task) {
+  if (KINDS.includes(task)) return task;
+  const k = TEXT_KINDS.find(x => TEXT_TASKS[x].includes(task))
+    || Object.entries(TEXT_PREFIXES).find(([p]) => typeof task === 'string' && task.startsWith(p))?.[1];
+  if (!k) throw new RouteError(`No model route for the task "${task}". Place it in a tier in lib/router.js.`);
+  return k;
+}
+
+const r6 = x => Math.round(x * 1e6) / 1e6;   // to a millionth of a dollar: a voice character is 0.000025
+const env = name => (process.env[name] ? { model: process.env[name], source: 'env', why: `set by ${name}` } : null);
+
+// Today's text model for a task, before PR 5 (the day-one rule): the engine default, CLAUDE_MODEL, for every task but
+// those that chose their own. Through OpenRouter every call goes to its one model, the learning ranker to its own.
+// asked: the model the code asks for, before OpenRouter replaces it (a module's MODEL, the key of a cached answer).
+function textChoice(task, asked = false) {
+  if (config.openrouter.apiKey && !asked) {
+    if (task === 'learning_rank') return { model: 'anthropic/claude-haiku-5.5', source: 'env', why: 'through OpenRouter, the ranker\'s own model' };
+    return { model: config.openrouter.model, source: 'env', why: 'through OpenRouter, on its one model (OPENROUTER_MODEL)' };
+  }
+  const byTask = {
+    proofread: () => env('CLAUDE_PROOFREAD_MODEL') || { model: 'claude-haiku-4-5', source: 'default' },
+    kb_pick: () => env('ENGINE_KB_PICK_MODEL') || { model: 'claude-sonnet-5-5', source: 'default' },
+    stage_recommend: () => env('ENGINE_STAGE_MODEL'),
+    profile: () => synth(), compare: () => synth(), tensions: () => synth(),
+  };
+  const own = byTask[task]?.();
+  if (own) return own;
+  return process.env.CLAUDE_MODEL ? env('CLAUDE_MODEL') : { model: config.claude.model, source: 'default' };
+}
+const synth = () => (process.env.CLAUDE_SYNTH_MODEL ? env('CLAUDE_SYNTH_MODEL') : { model: config.claude.synthModel, source: 'default' });
+
+// How much of the unit one call uses: seconds × count for video, pictures for a picture, characters for a voice.
+function units(unit, { count = 1, seconds = 0, characters = 0 }) {
+  if (unit === 'second') return Number(count) * Number(seconds);
+  if (unit === 'character') return Number(characters);
+  return Number(count);
+}
+
+// A carousel or cover picture is estimated at ENGINE_IMAGE_USD when set, whatever model ENGINE_IMAGE_MODEL names.
+const carouselRate = () => Number(process.env.ENGINE_IMAGE_USD ?? models.unitRate('black-forest-labs/flux-3-image-klein'));
+// One model's line: what it is, and its price for this call (null when it cannot be known, such as a text call with no
+// token counts given).
+function line(id, kind, opts) {
+  const m = models.get(id);
+  if (!m && kind === 'image.carousel') return { model: id, label: id, provider: 'openrouter', unit: 'picture', usd: r6(carouselRate() * units('picture', opts)), confirmed: false, why: `set by ENGINE_IMAGE_MODEL` };
+  if (!m) return { model: id, label: id, provider: null, unit: null, usd: null, confirmed: false, why: 'a model not in lib/models.js: no price' };
+  let usd = null;
+  if (m.unit === 'tokens') {
+    if (opts.inputTokens !== undefined || opts.outputTokens !== undefined) usd = r6(models.tokensUsd(id, { input_tokens: opts.inputTokens || 0, output_tokens: opts.outputTokens || 0 }));
+  } else {
+    const rate = kind === 'image.carousel' ? carouselRate() : models.unitRate(id, opts.input || MEDIA_KINDS[kind]?.input);
+    usd = r6(rate * units(m.unit, opts));
+  }
+  return { model: id, ...(m.short ? { short: m.short } : {}), label: m.label, provider: m.provider, unit: m.unit, usd, confirmed: m.confirmed, why: m.why };
+}
+
+// route(task, { count, seconds, characters, input, inputTokens, outputTokens, asked }) →
+//   { task, kind, model, label, provider, unit, usd, confirmed, why, source, alternatives, makes }
+// - input: 'text', 'image' or 'video', what goes in (it can change the price: Seedance mini from a video costs twice);
+// - alternatives: the other models the cost stop offers, each with its price and why (empty for text today);
+// - makes: the model the deep app really makes it with, when it differs from the one recommended (until PR 4).
+export function route(task, opts = {}) {
+  const kind = kindOf(task);
+  if (TEXT_TASKS[kind]) {
+    const c = textChoice(task, opts.asked);
+    const l = line(c.model, kind, opts);
+    return { task, kind, ...l, why: c.why ? `${l.why} (${c.why})` : l.why, source: c.source, alternatives: [], makes: null };
+  }
+  const k = MEDIA_KINDS[kind];
+  const lines = k.offer.map(id => line(id, kind, opts));
+  const [best, ...rest] = lines;
+  if (kind === 'image.carousel' && process.env.ENGINE_IMAGE_MODEL) return { task, kind, ...line(process.env.ENGINE_IMAGE_MODEL, kind, opts), source: 'env', alternatives: [], makes: null };
+  return { task, kind, ...best, source: 'default', alternatives: rest, makes: k.makes && k.makes !== best.model ? k.makes : null };
+}
+
+// The model the deep app really makes a task with, and its price: the one recommended, or `makes` when they differ
+// (until a plan's pick is passed on, PR 4).
+export function made(task, opts = {}) {
+  const r = route(task, opts);
+  return { ...line(r.makes || r.model, r.kind, opts), source: r.source };
+}
+
+// What a cost stop shows for a task: every model it offers, best first, each with its price.
+export function offer(task, opts = {}) {
+  const r = route(task, opts);
+  const { alternatives, makes, task: t, kind, source, ...best } = r;
+  return [{ ...best, best: true }, ...alternatives.map(a => ({ ...a, best: false }))];
+}
