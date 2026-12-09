@@ -65,10 +65,10 @@ test('a campaign starts only from a post the team says worked; a pasted post and
   const refused = await post('/campaigns', form);
   assert.equal(refused.status, 400);
   assert.match(await refused.text(), /tick &quot;It worked&quot;[\s\S]*Nothing was started/);
-  assert.equal(one('SELECT COUNT(*) n FROM manual_posts').n, 0, 'nothing is logged when it is not ticked');
+  assert.equal(one('SELECT COUNT(*) n FROM hand_posts').n, 0, 'nothing is logged when it is not ticked');
   const typo = await post('/campaigns', { ...form, worked: '1', views: 'twelve' });
   assert.match(await typo.text(), /Views: type a number/);
-  assert.equal(one('SELECT COUNT(*) n FROM manual_posts').n, 0, 'a number that cannot be read leaves nothing half-added');
+  assert.equal(one('SELECT COUNT(*) n FROM hand_posts').n, 0, 'a number that cannot be read leaves nothing half-added');
 
   const r = await post('/campaigns', { ...form, worked: '1', parts: 'line' });
   assert.equal(r.status, 302);
@@ -77,7 +77,7 @@ test('a campaign starts only from a post the team says worked; a pasted post and
   assert.match(msg(r), /Next: propose step 1/);
   const c = campaigns.get(cid);
   piece = c.proof[0];
-  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', piece);
+  const m = one('SELECT * FROM hand_posts WHERE production_id = ?', piece);
   assert.equal(m.url, link, 'the post is in the results log, like one added on Numbers');
   assert.equal(one('SELECT upload_source FROM productions WHERE id = ?', piece).upload_source, 'outside');
   assert.deepEqual(Object.values(campaigns.postsOf(piece)[0].numbers), [12400, 900, 40, 210, 80], 'its typed numbers');
@@ -89,7 +89,7 @@ test('a campaign starts only from a post the team says worked; a pasted post and
   // The same link again is the same piece; a piece can also be picked from the posts.
   const again = await campaigns.start({ piece: 'link', url: link, worked: '1', shares: '230' }, { userId: 1 });
   assert.deepEqual(campaigns.get(again).proof, [piece]);
-  assert.equal(one('SELECT COUNT(*) n FROM manual_posts').n, 1, 'never counted twice');
+  assert.equal(one('SELECT COUNT(*) n FROM hand_posts').n, 1, 'never counted twice');
   assert.equal(campaigns.postsOf(piece)[0].numbers.shares, 230, 'the newest numbers win');
   const picked = await post('/campaigns', { piece: String(piece), worked: '1', name: 'Second' });
   assert.deepEqual(campaigns.get(Number(/\d+/.exec(where(picked).pathname)[0])).proof, [piece]);

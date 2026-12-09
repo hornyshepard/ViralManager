@@ -24,9 +24,10 @@ const day = v => (v ? String(v).slice(0, 10) : null);
 
 // every table and its row count (the spaces read a few of them: brand_rules, precedents, kb_notes, board_*…). A table
 // with a brand_id counts only this brand's rows: a new brand never shows another brand's 74 snapshots or 77 posts
-// (25 Nov 2026). Shared tables (users, kb_notes…) count all their rows.
+// (25 Nov 2026). Shared tables (users, kb_notes…) count all their rows. A view counts too: hand_posts, the posts kept by
+// hand (lib/post-records.js, M3 of 9 Dec 2026), which Signal shows since manual_posts is no longer written.
 function tables(brandId = B()) {
-  const names = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r => r.name);
+  const names = all("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r => r.name);
   return Object.fromEntries(names.map(n => {
     const t = `"${n.replace(/"/g, '')}"`;
     const branded = safe(() => all(`PRAGMA table_info(${t})`).some(c => c.name === 'brand_id'), false);
@@ -133,7 +134,7 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     // followers and vouchers as typed tonight (the form's values), and the followers TikTok gave for a linked account
     // today (pulled), which count over a typed one (lib/followers.js, M4 of 9 Dec 2026)
     accounts: tonightAccounts(t),
-    posted: Object.fromEntries(q(`SELECT account_id, COUNT(*) AS n FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = ? AND account_id IS NOT NULL GROUP BY account_id`, [], B(), t).map(r => [r.account_id, r.n])),
+    posted: Object.fromEntries(q(`SELECT account_id, COUNT(*) AS n FROM hand_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = ? AND account_id IS NOT NULL GROUP BY account_id`, [], B(), t).map(r => [r.account_id, r.n])),
   };
   const downloadDays = !dlOn ? [] : q('SELECT day, downloads FROM daily_downloads WHERE brand_id = ? ORDER BY day DESC LIMIT 14', [], B()).reverse().map(r => [r.day, r.downloads]);
   const linkRows = safe(() => links.list({ now }), []);

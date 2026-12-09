@@ -186,7 +186,10 @@ function rebuild(db, r) {
     const rowid = aliasOld && aliasNew.length === 1 && /^integer$/i.test(aliasNew[0].type) ? '' : 'rowid, ';
     db.exec(`INSERT INTO ${q(tmp)} (${rowid}${cols}) SELECT ${rowid}${cols} FROM ${q(t)}`);
     db.exec(`DROP TABLE ${q(t)}`);
-    db.exec(`ALTER TABLE ${q(tmp)} RENAME TO ${q(t)}`);
+    // A view on the table (hand_posts on posts, lib/post-records.js) would fail the rename while the table is gone: the
+    // legacy rename leaves views alone, as SQLite's own steps for changing a table say. The view reads the new table.
+    db.exec('PRAGMA legacy_alter_table = ON');
+    try { db.exec(`ALTER TABLE ${q(tmp)} RENAME TO ${q(t)}`); } finally { db.exec('PRAGMA legacy_alter_table = OFF'); }
     for (const x of extras) db.exec(x);
     const after = count(db, t);
     if (after !== before) throw new Error(`brands: ${t} had ${before} rows and would have ${after}; nothing changed.`);

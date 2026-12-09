@@ -32,11 +32,11 @@ export function goalLine(s) {
 // Where the ready pieces go to be posted: vetto-publish's "To post today" (routes/posting.js).
 export const POST_QUEUE = '/to-post';
 // A piece is posted once its TikTok post is linked (lib/posted.js link), or once a person marked it as posted with the
-// post's link: on Instagram, or a carousel or a static as a TikTok photo post (manual_posts, lib/posted.js markPosted).
+// post's link: on Instagram, or a carousel or a static as a TikTok photo post (posts kept by hand, lib/posted.js markPosted).
 // `marked` is the set of pieces with a post made by hand (markedPosts).
 export const isPosted = (p, marked = new Set()) => Boolean(p?.tiktok_video_id) || marked.has(p?.id);
 // The table is lib/posted.js's: contentFlow loads that file first.
-const markedPosts = () => new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts WHERE brand_id = ?', B()).map(r => r.id));
+const markedPosts = () => new Set(all('SELECT DISTINCT production_id AS id FROM hand_posts WHERE brand_id = ?', B()).map(r => r.id));
 // A plan waits for the team when it is shot by the team (route film or photo), or asks them to film or send something.
 export const needsMaterial = x => ['film', 'photo'].includes(x?.route) || (x?.needs || []).some(k => k?.kind === 'film' || k?.kind === 'send');
 // What a waiting plan needs, in a few words.

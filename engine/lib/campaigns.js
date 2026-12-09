@@ -173,7 +173,7 @@ export function postsOf(productionId) {
   if (!p) return [];
   const out = [];
   if (p.tiktok_video_id) out.push({ platform: 'tiktok', url: p.tiktok_share_url, posted_at: p.tiktok_linked_at, account: social.pieceAccount(p) });
-  for (const m of all('SELECT * FROM manual_posts WHERE production_id = ? AND brand_id = ? ORDER BY id', p.id, B())) out.push({ platform: m.platform, url: m.url, posted_at: m.posted_at, account: social.get(m.account_id) });
+  for (const m of all('SELECT * FROM hand_posts WHERE production_id = ? AND brand_id = ? ORDER BY id', p.id, B())) out.push({ platform: m.platform, url: m.url, posted_at: m.posted_at, account: social.get(m.account_id) });
   return out.map(x => ({ ...x, numbers: posted.lastKnown(p.id, x.platform), latest: posted.latest(p.id, x.platform) }));
 }
 export const isPosted = productionId => postsOf(productionId).length > 0;
@@ -230,7 +230,7 @@ export async function postFromLink(body = {}, { userId = null, follow } = {}) {
     if (String(body[k] ?? '').trim() !== '' && parseCount(body[k]) === null) throw new Error(`${label}: type a number, such as 1,204 or 1.2K.`);
   }
   const { platform, post } = await posted.parsePost(url, { follow });
-  const there = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, post.id, B())?.production_id
+  const there = one('SELECT production_id FROM hand_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, post.id, B())?.production_id
     || (platform === 'tiktok' ? one('SELECT id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', post.id, B())?.id : null);
   const id = there || (await resultsLog.addPost({ url, account: body.account, day: body.day, hook: body.hook, format: body.format, save: body.save }, { userId, follow })).productionId;
   posted.typeNumbers(id, platform, Object.fromEntries(Object.keys(posted.NUMBERS).map(k => [k, body[k]])));

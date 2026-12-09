@@ -59,7 +59,7 @@ test('a TikTok post made outside Vetto: the account and the time come from its l
   assert.deepEqual([p.kind, p.status, p.upload_source, p.upload_kind, p.account_id, p.radar_item_id, p.title],
     ['upload', 'done', 'outside', 'video', hongry, save, 'bro said he wants to hit his protein goals']);
   assert.equal(JSON.parse(p.overlay).beats[0].text, 'bro said he wants to hit his protein goals', 'the hook is the piece\'s first words');
-  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', p.id);
+  const m = one('SELECT * FROM hand_posts WHERE production_id = ?', p.id);
   assert.deepEqual([m.platform, m.url, m.account_id, m.posted_by], ['tiktok', link, hongry, 2]);
   assert.ok(Math.abs(Date.parse(`${m.posted_at.replace(' ', 'T')}Z`) - (Date.now() - 30 * HOUR)) < 5000, 'the time is the video id\'s, not the day picked');
   assert.deepEqual(all(`SELECT p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id WHERE p.kind = 'content_format' AND e.production_id = ?`, p.id).map(x => x.value), ['POV']);
@@ -76,7 +76,7 @@ test('an Instagram post: the account and the day are picked; what cannot be righ
   const before = new Date(Date.now() - 2 * 86400000).toLocaleDateString('sv-SE');
   const r = await log.addPost({ url: 'https://www.instagram.com/reel/LOG1/?igsh=abc', account: String(insta), day: before, hook: 'who picks lunch?' });
   assert.equal(r.platform, 'instagram');
-  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', r.productionId);
+  const m = one('SELECT * FROM hand_posts WHERE production_id = ?', r.productionId);
   assert.deepEqual([m.post_id, m.url, m.account_id], ['LOG1', 'https://www.instagram.com/reel/LOG1/', insta]);
   assert.equal(new Date(Date.parse(`${m.posted_at.replace(' ', 'T')}Z`)).getHours(), 12, 'an earlier day is its noon');
   await assert.rejects(log.addPost({ url: 'https://www.instagram.com/reel/LOG2/' }), /Pick the account it is posted on/);
@@ -85,7 +85,7 @@ test('an Instagram post: the account and the day are picked; what cannot be righ
   await assert.rejects(log.addPost({ url: 'https://www.instagram.com/reel/LOG2/', account: String(insta), day: later }), /That day has not happened yet/);
   await assert.rejects(log.addPost({ url: 'https://example.com/x' }), /Paste the link of the post, from TikTok or Instagram/);
   await assert.rejects(log.addPost({ url: '' }), /Paste the link of the post/);
-  assert.equal(one(`SELECT COUNT(*) n FROM manual_posts WHERE post_id = 'LOG2'`).n, 0, 'nothing half-written');
+  assert.equal(one(`SELECT COUNT(*) n FROM hand_posts WHERE post_id = 'LOG2'`).n, 0, 'nothing half-written');
 });
 
 test('a post of a Vetto piece is marked as posted the usual way, with its format and its time', async () => {
@@ -94,7 +94,7 @@ test('a post of a Vetto piece is marked as posted the usual way, with its format
   assert.ok(log.pieces().some(p => p.id === piece), 'the finished pieces with no post are offered');
   const r = await log.addPost({ url: tiktokLink('plsfeedmefirst', 20).replace('/video/', '/photo/'), piece: String(piece), format: 'static meme' });
   assert.deepEqual([r.productionId, r.outside, r.account.id], [piece, false, fred]);
-  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', piece);
+  const m = one('SELECT * FROM hand_posts WHERE production_id = ?', piece);
   assert.ok(Math.abs(Date.parse(`${m.posted_at.replace(' ', 'T')}Z`) - (Date.now() - 20 * HOUR)) < 5000);
   assert.equal(one(`SELECT p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id WHERE p.kind = 'content_format' AND e.production_id = ?`, piece).value, 'static meme');
   assert.equal(posted.toPost().some(x => x.p.id === piece), false, 'it left the queue');
@@ -118,7 +118,7 @@ test('the page: the add card on top, the due posts open with their five numbers,
   assert.match(page, /<datalist id="n-formats"><option value="POV"><\/option>/);
   assert.match(page, new RegExp(`<option value="${save}" >#${save} someone</option>`));
   assert.match(page, /<h3 class="n-sub">Due: about 24 h old · 3<\/h3>/, 'the Hongry Royalty post (30 h), the Instagram one (2 days), the static (20 h)');
-  const hr = one(`SELECT production_id FROM manual_posts WHERE account_id = ? ORDER BY id LIMIT 1`, hongry).production_id;
+  const hr = one(`SELECT production_id FROM hand_posts WHERE account_id = ? ORDER BY id LIMIT 1`, hongry).production_id;
   for (const k of ['views', 'likes', 'comments', 'shares', 'saves']) assert.match(page, new RegExp(`name="post-${hr}-tiktok-${k}"`));
   assert.match(page, /Hongry Royalty · TikTok · posted 30 h ago · no numbers yet/);
   assert.match(page, /<details class="n-more" ><summary class="n-sub">Posted in the last 18 h · 1 <small>due tomorrow, at about 24 h<\/small>/, 'Fred May\'s, 2 h old');
@@ -133,7 +133,7 @@ test('adding from the page: back on the post\'s card; a failure keeps what was t
   const link = tiktokLink('hongryroyalty', 26);
   let r = await post('/to-post/tonight/post', { url: link, hook: 'pls don\'t disturb', format: 'POV' });
   assert.equal(r.status, 302);
-  const id = one('SELECT production_id FROM manual_posts WHERE url = ?', link).production_id;
+  const id = one('SELECT production_id FROM hand_posts WHERE url = ?', link).production_id;
   assert.equal(r.headers.get('location').split('?')[0], '/to-post/tonight');
   assert.match(r.headers.get('location'), new RegExp(`open=${id}-tiktok.*#post-${id}-tiktok$`));
   assert.match(msg(r), new RegExp(`^#${id} is in, on Hongry Royalty \\(TikTok\\), posted .*\\. Type its numbers below\\.$`), '26 h old: due now');
@@ -149,7 +149,7 @@ test('adding from the page: back on the post\'s card; a failure keeps what was t
 });
 
 test('the numbers: five per post in one Save; the app\'s downloads and vouchers are typed on Downloads', async () => {
-  const hr = all(`SELECT production_id FROM manual_posts WHERE account_id = ? ORDER BY id`, hongry).map(x => x.production_id);
+  const hr = all(`SELECT production_id FROM hand_posts WHERE account_id = ? ORDER BY id`, hongry).map(x => x.production_id);
   let r = await post('/to-post/tonight', {
     day: today(), [`post-${hr[0]}-tiktok-views`]: '1.2K', [`post-${hr[0]}-tiktok-likes`]: '90', [`post-${hr[0]}-tiktok-comments`]: '4',
     [`post-${hr[0]}-tiktok-shares`]: '30', [`post-${hr[0]}-tiktok-saves`]: '12',
@@ -167,8 +167,8 @@ test('the numbers: five per post in one Save; the app\'s downloads and vouchers 
 });
 
 test('the numbers reach the prompts and the Brand brain: the results by share rate, the account and the format', async () => {
-  const pov = all(`SELECT production_id FROM manual_posts WHERE account_id = ? ORDER BY id`, hongry).map(x => x.production_id);
-  const fredPost = one(`SELECT m.production_id FROM manual_posts m JOIN productions p ON p.id = m.production_id WHERE m.account_id = ? AND p.upload_source = 'outside'`, fred).production_id;
+  const pov = all(`SELECT production_id FROM hand_posts WHERE account_id = ? ORDER BY id`, hongry).map(x => x.production_id);
+  const fredPost = one(`SELECT m.production_id FROM hand_posts m JOIN productions p ON p.id = m.production_id WHERE m.account_id = ? AND p.upload_source = 'outside'`, fred).production_id;
   posted.typeNumbers(fredPost, 'tiktok', { views: '640', shares: '1' });
   const t = decisions.teamChoices();
   assert.match(t, /^- Their results, best share rate first: "bro said he wants to hit his protein goals" on Hongry Royalty, format "POV": 2\.50% shared, 1,200 views; "pls don't disturb" on Hongry Royalty, format "POV": 0\.50% shared, 800 views; "Fred May, [^"]+" on Fred May, format "POV": 0\.16% shared, 640 views\./,
@@ -178,7 +178,7 @@ test('the numbers reach the prompts and the Brand brain: the results by share ra
   assert.match(t, /They developed: "bro said he wants to hit his protein goals" as a post made outside Vetto/, 'made from a save');
   assert.ok(t.length <= decisions.MAX_CHARS);
 
-  posted.typeNumbers(one(`SELECT production_id FROM manual_posts WHERE post_id = 'LOG1'`).production_id, 'instagram', { views: '50', shares: '5' });
+  posted.typeNumbers(one(`SELECT production_id FROM hand_posts WHERE post_id = 'LOG1'`).production_id, 'instagram', { views: '50', shares: '5' });
   assert.doesNotMatch(decisions.teamChoices(), /who picks lunch\?"[^;]*shared/, 'under 100 views is no rate');
 
   const piece = one(`SELECT id FROM productions WHERE title = 'lunch static'`).id;

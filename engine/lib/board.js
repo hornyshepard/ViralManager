@@ -672,7 +672,7 @@ export async function toNumbers(id, { userId = null, follow, now = new Date() } 
 }
 async function countUnit(b, u, { userId, follow, now }) {
   // the post the board added, from a link changed since: the same piece, on the new link
-  const kept = u.post_made && u.production_id ? one('SELECT id FROM manual_posts WHERE production_id = ? AND brand_id = ? ORDER BY id LIMIT 1', u.production_id, B()) : null;
+  const kept = u.post_made && u.production_id ? one('SELECT id FROM hand_posts WHERE production_id = ? AND brand_id = ? ORDER BY id LIMIT 1', u.production_id, B()) : null;
   if (kept) {
     await posted.addLink(kept.id, u.final_link, { follow });
     return { id: u.production_id, made: true, added: false };

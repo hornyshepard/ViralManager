@@ -43,7 +43,7 @@ export function week({ now = new Date() } = {}) {
   }
 
   // the posts of the week: each with its link, then with its numbers once it is a day old
-  const posts = safe(() => all('SELECT id, production_id, url, posted_at FROM manual_posts WHERE brand_id = ? AND date(posted_at) BETWEEN ? AND ?', B(), from, until), []);
+  const posts = safe(() => all('SELECT id, production_id, url, posted_at FROM hand_posts WHERE brand_id = ? AND date(posted_at) BETWEEN ? AND ?', B(), from, until), []);
   const linked = posts.filter(p => p.url).length;
   rows.push({ key: 'linked', label: 'Posts with their link', got: linked, of: posts.length,
     value: posts.length ? `${linked} of ${posts.length}` : 'Nothing posted', state: share(linked, posts.length),

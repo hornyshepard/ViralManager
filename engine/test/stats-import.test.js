@@ -1,5 +1,5 @@
 // Posts made outside Vetto, brought in with their numbers (lib/stats-import.js, scripts/import-tiktok-stats.js): each row
-// of a stats file is a finished piece and its post on its account (manual_posts), and its numbers a snapshot read on the
+// of a stats file is a finished piece and its post on its account (posts, kind 'hand'), and its numbers a snapshot read on the
 // file's day. The video id is the key: the same file twice adds nothing, a newer one adds numbers, never a second post.
 // The files are written here, in the format of creative/accounts/<account>/stats-<day>.csv. Nothing is sent, nothing paid.
 import './as-feedme.js';
@@ -109,14 +109,14 @@ test('apply: a piece made outside Vetto, its post on its account and its numbers
   assert.deepEqual(r, { accounts: 2, handles: 0, pieces: 4, snapshots: 4, updated: 0, followers: 2 });
   const a = social.byHandle('tiktok', 'feedmeplzthanks2');
   assert.deepEqual([a.name, a.provisional], ['FeedMe Please Thanks 2', 1]);
-  const m = one(`SELECT * FROM manual_posts WHERE post_id = ?`, fmpt[1]);
+  const m = one(`SELECT * FROM hand_posts WHERE post_id = ?`, fmpt[1]);
   assert.deepEqual([m.platform, m.url, m.account_id, m.posted_at], ['tiktok', `https://www.tiktok.com/@feedmeplzthanks2/video/${fmpt[1]}`, a.id,
     stats.postedAtOf(fmpt[1]).toISOString().slice(0, 19).replace('T', ' ')]);
   const piece = one('SELECT * FROM productions WHERE id = ?', m.production_id);
   assert.deepEqual([piece.kind, piece.upload_source, piece.upload_kind, piece.status, piece.title, piece.duration, piece.account_id, piece.song_kind, piece.song_title, piece.finished_at],
     ['upload', 'outside', 'video', 'done', 'we all need that friend', 11, a.id, 'tiktok', 'original sound', m.posted_at]);
   assert.equal(posted.captionOf(piece), 'we all need that friend #feedme', 'the caption as posted');
-  assert.equal(one('SELECT upload_kind FROM productions p JOIN manual_posts m ON m.production_id = p.id WHERE m.post_id = ?', fmpt[2]).upload_kind, 'photo');
+  assert.equal(one('SELECT upload_kind FROM productions p JOIN hand_posts m ON m.production_id = p.id WHERE m.post_id = ?', fmpt[2]).upload_kind, 'photo');
   const s = posted.latest(m.production_id);
   assert.deepEqual([s.source, s.views, s.likes, s.saves, s.comments, s.shares, s.taken_at], [posted.IMPORTED, 832, 89, 2, 0, 0, noon(yesterday)]);
   assert.equal(numbers.get(social.byHandle('tiktok', 'plsfeedmefirst').id, yesterday).followers, 7);
@@ -126,7 +126,7 @@ test('apply: a piece made outside Vetto, its post on its account and its numbers
   assert.deepEqual(again.posts.map(x => x.action), ['same', 'same', 'same', 'same']);
   assert.deepEqual(again.followers.map(x => x.action), ['same', 'same']);
   assert.deepEqual(stats.apply(again), { accounts: 0, handles: 0, pieces: 0, snapshots: 0, updated: 0, followers: 0 });
-  assert.equal(one(`SELECT COUNT(*) n FROM manual_posts WHERE post_id IN (${[...fmpt, fred].map(() => '?').join(', ')})`, ...fmpt, fred).n, 4, 'one post per video id');
+  assert.equal(one(`SELECT COUNT(*) n FROM hand_posts WHERE post_id IN (${[...fmpt, fred].map(() => '?').join(', ')})`, ...fmpt, fred).n, 4, 'one post per video id');
   assert.equal(one('SELECT COUNT(*) n FROM metric_snapshots WHERE source = ?', posted.IMPORTED).n, 4);
 });
 
@@ -135,7 +135,7 @@ test('a newer file adds numbers to the same posts; the same time with other numb
   const newer = await stats.plan([fmptFile(day, [900, 850, 6])], { taken: `${day} 00:01` });
   assert.deepEqual(newer.posts.map(x => x.action), ['numbers', 'numbers', 'numbers']);
   assert.deepEqual(stats.apply(newer), { accounts: 0, handles: 0, pieces: 0, snapshots: 3, updated: 0, followers: 0 });
-  const id = one('SELECT production_id FROM manual_posts WHERE post_id = ?', fmpt[0]).production_id;
+  const id = one('SELECT production_id FROM hand_posts WHERE post_id = ?', fmpt[0]).production_id;
   assert.equal(posted.latest(id).views, 900);
   assert.equal(all('SELECT * FROM metric_snapshots WHERE production_id = ?', id).length, 2, 'two reads, one post');
 
@@ -148,14 +148,14 @@ test('a newer file adds numbers to the same posts; the same time with other numb
 
 test('the Posted page shows each imported post with its account and its numbers; its page opens', async () => {
   const page = await get('/to-post/posted');
-  const m = one('SELECT * FROM manual_posts WHERE post_id = ?', fred);
+  const m = one('SELECT * FROM hand_posts WHERE post_id = ?', fred);
   const item = page.slice(page.indexOf(`id="post-${m.production_id}-tiktok"`)).split('</li>')[0];
   assert.match(item, /Fred May · TikTok · /);
   assert.match(item, /643 views · share rate 0\.16% · 20 likes/);
   assert.match(item, /from TikTok, /);
   assert.match(item, new RegExp(`href="https://www.tiktok.com/@plsfeedmefirst/video/${fred}"`), 'Open post');
   assert.doesNotMatch(await get('/to-post'), new RegExp(`id="piece-${m.production_id}"`), 'not in the queue');
-  for (const id of [m.production_id, one('SELECT production_id FROM manual_posts WHERE post_id = ?', fmpt[2]).production_id]) {
+  for (const id of [m.production_id, one('SELECT production_id FROM hand_posts WHERE post_id = ?', fmpt[2]).production_id]) {
     const r = await fetch(`${base}/productions/${id}`, { headers: { cookie } });
     assert.equal(r.status, 200);
     assert.match(await r.text(), /For <b>(Fred May|FeedMe Please Thanks 2)<\/b>/);
@@ -167,7 +167,7 @@ test('a post already in Vetto gets the numbers, never a second piece; a post mar
   const meme = social.add({ name: 'Meme', platform: 'tiktok' });
   const piece = Number(run(`INSERT INTO productions (brand_id, kind, title, status, duration, outputs, account_id) VALUES (1, 'upload', 'made in Vetto', 'done', 8, '[]', ?)`, meme).lastInsertRowid);
   const vid = idAt(5);
-  run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, account_id) VALUES (1, ?, 'tiktok', ?, ?, ?)`, piece, vid, `https://www.tiktok.com/@hongryroyalty/video/${vid}`, meme);
+  run(`INSERT INTO posts (brand_id, production_id, platform, post_id, url, account_id) VALUES (1, ?, 'tiktok', ?, ?, ?)`, piece, vid, `https://www.tiktok.com/@hongryroyalty/video/${vid}`, meme);
   const file = { file: `hongryroyalty/stats-${yesterday}.csv`, text: [HEAD, row('hongryroyalty', vid, [244, 10, 0, 1, 2])].join('\n') };
   let p = await stats.plan([file], { map: { hongryroyalty: 'meme' } });
   assert.deepEqual(p.problems, []);
@@ -185,7 +185,7 @@ test('a post already in Vetto gets the numbers, never a second piece; a post mar
   assert.deepEqual([p.posts[0].action, p.posts[0].productionId], ['numbers', linked]);
   assert.match(p.posts[0].note, new RegExp(`already in Vetto as #${linked}, with no account: it stays there`));
 
-  const m = one('SELECT id FROM manual_posts WHERE production_id = ?', piece);
+  const m = one('SELECT id FROM hand_posts WHERE production_id = ?', piece);
   posted.unmark(m.id);
   assert.equal(all('SELECT * FROM metric_snapshots WHERE production_id = ?', piece).length, 0);
 });
@@ -238,13 +238,13 @@ test('the script: a dry run by default, --apply backs up then writes, again writ
     assert.match(out, /4 rows: 4 posts on 2 accounts\. 4 new posts/);
     assert.match(out, /Dry run: nothing changed\. Add --apply/);
     const sqlite = new (db.constructor)(path.join(other, 'engine.db'));
-    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM manual_posts').get().n, 0);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM hand_posts').get().n, 0);
     out = script('--apply');
     assert.match(out, /Backup: .*engine-before-tiktok-stats-/);
     assert.match(out, /Written: 2 new accounts, 0 handles learned, 4 new posts, 4 new snapshots, 0 updated, 2 followers counts\./);
     out = script('--apply');
     assert.match(out, /0 new posts .* 4 already in\.\nNothing to write\./);
-    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM manual_posts').get().n, 4);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM hand_posts').get().n, 4);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM metric_snapshots').get().n, 4);
     sqlite.close();
     assert.throws(() => script('--dry-run', '--apply'), /Pick one/);
@@ -271,7 +271,7 @@ test('an Instagram post comes in on its Instagram account, keyed by its shortcod
   assert.deepEqual([r.accounts, r.pieces, r.snapshots], [1, 2, 2]);
   const a = social.byHandle('instagram', 'frank_mey_');
   assert.deepEqual([a.name, a.platform, a.provisional], ['Frank May (Real) IG', 'instagram', 1]);
-  const m = one(`SELECT * FROM manual_posts WHERE platform = 'instagram' AND post_id = 'DfNE08UxZnt'`);
+  const m = one(`SELECT * FROM hand_posts WHERE platform = 'instagram' AND post_id = 'DfNE08UxZnt'`);
   assert.equal(m.account_id, a.id);
   const s = posted.latest(m.production_id, 'instagram');
   assert.deepEqual([s.source, s.views, s.likes, s.comments], [posted.IMPORTED_INSTAGRAM, null, 2, 0]);

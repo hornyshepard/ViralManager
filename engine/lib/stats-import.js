@@ -4,7 +4,7 @@
 // /to-post does (lib/posted.js), and nothing new is stored:
 // - the piece: a finished upload with upload_source 'outside' and no file: its caption, its length and its TikTok sound
 //   as posted, on its account (productions.account_id);
-// - the post: a row in manual_posts on its account (lib/social-accounts.js), dated when TikTok says it was posted;
+// - the post: a row in posts (lib/post-records.js, kind 'hand') on its account (lib/social-accounts.js), dated when TikTok says it was posted;
 // - the numbers: a snapshot in metric_snapshots, with the source posted.IMPORTED and the time they were read;
 // - the followers, from a comparison file: the account's day in account_days (lib/account-numbers.js).
 // The key is the TikTok video id in the link: a post already in Vetto (imported, marked by hand or linked) is never added
@@ -25,6 +25,7 @@ import { one, run, tx, today } from './db.js';
 import { B } from './brand-context.js';
 import { parseCount, detect } from './platforms.js';
 import * as posted from './posted.js';
+import * as records from './post-records.js';
 import * as social from './social-accounts.js';
 import * as accountNumbers from './account-numbers.js';
 
@@ -206,7 +207,7 @@ function accountsFor(handles, { map = {}, names = {} } = {}) {
 
 // The post already in Vetto for a TikTok video id or an Instagram shortcode: { productionId, accountId }, or null.
 function postInVetto(id, platform = 'tiktok') {
-  const m = one('SELECT production_id, account_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, id, B());
+  const m = one('SELECT production_id, account_id FROM hand_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, id, B());
   if (m) return { productionId: m.production_id, accountId: m.account_id };
   if (platform !== 'tiktok') return null;
   const p = one('SELECT id, account_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', id, B());
@@ -325,8 +326,7 @@ export function apply(p, { userId = null } = {}) {
             account_id, created_by, created_at, finished_at) VALUES (?, 'upload', ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
         B(), titleOf(x.caption, x.handle, x.date), x.seconds, JSON.stringify({ beats: [], caption: x.caption }), x.photo ? 'photo' : 'video', OUTSIDE,
         x.sound ? x.platform : null, x.sound || null, account, userId, x.postedAt, x.postedAt).lastInsertRowid);
-        run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          B(), pid, x.platform, x.id, x.url, userId, x.postedAt, account);
+        records.add({ kind: 'hand', production_id: pid, platform: x.platform, post_id: x.id, url: x.url, posted_by: userId, posted_at: x.postedAt, account_id: account, source: 'stats-import' });
         count.pieces++;
       }
       pieces.set(x.postKey, pid);

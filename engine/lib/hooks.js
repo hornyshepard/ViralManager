@@ -42,7 +42,7 @@ export function postsOf(accountId) {
       (SELECT MAX(views) FROM metric_snapshots x WHERE x.production_id = m.production_id AND ${pieceRows('x')}) AS views,
       (SELECT MAX(likes) FROM metric_snapshots x WHERE x.production_id = m.production_id AND ${pieceRows('x')}) AS likes,
       (SELECT MAX(shares) FROM metric_snapshots x WHERE x.production_id = m.production_id AND ${pieceRows('x')}) AS shares
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id LEFT JOIN social_accounts s ON s.id = m.account_id
+    FROM hand_posts m JOIN productions p ON p.id = m.production_id LEFT JOIN social_accounts s ON s.id = m.account_id
     WHERE p.brand_id = ? AND m.platform = 'tiktok' AND (? IS NULL OR m.account_id = ?)`, B(), accountId ?? null, accountId ?? null)
     .filter(r => r.views !== null).sort((a, b) => b.views - a.views)
     .map(r => ({ account: r.account || '', views: r.views, likes: r.likes, shares: r.shares, caption: (json(r.overlay, {})?.caption || r.title || '').trim() }));

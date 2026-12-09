@@ -22,6 +22,7 @@ import * as ledger from './ledger.js';
 import * as decisions from './decisions.js';
 import * as posted from './posted.js';
 import { detect } from './platforms.js';
+import * as records from './post-records.js';
 import { MARKS } from './checkpoints.js';
 
 for (const c of ['uid', 'kind', 'made_in', 'made_with', 'files', 'state', 'state_at']) addColumn('board_units', c, 'TEXT');
@@ -41,6 +42,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS piece_posts (
   production_id INTEGER, recorded_by INTEGER, recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`);
 db.exec('CREATE INDEX IF NOT EXISTS piece_posts_piece ON piece_posts (brand_id, piece)');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS piece_posts_job ON piece_posts (brand_id, source, job_id) WHERE job_id IS NOT NULL');
+// Since M3 (9 Dec 2026) piece_posts is no longer written: a piece's post is a row of `posts` with its piece (lib/post-records.js),
+// one row per post, whether it is also in Numbers or not. Its rows are copied in once (each keeps its pp<id> checkpoint key).
+records.migratePosts();
 
 // The states, in order, in VETTO.md's words (section 8). Measured is three states: at 24 h, 48 h and 7 days.
 export const STATES = [
@@ -439,23 +443,20 @@ export const POST_SOURCES = ['social-mcp', 'hand', 'import'];
 const SOURCE_ALIAS = { ...HAND_ALIAS, 'social mcp': 'social-mcp' };
 const FUTURE_MS = 10 * 60000;   // a post's time may be a little ahead of Vetto's clock, never more
 
+// The posts recorded on this piece (the one record, lib/post-records.js), with the times as ISO, as piece_posts kept them.
+// A post kept by hand with no account name of its own (filled in from Numbers) shows its account's.
 function postsOf(uid) {
-  return all('SELECT id, platform, account, url, post_id, posted_at, job_id, source, production_id, recorded_at FROM piece_posts WHERE brand_id = ? AND piece = ? ORDER BY posted_at, id', B(), String(uid))
-    .map(r => ({ ...r, channel: PLATFORM_NAME[r.platform] || r.platform }));
+  return all(`SELECT id, platform, account, account_id, url, post_id, posted_at, job_id, source, production_id, recorded_at FROM posts
+    WHERE brand_id = ? AND piece = ? AND removed_at IS NULL ORDER BY posted_at, id`, B(), String(uid))
+    .map(({ account_id, ...r }) => {
+      const a = !r.account && account_id ? social.get(account_id) : null;
+      return { ...r, account: r.account || (a ? (a.handle ? `@${a.handle}` : a.name) : null), posted_at: records.isoAt(r.posted_at), recorded_at: records.isoAt(r.recorded_at),
+        channel: PLATFORM_NAME[r.platform] || r.platform };
+    });
 }
 
 // The channel of a link, when none is named.
-function platformOfUrl(url) {
-  const u = String(url || '').toLowerCase();
-  if (/(^|\/\/|\.)tiktok\.com\//.test(u)) return 'tiktok';
-  if (/(^|\/\/|\.)instagram\.com\//.test(u)) return 'instagram';
-  if (/(^|\/\/|\.)linkedin\.com\//.test(u)) return 'linkedin';
-  if (/(^|\/\/|\.)(facebook\.com|fb\.watch)\//.test(u)) return 'facebook';
-  if (/(^|\/\/|\.)(g\.page|business\.google\.com|maps\.app\.goo\.gl)\//.test(u) || /google\.[a-z.]+\/maps/.test(u)) return 'google_business';
-  if (/(^|\/\/|\.)(youtube\.com|youtu\.be)\//.test(u)) return 'youtube';
-  if (/(^|\/\/|\.)(x\.com|twitter\.com)\//.test(u)) return 'x';
-  return null;
-}
+const platformOfUrl = records.platformOfUrl;
 
 // The post's link and id, from what was sent: a link, an id, or both.
 function postLink(platform, { url, post_id }, handle) {
@@ -541,9 +542,11 @@ export async function recordPost(uid, body = {}, userId = null, { said_in = 'api
   const link = postLink(platform, { url: typedUrl, post_id: str(body.post_id, 100) }, acct?.handle || null);
   const accountName = acct ? (acct.handle ? `@${acct.handle}` : acct.name) : named;
 
-  // the same job, or the same link, recorded twice: the first record stands
-  const same = (jobId && one('SELECT * FROM piece_posts WHERE brand_id = ? AND source = ? AND job_id = ?', B(), source, jobId))
-    || one('SELECT * FROM piece_posts WHERE brand_id = ? AND platform = ? AND url = ?', B(), platform, link.url);
+  // the same job, or the same post, recorded twice on a piece: the first record stands. The same post kept in Numbers with
+  // no piece yet is this piece's: its row is filled in below (lib/post-records.js, the duplicate rule)
+  const same = (jobId && one('SELECT * FROM posts WHERE brand_id = ? AND source = ? AND job_id = ?', B(), source, jobId))
+    || [...(link.post_id ? all('SELECT * FROM posts WHERE brand_id = ? AND platform = ? AND post_id = ? AND removed_at IS NULL ORDER BY id', B(), platform, String(link.post_id)) : []),
+      ...all('SELECT * FROM posts WHERE brand_id = ? AND platform = ? AND url = ? AND removed_at IS NULL ORDER BY id', B(), platform, link.url)].find(x => x.piece) || null;
   if (same) {
     if (same.piece !== r.uid) throw bad(`This post is already recorded on another piece (${same.piece}). Nothing was changed.`, 409);
     return { piece: get(r.uid), post: postsOf(r.uid).find(x => x.id === same.id), already: true,
@@ -570,40 +573,39 @@ export async function recordPost(uid, body = {}, userId = null, { said_in = 'api
       const cols = [...Object.keys(up).map(k => `${k} = ?`), ...(moves ? ["state_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')"] : [])].join(', ');
       run(`UPDATE board_units SET ${cols} WHERE uid = ? AND brand_id = ?`, ...Object.values(up), r.uid, B());
     }
-    const id = Number(run(`INSERT INTO piece_posts (brand_id, piece, platform, account_id, account, url, post_id, posted_at, job_id, source, recorded_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), r.uid, platform, acct?.id ?? null, accountName, link.url, link.post_id, postedAt, jobId, source, userId).lastInsertRowid);
+    const id = records.add({ kind: 'piece', piece: r.uid, platform, account_id: acct?.id ?? null, account: accountName, url: link.url, post_id: link.post_id,
+      posted_at: postedAt, job_id: jobId, source, posted_by: userId }).id;
     const post = { url: link.url, platform, account: accountName, posted_at: postedAt, ...(jobId ? { job_id: jobId } : {}), source };
     if (moves) record(r.uid, code, { from: r.state, to, said_in: where, request, post: link.url }, userId);
-    if (!ledger.record({ userId }, { kind: 'outcome', action: 'piece_post', subject: { type: 'piece', id: r.uid }, dedupeKey: `piece_posts:${B()}:${id}`,
+    if (!ledger.record({ userId }, { kind: 'outcome', action: 'piece_post', subject: { type: 'piece', id: r.uid }, dedupeKey: `posts:${B()}:${id}:piece:${r.uid}`,
       payload: { code, ...post, said_in: where, request } })) throw bad('The post could not be written in the decision log, so nothing was changed. Try again.', 500);
     return id;
   });
 
   // into Numbers the board's way (lib/board.js toNumbers), then, for a TikTok video on a connected account, linked so the
   // 6-hour run pulls it and keeps its checkpoints (lib/posted.js addLink: the row kept by hand becomes the linked post)
-  let numbers = null, linked = false;
+  let numbers = null, linked = false, postRow = postId;
   if (setLink) {
     try {
       const c = (await board.toNumbers(r.batch_id, { userId, follow })).find(x => x.n === r.n) || null;
       if (c?.error) numbers = { error: c.error };
       else if (c) {
         numbers = { production_id: c.productionId, added: c.added };
-        run('UPDATE piece_posts SET production_id = ? WHERE id = ? AND brand_id = ?', c.productionId, postId, B());
+        postRow = records.onProduction(postId, c.productionId);
         if (platform === 'tiktok' && social.isLinked(acct)) {
           const p = one('SELECT tiktok_video_id FROM productions WHERE id = ? AND brand_id = ?', c.productionId, B());
           if (p?.tiktok_video_id) linked = true;
           else {
             // posted.link() checks the post is on the connected account (TikTok's Display API, free); if it is not, the
             // post stays kept by hand and the answer says why
-            await posted.link(c.productionId, link.url, { follow, accountId: acct.id, userId });
-            const m = one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND url = ? AND brand_id = ?', c.productionId, 'tiktok', link.url, B());
-            if (m) run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());   // as posted.addLink: the row kept by hand became the linked post
+            // the row (kept by hand, with this piece) becomes the linked post: no longer deleted (lib/post-records.js linked)
+            await posted.link(c.productionId, link.url, { follow, accountId: acct.id, userId, row: postRow });
             linked = true;
           }
         }
       }
     } catch (e) { numbers = { ...(numbers || {}), error: e.message }; }
   }
-  return { piece: get(r.uid), post: postsOf(r.uid).find(x => x.id === postId), moved: moves ? { from: r.state, to } : null,
+  return { piece: get(r.uid), post: postsOf(r.uid).find(x => x.id === postRow), moved: moves ? { from: r.state, to } : null,
     measurement: measurementOf(platform, accountName, linked, postedAt), ...(numbers ? { numbers } : {}) };
 }

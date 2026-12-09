@@ -34,13 +34,13 @@ export function tagStats({ minViews = 500 } = {}) {
 // The posts by content format: every posted piece (a linked TikTok video, or a post marked by hand or made outside Vetto)
 // with a content format (FORMAT_KIND) and at least `minViews` views, its last known views and shares. Best rate first.
 export function postFormatStats({ minViews = 100 } = {}) {
-  if (!hasTable('precedents') || !hasTable('manual_posts')) return [];
+  if (!hasTable('precedents') || !hasTable('posts')) return [];
   const last = (id, k) => one(`SELECT ${k} AS v FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND ${k} IS NOT NULL AND ${pieceRows()} ORDER BY taken_at DESC, id DESC LIMIT 1`, id, B())?.v ?? null;
   const groups = new Map();
   for (const r of all(`SELECT e.production_id AS id, (SELECT p2.value FROM precedent_evidence e2 JOIN precedents p2 ON p2.id = e2.precedent_id
       WHERE p2.brand_id = p.brand_id AND p2.kind = ? AND e2.production_id = e.production_id ORDER BY e2.id DESC LIMIT 1) AS value
     FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id WHERE p.brand_id = ? AND p.kind = ? AND e.production_id IN
-      (SELECT production_id FROM manual_posts WHERE brand_id = p.brand_id UNION SELECT id FROM productions WHERE brand_id = p.brand_id AND tiktok_video_id IS NOT NULL) GROUP BY e.production_id`, FORMAT_KIND, B(), FORMAT_KIND)) {
+      (SELECT production_id FROM hand_posts WHERE brand_id = p.brand_id UNION SELECT id FROM productions WHERE brand_id = p.brand_id AND tiktok_video_id IS NOT NULL) GROUP BY e.production_id`, FORMAT_KIND, B(), FORMAT_KIND)) {
     const views = last(r.id, 'views');
     if (!views || views < minViews) continue;
     const g = groups.get(r.value) || groups.set(r.value, { dimension: 'post format', key: 'post_format', value: r.value, posts: 0, views: 0, shares: 0 }).get(r.value);

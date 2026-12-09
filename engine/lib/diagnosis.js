@@ -19,7 +19,7 @@ export const keyOf = s => String(s || '').toLowerCase().replace(/#[\p{L}\p{N}_]+
 export function posts() {
   return all(`SELECT m.id, m.account_id, m.posted_at, m.url, p.title, p.overlay, s.name AS account,
       (SELECT MAX(views) FROM metric_snapshots x WHERE x.production_id = m.production_id AND ${pieceRows('x')}) AS views
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id LEFT JOIN social_accounts s ON s.id = m.account_id
+    FROM hand_posts m JOIN productions p ON p.id = m.production_id LEFT JOIN social_accounts s ON s.id = m.account_id
     WHERE p.brand_id = ? AND m.platform = 'tiktok' AND m.account_id IS NOT NULL AND m.posted_at IS NOT NULL ORDER BY m.posted_at`, B())
     .map(r => ({ id: r.id, account: r.account || `Account ${r.account_id}`, accountId: r.account_id, at: r.posted_at, url: r.url, views: r.views,
       caption: captionOf(r), key: keyOf(captionOf(r)) }));

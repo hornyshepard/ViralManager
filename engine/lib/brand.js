@@ -69,7 +69,7 @@ export const BRAND_TABLES = [
   'footage',
   'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)
   'library_pins',
-  'manual_posts',
+  'manual_posts',    // M3 (9 Dec 2026): not written any more, copied into posts
   'method_manifests',
   'method_qa',
   'method_recipes',
@@ -133,7 +133,10 @@ export const BRAND_TABLES = [
   // lib/stages.js (the test file, research to content, and what the chat paid for, 26 Nov 2026)
   'brand_stages', 'outside_costs',
   // lib/pieces.js (a piece's posts: from social-mcp, by hand on any channel, or imported, 8 Dec 2026)
-  'piece_posts',
+  'piece_posts',     // M3 (9 Dec 2026): not written any more, copied into posts
+  // lib/post-records.js (one record per post, M3 of phase 6, 9 Dec 2026)
+  'posts',
+  'posts_copied',
   // lib/post-checkpoints.js (every post's 24 h, 48 h and 7 days checkpoints, typed by hand where not pulled, 8 Dec 2026)
   'post_checkpoints',
 ];

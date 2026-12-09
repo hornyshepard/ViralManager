@@ -101,7 +101,7 @@ test('markPosted records posted how=manual; unmark records undo with parent', as
   const e = evs('posted').filter(r => r.subject_id === String(id));
   assert.equal(e.length, 1);
   assert.deepEqual([e[0].payload.posted, e[0].payload.how], [true, 'manual']);
-  const m = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+  const m = one('SELECT id FROM hand_posts WHERE production_id = ?', id);
   posted.unmark(m.id);
   const u = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(id));
   assert.equal(u.length, 1);
@@ -118,7 +118,7 @@ test('markWithoutLink records posted how=manual', () => {
 test('mark, unmark, mark again records two posted rows and one undo parented on the first', () => {
   const id = finished('Again');
   posted.markWithoutLink(id, { userId: 2 });
-  const m1 = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+  const m1 = one('SELECT id FROM hand_posts WHERE production_id = ?', id);
   posted.unmark(m1.id, { userId: 2 });
   posted.markWithoutLink(id, { userId: 2 });
   const e = evs('posted').filter(r => r.subject_id === String(id));
@@ -155,22 +155,30 @@ test('addLink forwards the actor to link', async () => {
   const restore = stub([{ id: vid, video_description: 'z', view_count: 1 }]);
   try {
     posted.markWithoutLink(id, { userId: 3 });
-    const m = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+    const m = one('SELECT id FROM hand_posts WHERE production_id = ?', id);
     await posted.addLink(m.id, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 4 });
   } finally { restore(); }
   const e = evs('posted').filter(r => r.subject_id === String(id));
   assert.equal(e.at(-1).actor_id, 4);
 });
 
-test('a reused manual_posts id (as results-log and stats-import reuse them) still records posted and undo each time', () => {
+// Before M3 (9 Dec 2026) manual_posts reused a deleted row's id; its rows keep their ids in posts, so the decision log's
+// keys of a reused id stay as they were. A post is removed, never deleted, now: the tests below delete the row by hand to
+// stand for that history.
+const forget = id => run('DELETE FROM posts WHERE id = ? AND brand_id = 1', id);
+
+test('a reused manual_posts id (as results-log and stats-import reused them) still records posted and undo each time', () => {
   const a = finished('Reuse A'), b = finished('Reuse B');
   posted.markWithoutLink(a, { userId: 2 });
-  const mid = one('SELECT id FROM manual_posts WHERE production_id = ?', a).id;
+  const mid = one('SELECT id FROM hand_posts WHERE production_id = ?', a).id;
   posted.unmark(mid);
-  // a raw insert like results-log.js / stats-import.js: SQLite hands the freed id to the new row
-  const again = Number(run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by) VALUES (1, ?, 'tiktok', NULL, NULL, 2)`, b).lastInsertRowid);
+  assert.ok(one('SELECT removed_at FROM posts WHERE id = ? AND brand_id = 1', mid).removed_at, 'a post marked by mistake is removed, not deleted');
+  forget(mid);
+  // a raw insert like results-log.js / stats-import.js did: SQLite hands the freed id to the new row
+  const again = Number(run(`INSERT INTO posts (brand_id, production_id, platform, post_id, url, posted_by) VALUES (1, ?, 'tiktok', NULL, NULL, 2)`, b).lastInsertRowid);
   assert.equal(again, mid);
   posted.unmark(again);
+  forget(again);
   const pa = evs('posted').filter(r => r.subject_id === String(a));
   const ub = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(b));
   assert.equal(pa.length, 1);
@@ -178,7 +186,7 @@ test('a reused manual_posts id (as results-log and stats-import reuse them) stil
   // a post marked again on the same id gets the next generation
   const c = finished('Reuse C');
   posted.markWithoutLink(c, { userId: 2 });
-  const m3 = one('SELECT id FROM manual_posts WHERE production_id = ?', c).id;
+  const m3 = one('SELECT id FROM hand_posts WHERE production_id = ?', c).id;
   assert.equal(m3, mid);
   const pc = evs('posted').find(r => r.subject_id === String(c));
   assert.ok(pc, 'second mark on a reused id records posted');
@@ -193,7 +201,7 @@ test('addLink after markWithoutLink records a link row parented to the manual ro
   const restore = stub([{ id: vid, video_description: 'q', view_count: 1 }]);
   try {
     posted.markWithoutLink(id, { userId: 2 });
-    const m = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+    const m = one('SELECT id FROM hand_posts WHERE production_id = ?', id);
     await posted.addLink(m.id, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 2 });
   } finally { restore(); }
   const e = evs('posted').filter(r => r.subject_id === String(id));
@@ -208,10 +216,12 @@ test('an undo of a raw row on a reused id is not parented on another production\
   let mid;
   try {
     posted.markWithoutLink(a, { userId: 2 });
-    mid = one('SELECT id FROM manual_posts WHERE production_id = ?', a).id;
-    await posted.addLink(mid, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 2 });   // deletes the row, no undo
+    mid = one('SELECT id FROM hand_posts WHERE production_id = ?', a).id;
+    await posted.addLink(mid, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 2 });   // the row becomes the linked post, no undo
   } finally { restore(); }
-  const again = Number(run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by) VALUES (1, ?, 'tiktok', NULL, NULL, 2)`, b).lastInsertRowid);
+  assert.equal(one('SELECT kind FROM posts WHERE id = ? AND brand_id = 1', mid).kind, 'linked');
+  forget(mid);   // as before M3, when the link deleted the row kept by hand
+  const again = Number(run(`INSERT INTO posts (brand_id, production_id, platform, post_id, url, posted_by) VALUES (1, ?, 'tiktok', NULL, NULL, 2)`, b).lastInsertRowid);
   assert.equal(again, mid);
   posted.unmark(again);
   const ub = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(b));

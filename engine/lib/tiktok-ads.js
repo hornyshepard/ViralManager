@@ -86,7 +86,7 @@ export function postIdOf(p) {
   if (!p) return null;
   if (p.tiktok_video_id) return String(p.tiktok_video_id);
   let m = null;
-  try { m = p.id ? one(`SELECT post_id, url FROM manual_posts WHERE production_id = ? AND brand_id = ? AND platform = 'tiktok' ORDER BY id DESC LIMIT 1`, p.id, B()) : null; } catch { /* no manual_posts table yet */ }
+  try { m = p.id ? one(`SELECT post_id, url FROM hand_posts WHERE production_id = ? AND brand_id = ? AND platform = 'tiktok' ORDER BY id DESC LIMIT 1`, p.id, B()) : null; } catch { /* no posts table yet */ }
   return (m?.post_id && /^\d+$/.test(m.post_id) ? m.post_id : videoIn(m?.url)) || videoIn(p.tiktok_share_url);
 }
 

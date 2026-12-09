@@ -54,7 +54,7 @@ test('each save has one stage: what it waits on, closest to a post first', () =>
   piece({ radar_item_id: approve, kind: 'generate', status: 'pictures', outputs: '[]', estimate_usd: 1.2 });
   posted = save({ format: 'Posted one' });
   const p = piece({ radar_item_id: posted });
-  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, ?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
+  run(`INSERT INTO posts (brand_id, production_id, platform, url, posted_at) VALUES (1, ?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
   fix = save({ format: 'Fix me' });
   piece({ radar_item_id: fix, kind: 'generate', status: 'draft', script_status: 'done', script: '{}', outputs: '[]' });
   older = save({ format: 'Old one', oneLiners: 3, days: 20 });
@@ -158,7 +158,7 @@ test('"Make it" for a plan on the original: the account first, with today\'s pac
 
 test('results: a posted piece with numbers shows them, and "Make another like this" sits next to them', async () => {
   const p = one('SELECT id FROM productions WHERE radar_item_id = ?', posted).id;
-  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, ?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
+  run(`INSERT INTO posts (brand_id, production_id, platform, url, posted_at) VALUES (1, ?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
   run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, likes, shares) VALUES (1, ?, 'typed:instagram', 12400, 900, 104)`, p);
   const page = await get(`/units/${posted}`);
   assert.match(section(page, 'fb-results'), /<dt>Views<\/dt><dd>12\.4K<\/dd>/);

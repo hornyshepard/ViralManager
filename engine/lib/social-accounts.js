@@ -8,7 +8,7 @@
 // empties the tokens. An account with its plan, its link in bio and its numbers has to outlive all of that, exist before
 // any connection, and also be an Instagram account. So the account is here, and the connection stays there.
 // A piece carries its account (productions.account_id): chosen before it is made (vetto-flow, at "Make it") and kept
-// until it is posted. A post carries the account it is on: manual_posts.account_id, or the piece's for a TikTok video
+// until it is posted. A post carries the account it is on: posts.account_id (lib/post-records.js), or the piece's for a TikTok video
 // linked through the API.
 // Room for what comes next, empty until then:
 //  - ct: the App Store campaign token of the account's link in bio (fmpt2, fred, frank, hongry), for /go/:code;

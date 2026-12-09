@@ -70,7 +70,7 @@ test('pieces, numbers, money, decisions: the view explains the latest number', a
   assert.deepEqual(yes.piece.batch.goal, { id: goal.id, name: goal.name }, 'a new batch is for the main goal');
   const post = await api(`/pieces/${piece.id}/post`, { method: 'POST', body: { url: 'https://www.instagram.com/reel/DBicaView1/', source: 'hand' } });
   assert.equal(post.ok, true, post.error);
-  const prod = one('SELECT production_id FROM piece_posts WHERE brand_id = 1 AND piece = ?', piece.id).production_id;
+  const prod = one('SELECT production_id FROM posts WHERE brand_id = 1 AND piece = ?', piece.id).production_id;
   assert.ok(prod, 'an Instagram post goes into Numbers');
   run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, likes) VALUES (1, ?, 'typed:instagram', 340, 21)`, prod);
   downloads.saveProgress(26, 1);
@@ -167,7 +167,7 @@ test('a post kept by hand shows its three checkpoints, and the numbers typed at 
   const pc = made.piece;
   const post = await api(`/pieces/${pc.id}/post`, { method: 'POST', body: { url: 'https://www.instagram.com/p/DBicaHand2/', source: 'hand' } });
   assert.equal(post.ok, true, post.error);
-  run('UPDATE piece_posts SET posted_at = ? WHERE brand_id = 1 AND piece = ?', new Date(Date.now() - 25 * 3600e3).toISOString(), pc.id);
+  run('UPDATE posts SET posted_at = ? WHERE brand_id = 1 AND piece = ?', new Date(Date.now() - 25 * 3600e3).toISOString().replace('T', ' ').slice(0, 19), pc.id);
 
   let p = (await goalView.view(goal.id)).pieces.find(x => x.id === pc.id);
   assert.deepEqual(p.numbers.checkpoints.map(c => [c.mark, c.state]), [['24h', 'due'], ['48h', 'upcoming'], ['7d', 'upcoming']]);

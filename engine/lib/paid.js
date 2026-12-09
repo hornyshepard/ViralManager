@@ -247,7 +247,7 @@ function pieces(postIds) {
   const out = new Map();
   for (const id of postIds) {
     const p = one(`SELECT p.id, p.title, r.analysis FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id AND r.brand_id = ?
-      WHERE p.brand_id = ? AND (p.tiktok_video_id = ? OR p.id IN (SELECT production_id FROM manual_posts WHERE post_id = ? AND brand_id = p.brand_id)) ORDER BY p.id LIMIT 1`, B(), B(), id, id);
+      WHERE p.brand_id = ? AND (p.tiktok_video_id = ? OR p.id IN (SELECT production_id FROM hand_posts WHERE post_id = ? AND brand_id = p.brand_id)) ORDER BY p.id LIMIT 1`, B(), B(), id, id);
     if (p) out.set(id, { id: p.id, title: p.title, format: json(p.analysis, null)?.format_name || null });
   }
   return out;

@@ -87,7 +87,7 @@ function seedHistory() {
   seed.prod = Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, adaptation, status, radar_item_id, created_by, created_at, publish_id, publish_at, publish_by, tiktok_video_id, tiktok_linked_at)
     VALUES (?, 'generate', 'video', 'Old', 1, 'done', ?, 1, ?, 'v_old_1', ?, 1, '7400000000000000001', ?)`, B(), item, T0, T0, T0).lastInsertRowid);
   seed.pj = Number(run(`INSERT INTO picture_jobs (brand_id, production_id, target, mode, note, status, usd, approved_by, approved_at) VALUES (?, ?, 'main', 'new', 'warmer', 'done', 0.04, 1, ?)`, B(), seed.prod, T0).lastInsertRowid);
-  seed.manual = Number(run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, posted_at) VALUES (?, ?, 'instagram', 'p1', 'https://x.test/p1', 1, ?)`, B(), seed.prod, T0).lastInsertRowid);
+  seed.manual = Number(run(`INSERT INTO posts (brand_id, production_id, platform, post_id, url, posted_by, posted_at) VALUES (?, ?, 'instagram', 'p1', 'https://x.test/p1', 1, ?)`, B(), seed.prod, T0).lastInsertRowid);
   seed.decision = Number(run(`INSERT INTO decisions (brand_id, sprint_id, outcome, evaluation, note, decided_by, created_at) VALUES (?, ?, 'scale', '{"a":1}', 'ok', 1, ?)`, B(), sprint, T0).lastInsertRowid);
   seed.gen = Number(run(`INSERT INTO generations (brand_id, task, model, cost_usd, ms, stop_reason, ref_id, created_at) VALUES (?, 'judge', 'claude-sonnet-5-5', 0.01, 5, 'end_turn', 3, ?)`, B(), T0).lastInsertRowid);
 }
@@ -318,7 +318,7 @@ test('live send, link and manual posts are not doubled', async () => {
     const c = finished('Again');
     await live('production', c, () => {
       posted.markWithoutLink(c, { userId: 2 });
-      posted.unmark(one('SELECT id FROM manual_posts WHERE production_id = ?', c).id, { userId: 2 });
+      posted.unmark(one('SELECT id FROM hand_posts WHERE production_id = ?', c).id, { userId: 2 });
       posted.markWithoutLink(c, { userId: 2 });
     });
   } finally { globalThis.fetch = real; }

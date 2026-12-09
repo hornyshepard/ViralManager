@@ -116,6 +116,7 @@ test("the table counts on the pages are the brand's own: FeedMe's rows never sho
   assert.equal(d.tables.daily_downloads, 0);
   assert.equal(d.tables.metric_snapshots, 0);
   assert.equal(d.tables.manual_posts, 0);
+  assert.equal(d.tables.hand_posts, 0);
   assert.ok(d.tables.users >= 1, 'a shared table still counts all its rows');
   run(`INSERT INTO daily_downloads (brand_id, day, downloads) VALUES (?, '2026-11-02', 5)`, T);
   assert.equal((await data()).tables.daily_downloads, 1);
