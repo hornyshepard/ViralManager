@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.28.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.29.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -175,18 +175,17 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 
 ## Design
 
-A better design for one page, ending in a full mock. Install it with `VETTO_TOOLS=design` (or `lens,design`) in front
+A review of one page and a plan of changes, with evidence. Vetto makes no web pages yet (decided 9 Dec 2026), so there is no mock: the person's own team builds the changes. Install it with `VETTO_TOOLS=design` (or `lens,design`) in front
 of the install line's `sh`; it adds the `vetto-design` skill to Claude Code. `VETTO_TOOLS` takes a comma list of
-`lens`, `design`, `all` (the default for the server alone). The agent reads the page and writes the mock; Vetto gives
-the findings, the plan and the checks.
+`lens`, `design`, `all` (the default for the server alone). The agent reads the page; Vetto gives
+the findings, the plan and the check of a new version.
 
 | Tool | What it does |
 |---|---|
 | `design_questions` | the questions about the page and brand, as taps: a form in a client that supports MCP elicitation, else the questions for the agent's own pick-list tool |
 | `design_review` | the page as the agent saw it (tokens, sections, screenshots, answers) in; findings with their evidence out |
 | `design_plan` | the changes, each tied to a finding, and what to keep |
-| `design_check` | the finished mock (`html`, or `path` of the file) against contrast, sections kept and a blind critic |
-| `design_save_mock` | local only: writes the mock to `~/vetto/mocks/<site>/<page>.html` and gives its `file://` link |
+| `design_check` | a new version the team built (`html`, or `path` of the file) against contrast, sections kept and a blind critic |
 
 ## Money and limits
 

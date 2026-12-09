@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 62);
+    assert.equal(names.length, 61);   // design_save_mock went on 9 Dec 2026 (no web pages yet)
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -711,7 +711,7 @@ const toolNames = async s => (await s.ask('tools/list', {})).result.tools.map(t 
 
 test('design tool sets: design shows design_* and sign-up, lens stays as it was, lens,design shows both', async () => {
   const keys = `feedme=${key}`;
-  const DESIGN = ['design_check', 'design_plan', 'design_questions', 'design_review', 'design_save_mock'];
+  const DESIGN = ['design_check', 'design_plan', 'design_questions', 'design_review'];
   const SIGNUP = ['vetto_brand_questions', 'vetto_brands', 'vetto_create_brand', 'vetto_signup', 'vetto_verify'];
   const lensOnly = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'lens' }), designOnly = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'design' });
   const both = mcp({ VETTO_KEYS: keys, VETTO_TOOLS: 'lens,design' }), all = mcp({ VETTO_KEYS: keys });
@@ -722,25 +722,19 @@ test('design tool sets: design shows design_* and sign-up, lens stays as it was,
     assert.deepEqual([...b].sort(), [...new Set([...l, ...d])].sort());
     assert.ok(DESIGN.every(n => a.includes(n)) && a.includes('lens_overview') && a.includes('vetto_save_day'), 'the default is every tool');
     const init = await designOnly.ask('initialize', INIT({}));
-    assert.match(init.result.instructions, /design_questions.*design_review.*design_plan.*design_save_mock.*design_check/s);
+    assert.match(init.result.instructions, /make web pages yet.*design_questions.*design_review.*design_plan.*design_check/s);
     assert.doesNotMatch(init.result.instructions, /lens_overview/);
     assert.match((await designOnly.ask('tools/call', { name: 'lens_overview', arguments: {} })).error.message, /No tool/);
   } finally { for (const s of [lensOnly, designOnly, both, all]) s.close(); }
 });
 
-test('design_save_mock writes under ~/vetto/mocks/<host>/, names the file from the url, and refuses a path out', async () => {
-  const home = fs.mkdtempSync(path.join(dir, 'mockhome-'));
-  const s = mcp({ VETTO_KEYS: `feedme=${key}`, VETTO_TOOLS: 'design', HOME: home });
+test('no web pages yet (9 Dec 2026): design_save_mock is gone, the design tools say why', async () => {
+  const s = mcp({ VETTO_KEYS: `feedme=${key}`, VETTO_TOOLS: 'design' });
   try {
-    const a = await s.tool('design_save_mock', { url: 'https://Brand.com/pricing/plans?x=1', html: '<h1>pricing</h1>' });
-    assert.equal(a.path, path.join(home, 'vetto', 'mocks', 'brand.com', 'pricing-plans.html'));
-    assert.equal(fs.readFileSync(a.path, 'utf8'), '<h1>pricing</h1>');
-    assert.equal(a.url, `file://${a.path}`);
-    assert.equal((await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<p>home</p>' })).path, path.join(home, 'vetto', 'mocks', 'brand.com', 'index.html'));
-    assert.equal((await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<p>v2</p>', name: 'second.html' })).path, path.join(home, 'vetto', 'mocks', 'brand.com', 'second.html'));
-    for (const name of ['../x', 'a/b', '..', 'a\\b']) await assert.rejects(s.tool('design_save_mock', { url: 'https://brand.com/', html: 'x', name }), /plain file name/, name);
-    await assert.rejects(s.tool('design_save_mock', { url: 'not a url', html: 'x' }), /url/);
-    assert.ok(!fs.existsSync(path.join(home, 'vetto', 'mocks', 'x.html')) && !fs.existsSync(path.join(home, 'vetto', 'x.html')), 'nothing written outside the site folder');
+    const listed = (await s.ask('tools/list', {})).result.tools;
+    assert.ok(!listed.some(t => t.name === 'design_save_mock'), 'no tool writes a page');
+    assert.match((await s.ask('tools/call', { name: 'design_save_mock', arguments: { url: 'https://brand.com/', html: 'x' } })).error.message, /No tool/);
+    assert.match(listed.find(t => t.name === 'design_check').description, /no web pages yet/);
   } finally { s.close(); }
 });
 
@@ -801,8 +795,9 @@ test('design_review, design_plan and design_check send the contract bodies; chec
     await s.tool('design_review', { page });
     await s.tool('design_plan', { review_id: 'r1' });
     await s.tool('design_plan', { review_id: 'r1', request: 'bigger headline', look: 'bold' });
-    const saved = await s.tool('design_save_mock', { url: 'https://brand.com/', html: '<main>mock</main>' });
-    assert.equal((await s.tool('design_check', { review_id: 'r1', path: saved.path })).pass, true);
+    const built = path.join(home, 'new-version.html');
+    fs.writeFileSync(built, '<main>mock</main>');
+    assert.equal((await s.tool('design_check', { review_id: 'r1', path: built })).pass, true);
     await s.tool('design_check', { review_id: 'r1', html: '<b>inline</b>' });
     await assert.rejects(s.tool('design_check', { review_id: 'r1' }), /html, or as path/);
     await assert.rejects(s.tool('design_check', { review_id: 'r1', path: path.join(home, 'none.html') }), /Could not read/);
@@ -849,7 +844,8 @@ test('the served design skill names only tools that exist, and the flow in order
     assert.ok(named.length >= 6);
     assert.match(skill, /look: "bold"[\s\S]*request/, 'the skill offers the bold look and revisions by request');
     for (const n of named) assert.ok(names.includes(n), `${n} is a tool of the design set`);
-    const order = ['design_questions', 'design_review', 'design_plan', 'design_save_mock', 'design_check'].map(n => skill.indexOf(`\`${n}\``));
+    assert.match(skill, /no web pages yet/i);
+    const order = ['design_questions', 'design_review', 'design_plan', 'design_check'].map(n => skill.indexOf(`\`${n}\``));
     assert.deepEqual([...order].sort((x, y) => x - y), order, 'the flow is in order');
   } finally { s.close(); }
 });

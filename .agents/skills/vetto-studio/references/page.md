@@ -1,5 +1,9 @@
 # Route D: a page (landing page) from a brief
 
+**Off since 9 Dec 2026.** Vetto makes no web pages yet, landing pages included (Dumitru, VETTO.md §4). Do not follow
+this recipe: say plainly that Vetto does not make web pages yet and offer the statics or a carousel for it. The text
+below is kept for when the decision changes.
+
 Part of the `vetto-studio` entry (until 3 Dec 2026 the `website-from-brief` skill; original in `.agents/skills-archive/2026-12-03/website-from-brief/`). Examples are in `examples/`, the Figma helper in `scripts/build_static_generic.py`, both next to the entry's SKILL.md.
 
 
