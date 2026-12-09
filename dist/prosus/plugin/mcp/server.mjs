@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.29.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.30.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -192,6 +192,23 @@ const TOOLS = [
   { name: 'vetto_make_link', description: 'Make a tracked link /go/<code> in a brand: kind bio, ad or other; target = where it sends (https).',
     inputSchema: { type: 'object', required: ['code'], properties: { ...brandProp, code: { type: 'string' }, label: { type: 'string' }, kind: { type: 'string', enum: ['bio', 'ad', 'other'] }, target: { type: 'string' } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/links', b) },
+
+  { name: 'vetto_outreach', description: 'The outreach lists of a brand (Stage → Outreach): the people a push writes to one by one (journalists, partners, buyers), each with outlet, tier and where they stand (to write, written to, answered, covered it, declined), and the key messages coverage is checked against. With list: that one. Vetto sends nothing: the person writes.',
+    inputSchema: { type: 'object', properties: { ...brandProp, list: { type: 'integer', description: 'One list by id' }, archived: { type: 'boolean', description: 'Also the archived lists' } } },
+    run: ({ brand, list, archived }) => (list ? call(brand, 'GET', `/outreach/${Number(list)}`) : call(brand, 'GET', `/outreach${archived ? '?archived=1' : ''}`)) },
+  { name: 'vetto_outreach_list', description: 'Make an outreach list, or change one (with list): its name, its key messages (1 to 4 claims a journalist could repeat, the main one first, written before anyone is written to), the goal it serves, the tracked link code the pitch carries (make it first with vetto_make_link), archived.',
+    inputSchema: { type: 'object', properties: { ...brandProp, list: { type: 'integer', description: 'The list to change; leave out to make a new one' }, name: { type: 'string' },
+      messages: { type: 'array', items: { type: 'string' }, description: 'The key messages, the main one first' }, goal: { type: 'integer', description: 'A goal id' },
+      link_code: { type: 'string' }, archived: { type: 'boolean' } } },
+    run: ({ brand, list, ...b }) => call(brand, 'POST', list ? `/outreach/${Number(list)}` : '/outreach', b) },
+  { name: 'vetto_outreach_people', description: 'Add people to an outreach list (name, outlet, tier 1-3 where 1 is the outlets the push aims at, how to reach them, a note), or, with person and state, mark where one stands: to_write, written (the day it was written, today by default), answered, covered, declined. Only what the person did: Vetto writes to nobody.',
+    inputSchema: { type: 'object', properties: { ...brandProp, list: { type: 'integer', description: 'The list to add to' },
+      people: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, outlet: { type: 'string' }, tier: { type: 'integer', enum: [1, 2, 3] }, contact: { type: 'string' }, note: { type: 'string' } }, required: ['name'] } },
+      person: { type: 'integer', description: 'The person whose state changes' }, state: { type: 'string', enum: ['to_write', 'written', 'answered', 'covered', 'declined'] },
+      on: { type: 'string', description: 'YYYY-MM-DD' }, note: { type: 'string' } } },
+    run: ({ brand, list, people, person, ...b }) => (person ? call(brand, 'POST', `/outreach/people/${Number(person)}`, b)
+      : list ? call(brand, 'POST', `/outreach/${Number(list)}/people`, { people: people || [] })
+        : Promise.reject(new Error('Name the list to add people to, or the person whose state changes.'))) },
 
   // ---------------------------------------------------------------- the test file: eight stages, research to content
   { name: 'vetto_test_file', description: 'Where a brand\'s test stands: each of the eight stages (research, profile, goals, channels, sale, look, system, content) with its state (empty, proposed, approved, vetoed) and what it still lacks, first_open_stage (the first stage not approved), next_step (THE brand\'s one next step, the same as the platform\'s: follow it), the content money (planned budget against what each batch\'s arm spent) and this month\'s spend against the cap. Start every session here.',

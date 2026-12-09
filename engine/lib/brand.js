@@ -66,6 +66,8 @@ export const BRAND_TABLES = [
   'ct_downloads',    // PRIMARY KEY (brand_id, code, from_day, until_day)
   'link_clicks',
   'tracked_links',   // the code stays unique across brands: it is a public address (/go/<code>)
+  'outreach_lists',  // lib/outreach.js: Stage → Outreach, the people a push writes to and its key messages
+  'outreach_people',
   'demo_videos',
   'footage',
   'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)

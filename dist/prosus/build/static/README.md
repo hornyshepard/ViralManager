@@ -1,4 +1,4 @@
-# Vetto for Prosus colleagues (plugin `vetto`, 0.24.2)
+# Vetto for Prosus colleagues (plugin `vetto`, 0.25.0)
 
 The creative and marketing skills the Vetto team uses every day, for your own brands and tests: ideas on an ad
 ladder, research in two directions, a brand's identity read from public material, brand design in Figma, video study,

@@ -128,7 +128,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 61);   // design_save_mock went on 9 Dec 2026 (no web pages yet)
+    assert.equal(names.length, 64);   // design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
     const schemaOf = n => listed.find(x => x.name === n).inputSchema.properties;
     for (const [tool, field] of [['vetto_new_piece', 'made_in'], ['vetto_pieces', 'made_in'], ['vetto_piece_post', 'source']]) {
@@ -213,6 +213,18 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.match(link.link.url, /\/go\/pz_bio$/);
     const ls = await t('vetto_links', {});
     assert.ok(ls.links.some(l => l.code === 'pz_bio'));
+    // outreach: a list with its key messages and the pitch's link, two people, one written to; Vetto sends nothing
+    const ol = (await t('vetto_outreach_list', { name: 'Opening, food press', messages: ['Opens 7 March in Lisbon', 'Every pizza under 12 euros'], link_code: 'pz_bio' })).list;
+    assert.equal(ol.messages[0].main, true);
+    const added = await t('vetto_outreach_people', { list: ol.id, people: [{ name: 'Ana', outlet: 'Time Out', tier: 1 }, { name: 'Rui', outlet: 'Blog' , tier: 3 }] });
+    assert.equal(added.added.length, 2);
+    const wrote = (await t('vetto_outreach_people', { person: added.added[0].id, state: 'written' })).person;
+    assert.equal(wrote.state, 'written');
+    assert.ok(wrote.written_on);
+    const renamed = (await t('vetto_outreach_list', { list: ol.id, name: 'Opening week, food press' })).list;
+    assert.equal(renamed.name, 'Opening week, food press');
+    const ors = await t('vetto_outreach', {});
+    assert.equal(ors.lists.find(x => x.id === ol.id).counts.written, 1);
     const e = (await t('vetto_start_experiment', { name: 'Pizza · two for one', outcome: 'Order', value_each: 12 })).experiment;
     const changed = (await t('vetto_update_experiment', { id: e.id, question: 'Does two for one sell?', status: 'paused' })).experiment;
     assert.equal(changed.status, 'paused');
