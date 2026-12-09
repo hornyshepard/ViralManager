@@ -20,6 +20,8 @@ const { createApp } = await import('../server.js');
 const { one, run, token } = await import('../lib/db.js');
 const scans = await import('../lib/brand-scan.js');
 const writer = await import('../lib/prompts/stage.js');
+const strategyWriter = await import('../lib/prompts/strategy.js');
+const goalsLib = await import('../lib/goals.js');
 const lens = await import('../lib/lens-api.js');
 const auth = await import('../lib/auth.js');
 const { promisify } = await import('node:util');
@@ -128,7 +130,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 74);   // + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two
+    assert.equal(names.length, 77);   // + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -236,6 +238,27 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const cov = await t('vetto_coverage', { show: 'off' });
     assert.ok(cov.items.some(i => i.id === ci.id));
     assert.match(cov.not_searched, /Instagram/);
+    // pull-through: read only without confirm (the estimate; nothing paid)
+    const sc = await t('vetto_coverage_score', {});
+    assert.ok(sc.estimate && typeof sc.estimate.text === 'string');
+    // strategies: needs_yes with the estimate and the cap check, then a stubbed proposal, a veto with its reason, the team's own idea
+    const fm = one("SELECT id FROM brands WHERE slug = 'feedme'").id;
+    if (!goalsLib.main(fm)) goalsLib.add({ name: 'Sign-ups by spring', metric: 'sign-ups', baseline: 0, target: 300, by: '2099-03-31', from: '2000-01-01' }, { brandId: fm, isMain: true });
+    const held = await t('vetto_strategies', { propose: true });
+    assert.equal(held.needs_yes, true);
+    assert.equal(held.spend_check.allowed, true);
+    strategyWriter.setWriter(async () => ({ summary: 'Two ways', peso: { owned: 'shorts', earned: 'an open day' }, ideas: [
+      { kind: 'content', title: 'A week of shorts', why: 'owned reach', score: { strategy: 3, distinct: 2, brand_link: 4, cost: 5, risk: 5 } },
+      { kind: 'pr', title: 'An open day', headline: 'A shop opens its doors', key_messages: ['Opens 7 March in Lisbon'], score: { strategy: 4, distinct: 4, brand_link: 4, cost: 3, risk: 4 } }] }));
+    try {
+      const prop = (await t('vetto_strategies', { propose: true, confirm: true, words: 'yes' })).proposal;
+      assert.equal(prop.ideas.length, 2);
+      const vetoed = (await t('vetto_strategy_idea', { idea: prop.ideas[0].id, verdict: 'vetoed', reason: 'We tried shorts' })).idea;
+      assert.equal(vetoed.decision, 'vetoed');
+    } finally { strategyWriter.setWriter(null); }
+    const own = (await t('vetto_strategy_idea', { kind: 'partnership', title: 'A shop next door' })).idea;
+    assert.equal(own.origin, 'team');
+    assert.equal((await t('vetto_strategies', {})).counts.vetoed, 1);
     const e = (await t('vetto_start_experiment', { name: 'Pizza · two for one', outcome: 'Order', value_each: 12 })).experiment;
     const changed = (await t('vetto_update_experiment', { id: e.id, question: 'Does two for one sell?', status: 'paused' })).experiment;
     assert.equal(changed.status, 'paused');
