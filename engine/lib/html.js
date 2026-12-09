@@ -344,18 +344,20 @@ export const spaceBaseHead = ({ space, line = '', fact = '' }) => html`<section 
   <div class="r16-head-l"><span class="r16-label">vetto · ${SPACE_NAMES[space]}</span><h1 class="r16-title" data-alive="title">${SPACE_NAMES[space]}</h1></div>
   ${line || fact ? html`<p class="r16-line">${line ? html`<b>${line}</b>` : ''}${line && fact ? html`<br>` : ''}${fact}</p>` : ''}</section>`;
 
-// The clear map (16 Nov 2026 proposal, vetto-clar): the menu names what you do, the space's own name sits small under
-// it. Start is the way in (one line: what do you want to make?); Understand holds Lens and Core; Atlas is in the account.
+// The clear map (16 Nov 2026 proposal, vetto-clar): five entries, Start first; Understand holds Lens and Core; Atlas is in
+// the account. Since 10 Dec 2026 (the team: the tour teaches Lens, Studio, Signal… but the bar said Make, Measure, Grow,
+// so nobody knew which was which) the menu and the corner say the space's own name, the one the tour and the colours use;
+// what you do there is the small line under it. The keys (start, understand, …) stay: colours and motion hang on them.
 const VERBS = [
   ['start', 'Start', '/light', ['hub', 'atlas'], ''],
-  ['understand', 'Understand', '/lens', ['lens', 'core'], 'Lens · Core'],
-  ['make', 'Make', '/studio', ['studio'], 'Studio'],
-  ['measure', 'Measure', '/signal', ['signal'], 'Signal'],
-  ['grow', 'Grow', '/stage', ['stage'], 'Stage'],
+  ['understand', 'Lens · Core', '/lens', ['lens', 'core'], 'Understand'],
+  ['make', 'Studio', '/studio', ['studio'], 'Make'],
+  ['measure', 'Signal', '/signal', ['signal'], 'Measure'],
+  ['grow', 'Stage', '/stage', ['stage'], 'Grow'],
 ];
 const verbOf = space => VERBS.find(v => v[3].includes(space)) || VERBS[0];
 // Index (24 Nov 2026; from the "Vetto Hidden Nav" study, version E, after a first try with A · Veil): no bar. The page
-// keeps the wordmark and where you are ("Grow / Overview ›": the page's name unfolds its sibling pages, for a switch inside
+// keeps the wordmark and where you are ("Stage / Overview ›": the page's name unfolds its sibling pages, for a switch inside
 // the space), then Demo, Customize, Search and the account. A click on the wordmark opens the map, a native popover, so
 // it opens, closes on Esc and on a click outside without JavaScript: the five verbs stacked like a book's index, and the
 // pages of each. public/fx/veil.js glides the pages beside the verb you point at, draws the line between them, shows a
@@ -414,7 +416,7 @@ function frameBar(f, user, { banner = [], path = '', brand = null, status = null
   // Atlas sits under Start in the map but is not the start: its pages say "Atlas / Accounts", not "Start / What to make"
   const atlas = f.space === 'atlas';
   const tabLabel = v[0] === 'start' && !atlas ? (path === '/' ? 'Today' : 'What to make') : f.tab ? f.tab[1] : '';
-  const where = v[0] === 'understand' || atlas ? SPACE_NAMES[f.space] : v[1];
+  const where = v[0] === 'start' && !atlas ? v[1] : SPACE_NAMES[f.space];
   return html`<header class="header r16-top veil-top" id="header" data-verb="${v[0]}"><div class="topbar">
     <div class="veil-lefty"><button type="button" class="veil-corner" id="veil-open" popovertarget="veil" aria-label="Open the map of Vetto. You are in ${where}${tabLabel ? `, ${tabLabel}` : ''}">
       <span class="veil-wm">${raw(WORDMARK)}</span><span class="veil-place"><i class="veil-dot"></i>${where}${tabLabel ? html`<span class="veil-sep">/</span>` : ''}</span></button>
