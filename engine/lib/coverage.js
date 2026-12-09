@@ -23,6 +23,14 @@ db.exec(`CREATE TABLE IF NOT EXISTS coverage_counts (
   ours INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0)`);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS coverage_counts_day ON coverage_counts (brand_id, day, term)');
 
+// Each mention × key message, scored by lib/coverage-score.js (pull-through, paid); here so the goal metrics can read it
+// without importing the paid side (lib/spend.js imports what reads the goals).
+db.exec(`CREATE TABLE IF NOT EXISTS coverage_scores (
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), item_id INTEGER NOT NULL, run_id INTEGER,
+  message TEXT NOT NULL, main INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL, kind TEXT NOT NULL, quote TEXT,
+  found TEXT, checked_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS coverage_scores_pair ON coverage_scores (brand_id, item_id, message)');
+
 export const SOURCES = { gdelt: 'GDELT news', google_news: 'Google News', rss: 'Alert feed', hand: 'Pasted' };
 export const NOT_SEARCHED = 'Instagram and TikTok mentions, paywalled print and broadcast are not searched: paste them by hand.';
 const MAX_TERMS = 3, MAX_COMPETITORS = 4, MAX_FEEDS = 5;
@@ -269,7 +277,7 @@ export function check(id, { keep: k, note } = {}, brandId = B()) {
 }
 
 // A mention: named by the gate or kept by the person, and not ruled out by the person.
-const MENTION = `(checked = 'yes' OR (gate = 'named' AND checked IS NULL))`;
+export const MENTION = `(checked = 'yes' OR (gate = 'named' AND checked IS NULL))`;
 const itemOut = i => i && ({ id: i.id, url: i.url, title: i.title, outlet: i.outlet, published_on: i.published_on, source: i.source,
   source_label: SOURCES[i.source] || i.source, gate: i.gate, checked: i.checked, note: i.note, found_at: i.found_at,
   mention: i.checked === 'yes' || (i.gate === 'named' && !i.checked), to_check: i.gate === 'unsure' && !i.checked });
@@ -314,3 +322,16 @@ export function weekRow({ now = new Date(), brandId = B() } = {}) {
     href: '/coverage', action: !fresh ? 'Collect' : 'Check them' };
 }
 
+
+// Pull-through (lib/coverage-score.js scores it): a mention carries a key message when the model found it word for word
+// or in other words, or the person found it after a "lost".
+// (Never NULL: found = 'yes' alone is NULL while found is NULL, and SUM over NULLs is NULL, not 0.)
+export const CARRIES = `((found IS NOT NULL AND found = 'yes') OR (found IS NULL AND kind IN ('verbatim', 'paraphrase')))`;
+
+// Pull-through between two days: { scored, carried, pct } over the mentions of those days that were scored.
+export function pullThrough({ from = '0000-01-01', until = '9999-12-31', brandId = B() } = {}) {
+  const r = one(`SELECT COUNT(DISTINCT i.id) AS scored, COUNT(DISTINCT CASE WHEN ${CARRIES.replace(/found|kind/g, m => `s.${m}`)} THEN i.id END) AS carried
+    FROM coverage_items i JOIN coverage_scores s ON s.item_id = i.id AND s.brand_id = i.brand_id
+    WHERE i.brand_id = ? AND ${MENTION.replace(/checked|gate/g, m => `i.${m}`)} AND COALESCE(i.published_on, date(i.found_at)) BETWEEN ? AND ?`, brandId, from, until);
+  return { scored: r.scored, carried: r.carried, pct: r.scored ? Math.round((r.carried / r.scored) * 100) : null };
+}
