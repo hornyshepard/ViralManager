@@ -168,3 +168,14 @@ test('the old price tables agree with lib/models.js, except the known difference
   assert.deepEqual(missing, []);
   assert.equal(models.KNOWN_DIFFERENCES.length, 1);
 });
+
+test('the cost stop: a pick inside the offer is priced, one outside is refused, and the words put the best first', () => {
+  assert.equal(router.pick('video.from_brief', 'seedance-2.0-mini', { seconds: 10 }).usd, 0.9);
+  assert.equal(router.pick('video.from_brief', 'bytedance/seedance-2.0', { seconds: 10 }).usd, 1.5);
+  assert.throws(() => router.pick('video.from_brief', 'kling-v3-omni'), e => e instanceof router.RouteError && /Pick one of the models offered: seedance-2\.0, seedance-2\.0-mini/.test(e.message));
+  const text = router.stopText('video.from_brief', { seconds: 24 });
+  assert.equal(text, 'Vetto recommends Seedance 2.0: about 3.60 USD (price not confirmed), the best Seedance: the most detail and the steadiest motion. '
+    + 'Cheaper: Seedance 2.0 mini, about 2.16 USD, cheaper, with less detail and simpler motion; 1.44 USD less. You pick.');
+  assert.doesNotMatch(router.stopText('video.character', { seconds: 10 }), /You pick/, 'one model: nothing to pick');
+  assert.ok(router.offer('video.swap_real').length <= 3, 'the best and at most two others');
+});

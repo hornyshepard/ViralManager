@@ -127,7 +127,7 @@ test('a generated video asks Hypit for its footage without text too: a second re
   const r = await post(`/radar/${itemId}/adaptations/0/develop`, { duration: '8' });
   const id = Number(r.headers.get('location').split('/').pop());
   await until(() => production.get(id).script_status === 'done');
-  assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1' })), /Started/);
+  assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' })), /Started/);
   // The pictures first, then the clips after a yes (test/two-step.test.js).
   await until(() => settled(production.get(id)));
   assert.equal(production.get(id).status, 'pictures', production.get(id).error || '');
@@ -471,7 +471,7 @@ test('style: new footage is paid, so each style variant is a draft with its shot
   assert.match(page, /Write the shot list again/);
   page = (await get(`/productions/${parent.id}`)).text;
   assert.match(page, /Shot list ready: about <b>\$\d+\.\d\d<\/b> to generate, once the owner or an approver approves\./);
-  assert.equal((await post(`/productions/${kids[0].id}/generate`, { confirm: '1' }, 2)).status, 403);
+  assert.equal((await post(`/productions/${kids[0].id}/generate`, { confirm: '1', model: 'seedance-2.0-mini' }, 2)).status, 403);
   // Writing the adaptation's own shot list again does not take a style draft.
   const r = await post(`/radar/${itemId}/adaptations/1/develop`, { duration: '8' });
   const own = Number(r.headers.get('location').split('/').pop());

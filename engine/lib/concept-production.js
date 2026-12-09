@@ -117,7 +117,7 @@ export async function writeScript(id) {
     });
     run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
       JSON.stringify({ ...sc, title: p.title, concept_id: c.id, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      production.estimate(sc, { voice: p.voice_id }).usd, id, B());
+      production.estimate(sc, { voice: p.voice_id, model: p.video_model }).usd, id, B());
   } catch (e) {
     log('script', id, e.message);
     run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, e.message, id, B());

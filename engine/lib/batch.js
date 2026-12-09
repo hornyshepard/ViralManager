@@ -32,11 +32,11 @@ export function notReady(p) {
   if (blocking.length) return `fix the shot list first: ${blocking.join('; ')}`;
   return null;
 }
-export const costOf = p => production.estimate(json(p.script, null), { voice: p.voice_id }).usd;
+export const costOf = p => production.estimate(json(p.script, null), { voice: p.voice_id, model: p.video_model }).usd;
 // The two steps of a generated video (lib/production.js, 1.5): the pictures, paid when it starts, and the clips (with
 // the voice), paid only after a yes on its pictures. They add up to costOf.
 export function stepsOf(p) {
-  const e = production.estimate(json(p.script, null), { voice: p.voice_id });
+  const e = production.estimate(json(p.script, null), { voice: p.voice_id, model: p.video_model });
   const pictures = round(e.images * production.RATES.image);
   return { pictures, clips: round(e.usd - pictures) };
 }
