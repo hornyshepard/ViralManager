@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.30.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.33.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -105,10 +105,13 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
 | `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment. `vetto_scoreboard` with `goal` (an id or "main"): that goal's transparency view, the same as its page in Vetto (the latest number and where it came from, its pieces with their numbers, money against the caps, decisions with the person's words, the next step) |
-| `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run; what the chat paid for |
+| `vetto_route` | which model a task takes, its price (confirmed or not), why, and the other models the person may pick (free) |
+| `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run (with a task, Vetto prices it); what the chat paid for, and the model it ran on |
 | `vetto_batches` | the brand's batches with their name, level and the goal each is for; `id` and `goal` move a batch to another goal (free) |
 | `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
+| `vetto_piece_brief`, `vetto_brief` | the brief of a static or carousel before it is made, and of a brand's AI avatar: what is missing, the next question, the person's yes (see "Briefs") |
+| `vetto_references`, `vetto_reference_pick` | references for the person to pick from (with their source and why) and their yes / no, kept with their words; Pinterest only as pasted links |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
 | `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as the goal's page (its own name, such as Downloads or Orders a week) |
 
@@ -123,7 +126,11 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 | `vetto_batches` | `GET /api/v1/batches` (`?goal`, `?limit`); `POST /api/v1/batches/:id` | `goal` (with `id`) | `batches`, or `batch` |
 | `vetto_pieces` | `GET /api/v1/pieces` (`?batch`, `?state`, `?made_in`, `?goal`, `?limit`); `GET /api/v1/pieces/:id` | | `pieces` (or `piece` with `history` and `cost_rows`), `states` |
 | `vetto_new_piece` | `POST /api/v1/pieces` | `kind`, `made_in`, `made_with?`, `batch?` or `subject` (+ `account?`, `level?`, `batch_code?`, `goal?`), `script?`, `reference?`, `files?`, `state?`, `words?`, `said_by?` | `piece` (`proposed: true` when an approval was only proposed) |
-| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `said_by?`, `post?`, `account?` | `piece`, and `numbers` when a post link was given; `proposed: true` and `note` when an approval was only proposed (only a person approves: `said_by: "person"` with their quoted words) |
+| `vetto_piece_state` | `POST /api/v1/pieces/:id/state` | `state`, `words?`, `reason?`, `said_by?`, `post?`, `account?`, `skip_brief?` | `piece`, and `numbers` when a post link was given; `proposed: true` and `note` when an approval was only proposed (only a person approves: `said_by: "person"` with their quoted words) |
+| `vetto_piece_brief` | `GET` / `POST /api/v1/pieces/:id/brief` | `fields?`, `approve?`, `words?`, `said_by?` | `brief`: `state`, `fields`, `from`, `missing`, `next` (one question, its options), `approved` |
+| `vetto_brief` | `POST /api/v1/briefs` (`target: "avatar"`); `GET` / `POST /api/v1/briefs/:id` | `new: "avatar"` or `id`, `fields?`, `approve?`, `words?`, `said_by?` | `brief` |
+| `vetto_references` | `GET /api/v1/references` | `brief?`, `purpose?`, `ask?`, `q?`, `limit?` | `cards`, `ask`, `pinterest` |
+| `vetto_reference_pick` | `POST /api/v1/references/picks` | `verdict`, `card_id` / `url`, `source?`, `brief?`, `reason?`, `said_by` | `pick`, `brief?` |
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
 | `vetto_piece_post` | `POST /api/v1/pieces/:id/post` | `platform`, `account`, `url` (or `post_id`), `posted_at?`, `job_id?`, `source?` | `piece`, `post`, `moved`, `measurement`, and `numbers` for a TikTok/Instagram post (`already: true` when the job or link was recorded before) |
@@ -141,6 +148,14 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
   (reference found), `sent_to_generation` (sent to generation), `generated`, `approved`, `posted`, `boosted`,
   `measured_24h`, `measured_48h`, `measured_7d` (measured at 24 h, 48 h, 7 days). A new piece starts as script written
   when it has a script, reference found when it has only a reference, or in the state it is sent with.
+- **The brief** (research/figma-plugin/PLAN.md §2). A static or a carousel goes to *sent to generation* or later only
+  with its brief approved; otherwise the move answers 409 with what is missing. Its fields: purpose, funnel, audience,
+  action, link, facts, branded, look, marks (logo, face, mascot, character: each yes or no), references (at least 3 the
+  person picked, or `{ none: "why" }`), format, slides (a carousel), blocks, copy, language, made_where; avoid and
+  options are optional. Vetto fills what it knows (`from`) and asks the rest one at a time (`next`). Only a person
+  approves it, with their words; a change after the yes needs a new one. A piece made by hand and saved afterwards may
+  pass `skip_brief` (its reason; a default one otherwise), kept in the decision log. A page has no brief: Vetto makes
+  no web pages yet (422).
 - **The decision log.** Every change of state is kept with who, when, from and to, where it was said (chat or api) and
   the words. `approved` is the person's yes: it needs `words`, what they said, quoted. A step back (approved → generated)
   is a no: it needs `reason`, in their words. Nothing is ever deleted.
@@ -177,18 +192,17 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 
 ## Design
 
-A better design for one page, ending in a full mock. Install it with `VETTO_TOOLS=design` (or `lens,design`) in front
+A review of one page and a plan of changes, with evidence. Vetto makes no web pages yet (decided 9 Dec 2026), so there is no mock: the person's own team builds the changes. Install it with `VETTO_TOOLS=design` (or `lens,design`) in front
 of the install line's `sh`; it adds the `vetto-design` skill to Claude Code. `VETTO_TOOLS` takes a comma list of
-`lens`, `design`, `all` (the default for the server alone). The agent reads the page and writes the mock; Vetto gives
-the findings, the plan and the checks.
+`lens`, `design`, `all` (the default for the server alone). The agent reads the page; Vetto gives
+the findings, the plan and the check of a new version.
 
 | Tool | What it does |
 |---|---|
 | `design_questions` | the questions about the page and brand, as taps: a form in a client that supports MCP elicitation, else the questions for the agent's own pick-list tool |
 | `design_review` | the page as the agent saw it (tokens, sections, screenshots, answers) in; findings with their evidence out |
 | `design_plan` | the changes, each tied to a finding, and what to keep |
-| `design_check` | the finished mock (`html`, or `path` of the file) against contrast, sections kept and a blind critic |
-| `design_save_mock` | local only: writes the mock to `~/vetto/mocks/<site>/<page>.html` and gives its `file://` link |
+| `design_check` | a new version the team built (`html`, or `path` of the file) against contrast, sections kept and a blind critic |
 
 ## Money and limits
 

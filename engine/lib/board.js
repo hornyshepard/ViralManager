@@ -23,6 +23,7 @@ import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { money } from './market.js';
 import { FEEDME_BRAND_ID } from './brand.js';
+import { BRAND1_BOARD_ANGLES } from '../scripts/brand1-kit.js';
 import { brandFile, brandFileForRead } from './brand-files.js';
 import * as social from './social-accounts.js';
 import * as characters from './characters.js';
@@ -91,10 +92,10 @@ addColumn('board_units', 'prep_items', 'TEXT');
 // experiment (lib/experiments.js armByCode), and which stage batch it came from, so approving again adds no copy.
 addColumn('board_batches', 'code', 'TEXT');
 addColumn('board_batches', 'from_stage', 'TEXT');
-// The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty. They are
-// Brand 1's, made before brands (it runs at import, with no brand behind it); a new brand gets its own in PR6.
+// Brand 1's angles, made before brands, so its list does not start empty. They are brand 1's data and live with its kit
+// (scripts/brand1-kit.js); this runs at import, with no brand behind it. A new brand starts with none and writes its own.
 if (!one('SELECT 1 FROM board_angles WHERE brand_id = ? LIMIT 1', FEEDME_BRAND_ID)) {
-  for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (brand_id, name) VALUES (?, ?)', FEEDME_BRAND_ID, name);
+  for (const name of BRAND1_BOARD_ANGLES) run('INSERT OR IGNORE INTO board_angles (brand_id, name) VALUES (?, ?)', FEEDME_BRAND_ID, name);
 }
 
 // The three levels of the funnel, in the team's words: what the audience feels, what to measure, and the three tactics

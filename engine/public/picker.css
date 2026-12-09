@@ -1,0 +1,53 @@
+/* The reference picker (public/fx/picker.js): pairs and grids of references, shared by the taste game and the visual
+   brief. A drawn card takes its colours and font from its own data (--pk-bg, --pk-ink, --pk-accent, --pk-font, set by
+   the script); everything around it is the system's. */
+.pk { display: grid; gap: var(--g3); }
+.pk-cards { display: grid; gap: var(--g2); }
+.pk-pair .pk-cards { grid-template-columns: repeat(2, minmax(0, 280px)); }
+.pk-grid .pk-cards { grid-template-columns: repeat(3, minmax(0, 200px)); }
+@media (max-width: 767px) {
+  .pk-pair .pk-cards { gap: var(--g1); }
+  .pk-grid .pk-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--g1); }
+}
+.pk-card { margin: 0; display: grid; gap: var(--g1); align-content: start; }
+.pk-pick { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--r); background: var(--surface-2); overflow: hidden; aspect-ratio: 4 / 5; box-shadow: var(--card-ring); }
+.pk-pick:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pk-pick[aria-pressed="true"] { box-shadow: var(--ring-selected); }
+.pk-pick:active { transform: scale(.98); background: var(--surface-2); }
+@media (hover: hover) and (pointer: fine) { .pk-pick:hover { box-shadow: var(--shadow-1); } }
+.pk-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pk-link { display: grid; place-content: center; gap: var(--g1); height: 100%; padding: var(--g2); font: var(--t-14); color: var(--ink); text-align: center; }
+.pk-host, .pk-why, .pk-credit, .pk-count, .pk-ask { font: var(--t-12); color: var(--muted); }
+.pk-credit { text-decoration: underline; text-decoration-color: var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a drawn card: our own font and colours, the brand's name and sentence on it */
+.pk-drawn { position: relative; display: flex; flex-direction: column; height: 100%; padding: var(--g3); gap: var(--g1);
+  background: var(--pk-bg, var(--surface)); color: var(--pk-ink, var(--ink)); text-align: left; }
+.pk-name { font: var(--t-28); font-family: var(--pk-font, inherit); overflow-wrap: anywhere; }
+.pk-line { font: var(--t-12); font-family: var(--pk-font, inherit); opacity: .8; }
+.pk-mark { position: absolute; width: var(--g3); height: var(--g3); border-radius: 50%; background: var(--pk-accent, var(--muted)); }
+.pk-airy-centre { justify-content: center; align-items: center; text-align: center; padding: var(--g5); }
+.pk-airy-centre .pk-mark { top: var(--g3); left: 50%; translate: -50% 0; }
+.pk-airy-corner { justify-content: flex-end; padding: var(--g4); }
+.pk-airy-corner .pk-mark { top: var(--g3); right: var(--g3); }
+.pk-dense-stack { justify-content: flex-start; padding: var(--g2); }
+.pk-dense-stack .pk-name { font: var(--t-40); font-family: var(--pk-font, inherit); }
+.pk-dense-stack .pk-mark { bottom: var(--g2); right: var(--g2); width: var(--g6); height: var(--g6); border-radius: var(--r-sm); }
+.pk-dense-bleed { justify-content: center; padding: var(--g1); background: var(--pk-accent, var(--surface)); }
+.pk-dense-bleed .pk-name { font: var(--t-40); font-family: var(--pk-font, inherit); color: var(--pk-bg, var(--ink)); }
+.pk-dense-bleed .pk-line { color: var(--pk-bg, var(--ink)); }
+.pk-dense-bleed .pk-mark { bottom: var(--g1); left: var(--g1); background: var(--pk-ink, var(--muted)); }
+@media (max-width: 767px) {
+  .pk-name, .pk-dense-stack .pk-name, .pk-dense-bleed .pk-name { font: var(--t-20); font-family: var(--pk-font, inherit); }
+  .pk-drawn, .pk-airy-centre, .pk-airy-corner { padding: var(--g2); }
+}
+
+.pk-neither { display: grid; justify-items: start; gap: var(--g1); }
+.pk-reasons { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--g1); }
+.pk-own { display: flex; gap: var(--g1); }
+.pk-done { display: flex; align-items: center; justify-content: flex-start; gap: var(--g2); }
+
+/* the taste game's result (routes/taste-game.js) */
+.tg-result { display: grid; gap: var(--g2); }
+.tg-axes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g1); }
+.tg-axes li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--g2); font: var(--t-14); }

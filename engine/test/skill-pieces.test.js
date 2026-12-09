@@ -53,6 +53,19 @@ function py(script, args, extra = {}) {
 // the piece a script printed (its JSON, before the one plain line on stderr)
 const pieceOf = out => JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
 const api = async p => (await fetch(`${base}/api/v1${p}`, { headers: { authorization: `Bearer ${key}` } })).json();
+// A static or carousel is made only after its brief is approved (briefs.js): the brief filled and the person's yes, as
+// the chat would send them, before the skill's paid step.
+const BRIEF = { purpose: 'Remember the first bica of the day', audience: 'Office people near the cafe', action: 'Come by', link: 'none',
+  facts: 'First bica of the day', branded: 'yes', look: 'Warm light, marble', marks: { logo: 'no', face: 'no', mascot: 'no', character: 'no' },
+  references: [{ ref: 'lens:save:1', source: 'lens' }, { ref: 'lens:save:2', source: 'lens' }, { ref: 'lens:save:3', source: 'lens' }],
+  format: '1080x1920', blocks: ['picture', 'headline'], copy: 'Headline: the first one.', language: 'Portuguese', made_where: 'engine' };
+async function approveBrief(id, extra = {}) {
+  const post = async body => (await fetch(`${base}/api/v1/pieces/${id}/brief`, { method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  await post({ fields: { ...BRIEF, ...extra } });
+  const r = await post({ approve: true, words: 'Da, brieful e bun', said_by: 'person' });
+  assert.equal(r.brief?.state, 'approved', JSON.stringify(r));
+}
 const job = () => fs.readdirSync(path.join(home, 'creative/studio')).filter(f => /^\d{8}-/.test(f)).sort().pop();
 const jobJson = j => JSON.parse(fs.readFileSync(path.join(home, 'creative/studio', j, 'job.json'), 'utf8'));
 
@@ -71,6 +84,7 @@ test('vetto-studio: a job becomes a piece and moves through its states, with its
   assert.equal(p.made_with, 'vetto-studio');
   assert.match(p.script, /Code: R1 · I07 · F01 · C01 · K1/);
   assert.ok(p.files.some(f => f.role === 'reference' && f.url.endsWith('ref/brief.txt')), JSON.stringify(p.files));
+  await approveBrief(id);
 
   // the paid step in its test mode: the gate asks Vetto, the piece is sent to generation, the result is linked and
   // generated, the cost is written on the piece (the brand's cap counts it once)
@@ -107,7 +121,7 @@ test('vetto-studio: a job becomes a piece and moves through its states, with its
   assert.ok(list.pieces.some(x => x.id === id && x.state === 'approved'));
 });
 
-test('vetto-studio: a job with no brand says plainly it is not saved, and `piece` saves it later, replaying its states', { skip: !python && 'no python3' }, async () => {
+test('vetto-studio: a job with no brand says plainly it is not saved, and `piece` saves it later, stopping at the brief', { skip: !python && 'no python3' }, async () => {
   let r = await py(STUDIO, ['new', path.join(dir, 'brief.txt'), '--brief', 'no brand yet', '--slug', 'no-brand']);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /NOT SAVED IN VETTO: this job names no brand.*studio\.py piece \d{8}-no-brand --brand SLUG/s, r.out);
@@ -117,11 +131,18 @@ test('vetto-studio: a job with no brand says plainly it is not saved, and `piece
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /NOT SAVED IN VETTO/);
 
+  // a picture made with no brief: the piece is saved, but it stops before generation until its brief is approved
   r = await py(STUDIO, ['piece', j, '--brand', 'feedme']);
   assert.equal(r.code, 0, r.out);
-  const p = (await api(`/pieces/${jobJson(j).piece}`)).piece;
+  assert.match(r.out, /only after its brief is approved/, r.out);
+  const id = jobJson(j).piece;
+  let p = (await api(`/pieces/${id}`)).piece;
+  assert.equal(p.state, 'reference_found');
+  await approveBrief(id);
+  r = await py(PIECE, ['state', '--brand', 'feedme', '--piece', id, '--to', 'generated', '--file', path.join(home, 'creative/studio', j, 'out/img.jpg')]);
+  assert.equal(r.code, 0, r.out);
+  p = (await api(`/pieces/${id}`)).piece;
   assert.equal(p.state, 'generated');
-  assert.deepEqual(p.history.map(h => h.to), ['reference_found', 'sent_to_generation', 'generated']);
   assert.ok(p.files.some(f => f.url.endsWith('out/img.jpg')));
 });
 
@@ -137,6 +158,9 @@ test('vetto_piece.py: a skill saves a coded idea, moves it, links its file; with
   assert.equal(r.code, 0, r.out);
   assert.equal((await api('/pieces?batch=bica-launch')).pieces.length, 2, 'the second idea joins the same batch');
 
+  r = await py(PIECE, ['state', '--brand', 'feedme', '--piece', made.id, '--to', 'generated']);
+  assert.match(r.out, /NOT SAVED IN VETTO: .*only after its brief is approved/s, 'a carousel waits for its brief');
+  await approveBrief(made.id, { slides: 5 });
   r = await py(PIECE, ['state', '--brand', 'feedme', '--piece', made.id, '--to', 'generated', '--file', 'https://www.figma.com/design/abc/Bica?node-id=1-2']);
   assert.equal(r.code, 0, r.out);
   const p = (await api(`/pieces/${made.id}`)).piece;

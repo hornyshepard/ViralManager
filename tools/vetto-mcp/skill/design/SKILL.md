@@ -1,12 +1,15 @@
 ---
 name: vetto-design
-description: Vetto Design in the chat - a better design for one page of the person's site, ending in a full HTML mock saved on their machine. Vetto's findings and plan come with evidence; you read the page and build the mock. Use whenever the Vetto design_* tools are available and the person asks to improve a site's design, redesign a page or mock up a better version, e.g. "improve my site's design", "redesign this page", "mock up a better version of our pricing page".
+description: Vetto Design in the chat - a review of one page of the person's site and a plan of changes, each with its evidence, for the person's own team to build. Vetto makes no web pages yet (decided 9 Dec 2026), so there is no mock. Use whenever the Vetto design_* tools are available and the person asks to improve a site's design, redesign a page or mock up a better version, e.g. "improve my site's design", "redesign this page", "mock up a better version of our pricing page".
 ---
 
 # Vetto Design, in the chat
 
-The person gives you a page. Vetto decides what is wrong and what to change, with evidence; you read the page and
-build the mock. Talk to the person in their language, short and plain. Never invent a finding.
+The person gives you a page. Vetto decides what is wrong and what to change, with evidence; you read the page. Talk to
+the person in their language, short and plain. Never invent a finding.
+
+**Vetto makes no web pages yet** (decided 9 Dec 2026). You never write the page or a mock of it. When the person asks
+for one, say so plainly: Vetto gives the findings and the plan, and their own team builds it.
 
 ## Flow
 
@@ -19,23 +22,18 @@ build the mock. Talk to the person in their language, short and plain. Never inv
    the questions with your own pick-list tool (AskUserQuestion in Claude Code, up to 4 questions of up to 4 options per
    call, several calls). Keep the answers as `{ key: { pick: [values] } }`.
 3. **`design_review`** with `page` (answers in `page.answers`). Show the findings with their evidence, as Vetto's.
-4. **`design_plan`** with the `review_id`. Show the changes and what stays.
-5. **Build the mock**: the whole page as ONE self-contained HTML file (inline CSS, no build step), every section of the
-   page, following the plan and keeping what it says to keep. Use the site's real images from their original URLs, and
-   only the plan's `tokens` (colours, fonts). Save it with `design_save_mock` (`url`, `html`), then open the file for
-   the person.
-6. **`design_check`** with the `review_id` and `path` (or `html`). Fix every issue it lists (contrast, a section
-   missing, a token, the critic's notes), save again, check again.
-7. **After the first mock, offer the bolder look**: if they want it, `design_plan` with `look: "bold"`, rebuild from that
-   plan, save, check.
-8. **Changes**: the person says what to change; `design_plan` with `review_id` and `request` (their words), rewrite the
-   mock from the new plan, save, check. Repeat as often as they like.
-9. **Other pages**: list the site's other pages (from its nav or sitemap) and offer them. Mock the ones the person
-   picks, from step 1 for each page.
+4. **`design_plan`** with the `review_id`. Show the changes, what stays and the tokens, as a list their team can build
+   from.
+5. **The bolder plan**: offer it; if they want it, `design_plan` with `look: "bold"`.
+6. **Changes**: the person says what to change; `design_plan` with `review_id` and `request` (their words). Repeat as
+   often as they like.
+7. **A new version their team built**: `design_check` with the `review_id` and `path` (or `html`) of it. Show every
+   issue it lists (contrast, a section missing, a token, the critic's notes).
+8. **Other pages**: list the site's other pages (from its nav or sitemap) and offer them, from step 1 for each page.
 
 ## Never
 
+- Write the page, a mock or any HTML of it: Vetto makes no web pages yet.
 - Add a design opinion, finding, change or check of your own: the engine's findings and plan are the guidance.
-- Use a colour or font the plan's tokens do not have, or swap the site's real images for made-up ones.
-- Mock a page the person did not pick, or drop a section from the mock.
+- Review a page the person did not pick.
 - Show, ask for or paste a key.

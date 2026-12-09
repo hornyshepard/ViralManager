@@ -40,7 +40,9 @@
 //                                         otherwise { needs_yes, estimate_usd } and nothing is paid
 //   GET  /api/v1/insights                 what Vetto sees in its own data, worst first (?about=experiments|stages|…); free
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
-//   POST /api/v1/spend/check              { usd, kind? }: does the cap (generation, or kind 'ads') allow a paid call?   POST /api/v1/costs  { what, provider, usd, stage? }
+//   POST /api/v1/spend/check              { usd, kind? } or { task, model?, count?, seconds?, characters?, input? }: does the cap (generation, or kind 'ads') allow a paid call? With a task the router prices it (estimate)
+//   GET  /api/v1/route?task=&count=&seconds=&characters=&input=   which model a task takes, its price, why, and the other choices (lib/router.js; free)
+//   POST /api/v1/costs                    { what, provider, usd, stage?, model?, task? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
@@ -79,7 +81,7 @@
 //                                         step back keeps the reason; posted asks for the account when the batch has none
 //                                         (409 when the brand has none); post (the post's link) puts it in Numbers
 //   POST /api/v1/pieces/:id/files         { files: [{ url, name?, role? }] }: links to its files (a Mac path is fine)
-//   POST /api/v1/pieces/:id/costs         { usd, what, provider? }: what was paid for it, counted under the brand's cap
+//   POST /api/v1/pieces/:id/costs         { usd, what, provider?, model?, task? }: what was paid for it, counted under the brand's cap
 //   POST /api/v1/pieces/:id/post          { platform, account, url | post_id, posted_at?, job_id?, source? }: a post of the
 //                                         piece (phase 4 part C): from social-mcp after it posted, or by hand on any channel;
 //                                         moves it to posted, puts a TikTok/Instagram post into Numbers and, on a connected
@@ -160,8 +162,11 @@ import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
+import * as briefs from '../lib/briefs.js';
+import * as references from '../lib/references.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
+import * as router from '../lib/router.js';
 import * as att from '../lib/attachments.js';
 import multer from 'multer';
 
@@ -422,9 +427,18 @@ apiRouter.get('/api/v1/spend', (req, res) => {
     ads: { spent_usd: st.ads.spent, cap_usd: st.ads.cap, level: st.ads.level },
     standing_yes: { usd_per_day: yes?.usd_per_day ?? 0, used_today_usd: standing.spentToday(), given_at: yes?.given_at ?? null } });
 });
+apiRouter.get('/api/v1/route', wrap((req, res) => {
+  const q = req.query || {};
+  const n = v => (v === undefined || v === '' ? undefined : Number(v));
+  if (!router.placed(q.task)) throw Object.assign(new Error(`task: one of ${router.KINDS.join(', ')}.`), { status: 400 });
+  ok(res, { route: router.route(String(q.task), { count: n(q.count) ?? 1, seconds: n(q.seconds) ?? 0, characters: n(q.characters) ?? 0, ...(q.input ? { input: String(q.input) } : {}) }) });
+}));
 apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   const kind = req.body?.kind === undefined ? 'generation' : req.body.kind;
-  const r = stages.canSpend(req.body?.usd, kind);
+  // a task: the router prices the call, so the chat quotes the platform's own estimate (model router, PR 3)
+  const est = req.body?.task !== undefined && kind !== 'ads' ? stages.estimate(req.body) : null;
+  if (est) req.body.usd = est.usd;
+  const r = { ...stages.canSpend(req.body?.usd, kind), ...(est ? { estimate: est } : {}) };
   const k = kind === 'ads' ? null : keys.keyCap(req.member.membership_id);   // a key's own cap counts generation only
   if (k && r.allowed) {
     // the key's own guard says it, so the check and the refusal use the same words ("reached", or over what is left)
@@ -459,7 +473,7 @@ apiRouter.post('/api/v1/pieces', wrap((req, res) => {
 }));
 apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
   const b = req.body || {};
-  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, skip_brief: b.skip_brief, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
 }));
 apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
   ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));
@@ -468,6 +482,31 @@ apiRouter.get('/api/v1/pieces/:id/measure', wrap((req, res) => ok(res, postCheck
 apiRouter.get('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.due())));
 apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.enter(req.body || {}, req.member.user_id, { said_in: saidIn(req) }))));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
+// The brief before a design piece, and a brand's AI avatar (lib/briefs.js): fields, what is missing, the next question,
+// and the person's yes. A page has none: Vetto makes no web pages yet.
+const briefTarget = r => (r.target === 'piece' ? { target: 'piece', piece: pieces.get(r.target_id, { history: false }) } : { target: r.target, id: r.id });
+apiRouter.get('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.ofPiece(pieces.get(req.params.id, { history: false })) })));
+apiRouter.post('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.write({ target: 'piece', piece: pieces.get(req.params.id, { history: false }) }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) })));
+apiRouter.post('/api/v1/briefs', wrap((req, res) => {
+  const t = String(req.body?.target || '').toLowerCase();
+  if (t === 'page') throw Object.assign(new Error(briefs.CANNOT_PAGE), { status: 422 });
+  if (t !== 'avatar') throw Object.assign(new Error('target: "avatar" (a piece\'s brief is at POST /api/v1/pieces/:id/brief).'), { status: 400 });
+  ok(res, { brief: briefs.write({ target: 'avatar' }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+apiRouter.get('/api/v1/briefs/:id', wrap((req, res) => ok(res, { brief: briefs.get(req.params.id) })));
+apiRouter.post('/api/v1/briefs/:id', wrap((req, res) => {
+  const b = briefs.get(req.params.id);
+  ok(res, { brief: briefs.write(briefTarget(b), req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+// The reference picker (lib/references.js): candidates from what Vetto holds, and the person's picks.
+apiRouter.get('/api/v1/references', wrap((req, res) => {
+  const q = req.query;
+  ok(res, references.candidates({ purpose: q.purpose || 'brief', brief: q.brief || null, set_id: q.set_id || null, ask: q.ask || '', q: q.q || '',
+    sources: q.sources ? String(q.sources).split(',').filter(Boolean) : null, limit: q.limit }));
+}));
+apiRouter.get('/api/v1/references/picks', wrap((req, res) => ok(res, { picks: references.picks({ brief: req.query.brief || null, set_id: req.query.set_id || null, purpose: req.query.purpose || null, limit: req.query.limit }) })));
+apiRouter.post('/api/v1/references/picks', wrap((req, res) => ok(res, references.recordPick(req.body || {}, req.member.user_id,
+  { said_in: saidIn(req), said_by: req.body?.said_by, request: res.get('X-Vetto-Request') || null }))));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));

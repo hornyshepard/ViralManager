@@ -2,10 +2,10 @@
 // The model router (lib/router.js) prices from here. Plan: research/model-router/PLAN.md (decisions of 9 Dec 2026).
 // This file imports nothing, so any module can read it without a cycle.
 //
-// PR 1 of the router: this table is new and nothing reads it yet. The old tables still price the engine's calls
-// (trace.js PRICES, flows.js VIDEO_MODELS, production.js RATES, character-swap.js RATES, voice.js RATE, real-background.js
-// RATE, images.js IMAGE_USD); test/router.test.js checks they agree with this one, except the differences listed in
-// KNOWN_DIFFERENCES below. PR 2 makes them read from here, and that list only shrinks.
+// Since PR 2 of the router, the engine's own tables read from here (trace.js PRICES, flows.js VIDEO_MODELS, production.js
+// RATES, character-swap.js RATES and MODELS, voice.js, real-background.js, images.js), mostly through lib/router.js.
+// Hypit's gate (production/hypit/.../gate.js) is a separate package and keeps its own copy: test/router.test.js checks it
+// agrees with this one, except the differences listed in KNOWN_DIFFERENCES below, a list that only shrinks.
 //
 // unit: what the provider bills. tokens: rate is [input, output, cache read, cache write 5 min] in USD per million
 // tokens (thinking is billed as output). second, picture, character: rate is USD per unit, or per unit for each kind of
@@ -61,8 +61,6 @@ export const MODELS = {
 
 // Where the old tables differ from this one today. Each line is fixed by a later PR of the router, never added to.
 export const KNOWN_DIFFERENCES = [
-  'trace.js PRICES lists Claude Sonnet 5.5 cache reads at 0.20 USD per million tokens; Anthropic lists 0.10',
-  'trace.js PRICES has no claude-haiku-5-5 or claude-fable-5-2 (a call on them counts at the highest rate listed)',
   'production/hypit gate.js prices a Nano Banana Pro picture at 0.15 (0.30 at 4K); the engine at 0.14',
 ];
 

@@ -211,7 +211,7 @@ test('parity: a veto in the app and a yes through the MCP land in the one log, a
     // the MCP: the person's yes in the chat, quoted
     await s.tool('vetto_decide', { stage: 'research', verdict: 'approved', words: 'Da, aprob v2' });
     // a piece approved through the MCP
-    const np = await s.tool('vetto_new_piece', { kind: 'static', made_in: 'claude', subject: 'Decision log test', state: 'generated' });
+    const np = await s.tool('vetto_new_piece', { kind: 'video', made_in: 'claude', subject: 'Decision log test', state: 'generated' });
     // only a person approves (8 Dec 2026): the agent passes on the person's quoted words, marked as said by the person
     await s.tool('vetto_piece_state', { id: np.piece.id, state: 'approved', words: 'Yes, post it', said_by: 'person' });
 

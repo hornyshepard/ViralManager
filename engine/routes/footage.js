@@ -94,7 +94,7 @@ footageRouter.get('/footage', requireUser, (req, res) => {
       <h2>Send footage</h2>
       <form method="post" action="/footage" enctype="multipart/form-data" class="stack" data-busy="Sending… keep this page open.">
         <label>Clips <input type="file" name="files" multiple required accept="${footage.ACCEPT}"></label>
-        <label>Note <span class="muted">(optional)</span> <input name="note" maxlength="300" placeholder="e.g. dorm lunch, 3 takes, the 2nd is best"></label>
+        <label>Note <span class="muted">(optional)</span> <input name="note" maxlength="300" placeholder="e.g. desk setup, 3 takes, the 2nd is best"></label>
         <button class="primary">Send</button>
         <p class="small muted">Up to ${footage.FILES_MAX} clips, ${footage.FILE_MAX_MB} MB each. On mobile data, send 2-3 at a time.</p>
       </form>

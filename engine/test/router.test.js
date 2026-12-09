@@ -164,7 +164,7 @@ test('the old price tables agree with lib/models.js, except the known difference
   assert.equal(gate.estimateUsd('inworld/tts-2', { text: 'x'.repeat(1000) }), models.unitRate('inworld/tts-2') * 1000);
   if (gate.estimateUsd('google/nano-banana-pro', {}) !== models.unitRate('google/nano-banana-pro')) found.push('gate nano-banana-pro');
   // each difference found is a known one, and each known one is still there (a fixed one leaves the list)
-  assert.deepEqual(found, ['trace claude-sonnet-5-5', 'gate nano-banana-pro']);
-  assert.deepEqual(missing, ['claude-haiku-5-5', 'claude-fable-5-2']);
-  assert.equal(models.KNOWN_DIFFERENCES.length, 3);
+  assert.deepEqual(found, ['gate nano-banana-pro']);
+  assert.deepEqual(missing, []);
+  assert.equal(models.KNOWN_DIFFERENCES.length, 1);
 });

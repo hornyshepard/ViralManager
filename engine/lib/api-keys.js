@@ -1,5 +1,5 @@
 // The brand API's keys for people outside the team (30 Nov 2026, the MCP for Toqan): a cap on what one key may spend
-// in a month, and a brand made through the API with its onboarding answers, so a restaurant starts without the pages.
+// in a month, and a brand made through the API with its onboarding answers, so a new brand starts without the pages.
 //
 // A key is a membership's own token (memberships.api_token, routes/api.js). memberships.api_cap_usd is that key's
 // own monthly cap in USD, on top of the brand's cap (lib/spend.js): NULL is none (the team's keys), a number stops the

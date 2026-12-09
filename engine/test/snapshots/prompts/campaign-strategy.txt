@@ -67,9 +67,9 @@ Return a JSON object with keys: audience (specific people in a specific moment),
 {
   "data": {
     "audience": "[demo] Friends in a shared flat, at 8 pm, with nothing decided.",
-    "benefit": "[demo] Dinner decided in one swipe.",
-    "effect": "[demo] They send it to the group chat, then open the app together.",
-    "reason": "[demo] Group ordering: everyone swipes, one order.",
+    "benefit": "[demo] Decided in one step.",
+    "effect": "[demo] They send it to the group chat, then try FeedMe together.",
+    "reason": "[demo] What FeedMe visibly does.",
     "tone": "[demo] dry, lowercase"
   },
   "kb_refs": [
