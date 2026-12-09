@@ -60,6 +60,9 @@ export const stateLabel = k => STATES.find(([s]) => s === k)?.[1] || null;
 const rank = k => STATE_KEYS.indexOf(k);
 export const KINDS = ['video', 'static', 'carousel', 'story', 'page'];
 export const MADE_IN = ['engine', 'claude', 'figma', 'hand'];
+// Other words a person or a chat uses for "hand", the same as a post's source (SOURCE_ALIAS below); "hand" is stored.
+const HAND_ALIAS = { 'by hand': 'hand', manual: 'hand', manually: 'hand' };
+const madeInOf = v => { const k = lower(v); return HAND_ALIAS[k] || k; };
 export const ROLES = ['final', 'reference', 'source', 'other'];
 const SAID_IN = ['page', 'chat', 'api'];
 // Whose words a move carries, when an agent sends it: the person's (quoted, passed on) or the agent's own.
@@ -152,6 +155,7 @@ export function list({ batch = null, state = null, made_in = null, goal = null, 
   }
   if (state) { if (!STATE_KEYS.includes(state)) throw bad(`state: one of ${STATE_KEYS.join(', ')}.`); where.push('u.state = ?'); args.push(state); }
   if (goal !== null && goal !== undefined && goal !== '') { where.push('b.goal_id = ?'); args.push(Number(goal) || 0); }
+  if (made_in) made_in = madeInOf(made_in);
   if (made_in) { if (!MADE_IN.includes(made_in)) throw bad(`made_in: one of ${MADE_IN.join(', ')}.`); where.push('u.made_in = ?'); args.push(made_in); }
   const rows = all(`${ROW_SQL} ${where.map(w => `AND ${w}`).join(' ')} ORDER BY b.id DESC, u.n LIMIT ?`, ...args, n);
   return { pieces: rows.map(r => out(r)), states: STATES.map(([key, label]) => ({ key, label })) };
@@ -262,7 +266,7 @@ const boardStep = (now, state) => {
 // A new piece. batch: an id or a code; without one, subject (and account, when the brand has more than one) makes a new
 // batch. kind and made_in are required; state defaults to script written (with a script) or reference found (with one).
 export function create(body = {}, userId = null, { said_in = 'api', request = null } = {}) {
-  const kind = lower(body.kind), madeIn = lower(body.made_in);
+  const kind = lower(body.kind), madeIn = madeInOf(body.made_in);
   if (!KINDS.includes(kind)) throw bad(`kind: one of ${KINDS.join(', ')}.`);
   if (!MADE_IN.includes(madeIn)) throw bad(`made_in: one of ${MADE_IN.join(', ')} (where the piece was made).`);
   const script = str(body.script, MAX.script);
@@ -432,7 +436,7 @@ const PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', linkedin: 'Lin
 // Who recorded it: social-mcp after it posted, a person by hand, or the one-off import of social-mcp's old jobs.
 export const POST_SOURCES = ['social-mcp', 'hand', 'import'];
 // Other words a person or a chat uses for them; the canonical one is what is stored.
-const SOURCE_ALIAS = { 'by hand': 'hand', manual: 'hand', manually: 'hand', 'social mcp': 'social-mcp' };
+const SOURCE_ALIAS = { ...HAND_ALIAS, 'social mcp': 'social-mcp' };
 const FUTURE_MS = 10 * 60000;   // a post's time may be a little ahead of Vetto's clock, never more
 
 function postsOf(uid) {

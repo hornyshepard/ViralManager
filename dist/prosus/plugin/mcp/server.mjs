@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.23.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.24.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 const BASE = (process.env.VETTO_URL || 'https://staging.vetto.world').replace(/\/+$/, '');
 const KEYS_FILE = process.env.VETTO_KEYS_FILE || path.join(os.homedir(), '.config', 'vetto', 'keys.json');
 const fromFile = () => { try { const o = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -109,7 +109,10 @@ const brandProp = { brand: { type: 'string', description: 'The brand slug, as in
 const num = d => ({ type: ['number', 'null'], description: d });
 const POST_PLATFORMS = ['tiktok', 'instagram', 'linkedin', 'facebook', 'google_business', 'youtube', 'x', 'other'];
 const PIECE_STATES = ['script_written', 'reference_found', 'sent_to_generation', 'generated', 'approved', 'posted', 'boosted', 'measured_24h', 'measured_48h', 'measured_7d'];
-const MADE_IN = ['engine', 'claude', 'figma', 'hand'];
+// Vetto takes these other words for "hand" too, and stores "hand": listed here, so a strict client sends them.
+const HAND_WORDS = ['by hand', 'manual', 'manually'];
+const MADE_IN = ['engine', 'claude', 'figma', 'hand', ...HAND_WORDS];
+const POST_SOURCES = ['social-mcp', 'hand', 'import', ...HAND_WORDS, 'social mcp'];
 const PIECE_FILES = { type: 'array', description: 'Links to its files', items: { type: 'object', required: ['url'], properties: { url: { type: 'string' }, name: { type: 'string' },
   role: { type: 'string', enum: ['final', 'reference', 'source', 'other'] } } } };
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
@@ -272,7 +275,7 @@ const TOOLS = [
       platform: { type: 'string', enum: POST_PLATFORMS }, account: { type: 'string', description: 'TikTok/Instagram: the account\'s @handle (or id); another channel: the page or profile\'s name' },
       url: { type: 'string', description: 'The post\'s link' }, post_id: { type: 'string', description: 'The post\'s id, when there is no link (TikTok: with the @handle)' },
       posted_at: { type: 'string', description: 'When it went out, ISO time (default: now)' }, job_id: { type: 'string', description: 'The id of the job that posted it (social-mcp: the plan id)' },
-      source: { type: 'string', enum: ['social-mcp', 'hand', 'import'], description: 'Who recorded it (default: social-mcp with job_id, else hand)' } } },
+      source: { type: 'string', enum: POST_SOURCES, description: 'Who recorded it (default: social-mcp with job_id, else hand; "by hand" is hand)' } } },
     run: ({ brand, id, ...b }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/post`, b) },
   { name: 'vetto_piece_numbers', description: 'One piece, measured: each of its posts with its three checkpoints (24 h, 48 h, 7 days): when each is due, its state (upcoming, due: it asks for numbers now, waiting: for the TikTok pull, taken, missed), its numbers and where they came from (tiktok, hand, import), and what comes next. Read only, free.',
     inputSchema: { type: 'object', required: ['id'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' } } },

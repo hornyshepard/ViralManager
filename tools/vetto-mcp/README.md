@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.23.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.24.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -131,7 +131,7 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 - **A piece** answers as `{ id: "pc_…", code: "P1", batch: { id, code, subject, level, account }, kind, made_in,
   made_with, state, state_label, state_at, board_status, script, reference, post, posts, files: [{ url, name, role, at }],
   cost_usd, costs }`.
-- **kind**: `video`, `static`, `carousel`, `story`, `page`. **made_in**: `engine`, `claude`, `figma`, `hand`;
+- **kind**: `video`, `static`, `carousel`, `story`, `page`. **made_in**: `engine`, `claude`, `figma`, `hand` ("by hand", "manual" are `hand` too);
   `made_with` names the skill or tool (`vetto-studio`, `brand-design`…).
 - **The states**, in VETTO.md's words (section 8), never "done": `script_written` (script written), `reference_found`
   (reference found), `sent_to_generation` (sent to generation), `generated`, `approved`, `posted`, `boosted`,
