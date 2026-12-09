@@ -1,8 +1,8 @@
 // The eval's own Claude calls: a system block that can be cached (the note catalogue), one user message, usage and cost.
 // lib/claude/client.js always sends the brand's system prompt and logs every answer to the generation log; the eval
 // needs neither, so it calls the API directly. Batches (the judge) go through the Message Batches API at half price.
-import { config } from '../../lib/config.js';
-import { parseJson } from '../../lib/claude/client.js';
+import { config } from '../../../engine/lib/config.js';
+import { parseJson } from '../../../engine/lib/claude/client.js';
 
 // USD per million tokens: input, output, cache read, cache write (5 minutes). Anthropic list prices, October 2026.
 // Haiku 5.5 costs five times more for a prompt over 100K tokens (cached tokens count): the whole catalogue is about 105K.

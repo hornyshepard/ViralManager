@@ -96,7 +96,7 @@ no connection) counts nothing. Test: `engine/test/money-gate.test.js`.
 | Skill: `ad-ladder` trend study (`study.mjs` through `sc.mjs`) | treg | none: now `vetto_cost.py check --usd <cap>`, `--brand` required | was a local file only: now written | treg bills failed calls too: written, marked failed |
 | Hypit by hand (`hypit build` on the Mac: `production/hypit/packages/provider-cloudflare/src/provider.js`, every image, video and voice call) | Cloudflare | none: now `gate.js` runs `vetto_cost.py check` before each call with its estimate (Nano Banana Pro 0.15, 4K 0.30; Seedance per second at its resolution; voice per character). No `VETTO_BRAND`, no key, no Vetto: the call stops and the Build fails with the reason | was none: now `vetto_cost.py record`, `hypit: <need> <kind> (<model>)` | a timeout, a 5xx, an answer without media, a failed download: written at its estimate, marked failed; an HTTP 4xx or no connection: nothing |
 | Skill: `brand-design` (aesthetic-lab) | Cloudflare | through `studio.py --brand --go` only | same | same |
-| Dev scripts `engine/scripts/kb-eval/` | Anthropic, Cloudflare | none | none | none: a dev tool with no brand, left out on purpose |
+| Dev scripts `research/evals/kb-eval/` | Anthropic, Cloudflare | none | none | none: a dev tool with no brand, left out on purpose |
 
 Hypit run by the engine (the Container) is the engine's productions row above: `HYPIT_SPEND=engine` (Dockerfile) keeps
 the Provider's gate aside there, so a build is never counted twice. Never set it on the Mac for Hypit used by hand. A

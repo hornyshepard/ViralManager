@@ -19,7 +19,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-migrate-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const quiet = () => {};
 
-// Every CREATE TABLE in the app's code (lib/, routes/, server.js) and in scripts/, with the file it is in.
+// Every CREATE TABLE in the app's code (lib/, routes/, server.js) , in scripts/ and in research/evals/kb-eval/, with the file it is in.
 function createdInCode() {
   const found = new Map();
   const walk = d => {
@@ -33,6 +33,7 @@ function createdInCode() {
     }
   };
   for (const d of ['lib', 'routes', 'scripts']) walk(path.join(ENGINE, d));
+  walk(path.join(ENGINE, '..', 'research', 'evals', 'kb-eval'));   // the kb-eval study (moved out of scripts/) still makes its tables in a copy of the database
   for (const m of fs.readFileSync(path.join(ENGINE, 'server.js'), 'utf8').matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/gi)) found.set(m[1], 'server.js');
   return found;
 }

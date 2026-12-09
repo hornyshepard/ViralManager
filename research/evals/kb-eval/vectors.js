@@ -4,7 +4,7 @@
 // cosine over the cached vectors. About $0.012 per million tokens: the whole base is under a cent.
 // Not used by the app: Claude picking the notes won the eval (results/REPORT.md); this stays for re-running it.
 import crypto from 'node:crypto';
-import { db, all, run, tx } from '../../lib/db.js';
+import { db, all, run, tx } from '../../../engine/lib/db.js';
 
 export const MODEL = '@cf/baai/bge-m3';
 export const PRICE_PER_M = 0.0118;   // USD per million input tokens, Cloudflare's published rate (20 Oct 2026)
