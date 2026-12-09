@@ -54,8 +54,8 @@ function start(DATA, { signal } = {}) {
   // who is signed in, one quiet line at the bottom (it was a field of its own)
   const signedAs = () => `<form class="onb-foot onb-who" method="post" action="/logout">${DATA.email ? `Signed in as <b>${esc(DATA.email)}</b>. ` : ''}Not you? <button class="onb-quiet"><span>Log out</span></button></form>`;
   // the step, for screen readers only; the eye reads the dots beside "vetto" (stepDots, below)
-  const rail = (step) => { const i = ORDER.indexOf(step), t = DATA.kind === 'account' ? 'Your account' : 'Your brand';
-    return `<span class="sr-only">${t}, step ${i + 1} of ${ORDER.length}</span>`; };
+  const rail = (step) => { const w = walked(), i = w.indexOf(step), t = DATA.kind === 'account' ? 'Your account' : 'Your brand';
+    return `<span class="sr-only">${t}, step ${i + 1} of ${w.length}</span>`; };
 
   // a picture made small in the browser (256 px, PNG for a logo, JPEG for a photo), so it is sent as a short data URL
   function readImage(file, { png = false } = {}) {
@@ -83,9 +83,17 @@ function start(DATA, { signal } = {}) {
   const textShown = (q, a) => !!q.text && whenOn(q.text.when, a.pick);
   // the questions branch (phase 3, PR E): one with show is asked only when an earlier answer picked one of show.any
   const shownQ = (q) => !q.show || [].concat(q.show).some((c) => (ans(c.q).pick || []).some((k) => c.any.includes(k)));
-  const askedQs = () => QS.filter(shownQ);
-  const nextQ = (q) => { const i = QS.indexOf(q); return QS.slice(i + 1).find(shownQ) || null; };
-  const prevQ = (q) => { const i = QS.indexOf(q); return QS.slice(0, i).reverse().find(shownQ) || null; };
+  // at most 8 are shown (Dumitru, 9 Dec 2026; lib/onboarding.js SHOWN_MAX): of those this road asks, the 8 that change the
+  // plan most (rank); the rest wait behind "More questions", optional, and are walked only when the person asks for them
+  const SHOWN_MAX = DATA.shownMax || 8;
+  const split = () => { const asked = QS.filter(shownQ), top = new Set([...asked].sort((x, y) => (x.rank || 99) - (y.rank || 99)).slice(0, SHOWN_MAX));
+    return { first: asked.filter((q) => top.has(q)), more: asked.filter((q) => !top.has(q)) }; };
+  // the steps of the questions, in the order walked: the first ones, "More questions" when there are more, then those asked for
+  const walk = () => { const w = split(); return [...w.first.map(QSTEP), ...(w.more.length ? ['more'] : []), ...(D.more ? w.more.map(QSTEP) : [])]; };
+  const after = (step) => { const w = walk(), i = w.indexOf(step); return i >= 0 && i < w.length - 1 ? w[i + 1] : 'understood'; };
+  const before = (step) => { const w = walk(), i = w.indexOf(step); return i > 0 ? w[i - 1] : 'logo'; };
+  // the button whose click is the person's yes to the goal, the caps and the way (lib/intake.js YES_BUTTONS)
+  const YES = 'Yes, confirm';
   const answered = (q) => { const a = ans(q.key); return (a.pick || []).length > 0 || !!(textShown(q, a) && (a.text || '').trim()); };
 
   const STEPS = {
@@ -131,10 +139,17 @@ function start(DATA, { signal } = {}) {
           <small class="onb-hint" id="onb-err" aria-live="polite"></small>
           <div class="onb-acts">${primary(D.logo ? 'Continue' : 'Skip for now')}</div></form>`;
     },
+    // More questions (9 Dec 2026): what is left after the first 8, all optional; Continue goes on without them
+    more() {
+      const m = split().more, n = m.length;
+      return `${back('Back', `data-go="${before('more')}"`)}${rail('more')}<p class="onb-eyebrow">Optional</p><h1>That is enough to start</h1>
+        <p class="onb-line">${n} more question${n === 1 ? '' : 's'} can sharpen the plan: ${esc(m.map((q) => q.short.toLowerCase()).join(', '))}. You can skip ${n === 1 ? 'it' : 'them'}.</p>
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary('Continue')}${quiet(`Answer ${n} more`, 'data-more')}</div></form>`;
+    },
     // What we understood (piece 1c): the answers said back as six plain lines (the server writes them, lib/onboarding.js
     // understood); a line that is off gets "Not right", and the person writes it their way, or goes back to the answer.
     understood() {
-      const shown = askedQs(), last = shown.length ? QSTEP(shown[shown.length - 1]) : 'logo';
+      const w = walk(), last = w.length ? w[w.length - 1] : 'logo';
       return `${back('Back', `data-go="${last}"`)}${rail('understood')}<h1>What we understood</h1>
         <p class="onb-line">From your answers. If a line is off, tap <b>Not right</b> and write it your way.</p>
         <ul class="onb-sum onb-und" id="onb-und" aria-live="polite"><li class="empty"><span>Reading your answers…</span></li></ul>
@@ -170,8 +185,8 @@ function start(DATA, { signal } = {}) {
         <p class="onb-line">What Vetto proposes, and why. Change any number.</p>
         <form class="onb-form" id="onb-f" novalidate><div id="onb-plan" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
           <small class="onb-hint" id="onb-err" aria-live="polite"></small>
-          <div class="onb-acts">${primary('Continue', 'disabled')}</div></form>
-        <p class="onb-foot">The goal and both caps can change later: the goal on Signal, the caps on Stage → Spend.</p>`;
+          <div class="onb-acts">${primary(DATA.preview ? 'Continue' : YES, 'disabled')}</div></form>
+        <p class="onb-foot">${DATA.preview ? '' : `“${YES}” is your yes: Vetto keeps it with your name and the time. `}The goal and both caps can change later: the goal on Signal, the caps on Stage → Spend.</p>`;
     },
     // 1 to 3 ways of working for that goal, each with why; one is picked
     ways() {
@@ -179,15 +194,15 @@ function start(DATA, { signal } = {}) {
         <p class="onb-line">Vetto proposes these for your goal. Pick one.</p>
         <div class="onb-needs" id="onb-ways" role="radiogroup" aria-label="How we work on it" aria-live="polite"><p class="onb-hint">Reading your answers…</p></div>
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
-        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : DATA.again ? 'Save' : 'Start from this', 'disabled')}</div></form>
-        <p class="onb-foot">You can change the way of working later.</p>`;
+        <form class="onb-form" id="onb-f"><div class="onb-acts">${primary(DATA.preview ? 'Finish the preview' : YES, 'disabled')}</div></form>
+        <p class="onb-foot">${DATA.preview ? '' : `“${YES}” is your yes to this way. `}You can change the way of working later.</p>`;
     },
   };
   // One question: why it is asked, its options (one, a few, or any; a lone option like "Not sure yet" stands alone), its
   // words (optional), then Continue, or Skip for now while nothing is given.
   function question(step) {
     const i = QS.findIndex((q) => QSTEP(q) === step), q = QS[i], a = ans(q.key), pick = a.pick || [];
-    const pq = prevQ(q), prev = pq ? QSTEP(pq) : 'logo', one = q.max === 1, lb = uid('q'), shown = askedQs();
+    const prev = before(step), one = q.max === 1, lb = uid('q'), sp = split(), extra = sp.more.includes(q), shown = extra ? sp.more : sp.first;
     const opts = q.options.length ? `<div class="onb-opts" role="${one ? 'radiogroup' : 'group'}" aria-labelledby="${lb}">${q.options.map(([v, l]) => {
       const on = pick.includes(v), soft = (q.exclusive || []).includes(v) ? ' is-soft' : '';
       return one ? `<button type="button" class="onb-opt${soft}" role="radio" data-v="${esc(v)}" aria-checked="${on}" tabindex="${on || (!pick.length && v === q.options[0][0]) ? 0 : -1}">${esc(l)}</button>`
@@ -197,7 +212,7 @@ function start(DATA, { signal } = {}) {
       : input({ name: 'text', value: a.text || '', placeholder: t.placeholder, max: t.max, spell: !t.link })) + adds, t.hint || '', { aside: q.options.length ? 'Optional' : '' })}</div>` : '';
     // a second field, shown with its own option (question 7: the accounts, with "Social accounts")
     const m = q.more, more = m ? `<div data-q-more ${whenOn(m.when, pick) ? '' : 'hidden'}>${field(m.label, input({ name: 'more', value: a[m.key] || '', placeholder: m.placeholder, max: m.max, spell: false }), m.hint || '', { aside: 'Optional' })}</div>` : '';
-    return `${back('Back', `data-go="${prev}"`)}${rail(step)}<p class="onb-eyebrow">${q.road ? 'First' : 'Then'} · question ${shown.indexOf(q) + 1} of ${shown.length}</p>
+    return `${back('Back', `data-go="${prev}"`)}${rail(step)}<p class="onb-eyebrow">${extra ? 'More, optional' : q.road ? 'First' : 'Then'} · question ${shown.indexOf(q) + 1} of ${shown.length}</p>
       <h1 id="${lb}">${esc(q.q)}</h1><p class="onb-line">Why we ask: ${esc(q.why)}</p>
       <form class="onb-form" id="onb-f" novalidate>${q.max > 1 ? `<span class="onb-label">Up to ${q.max}</span>` : ''}${opts}${words}${more}
         <small class="onb-hint" id="onb-err" aria-live="polite"></small>
@@ -224,6 +239,10 @@ function start(DATA, { signal } = {}) {
 
   // ---------- each step's behaviour ----------
   const WIRE = {
+    more() {
+      $('[data-more]', card).onclick = () => { D.more = true; keep(); go(after('more')); };
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); D.more = false; keep(); go('understood'); };
+    },
     you() {
       const f = $('#onb-f', card), btn = $('.onb-primary', f), name = $('input[name=name]', f);
       const check = () => { btn.disabled = !name.value.trim(); D.name = name.value; keep(); };
@@ -408,7 +427,8 @@ function start(DATA, { signal } = {}) {
         $$('input', box).forEach((i) => (i.oninput = () => { P[i.name] = i.value; D.plan = { ...(D.plan || {}), [i.name]: i.value }; keep(); check(); }));
         check();
       }).catch((e) => { box.innerHTML = ''; say(e.message); });
-      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (!btn.disabled) go('ways'); };
+      // the click is the person's yes to the goal and the caps: its time goes with the answers, sent at the last step
+      $('#onb-f', card).onsubmit = (e) => { e.preventDefault(); if (btn.disabled) return; if (!DATA.preview) { D.planYes = new Date().toISOString(); keep(); } go('ways'); };
     },
     ways() {
       const box = $('#onb-ways', card), btn = $('.onb-primary', card), err = $('#onb-err', card);
@@ -426,7 +446,9 @@ function start(DATA, { signal } = {}) {
           send({ name: (D.name || '').trim(), logo: D.logo ? D.logo.data : '', answers: D.answers || {}, fixes: D.fixes || {}, needs: D.needsPicked || {},
             found: D.scan && /^\d+$/.test(String(D.scan.id)) ? { scan: D.scan.id, off: D.foundOff || {} } : null,
             goal: { ...p.goal, baseline: n(P.baseline), target: n(P.target), until: P.until },
-            caps: { monthly_usd: n(P.monthly_usd), ads_usd: n(P.ads_usd) }, way: D.way, ...(DATA.again ? { again: true } : {}) }, btn); }); };
+            caps: { monthly_usd: n(P.monthly_usd), ads_usd: n(P.ads_usd) }, way: D.way,
+            yes: { goal: { button: YES, at: D.planYes }, caps: { button: YES, at: D.planYes }, way: { button: YES, at: new Date().toISOString() } },
+            ...(DATA.again ? { again: true } : {}) }, btn); }); };
     },
   };
   // What Vetto proposes from the answers (POST /onboarding/proposal, free, nothing saved), once per set of answers
@@ -450,7 +472,7 @@ function start(DATA, { signal } = {}) {
   function wireQuestion(step) {
     const i = QS.findIndex((q) => QSTEP(q) === step), q = QS[i];
     // the next question this road asks, read when leaving: an answer here can bring one in or leave it out
-    const nextStep = () => { const n = nextQ(q); return n ? QSTEP(n) : 'understood'; };
+    const nextStep = () => after(step);
     const f = $('#onb-f', card), btn = $('.onb-primary', f), err = $('#onb-err', card), box = $('[data-q-text]', f), t = box && $('[name=text]', box);
     const ex = q.exclusive || [];
     const save = (p) => { D.answers = { ...(D.answers || {}), [q.key]: { ...ans(q.key), ...p } }; keep(); btn.textContent = answered(q) ? 'Continue' : 'Skip for now'; };
@@ -513,8 +535,8 @@ function start(DATA, { signal } = {}) {
   }
 
   // ---------- routing: ?step=…, with the browser's Back ----------
-  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role'] : ['brand', 'logo', ...QS.map(QSTEP), 'understood', 'found', 'needs', 'plan', 'ways'];
-  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', brand: 'Your brand', logo: 'The logo', understood: 'What we understood', found: 'What we found', needs: 'Where we start', plan: 'Your goal', ways: 'How we work',
+  const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role'] : ['brand', 'logo', ...QS.map(QSTEP), 'more', 'understood', 'found', 'needs', 'plan', 'ways'];
+  const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', brand: 'Your brand', logo: 'The logo', understood: 'What we understood', found: 'What we found', needs: 'Where we start', plan: 'Your goal', ways: 'How we work', more: 'More questions',
     ...Object.fromEntries(QS.map((q) => [QSTEP(q), q.short])) };
   // ---------- the dots beside "vetto" (17 Nov 2026, his ask): done and now full, the rest faint. Going to the next step a
   // drop runs from one dot to the next and fills it; going back, it runs back ----------
@@ -523,13 +545,21 @@ function start(DATA, { signal } = {}) {
     const el = document.createElement('span');
     el.className = 'onb-steps';
     el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = ORDER.map(() => '<i></i>').join('') + '<b class="onb-flow"></b>';
+    el.innerHTML = '<b class="onb-flow"></b>';
     top.insertBefore(el, $('.onb-preview', top));
     return el;
   })() : null;
   let at = -1;
-  function stepDots(i) {
+  // a dot for each step this person walks (9 Dec 2026): the questions of their road, not every question there is, so
+  // the row fits a phone; when an answer brings a question in or leaves it out, the row is drawn again
+  const walked = () => (DATA.kind === 'account' ? ORDER : ['brand', 'logo', ...walk(), 'understood', ...(scanWanted() ? ['found'] : []), 'needs', 'plan', 'ways']);
+  function stepDots(step) {
     if (!strip) return;
+    const list = walked(), i = Math.max(0, list.indexOf(step));
+    if (strip.dataset.steps !== list.join()) {
+      strip.innerHTML = list.map(() => '<i></i>').join('') + '<b class="onb-flow"></b>';
+      strip.dataset.steps = list.join(); at = -1;
+    }
     const dots = $$('i', strip), flow = $('.onb-flow', strip), from = at;
     at = i;
     const paint = () => dots.forEach((d, k) => d.classList.toggle('on', k <= i));
@@ -544,8 +574,10 @@ function start(DATA, { signal } = {}) {
     ], { duration: 650, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).finished.then(paint, paint);
   }
 
+  let here = null;   // the step drawn now, for go(): which way the person is going
   function draw(step) {
-    stepDots(ORDER.indexOf(step));
+    here = step;
+    stepDots(step);
     card.classList.toggle('wide', ['understood', 'found', 'needs', 'plan', 'ways'].includes(step));
     const q = qOf(step);
     card.innerHTML = q ? question(step) : STEPS[step]();
@@ -562,10 +594,13 @@ function start(DATA, { signal } = {}) {
   }
   function go(step, replace = false) {
     // no website, nothing was looked at: "What we found" is stepped over, both ways
-    if (step === 'found' && !scanWanted()) step = at > ORDER.indexOf('found') ? 'understood' : 'needs';
+    if (step === 'found' && !scanWanted()) step = ORDER.indexOf(here) > ORDER.indexOf('found') ? 'understood' : 'needs';
     // a question this road does not ask (opened by a link or the browser's Back) is stepped over the same way
     const q = qOf(step);
-    if (q && !shownQ(q)) { const fw = at < ORDER.indexOf(step), n = fw ? nextQ(q) : prevQ(q); step = n ? QSTEP(n) : fw ? 'understood' : 'logo'; }
+    // (and one behind "More questions" not asked for, or "More questions" when there are none)
+    const w = walk();
+    if ((q || step === 'more') && !w.includes(step)) { const k = ORDER.indexOf(step), fw = ORDER.indexOf(here) < k;
+      step = fw ? (w.find((s) => ORDER.indexOf(s) > k) || 'understood') : ([...w].reverse().find((s) => ORDER.indexOf(s) < k) || 'logo'); }
     const u = new URL(location.href); if (!DATA.inPlace) u.searchParams.set('step', step);
     history[replace ? 'replaceState' : 'pushState']({ step }, '', u); draw(step);
   }

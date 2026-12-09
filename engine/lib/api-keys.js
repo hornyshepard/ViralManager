@@ -19,6 +19,7 @@ import { addOwnBrand, NAME_MAX } from './invitations.js';
 import { liveUserByEmail, normEmail } from './auth.js';
 import { setUpBrand, answers as cleanAnswers, QUESTIONS } from './onboarding.js';
 import * as intake from './intake.js';
+import * as steps from './steps.js';
 
 addColumn('memberships', 'api_cap_usd', 'REAL');
 
@@ -59,8 +60,9 @@ export function guard(membershipId, usd = 0) {
 // ---------------------------------------------------------------- a brand made through the API
 // The questions of the brand onboarding, as the API shows them: the key, the question, the options and what may be
 // written. They branch (phase 3, PR E): first: true are asked first, to everyone; asked_only_when names the earlier
-// answer that brings a question in (any one of the values picked). An answer to a question not asked is dropped.
-export const questions = () => QUESTIONS.map(q => ({ key: q.key, first: Boolean(q.road), question: q.q, why: q.why, pick_at_most: q.max || null,
+// answer that brings a question in (any one of the values picked). An answer to a question not asked is dropped. rank:
+// at most 8 are asked (lib/onboarding.js SHOWN_MAX), those of the lowest rank; the rest are optional, as on the page.
+export const questions = () => QUESTIONS.map(q => ({ key: q.key, first: Boolean(q.road), rank: q.rank, question: q.q, why: q.why, pick_at_most: q.max || null,
   asked_only_when: q.show ? [].concat(q.show).map(c => ({ question: c.q, picked_any_of: c.any })) : null,
   options: q.options.map(([value, label]) => ({ value, label })), only_alone: q.exclusive || [],
   text: q.text ? { label: q.text.label, max: q.text.max, only_when: q.text.when || null, is_link: Boolean(q.text.link) } : null,
@@ -103,12 +105,15 @@ function makeBrand(user, body, cap, { said_in = null } = {}) {
   const unsaid = ['goal', 'caps', 'way'].filter(k => body[k] !== undefined && body[k] !== null && body[k] !== '' && !intake.wordsFor(body.words, k));
   if (unsaid.length) throw Object.assign(new Error(`words: the ${unsaid.join(', the ')} ${unsaid.length === 1 ? 'is a decision' : 'are decisions'} of the person; send what they said when they confirmed, quoted (one line, or { goal, caps, way }).`), { status: 400 });
   // each step is its own transaction (addOwnBrand, setUpBrand); a later step that fails archives the half-made brand
+  if (body.said_by !== undefined && body.said_by !== null && !['person', 'agent'].includes(body.said_by)) throw Object.assign(new Error('said_by: person or agent.'), { status: 400 });
   const b = addOwnBrand(user, { open: false });
+  // the request's step goes to the new brand's log, as the page's Add a brand does: its decisions carry the request id
+  steps.forBrand(b.id);
   try {
     // the caps the person confirmed; a key with its own cap never makes a brand above it
     const caps = body.caps && typeof body.caps === 'object' ? { ...body.caps } : null;
     if (caps && cap !== null) caps.monthly_usd = Math.min(Number(caps.monthly_usd) > 0 ? Number(caps.monthly_usd) : cap, cap);
-    const set = setUpBrand(b.id, b.slug, { name, answers: a, goal: body.goal, caps, way: body.way, words: body.words }, { userId: user.id, said_in });
+    const set = setUpBrand(b.id, b.slug, { name, answers: a, goal: body.goal, caps, way: body.way, words: body.words, said_by: body.said_by ?? null }, { userId: user.id, said_in });
     const key = token();
     tx(() => {
       run('UPDATE memberships SET api_token = ?, api_cap_usd = ? WHERE user_id = ? AND brand_id = ?', key, cap, user.id, b.id);

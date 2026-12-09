@@ -122,6 +122,21 @@ export const QUESTIONS = [
     options: [['15m', '15 minutes'], ['hour', 'About an hour'], ['hours', 'A few hours']] },
 ];
 
+// At most 8 questions are shown (Dumitru, 9 Dec 2026; VETTO.md §5: a few questions split the paths, then only the ones
+// that matter for that goal): the 8 that change Vetto's proposal most, of those this road asks. The rest wait behind
+// "More questions", optional. The order, the plan's weight first: the six that split the paths, the road's own questions
+// (how a business starts sets the number, ads set the ads cap, how people buy sets what is counted), then the time a
+// week (the monthly cap), then the ones that shape the pieces, not the plan. rank: its place in this order, from 1.
+export const SHOWN_MAX = 8;
+const RANK = ['sell', 'payer', 'have', 'goals', 'market', 'lang', 'deal', 'ads', 'visit', 'time', 'channels', 'for', 'why', 'stage', 'make'];
+for (const q of QUESTIONS) q.rank = RANK.indexOf(q.key) + 1 || RANK.length + 1;
+// The keys this road asks, given the answers so far: { first: the ≤ 8 shown, in the questions' order; more: the rest }.
+export function firstQuestions(a = {}) {
+  const asked = QUESTIONS.filter(q => shown(q, a));
+  const first = new Set([...asked].sort((x, y) => x.rank - y.rank).slice(0, SHOWN_MAX).map(q => q.key));
+  return { first: asked.filter(q => first.has(q.key)).map(q => q.key), more: asked.filter(q => !first.has(q.key)).map(q => q.key) };
+}
+
 // ---------------------------------------------------------------- reading
 // The brand a person works in now, and their role there: the session's brand when it names one they are in (stage S3
 // puts it there), else their first brand. null when they have none.
@@ -179,7 +194,7 @@ export function brandState(user, session = {}) {
   const fixed = Object.fromEntries((parse(brandSetting(m.brand_id, 'understood'), []) || []).filter(l => l.by === 'you' || l.why)
     .map(l => [l.key, { text: l.by === 'you' ? l.text : '', why: l.why || [] }]));
   return { id: m.brand_id, name, logo: brandSetting(m.brand_id, 'logo') || '', answers, fixes: fixed, lineOff: LINE_OFF, foundReasons: FOUND_OFF,
-    paidReady: scans.paidReady(), maxCredits: scans.maxCredits(), questions: QUESTIONS };
+    paidReady: scans.paidReady(), maxCredits: scans.maxCredits(), questions: QUESTIONS, shownMax: SHOWN_MAX };
 }
 
 // ---------------------------------------------------------------- checking what comes in
@@ -417,7 +432,9 @@ export function slugFor(name, brandId) {
 export function saveBrand(user, body = {}, session = {}) {
   const m = membershipOf(user, session);
   if (!m || m.role !== 'owner') { const e = new Error('Only the brand\'s owner sets it up.'); e.status = 403; throw e; }
-  setUpBrand(m.brand_id, m.slug, body, { userId: user.id });
+  // on the page the person's yes is their click on "Yes, confirm" (body.yes, lib/intake.js confirm), kept as their words;
+  // words they wrote, when the page sends any, win. The person is on the page: whose words is never in question.
+  setUpBrand(m.brand_id, m.slug, { ...body, said_by: null }, { userId: user.id, said_in: 'page' });
   offerTour(user.id, m.brand_id);
   return '/light';
 }
@@ -426,7 +443,8 @@ export function saveBrand(user, body = {}, session = {}) {
 // 2026): the name (and the address, while it is still a working one), the logo, the answers, the six lines, the needs.
 // Since phase 3, PR E (lib/intake.js): the kit's market and category where empty, so the brand can produce at once, and
 // what the person confirmed of Vetto's proposal: the goal, the two caps, the way of working (body.goal, body.caps,
-// body.way; each only when sent), with the person's words (body.words) for the decision log. Returns { name, slug, understood, needs, kit, goal, caps, way, skipped }.
+// body.way; each only when sent), with the person's words (body.words, and body.said_by when an agent passes them on) or,
+// on the page, their click on "Yes, confirm" (body.yes) for the decision log. Returns { name, slug, understood, needs, kit, goal, caps, way, skipped }.
 export function setUpBrand(brandId, slug, body = {}, { userId = null, said_in = null } = {}) {
   const m = { brand_id: brandId, slug };
   const name = clean(body.name, 60);
@@ -456,7 +474,8 @@ export function setUpBrand(brandId, slug, body = {}, { userId = null, said_in = 
     db.exec('COMMIT');
   } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
   const kit = intake.fillKit(m.brand_id, a);
-  const set = intake.confirm(m.brand_id, a, { goal: body.goal, caps: body.caps, way: body.way, words: body.words, said_in, userId });
+  const set = intake.confirm(m.brand_id, a, { goal: body.goal, caps: body.caps, way: body.way, words: body.words, said_by: body.said_by ?? null,
+    yes: body.yes ?? null, said_in, userId });
   return { name, slug: one('SELECT slug FROM brands WHERE id = ?', m.brand_id)?.slug, understood: values.understood || [], needs: picked,
     kit, goal: set.goal, caps: set.caps, way: set.way, skipped: set.skipped };
 }

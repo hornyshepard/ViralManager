@@ -185,7 +185,7 @@ flowsRouter.post('/flows/talk/:id/say', requireUser, numeric, async (req, res) =
   catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
 });
 flowsRouter.post('/flows/talk/:id/pick', requireUser, numeric, (req, res) => {
-  try { const { flow } = talk.pick(req.params.id, String(req.body?.way || ''), { userId: req.user.id }); res.redirect(`/flows/${flow.id}`); }
+  try { const { flow } = talk.pick(req.params.id, String(req.body?.way || ''), { userId: req.user.id, tapped: 'Use this way' }); res.redirect(`/flows/${flow.id}`); }
   catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
 });
 

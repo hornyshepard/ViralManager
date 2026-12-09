@@ -492,4 +492,16 @@ export function addCost({ what, provider = '', usd, stage = null } = {}, userId 
   ledger.record({ userId }, { kind: 'cost', action: 'outside', subject: { type: 'outside_cost', id }, payload: { what: String(what).slice(0, 200), provider, usd: n, stage: st } });
   return { id, month_usd: Math.round(spend.brandMonth(B()).total * 100) / 100 };
 }
-export const costs = (limit = 50) => all('SELECT id, what, provider, usd, stage, created_at FROM outside_costs WHERE brand_id = ? ORDER BY id DESC LIMIT ?', B(), Math.min(200, Number(limit) || 50));
+// The brand's costs, newest first: what the chat paid for (outside_costs, source "chat") and the talk's own thinking, each
+// turn Vetto reasoned with Claude (generations, task "talk", source "talk": text, counted in the month's text part). A
+// talk turn is listed like any other cost (round 1 of the phase 6 test set: it showed only in parts.text).
+export const TALK_COST_WHAT = 'Vetto thinking in the chat (one talk turn)';
+export function costs(limit = 50) {
+  const n = Math.min(200, Number(limit) || 50);
+  return all(`SELECT * FROM (
+      SELECT id, ? AS what, COALESCE(model, '') AS provider, cost_usd AS usd, NULL AS stage, created_at, 'talk' AS source FROM generations
+        WHERE brand_id = ? AND task = 'talk' AND cost_usd IS NOT NULL
+      UNION ALL
+      SELECT id, what, provider, usd, stage, created_at, 'chat' AS source FROM outside_costs WHERE brand_id = ?)
+    ORDER BY created_at DESC, id DESC LIMIT ?`, TALK_COST_WHAT, B(), B(), n);
+}
