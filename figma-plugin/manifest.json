@@ -1,0 +1,13 @@
+{
+  "name": "Vetto",
+  "id": "vetto-dev",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["https://staging.vetto.world", "https://vetto.world"],
+    "reasoning": "The panel reads the brand, its look and its pieces from Vetto's API with the person's own brand key."
+  }
+}
