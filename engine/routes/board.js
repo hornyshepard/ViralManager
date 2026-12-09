@@ -1,4 +1,4 @@
-// The batch board (lib/board.js, 27 Oct 2026): the team's artifact "FeedMe batch board", as a tab of Ideas.
+// The batch board (lib/board.js, 27 Oct 2026): the team's batch board artifact, as a tab of Ideas.
 // - /batches: the board (9 Nov 2026, below): every video a card on its stage or its day, drawn by
 //   public/r16/batches-board.js and saved through /batches/api/…; it opens on the account each person last looked at,
 //   and on the week with ?view=week. The week shows each batch's filming on its day, next to the videos planned;
@@ -66,7 +66,7 @@ boardRouter.use('/batches', requireUser, (req, res, next) => {
 });
 
 // ---------------------------------------------------------------- the board (9 Nov 2026)
-// Dumitru's redesign of Batches (the prototype he reviewed on 6-9 Nov, approved 9 Nov 2026): every video is a card on
+// The team's redesign of Batches (the prototype reviewed on 6-9 Nov, approved 9 Nov 2026): every video is a card on
 // Idea · Scripted · Made · Posted, or on a day of the week; a new batch in two short steps; a card's sheet shows only what
 // its stage needs. The page is drawn by public/r16/batches-board.js from GET /batches/api and saves each change through
 // POST /batches/api/…, which answer with the batch as the board holds it. Old addresses (/batches/:account) open it.

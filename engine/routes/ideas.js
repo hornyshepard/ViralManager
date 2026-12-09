@@ -56,7 +56,7 @@ const pill = s => html`<span class="pill ${s.tone || ''}">${s.label}</span>`;
 // ---------------------------------------------------------------- the list: Batches
 // /ideas was the list of saves as ideas; Batches is the one list now (A12). The old address, query and all, lands there.
 ideasRouter.get('/ideas', (req, res) => res.redirect(301, '/batches'));
-// /ideas is the one address of the Ideas list (Dumitru, 2 Nov 2026, Q4); the old /units keeps working, query and all.
+// /ideas is the one address of the Ideas list (the team, 2 Nov 2026, Q4); the old /units keeps working, query and all.
 ideasRouter.get('/units', (req, res) => res.redirect(301, `/ideas${req.url.slice('/units'.length)}`));
 
 // The older saves in one click (lib/radar-archive.js: nothing is deleted). The list that drew the button left with

@@ -422,7 +422,7 @@ function deepView(a, i) {
 }
 
 // Adapt it part by part (lib/parts.js): the original's four parts, then a direction for each. Nothing is adapted before
-// all four have one (Dumitru, 6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
+// all four have one (the team, 6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
 const costOf = usd => (modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `One Claude call, about $${usd.toFixed(2)}.`);
 function partsView(a, i) {
   if (i.signal === 'study') return '';

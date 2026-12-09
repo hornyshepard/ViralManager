@@ -1,4 +1,4 @@
-// The Brand brain: the brand's precedents (Dumitru, 7 Oct 2026: for content there are no rules, only precedents; 5 Oct:
+// The Brand brain: the brand's precedents (the team, 7 Oct 2026: for content there are no rules, only precedents; 5 Oct:
 // the brand is found over time, and people decide). Every entry has a strength (Strong precedent, Experiment, Open,
 // Didn't work), the words the prompts use too, and any of them can change at any time.
 // Read, not edited (Option B, 8 Oct 2026; vetto-brand text.md §4): 8 groups with plain names, one on screen; each entry
@@ -67,7 +67,7 @@ function strengthOptions(r) {
   const value = { strong: STRONG.includes(r.status) ? r.status : 'ok', experiment: 'to confirm', open: OPEN.includes(r.status) ? r.status : 'to fill', didnt_work: 'did not work' };
   return precedents.STRENGTH_ORDER.map(k => html`<option value="${value[k]}" ${k === now ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`);
 }
-// The approver changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
+// The approver changes a strength in one step (the script sends it on change; without it, "Set"); anyone else sees the word.
 function ruleStrength(r, name, admin, g) {
   if (!admin) return html`<span class="pill">${strengthLabel(r.status)}</span>`;
   return html`<form method="post" action="/brand/rules/${r.id}/strength" class="bb-strength"><input type="hidden" name="g" value="${g}">
@@ -284,8 +284,8 @@ function learningCard(admin) {
 
 // ---------------------------------------------------------------- what you vetoed
 // Every no with a why (lib/taste.js), stacked by its reason, the tallest first. From 3 nos for one reason, Vetto offers
-// what it would learn: a proposal only. Dumitru's rule (2 Nov 2026): a no to X means Vetto never does X; it may propose
-// X once more at most; it never applies a rule by itself. His yes makes it a precedent under "Where we stop", as an
+// what it would learn: a proposal only. The team's rule (2 Nov 2026): a no to X means Vetto never does X; it may propose
+// X once more at most; it never applies a rule by itself. The approver's yes makes it a precedent under "Where we stop", as an
 // experiment (lib/proposals.js: propose, then use, as a suggestion's Use does). One proposal per reason, ever.
 export const VETO_SOURCE = 'learned from your vetoes';
 export const VETO_MIN = 3;
@@ -378,11 +378,11 @@ brand.get('/brand', requireUser, (req, res) => {
   const editing = admin ? rules.find(r => r.id === (from ? from.rule_id : Number(req.query.entry))) || null : null;
   const fresh = (open.get(null) || []).map(p => ({ p, group: view.place(p.section, p.text).group }));
   const pending = admin ? reviewOrder(proposals.pending(), rules) : [];
-  // Alina reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for the approver.
+  // An editor reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for the approver.
   const waitFor = admin ? 0 : proposals.pending().length;
   const g = editing?.place.group || (from && from.rule_id === null ? view.place(from.section, from.text).group : '')
     || (req.query.g === 'review' && pending.length ? 'review' : '') || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
-  // Alina reads: an entry with nothing written stays out for her.
+  // An editor reads: an entry with nothing written stays out for them.
   const byGroup = new Map(view.GROUPS.map(x => [x.id, []]));
   for (const r of rules.filter(x => admin || x.rule.trim()).sort((a, b) => a.place.rank - b.place.rank || a.position - b.position)) byGroup.get(r.place.group).push(r);
   const waiting = new Set([...rules.filter(r => open.get(r.id)?.length).map(r => r.place.group), ...fresh.map(x => x.group)]);

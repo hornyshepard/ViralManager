@@ -2,7 +2,7 @@
 // character's sheet, and "Put a character in" as a short chat (/characters/put, then the swap's own page). The data,
 // the money and the guards stay where they are: lib/characters.js, lib/character-swap.js, lib/real-background.js and
 // the handlers in routes/characters.js (vetto-production). This file only reads and draws.
-// - Fred May and Frank Mey sound alike: a name never stands alone, it comes with the face and the look (PS2 / Real).
+// - Two characters may sound alike (brand 1's two do): a name never stands alone, it comes with the face and the look (PS2 / Real).
 // - One Spectrum button per screen: on the sheet "Make something with him", in the flow the step of now (Make it, Use it).
 // - The flow reads like a chat: Vetto asks one thing at a time in plain text, your answers are white bubbles; before it
 //   spends, it says in three lines what it understood, the route and the real price, on the button.
