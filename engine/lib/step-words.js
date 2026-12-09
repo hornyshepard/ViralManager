@@ -67,6 +67,9 @@ const SAY = {
   'POST /api/v1/briefs': 'Started the brief of an AI avatar',
   'GET /api/v1/briefs/:id': 'Read a brief and what it still needs',
   'POST /api/v1/briefs/:id': 'Wrote a brief',
+  'GET /api/v1/references': 'Looked at references to pick from',
+  'GET /api/v1/references/picks': 'Read the references picked',
+  'POST /api/v1/references/picks': 'Kept a reference the person picked',
   // phase 5: the goal, its number, the checkpoints of a post, the talk before a plan
   'GET /api/v1/goals': 'Read the goals and where each stands',
   'GET /api/v1/goals/:id': 'Read a goal: its number, the decisions and the next step',
