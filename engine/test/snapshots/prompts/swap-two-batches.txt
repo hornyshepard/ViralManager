@@ -131,7 +131,7 @@ anchor (for "ours": the exact words that only FeedMe could say).
   },
   {
     "verdict": "category",
-    "who": "[demo] another delivery app",
+    "who": "[demo] another food delivery or restaurant app",
     "words": "FeedMe line 2:",
     "anchor": ""
   },
@@ -149,7 +149,7 @@ anchor (for "ours": the exact words that only FeedMe could say).
   },
   {
     "verdict": "category",
-    "who": "[demo] another delivery app",
+    "who": "[demo] another food delivery or restaurant app",
     "words": "FeedMe line 5:",
     "anchor": ""
   },
@@ -167,7 +167,7 @@ anchor (for "ours": the exact words that only FeedMe could say).
   },
   {
     "verdict": "category",
-    "who": "[demo] another delivery app",
+    "who": "[demo] another food delivery or restaurant app",
     "words": "FeedMe line 8:",
     "anchor": ""
   },
@@ -185,7 +185,7 @@ anchor (for "ours": the exact words that only FeedMe could say).
   },
   {
     "verdict": "category",
-    "who": "[demo] another delivery app",
+    "who": "[demo] another food delivery or restaurant app",
     "words": "FeedMe line 11:",
     "anchor": ""
   },
@@ -203,7 +203,7 @@ anchor (for "ours": the exact words that only FeedMe could say).
   },
   {
     "verdict": "category",
-    "who": "[demo] another delivery app",
+    "who": "[demo] another food delivery or restaurant app",
     "words": "FeedMe line 14:",
     "anchor": ""
   },
@@ -221,7 +221,7 @@ anchor (for "ours": the exact words that only FeedMe could say).
   },
   {
     "verdict": "category",
-    "who": "[demo] another delivery app",
+    "who": "[demo] another food delivery or restaurant app",
     "words": "FeedMe line 17:",
     "anchor": ""
   },
@@ -239,7 +239,7 @@ anchor (for "ours": the exact words that only FeedMe could say).
   },
   {
     "verdict": "category",
-    "who": "[demo] another delivery app",
+    "who": "[demo] another food delivery or restaurant app",
     "words": "FeedMe line 20:",
     "anchor": ""
   },

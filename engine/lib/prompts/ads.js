@@ -3,6 +3,7 @@ import { modes } from '../config.js';
 import * as playbook from '../playbook.js';
 import { ask } from '../claude/client.js';
 import { brandCtx } from '../brand-kit-store.js';
+import { demoWords } from './demo-words.js';
 import { currencySymbol, currencyName } from '../market.js';
 import { str, arr, kbBlock, validRefs, teamBlock, AD_VOUCHERS, AD_FORMATS, voucherList } from './shared.js';
 import { RULEBOOK, ANCHOR_SPEC, ANCHOR_RULE, cleanAnchor } from './brand.js';
@@ -50,7 +51,7 @@ export function moneyPattern(ctx = brandCtx()) {
   const num = '(\\d+(?:[.,]\\d+)?)';
   return new RegExp(`${sym}\\s?${num}|${num}\\s?(?:${sym}|${words.map(w => `${w}\\b`).join('|')})`, 'gi');
 }
-// "€5", "€ 5", "5 euros" or a bare 5, as the brand writes its money; null for no voucher; undefined for anything else
+// "$5", "$ 5", "5 dollars" or a bare 5, as the brand writes its money; null for no voucher; undefined for anything else
 // ("up to 15", 20, "free", another currency). With vouchers off every amount is undefined.
 export function voucherOf(v, ctx = brandCtx()) {
   if (v === null || v === undefined || v === false || /^\s*(|null|none|no|0)\s*$/i.test(String(v))) return null;
@@ -132,7 +133,8 @@ export function cleanAds(r, { count = AD_COUNT.default, pieces = [], winning = [
 const DEMO_VOUCHERS = [null, 10, null, 5, 15, 10];
 const DEMO_ANGLES = ['pain', 'offer', 'objection', 'contrarian', 'offer', 'proof'];
 const DEMO_VARIABLES = ['hook', 'offer', 'angle', 'hook', 'offer', 'visual'];
-function demoAds(n, pieces, winning, kbNotes) {
+function demoAds(n, pieces, winning, kbNotes, ctx) {
+  const w = demoWords(ctx);
   const done = pieces.filter(p => p.finished);
   return { ads: Array.from({ length: n }, (_, i) => {
     const voucher = DEMO_VOUCHERS[i % 6];
@@ -140,13 +142,13 @@ function demoAds(n, pieces, winning, kbNotes) {
     const objection = DEMO_ANGLES[i % 6] === 'objection';
     return {
       funnel: voucher ? 'BOFU' : 'MOFU', objective: voucher ? 'sign-ups' : 'app installs', angle: DEMO_ANGLES[i % 6],
-      objection: objection ? '[demo] "another delivery app?"' : '', pain: objection ? '' : '[demo] minutes of scrolling menus until nobody is hungry',
-      hook: `[demo] Ad ${i + 1}: one swipe and dinner is picked`,
-      primary_text: `[demo] Swipe real dishes nearby instead of reading menus.${voucher ? ` Sign up and get a €${voucher} voucher.` : ''}`,
-      headline: voucher ? `[demo] €${voucher} voucher at sign-up` : '[demo] Dinner, decided', cta_button: voucher ? 'Sign up' : 'Download', voucher,
+      objection: objection ? `[demo] "another ${w.category}?"` : '', pain: objection ? '' : `[demo] too much time lost before ${w.name} makes it simple`,
+      hook: `[demo] Ad ${i + 1}: ${w.name}, in one step`,
+      primary_text: `[demo] See what ${w.name} does for you in one step.${voucher ? ` Sign up and get ${w.cash(voucher)} off.` : ''}`,
+      headline: voucher ? `[demo] ${w.cash(voucher)} at sign-up` : `[demo] ${w.name}, made simple`, cta_button: voucher ? 'Sign up' : 'Download', voucher,
       creative: piece ? { use: piece.id, spark: i === 0, safe_zone: '[demo] the words sit in the middle third, clear of the buttons' }
-        : { use: 'new', brief: '[demo] a screen recording of the swipe picking a dish nearby', safe_zone: '[demo] the phone screen in the middle third' },
-      ai_footage: false, anchor: '[demo] the swipe', anchor_words: '[demo] one swipe',
+        : { use: 'new', brief: `[demo] a screen recording of ${w.name} in use`, safe_zone: '[demo] the phone screen in the middle third' },
+      ai_footage: false, anchor: `[demo] ${w.name}`, anchor_words: `[demo] ${w.name}`,
       test: { variable: DEMO_VARIABLES[i % 6], against: i ? '1' : 'the organic post', metric: voucher ? 'cost per sign-up' : 'hook rate',
         kill_rule: '[demo] pause at 2× the target cost for 3 days' },
       based_on: winning.length ? [winning[i % winning.length].id] : [], why_based: winning.length ? '[demo] takes its structure, not its words' : '',
@@ -172,7 +174,7 @@ export async function suggestAds({ brand, unit, pieces = [], claims = '', learni
   const name = ctx.core.name;
   const vouchers = AD_VOUCHERS(ctx);
   const mascot = ctx.identity.mascot?.name;
-  if (modes.claude === 'demo') return cleanAds(demoAds(n, pieces, winning, kbNotes), opts);
+  if (modes.claude === 'demo') return cleanAds(demoAds(n, pieces, winning, kbNotes, ctx), opts);
   const r = await ask(`${RULEBOOK(ctx)}
 ${brand}
 The Offer and Audience sections above decide every claim, deal, objection and pain in an ad.

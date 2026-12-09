@@ -32,12 +32,12 @@ Return a JSON array of 5 objects with keys: headline, angle (one short phrase: w
 === demo result ===
 [
   {
-    "headline": "[demo] Dinner, decided.",
+    "headline": "[demo] FeedMe, decided.",
     "angle": "short"
   },
   {
-    "headline": "[demo] One swipe. Done.",
-    "angle": "the swipe"
+    "headline": "[demo] One step. Done.",
+    "angle": "the name"
   },
   {
     "headline": "[demo] Nobody picks? You do.",
@@ -48,7 +48,7 @@ Return a JSON array of 5 objects with keys: headline, angle (one short phrase: w
     "angle": "the group chat"
   },
   {
-    "headline": "[demo] Hungry? Swipe.",
+    "headline": "[demo] Try FeedMe.",
     "angle": "the impulse"
   }
 ]

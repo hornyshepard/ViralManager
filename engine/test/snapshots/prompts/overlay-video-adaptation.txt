@@ -80,12 +80,12 @@ kb_refs (array of knowledge-base ids the words are built on).
     {
       "start": 3.2,
       "end": 7.3,
-      "text": "[demo] SWIPE. EAT.",
+      "text": "[demo] FEEDME.",
       "style": "pink"
     }
   ],
   "cta": "Stop scrolling. Just eat.",
-  "caption": "[demo] the thumb decides. #FeedMe",
+  "caption": "[demo] FeedMe decides. #FeedMe",
   "fit_note": "",
   "kb_refs": [
     "adc-101"

@@ -7,6 +7,7 @@ import * as parts from '../parts.js';
 import { ask } from '../claude/client.js';
 import { str, arr, clampScore, validRefs, teamBlock, SCRIPT_DURATIONS, outputLanguage } from './shared.js';
 import { brandCtx } from '../brand-kit-store.js';
+import { demoWords } from './demo-words.js';
 import { RULEBOOK, PLAYBOOK, cleanAnchor } from './brand.js';
 
 // ---------------------------------------------------------------- radar: format analysis
@@ -53,7 +54,7 @@ export async function analyzeRadarItem(item, brand, pack = null, images = [], ct
       avoid: "[demo] The creator's footage, sound and voice.",
       weak_points: ['[demo] –'],
       adaptations: [],
-      parts: study ? null : demoParts(item, pack),
+      parts: study ? null : demoParts(item, pack, ctx),
       fit_score: 4,
       basis: hasPack ? 'demo (video pack measured, not read by Claude)' : 'demo',
       video_summary: hasPack ? `[demo] Measured: ${facts}.` : '',
@@ -103,7 +104,7 @@ ${anatomy.spec(ctx)}`, { maxTokens: 4500, images, task: 'analysis' });
 // analysis and its words. One Claude call, on a person's click.
 export async function readParts({ item, analysis: a, pack = null, images = [], ctx = brandCtx() }) {
   const hasPack = pack && !pack.failed;
-  if (modes.claude === 'demo') return parts.clean(demoParts(item, pack));
+  if (modes.claude === 'demo') return parts.clean(demoParts(item, pack, ctx));
   const structure = (a.structure || []).map(b => `  ${b.t || '?'} · ${b.block || '-'} · ${b.what || '-'}`).join('\n');
   const r = await ask(`${item.signal === 'library' ? libraryHead(item, ctx) : `A ${item.platform === 'instagram' ? 'Instagram post' : 'TikTok'} saved by the brand's curator`}:
 - URL: ${item.url}
@@ -127,17 +128,18 @@ ${parts.SPEC(ctx)}`, { maxTokens: 3000, images, task: 'parts' });
 }
 
 // Demo parts: every field filled and marked, so the pages can be tested.
-function demoParts(item, pack) {
+function demoParts(item, pack, ctx) {
+  const w = demoWords(ctx);
   const photo = pack && !pack.failed && pack.kind === 'photo';
   return {
-    style: { summary: '[demo] A real phone video in warm kitchen light.', look: '[demo] live video', palette: '[demo] warm yellow light, white walls', mood: '[demo] tired, then relieved',
+    style: { summary: '[demo] A real phone video in warm indoor light.', look: '[demo] live video', palette: '[demo] warm yellow light, white walls', mood: '[demo] tired, then relieved',
       lettering: '[demo] white bold sans, lowercase, top third', production: '[demo] one phone, UGC' },
     layout: { summary: '[demo] One person in the middle, the words on top.', frame: photo ? `[demo] a carousel of ${pack.slides_total || 1} slides` : '[demo] a 9:16 video',
       composition: '[demo] the person centred, the words in the top third, no logo', sequence: '[demo] the setup 0-2 s, the turn 2-6 s, the payoff 6-9 s' },
     copy: { summary: '[demo] A POV line, then a reply.', hook: item?.title ? `[demo] ${String(item.title).slice(0, 60)}` : '[demo] pov: nobody can decide',
       lines: ['[demo] "anything is fine"', '[demo] "not that"'], cta: '', caption: '[demo] the group chat, every night', voice: '[demo] lowercase meme, first person' },
-    strategy: { summary: '[demo] Recognition: the viewer sees their own evening.', goal: '[demo] engagement', audience: '[demo] students and young workers in a group chat',
-      pain: '[demo] nobody decides what to eat', sells: item?.signal === 'library' ? '[demo] a sign-up offer' : '[demo] nothing: a human piece', output: item?.signal === 'library' ? '[demo] an ad, BOFU' : '[demo] organic, TOFU' },
+    strategy: { summary: '[demo] Recognition: the viewer sees their own evening.', goal: '[demo] engagement', audience: `[demo] the people ${w.name} is for, in a group chat`,
+      pain: '[demo] nobody can decide', sells: item?.signal === 'library' ? '[demo] a sign-up offer' : '[demo] nothing: a human piece', output: item?.signal === 'library' ? '[demo] an ad, BOFU' : '[demo] organic, TOFU' },
   };
 }
 
@@ -272,7 +274,9 @@ const nearestLength = (d, list) => list.reduce((b, x) => (Math.abs(x - d) < Math
 
 // Demo adaptations: every field filled and marked, timed on the save's own structure, so the pages can be tested.
 const ORIGINAL_ASK = /\b(this exact video|the exact video|the original (video|clip)|(creator|their)'?s? (video|clip))\b/i;
-function demoDeep(n, item, a, original, { from = 0, request = '', route: given = null, format: givenFormat = null } = {}) {
+function demoDeep(n, item, a, original, { from = 0, request = '', route: given = null, format: givenFormat = null } = {}, ctx = null) {
+  const w = demoWords(ctx);
+  const [who1, who2] = ctx?.people?.approvers?.length ? [ctx.people.approvers[0], ctx.people.approvers[1] || ctx.people.approvers[0]] : ['the team', 'the team'];
   const routes = ['generate', 'film', 'photo'];
   const structure = a.structure?.length ? a.structure : [{ t: '0-2s', block: 'hook' }, { t: '2-6s', block: 'setup' }, { t: '6-9s', block: 'payoff' }];
   const total = Math.max(...structure.map(b => beatSpan(b.t)?.[1] || 0), original?.duration_s || 0) || 10;
@@ -285,21 +289,21 @@ function demoDeep(n, item, a, original, { from = 0, request = '', route: given =
     const beats = structure.map((b, m) => {
       const sp = beatSpan(b.t);
       return { t: sp ? `${tenths(sp[0] * k)}-${tenths(sp[1] * k)}s` : b.t, role: b.block || 'beat', ours: `[demo] ${b.block || 'beat'} of version ${i + 1}, on our own situation`,
-        on_screen: m === 0 ? `[demo] hook ${i + 1}: the group chat says anything` : m === structure.length - 1 ? '[demo] swipe. eat.' : '' };
+        on_screen: m === 0 ? `[demo] hook ${i + 1}: the group chat says anything` : m === structure.length - 1 ? `[demo] ${w.name}.` : '' };
     });
     return {
       title: request ? `[demo] Your request: ${request.slice(0, 60)}` : `[demo] Version ${i + 1}: ${a.format_name || item.mechanism || 'the format'}`,
-      idea: `[demo] The original's mechanism on "${item.territory || 'Other'}", built on the swipe.`,
-      anchor: ['[demo] the swipe', '[demo] Surprise me', '[demo] the name play', '[demo] group ordering'][i % 4], anchor_words: '[demo] swipe',
+      idea: `[demo] The original's mechanism on "${item.territory || 'Other'}", built on ${w.name}.`,
+      anchor: [`[demo] ${w.name}`, '[demo] Surprise me', '[demo] the name play', `[demo] what ${w.name} does`][i % 4], anchor_words: `[demo] ${w.name}`,
       funnel: request && /\bbofu\b/i.test(request) ? 'BOFU' : ADAPT.funnel[i % 3], use: ['organic', 'both', 'ad'][i % 3], format, route, beats,
-      hook: `[demo] hook ${i + 1}: the group chat says anything`, caption: '[demo] the thumb decides. #feedme', cta: 'just eat.',
+      hook: `[demo] hook ${i + 1}: the group chat says anything`, caption: `[demo] ${w.name} decides. ${w.tag.toLowerCase()}`, cta: `try ${w.name.toLowerCase()}.`,
       pacing: { duration_s: d, cuts: Math.max(1, Math.round((original?.cuts ?? 3) * k)), words_per_second: original?.words_per_second ?? 0 },
       sound: original?.song && !original.own_sound ? { kind: 'tiktok', name: original.song, note: '[demo] Add it in TikTok when posting; cut on its beats.' }
-        : { kind: 'ambience', name: '[demo] a quiet kitchen at night', note: '[demo] The original\'s sound is its creator\'s own audio.' },
+        : { kind: 'ambience', name: '[demo] a quiet room at night', note: '[demo] The original\'s sound is its creator\'s own audio.' },
       film_list: route === 'generate' || route === 'original' ? [] : [
-        { shot: '[demo] the phone on the table, the group chat open', framing: 'close-up, phone at chest height, vertical', duration_s: tenths(d / 2), who: 'Alina', props: 'a phone, two cold coffees', tip: '[demo] Daylight from a window, no flash.' },
-        { shot: '[demo] a thumb swipes a dish', framing: 'over the shoulder, vertical', duration_s: tenths(d / 2), who: 'Dumitru', props: 'the FeedMe app on the phone', tip: '[demo] Hold the phone still for 2 s at the end.' }],
-      mascot: route === 'generate' && i % 2 === 1, why: `[demo] Fits "${item.territory || 'Other'}" through the swipe.`, risk: '[demo] Without the swipe, any delivery app could post it.',
+        { shot: '[demo] the phone on the table, the group chat open', framing: 'close-up, phone at chest height, vertical', duration_s: tenths(d / 2), who: who1, props: 'a phone, two cold coffees', tip: '[demo] Daylight from a window, no flash.' },
+        { shot: `[demo] a thumb opens ${w.name}`, framing: 'over the shoulder, vertical', duration_s: tenths(d / 2), who: who2, props: `${w.name} on the phone`, tip: '[demo] Hold the phone still for 2 s at the end.' }],
+      mascot: route === 'generate' && i % 2 === 1, why: `[demo] Fits "${item.territory || 'Other'}" through ${w.name}.`, risk: `[demo] Without ${w.name}, any ${w.category} could post it.`,
     };
   });
 }
@@ -386,7 +390,7 @@ export async function adaptChat({ item, analysis: a, brand, pack = null, images 
     const request = String(last?.text || '');
     const kept = directions && directions.style.choice === 'keep' && directions.layout.choice === 'keep';
     const [plan] = demoDeep(1, item, a, original, { from: (a.adaptations || []).length, request,
-      ...(directions ? { route: kept && own ? 'original' : 'generate', format: directions.format } : {}) });
+      ...(directions ? { route: kept && own ? 'original' : 'generate', format: directions.format } : {}) }, ctx);
     if (directions) { plan.use = directions.use; if (plan.route === 'original' && directions.format === 'photo') plan.still_at = 1; }
     const quoted = /["“'']{1,2}([^"”'']{3,80})["”'']{1,2}/.exec(request)?.[1];
     if (plan.route === 'original' && /\b(picture|static|still|image)\b/i.test(request)) { plan.still_at = 1; plan.beats = plan.beats.map(b => ({ ...b, on_screen: '' })); }
@@ -476,19 +480,21 @@ export function cleanRemixes(r) {
 }
 
 // Demo remixes: every field filled and marked, built on the save's own format, so the pages can be tested.
-function demoRemixes(item, a, note) {
+function demoRemixes(item, a, note, ctx) {
+  const w = demoWords(ctx);
+  const place = ctx?.market?.place || ctx?.market?.country_name || 'the city';
   const fmt = a.format_name || item.mechanism || 'the format';
   const n = note ? ` (after: ${note.slice(0, 40)})` : '';
   return [
-    { axis: 'brand', title: `[demo] The swipe decides${n}`, hook: '[demo] the swipe picked tonight', keeps: `[demo] ${fmt}: its beats, its sound, its layout`,
-      twist: '[demo] the group chat never decides, so one swipe does it for them', for_whom: '[demo] students who order with friends', why_now: '[demo] the trend is still rising this week',
+    { axis: 'brand', title: `[demo] ${w.name} decides${n}`, hook: `[demo] ${w.name} picked tonight`, keeps: `[demo] ${fmt}: its beats, its sound, its layout`,
+      twist: `[demo] the group chat never decides, so ${w.name} does it for them`, for_whom: `[demo] people who use ${w.name} with friends`, why_now: '[demo] the trend is still rising this week',
       from: '[demo] Positioning', avoids: '[demo] the same video with our logo at the end' },
     { axis: 'odd', title: `[demo] A nature film${n}`, hook: '[demo] the great 3am migration', keeps: `[demo] ${fmt}: the same cuts on the same beat`,
-      twist: '[demo] told like a wildlife film: students cross the kitchen to the fridge', for_whom: '[demo] night owls in student housing', why_now: '[demo] exams start, nights get longer',
+      twist: '[demo] told like a wildlife film: people cross the room to the screen', for_whom: '[demo] night owls', why_now: '[demo] the nights get longer',
       from: '[demo] a wildlife documentary narrator', avoids: "[demo] the creator's own joke, retold" },
     { axis: 'audience', title: `[demo] The flatmate council${n}`, hook: '[demo] flat meeting: who orders', keeps: `[demo] ${fmt}: the layout and the pace`,
-      twist: '[demo] the flat group chat runs a vote, and the swipe breaks the tie', for_whom: '[demo] students sharing a flat in Amsterdam', why_now: '[demo] new flatmates in October',
-      from: '[demo] the ICP: they order with friends', avoids: '[demo] a generic "when you are hungry" POV' },
+      twist: `[demo] the flat group chat runs a vote, and ${w.name} breaks the tie`, for_whom: `[demo] people sharing a flat in ${place}`, why_now: '[demo] new flatmates in October',
+      from: '[demo] the ICP: they decide with friends', avoids: '[demo] a generic "when you need it" POV' },
   ];
 }
 
@@ -497,7 +503,7 @@ function demoRemixes(item, a, note) {
 // last remixes and what the team said about them ("Try again"); `crowd` says how many brands already use the format.
 export async function writeRemixes({ item, analysis: a, brand, pack = null, audience = '', account = null, references = [], note = '', earlier = [],
   teamChoices = '', crowd = '', today = '', ctx = brandCtx() }) {
-  if (modes.claude === 'demo') return cleanRemixes(demoRemixes(item, a, note));
+  if (modes.claude === 'demo') return cleanRemixes(demoRemixes(item, a, note, ctx));
   const { original } = adaptInputs({ pack, count: 1 });
   const where = item.platform === 'instagram' ? 'Instagram' : item.platform === 'web' ? 'web' : 'TikTok';
   const structure = (a.structure || []).map(b => `  ${b.t || '?'} · ${b.block || '-'} · ${b.what || '-'}`).join('\n');

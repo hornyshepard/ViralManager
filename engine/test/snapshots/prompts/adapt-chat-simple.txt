@@ -154,9 +154,9 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
   "reply": "[demo] Made it as you asked: \"make it with our own footage, no words on screen\".",
   "plan": {
     "title": "[demo] Your request: make it with our own footage, no words on screen",
-    "idea": "[demo] The original's mechanism on \"Group chat chaos\", built on the swipe.",
+    "idea": "[demo] The original's mechanism on \"Group chat chaos\", built on FeedMe.",
     "anchor": "[demo] Surprise me",
-    "anchor_words": "[demo] swipe",
+    "anchor_words": "[demo] FeedMe",
     "funnel": "MOFU",
     "use": "both",
     "format": "video",
@@ -186,11 +186,11 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
         "t": "9s",
         "role": "not-a-beat",
         "ours": "[demo] not-a-beat of version 2, on our own situation",
-        "on_screen": "[demo] swipe. eat."
+        "on_screen": "[demo] FeedMe."
       }
     ],
-    "caption": "[demo] the thumb decides. #feedme",
-    "cta": "just eat.",
+    "caption": "[demo] FeedMe decides. #feedme",
+    "cta": "try feedme.",
     "pacing": {
       "duration_s": 9,
       "cuts": 3,
@@ -198,7 +198,7 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
     },
     "sound": {
       "kind": "ambience",
-      "name": "[demo] a quiet kitchen at night",
+      "name": "[demo] a quiet room at night",
       "note": "[demo] The original's sound is its creator's own audio."
     },
     "film_list": [
@@ -206,22 +206,22 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
         "shot": "[demo] the phone on the table, the group chat open",
         "framing": "close-up, phone at chest height, vertical",
         "duration_s": 4.5,
-        "who": "Alina",
+        "who": "Dumitru",
         "props": "a phone, two cold coffees",
         "tip": "[demo] Daylight from a window, no flash."
       },
       {
-        "shot": "[demo] a thumb swipes a dish",
+        "shot": "[demo] a thumb opens FeedMe",
         "framing": "over the shoulder, vertical",
         "duration_s": 4.5,
-        "who": "Dumitru",
-        "props": "the FeedMe app on the phone",
+        "who": "Alina",
+        "props": "FeedMe on the phone",
         "tip": "[demo] Hold the phone still for 2 s at the end."
       }
     ],
     "mascot": false,
-    "why": "[demo] Fits \"Group chat chaos\" through the swipe.",
-    "risk": "[demo] Without the swipe, any delivery app could post it.",
+    "why": "[demo] Fits \"Group chat chaos\" through FeedMe.",
+    "risk": "[demo] Without FeedMe, any food delivery app could post it.",
     "kb_refs": [],
     "original": {
       "duration_s": 9.4,

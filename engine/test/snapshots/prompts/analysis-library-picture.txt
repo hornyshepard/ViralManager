@@ -293,7 +293,7 @@ anatomy: an object with one entry per dimension, each {value, confidence (0-1, h
   "adaptations": [],
   "parts": {
     "style": {
-      "summary": "[demo] A real phone video in warm kitchen light.",
+      "summary": "[demo] A real phone video in warm indoor light.",
       "look": "[demo] live video",
       "palette": "[demo] warm yellow light, white walls",
       "mood": "[demo] tired, then relieved",
@@ -320,8 +320,8 @@ anatomy: an object with one entry per dimension, each {value, confidence (0-1, h
     "strategy": {
       "summary": "[demo] Recognition: the viewer sees their own evening.",
       "goal": "[demo] engagement",
-      "audience": "[demo] students and young workers in a group chat",
-      "pain": "[demo] nobody decides what to eat",
+      "audience": "[demo] the people FeedMe is for, in a group chat",
+      "pain": "[demo] nobody can decide",
       "sells": "[demo] a sign-up offer",
       "output": "[demo] an ad, BOFU"
     }

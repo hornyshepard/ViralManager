@@ -10,6 +10,7 @@ import { modes } from '../config.js';
 import { ask } from '../claude/client.js';
 import { str, arr, kbBlock, validRefs, teamBlock, clampScore, voucherList, teamOf } from './shared.js';
 import { brandCtx } from '../brand-kit-store.js';
+import { demoWords } from './demo-words.js';
 import { currencyName } from '../market.js';
 import { RULEBOOK } from './brand.js';
 
@@ -106,7 +107,7 @@ export const STEP_SPECS = (ctx = brandCtx()) => ({
     spec: `problem (one sentence), kpi (one of: ${kpis(ctx).join(', ')}), target (a number with its unit, e.g. "300 downloads"), budget_eur (a number: the paid spend in ${currencyName(ctx.market)}), start, end, debrief (dates as YYYY-MM-DD, from today on; the debrief a few days after the end), why (one line: why this KPI and this target)`,
     clean: r => ({ problem: line(r.problem, 400), kpi: pick(r.kpi, kpis(ctx)) || kpis(ctx)[0], target: line(r.target, 80), budget_eur: euros(r.budget_eur),
       start: day(r.start), end: day(r.end), debrief: day(r.debrief), why: line(r.why) }),
-    demo: room => ({ problem: '[demo] Too few people try FeedMe after a post they liked.', kpi: 'downloads', target: '[demo] 300 downloads', budget_eur: 150,
+    demo: room => ({ problem: `[demo] Too few people try ${demoWords(ctx).name} after a post they liked.`, kpi: 'downloads', target: '[demo] 300 downloads', budget_eur: 150,
       start: room.today || '', end: room.today || '', debrief: room.today || '', why: '[demo] Downloads are the month\'s proof.' }),
   },
   insight: {
@@ -128,10 +129,10 @@ export const STEP_SPECS = (ctx = brandCtx()) => ({
     spec: `title, problem, audience, insight, message (the single-minded proposition, one sentence), reason (the reason to believe), tone, mandatories (array: what every piece must carry; nothing that is not a confirmed fact), kpi (the KPI and its target), budget (in words, with ${currencyName(ctx.market)}), timing (the dates in words)`,
     clean: r => ({ title: line(r.title, 120), problem: line(r.problem, 400), audience: line(r.audience), insight: line(r.insight), message: line(r.message, 240),
       reason: line(r.reason), tone: line(r.tone, 160), mandatories: lines(r.mandatories, 5), kpi: line(r.kpi, 160), budget: line(r.budget, 160), timing: line(r.timing, 160) }),
-    demo: room => ({ title: demoText(room, 'Dinner, decided'), problem: '[demo] Too few people try FeedMe after a post they liked.', audience: '[demo] Friends in a shared flat at 8 pm.',
-      insight: '[demo] We all want to eat together; nobody wants to choose.', message: '[demo] The group swipes, dinner is decided.', reason: '[demo] Group ordering.',
-      tone: '[demo] dry, lowercase', mandatories: ['[demo] The €10 sign-up voucher, said as "your €10 voucher is there when you create an account"'],
-      kpi: '[demo] 300 downloads', budget: '[demo] €150 on ads', timing: '[demo] One week, then the debrief.' }),
+    demo: room => { const w = demoWords(ctx); return ({ title: demoText(room, `${w.name}, decided`), problem: `[demo] Too few people try ${w.name} after a post they liked.`, audience: '[demo] Friends in a shared flat at 8 pm.',
+      insight: '[demo] We all want to decide together; nobody wants to choose.', message: `[demo] ${w.name} makes it one step.`, reason: `[demo] What ${w.name} visibly does.`,
+      tone: '[demo] dry, lowercase', mandatories: [`[demo] The ${w.cash(10)} sign-up voucher, said as "your ${w.cash(10)} voucher is there when you create an account"`],
+      kpi: '[demo] 300 downloads', budget: `[demo] ${w.cash(150)} on ads`, timing: '[demo] One week, then the debrief.' }); },
   },
   channels: {
     look: true,

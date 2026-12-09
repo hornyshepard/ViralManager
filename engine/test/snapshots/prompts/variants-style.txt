@@ -109,8 +109,8 @@ kb_refs (array of knowledge-base ids the variant is built on).
     "cta": "Stop scrolling. Just eat.",
     "caption": "[demo] variant 1. #FeedMe",
     "variant_note": "[demo] a phone POV at night with the flash on",
-    "anchor": "[demo] the swipe",
-    "anchor_words": "[demo] swipe",
+    "anchor": "[demo] FeedMe",
+    "anchor_words": "[demo] FeedMe",
     "axis": "style",
     "voucher": null,
     "kb_refs": [
