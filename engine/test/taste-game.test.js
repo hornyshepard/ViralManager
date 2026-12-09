@@ -8,6 +8,7 @@ import path from 'node:path';
 
 const game = await import('../lib/taste-game.js');
 const stages = await import('../lib/stages.js');
+const { FACES } = await import('../lib/text-looks.js');
 const FONT_DIR = path.join(import.meta.dirname, '..', 'public', 'fonts');
 
 // Always pick the card with this value on this axis when the pair changes it; otherwise the left.
@@ -51,6 +52,8 @@ test('every font a card can show is one of ours, with its licence file next to i
     assert.ok(fs.existsSync(path.join(FONT_DIR, f.file)), `${f.file} is served`);
     assert.ok(fs.existsSync(path.join(FONT_DIR, f.licence)), `${f.licence} is there`);
   }
+  // each is an upright face of the text-look library, so an approved look sets it in the kit (lib/stage-handoff.js)
+  for (const f of game.FONTS) assert.ok(Object.values(FACES).some(x => x.family.toLowerCase() === f.name.toLowerCase() && !/italic/i.test(x.style) && x.name === f.file), `${f.name} (${f.file}) is a library face`);
   for (const c of [...game.deck('x').grid, ...game.deck('x').pairs.flatMap(p => [p.left, p.right])]) {
     assert.ok(game.FONTS.some(f => f.id === c.font));
     assert.ok(game.PALETTES.some(p => p.id === c.palette));
@@ -138,4 +141,24 @@ test('a brand with its own logo and colours: no colours and no fonts proposed, o
   assert.equal(body.logo, undefined);
   assert.match(body.dos[0], /own logo and colours/);
   assert.deepEqual(stages.missing('look', body), []);
+});
+
+test('approved, a game\'s look puts its colours and fonts in the kit and asks for no font file', async () => {
+  const handoff = await import('../lib/stage-handoff.js');
+  const { brandCtx } = await import('../lib/brand-kit-store.js');
+  for (const seed of ['a', 'b', 'c', 'd']) {
+    const d = game.deck(seed);
+    // the grid's first three, then every font of the deck once, so each one goes through the hand-off
+    const p = game.profile(d, [...pickBy(d, {}), { grid: ['g1', 'g2', 'g3'] }]);
+    const body = game.lookBody(d, p, { voice: { tone: 'Plain' } });
+    const r = handoff.apply('look', body, { version: 900 });
+    assert.equal(r.error, undefined, r.error);
+    assert.equal(r.fonts_needed, undefined, `${seed}: no font asked for (${JSON.stringify(r.fonts_needed)})`);
+    assert.equal(brandCtx().look.fonts.display.family, body.fonts[0].name);
+    assert.equal(brandCtx().look.colours[0].hex, body.colours[0].hex.toUpperCase());
+  }
+  for (const f of game.FONTS) {
+    const r = handoff.apply('look', { source: 'picked', colours: [], fonts: [{ name: f.name, use: 'display' }], voice: { tone: 'Plain' } }, { version: 901 });
+    assert.equal(r.fonts_needed, undefined, `${f.name}: no font asked for`);
+  }
 });

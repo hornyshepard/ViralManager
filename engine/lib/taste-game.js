@@ -37,14 +37,16 @@ export const PALETTES = [
   { id: 'neon', name: 'Night and neon', warmth: 'cool', value: 'dark', chroma: 'bright', bg: '#0B0F2A', ink: '#F2F5FF', accent: '#3DF5C8' },
 ];
 
-// The fonts: only faces served from public/fonts with their licence file there (fonts.css names them). Two per type,
-// one calm and one loud, so type and energy can change apart.
+// The fonts: only faces served from public/fonts with their licence file there (fonts.css names them), and only upright
+// faces of the text-look library (lib/text-looks.js FACES), so an approved look puts them in the kit without asking for a
+// file (lib/stage-handoff.js). name is the family, css the page's name for that face. Two per type, one calm and one
+// loud, so type and energy can change apart.
 export const FONTS = [
   { id: 'source-serif', name: 'Source Serif 4', css: 'Source Serif 4', file: 'SourceSerif4-Regular.ttf', licence: 'SourceSerif4-OFL.txt', type: 'serif', energy: 'calm' },
-  { id: 'bodoni', name: 'Bodoni Moda', css: 'Bodoni Moda', file: 'BodoniModa-Italic.ttf', licence: 'BodoniModa-OFL.txt', type: 'serif', energy: 'loud' },
+  { id: 'gelasio', name: 'Gelasio', css: 'Gelasio', file: 'Gelasio-Bold.ttf', licence: 'Gelasio-OFL.txt', type: 'serif', energy: 'loud' },
   { id: 'didact', name: 'Didact Gothic', css: 'Didact Gothic', file: 'DidactGothic-Regular.ttf', licence: 'DidactGothic-OFL.txt', type: 'sans', energy: 'calm' },
   { id: 'instrument', name: 'Instrument Sans', css: 'Instrument Sans', file: 'InstrumentSans-Bold.ttf', licence: 'InstrumentSans-OFL.txt', type: 'sans', energy: 'loud' },
-  { id: 'nunito-cond', name: 'Nunito Sans Condensed', css: 'Nunito Sans Condensed', file: 'NunitoSans-CondensedMedium.ttf', licence: 'NunitoSans-OFL.txt', type: 'condensed', energy: 'calm' },
+  { id: 'nunito-cond', name: 'Nunito Sans', css: 'Nunito Sans Condensed', file: 'NunitoSans-CondensedMedium.ttf', licence: 'NunitoSans-OFL.txt', type: 'condensed', energy: 'calm' },
   { id: 'anton', name: 'Anton', css: 'Anton', file: 'Anton-Regular.ttf', licence: 'Anton-OFL.txt', type: 'condensed', energy: 'loud' },
   { id: 'dancing', name: 'Dancing Script', css: 'Dancing Script', file: 'DancingScript-Variable.ttf', licence: 'DancingScript-OFL.txt', type: 'script', energy: 'calm' },
   { id: 'meow', name: 'Meow Script', css: 'Meow Script', file: 'MeowScript-Regular.ttf', licence: 'MeowScript-OFL.txt', type: 'script', energy: 'loud' },
