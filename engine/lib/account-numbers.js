@@ -7,6 +7,7 @@ import { db, one, all, run, today } from './db.js';
 import { B } from './brand-context.js';
 import { parseCount } from './platforms.js';
 import './social-accounts.js';
+import { latestFollowers } from './followers.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS account_days (
   account_id INTEGER NOT NULL, day TEXT NOT NULL, followers INTEGER, link_clicks INTEGER, vouchers INTEGER,
@@ -48,7 +49,7 @@ export function save(accountId, day, n, userId = null, { now = new Date() } = {}
 }
 
 // Each account's posts and their numbers as last read, for the Accounts page: Map(account id → { posts, views, likes,
-// followers, followersDay }). A post's numbers only grow, so its highest views and likes are its last. A number no post
+// followers, followersDay, followersFrom: 'pulled' | 'typed' }). A post's numbers only grow, so its highest views and likes are its last. A number no post
 // has (an Instagram post's views) stays null, never 0.
 export function totals() {
   const brand = B();
@@ -60,10 +61,10 @@ export function totals() {
       ON m.production_id = x.production_id
     GROUP BY x.account_id`, brand, brand, brand);
   const out = new Map(posts.map(r => [r.account_id, { posts: r.posts, views: r.views, likes: r.likes, followers: null, followersDay: null }]));
-  for (const r of all(`SELECT d.account_id, d.followers, d.day FROM account_days d WHERE d.followers IS NOT NULL AND d.brand_id = ?
-      AND d.day = (SELECT MAX(day) FROM account_days WHERE account_id = d.account_id AND followers IS NOT NULL AND brand_id = ?)`, brand, brand)) {
-    const t = out.get(r.account_id) || { posts: 0, views: null, likes: null };
-    out.set(r.account_id, { ...t, followers: r.followers, followersDay: r.day });
+  // followers: each account's last count, pulled from TikTok on a day a linked account was pulled, else typed (M4)
+  for (const [id, f] of latestFollowers(brand)) {
+    const t = out.get(id) || { posts: 0, views: null, likes: null };
+    out.set(id, { ...t, followers: f.followers, followersDay: f.day, followersFrom: f.source });
   }
   return out;
 }

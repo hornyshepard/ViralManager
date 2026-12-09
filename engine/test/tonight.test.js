@@ -144,3 +144,33 @@ test('the days still to type, as ranges', () => {
   assert.equal(dayRanges(['2026-09-30', '2026-10-01']), '30 Sept-1 Oct'.replace('Sept', new Date('2026-09-30T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })));
   assert.equal(dayRanges([]), '');
 });
+
+// M4 (9 Dec 2026, lib/followers.js): an account with a tracked link shows the clicks Vetto counted instead of a field,
+// says why, and a save keeps the number typed before; a linked TikTok account's pulled followers are said to count.
+test('link clicks counted on a tracked link replace the field; the typed number is kept', async () => {
+  const day = today();
+  numbers.save(alina, day, { followers: 40, link_clicks: 9, vouchers: null });
+  const link = Number(run(`INSERT INTO tracked_links (brand_id, code, account_id, kind) VALUES (1, 'ig_alina_bio_m4', ?, 'bio')`, alina).lastInsertRowid);
+  run('INSERT INTO link_clicks (brand_id, link_id, day) VALUES (1, ?, ?), (1, ?, ?)', link, day, link, day);
+  const page = await get('/to-post/tonight');
+  assert.doesNotMatch(page, new RegExp(`name="acct-${alina}-link_clicks"`));
+  assert.match(page, /<b>2<\/b> <span class="muted">counted on the tracked link by Vetto, click by click, so this is the number shown\. The 9 typed before is kept, not used\.<\/span>/);
+  assert.match(page, new RegExp(`name="acct-${meme}-link_clicks"`), 'an account with no tracked link keeps its field');
+  const r = await post('/to-post/tonight', { day, [`acct-${alina}-followers`]: '41' });
+  assert.equal(msg(r), 'Saved: 1 account.');
+  assert.deepEqual([numbers.get(alina, day).followers, numbers.get(alina, day).link_clicks], [41, 9]);
+  run('DELETE FROM link_clicks WHERE link_id = ?', link);
+  run('DELETE FROM tracked_links WHERE id = ?', link);
+});
+
+test('a linked TikTok account\'s pulled followers are said to count over a typed number', async () => {
+  const day = today();
+  const real = Number(run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, display_name) VALUES (1, 'display', 'open-m4', 'M4')`).lastInsertRowid);
+  run('UPDATE social_accounts SET tiktok_account_id = ? WHERE id = ?', real, meme);
+  const { upsertAccountDay } = await import('../lib/tiktok-store.js');
+  upsertAccountDay(1, 'open-m4', day, { source: 'display', followers: 1234 });
+  assert.match(await get('/to-post/tonight'), /TikTok gave 1,234 followers for this day\. That one counts, since it comes from TikTok itself/);
+  run('DELETE FROM tiktok_account_days WHERE account_ref = ?', 'open-m4');
+  run('UPDATE social_accounts SET tiktok_account_id = NULL WHERE id = ?', meme);
+  run('DELETE FROM tiktok_accounts WHERE id = ?', real);
+});

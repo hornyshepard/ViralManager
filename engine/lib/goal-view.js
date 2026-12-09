@@ -16,6 +16,7 @@ import { one, all } from './db.js';
 import { B } from './brand-context.js';
 import * as goals from './goals.js';
 import { METRICS } from './goal-metrics.js';
+import { followerDays } from './followers.js';
 import * as pieces from './pieces.js';
 import * as stages from './stages.js';
 import * as spend from './spend.js';
@@ -166,8 +167,9 @@ function latestOf(g, p) {
     return { ...base, at: r.last, by, note: lastRow?.goal_note || null, days: r.n, from: `the sum of ${plural(r.n, 'day')} typed on ${g.metric === 'downloads' ? 'Downloads' : 'the goal\'s page'}` };
   }
   if (g.metric === 'followers') {
-    const r = one('SELECT MAX(day) AS last FROM account_days WHERE brand_id = ? AND followers IS NOT NULL AND day BETWEEN ? AND ?', B(), g.from, to);
-    return { ...base, at: r?.last || null, by: null, from: 'the followers typed per account each evening on Signal' };
+    // one reader for followers (lib/followers.js, M4): pulled from TikTok where the account is linked, else typed
+    const last = followerDays(B(), { from: g.from, to }).reduce((m, r) => (m && m > r.day ? m : r.day), null);
+    return { ...base, at: last, by: null, from: 'the followers typed per account each evening on Signal, or pulled from TikTok on the days a linked account was pulled' };
   }
   if (g.metric === 'link_taps') {
     const r = one('SELECT MAX(day) AS last FROM link_clicks WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, to);

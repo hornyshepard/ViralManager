@@ -177,15 +177,15 @@
       render: () => { const v = (id, k) => (TN.accounts[id] && TN.accounts[id][k] != null ? TN.accounts[id][k] : '');
         return `<table class="sig-night"><thead><tr><th>Account</th><th>Posted today</th><th>Followers</th>${VOUCH ? '<th>Vouchers</th>' : ''}</tr></thead><tbody>${ACC.map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.platform === 'tiktok' ? 'TikTok' : a.platform || '')} · ${num(a.daily_target)} a day</small></td>
           <td>${num(TN.posted[a.id] || 0)}</td>
-          <td><input inputmode="numeric" data-sig-in="followers:${a.id}" value="${esc(v(a.id, 'followers'))}" placeholder="—" aria-label="Followers tonight on ${esc(a.name)}"></td>
+          <td><input inputmode="numeric" data-sig-in="followers:${a.id}" value="${esc(v(a.id, 'followers'))}" placeholder="—" aria-label="Followers tonight on ${esc(a.name)}">${v(a.id, 'pulled') !== '' ? `<small>TikTok: ${num(v(a.id, 'pulled'))}, this one counts</small>` : ''}</td>
           ${VOUCH ? `<td><input inputmode="numeric" data-sig-in="vouchers:${a.id}" value="${esc(v(a.id, 'vouchers'))}" placeholder="—" aria-label="Vouchers used today from ${esc(a.name)}"></td>` : ''}</tr>`).join('')}</tbody></table>
           <form class="sig-dl">${ASK && GP.on ? `<label>${esc(ASK === 'downloads' ? `Downloads in the ${BN} app` : `${M.goalLabel || GP.title}${ASK === 'total' ? ' so far' : ' today'}`)}<small>${goalNow() == null ? 'Not typed today' : `${num(goalNow())}${ASK === 'total' ? ' so far' : ''} today`}</small></label>${goalLink()}` : ''}${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
-          <p class="sig-note">Saved in Vetto under ${esc(fmt(TN.day))}. Posted today counts the posts marked as posted; views come from TikTok on their own. Empty keeps what was there.${ASK && GP.on ? ` The goal's number has one place: ${esc(GP.title)}.` : ''}</p>`; },
+          <p class="sig-note">Saved in Vetto under ${esc(fmt(TN.day))}. Posted today counts the posts marked as posted; views come from TikTok on their own. Where a linked TikTok account gave its followers today, that number counts over a typed one: it comes from TikTok itself. Empty keeps what was there.${ASK && GP.on ? ` The goal's number has one place: ${esc(GP.title)}.` : ''}</p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveNight(ctx, el); };
         el.querySelectorAll('[data-sig-in]').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNight(ctx, el); } })); } },
     routine: { title: 'Tonight', shell: 'flush', cls: 'sig-check', w: 5, h: 6,
       render: (ctx) => { const t = typed(), s = st(ctx);
-        const allPosted = ACC.length && ACC.every((a) => (TN.posted[a.id] || 0) >= (a.daily_target || 0)), allFollowers = ACC.length && ACC.every((a) => TN.accounts[a.id] && TN.accounts[a.id].followers != null);
+        const allPosted = ACC.length && ACC.every((a) => (TN.posted[a.id] || 0) >= (a.daily_target || 0)), allFollowers = ACC.length && ACC.every((a) => TN.accounts[a.id] && (TN.accounts[a.id].followers != null || TN.accounts[a.id].pulled != null));
         const goalTyped = ASK === 'downloads' ? t.downloads != null : ASK === 'daily' ? TN.daily != null : TN.goal != null;
         return T.checklist({ title: 'Before you sleep', line: `${ASK ? 'Five' : 'Four'} steps, so tomorrow Vetto can read what worked.`,
           items: [[`Post on every account (${num(t.posted)} of ${num(target)})`, allPosted], ['Type the followers of each account', allFollowers], ...(ASK ? [[ASKS[ASK], goalTyped]] : []),

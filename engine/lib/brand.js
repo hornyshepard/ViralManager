@@ -116,6 +116,7 @@ export const BRAND_TABLES = [
   'tiktok_videos',     // PRIMARY KEY (brand_id, video_id)
   'tiktok_video_snapshots',
   'tiktok_account_days', // PRIMARY KEY (brand_id, account_ref, day)
+  'tiktok_account_links', // lib/followers.js: a pulled account_ref -> the social account it is (M4, 9 Dec 2026)
   'brand_targets',     // PRIMARY KEY (brand_id, metric, month)
   // lib/trends.js (the trend radar)
   'trend_videos',      // PRIMARY KEY (brand_id, id)

@@ -10,6 +10,7 @@ import { goalPageOf } from './goal-page.js';
 import { METRICS } from './goal-metrics.js';
 import { week } from './measure.js';
 import * as links from './links.js';
+import { followerDays } from './followers.js';
 import { hubCard } from './tiktok-dashboard.js';
 import * as dailySet from './daily-set.js';
 import { todayIn } from './market.js';
@@ -49,6 +50,18 @@ export function nativeShare(ctx = brandCtx(), days = 30, now = new Date()) {
   const rows = all('SELECT branding FROM productions WHERE brand_id = ? AND date(created_at) >= ?', ctx.core.id, from);
   const native = rows.filter(r => brandingOf(r.branding) !== 'branded').length;
   return { target: ctx.content.native_share, actual: rows.length ? Math.round((native / rows.length) * 1000) / 1000 : null, pieces: rows.length };
+}
+
+// Tonight's numbers per account: { followers, vouchers } as typed, plus pulled (TikTok's count today, linked accounts
+// only) and counted (the number the goal reads: pulled when there is one, else typed). An account with neither is absent.
+export function tonightAccounts(day) {
+  const out = Object.fromEntries(safe(() => all('SELECT account_id, followers, vouchers FROM account_days WHERE day = ? AND brand_id = ?', day, B()), [])
+    .map(r => [r.account_id, { followers: r.followers, vouchers: r.vouchers }]));
+  for (const r of safe(() => followerDays(B(), { from: day, to: day }), [])) {
+    if (r.source !== 'pulled') continue;
+    out[r.account_id] = { followers: null, vouchers: null, ...out[r.account_id], pulled: r.pulled, counted: r.followers };
+  }
+  return out;
 }
 
 export function liveData({ user = null, brandId = null, now = new Date() } = {}) {
@@ -117,7 +130,9 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     goal: g?.metric === 'custom' ? safe(() => one('SELECT value FROM goal_days WHERE day = ? AND brand_id = ?', t, B())?.value ?? null, null) : null,
     // a daily goal that is not downloads: its count of today (lib/goal-metrics.js METRICS col)
     daily: g?.daily && g.metric !== 'downloads' ? safe(() => one(`SELECT ${METRICS[g.metric].col} AS v FROM daily_downloads WHERE day = ? AND brand_id = ?`, t, B())?.v ?? null, null) : null,
-    accounts: Object.fromEntries(q('SELECT account_id, followers, vouchers FROM account_days WHERE day = ? AND brand_id = ?', [], t, B()).map(r => [r.account_id, { followers: r.followers, vouchers: r.vouchers }])),
+    // followers and vouchers as typed tonight (the form's values), and the followers TikTok gave for a linked account
+    // today (pulled), which count over a typed one (lib/followers.js, M4 of 9 Dec 2026)
+    accounts: tonightAccounts(t),
     posted: Object.fromEntries(q(`SELECT account_id, COUNT(*) AS n FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = ? AND account_id IS NOT NULL GROUP BY account_id`, [], B(), t).map(r => [r.account_id, r.n])),
   };
   const downloadDays = !dlOn ? [] : q('SELECT day, downloads FROM daily_downloads WHERE brand_id = ? ORDER BY day DESC LIMIT 14', [], B()).reverse().map(r => [r.day, r.downloads]);
