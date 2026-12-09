@@ -10,7 +10,7 @@
 // Clicks are Vetto's own: the taps on the arm's /go/ link that day (bots not counted). A typed number replaces them for
 // that day, for an arm whose link is not the one in the ad.
 // Unknown is null, never 0. Nothing here spends: Vetto counts, a person (or Claude after a yes) runs the ads.
-import { db, one, all, run, today, addDays } from './db.js';
+import { db, one, all, run, today, addDays, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as links from './links.js';
 import { brandCtx, saveKitGroup } from './brand-kit-store.js';
@@ -27,6 +27,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS experiment_days (
   brand_id INTEGER NOT NULL REFERENCES brands(id), arm_id INTEGER NOT NULL REFERENCES experiment_arms(id), day TEXT NOT NULL,
   spend REAL, impressions INTEGER, clicks INTEGER, outcomes INTEGER, revenue REAL, source TEXT NOT NULL DEFAULT 'typed',
   entered_by INTEGER, entered_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (arm_id, day))`);
+// The ad an ad arm is, when it is also imported from Ads Manager (lib/paid.js): "platform:ad id", as paid_ad_days keys
+// it. The ads cap (lib/spend.js adsMonth) then counts that ad once a day, the larger of the arm's typed spend and the
+// import, never both. An arm without it is not known to be any imported ad, so both keep counting (phase 6, fix F1).
+addColumn('experiment_arms', 'ad_key', 'TEXT');
 
 // The A/B rule (written before the ads start, plan of 24 Nov 2026): both arms past the impressions, one arm at least
 // RATIO times the clicks per dollar of the next. Otherwise "no winner yet", and the cheaper arm is kept.
@@ -89,11 +93,16 @@ export function update(id, { name, question, outcome, value_each, status } = {})
 
 // ---------------------------------------------------------------- arms
 // An arm's link: an existing code of the brand, or a new one made here (target: where it sends; empty = the brand's own).
-export function addArm(experimentId, { label, round, kind, code, target } = {}, userId = null) {
+// ad: the imported ad this arm is ("tiktok:<ad id>"), so the ads cap counts it once; optional.
+export function addArm(experimentId, { label, round, kind, code, target, ad } = {}, userId = null) {
   const e = get(experimentId);
   if (!e) throw new Error('That experiment is not in Vetto.');
   const l = text(label, 40);
   if (!l) throw new Error('Name the arm, e.g. "A · character".');
+  const k = KINDS[kind] ? kind : 'ad';
+  const adKey = adKeyOf(ad);
+  if (adKey && k !== 'ad') throw new Error('Only an ad arm can name an imported ad.');
+  if (adKey && one('SELECT 1 FROM experiment_arms WHERE ad_key = ? AND brand_id = ? AND stopped_at IS NULL', adKey, B())) throw new Error(`${adKey} is already the ad of another arm. Stop that arm first, or name this arm's own ad.`);
   const c = links.cleanCode(code);
   let link = null;
   if (c) {
@@ -104,9 +113,17 @@ export function addArm(experimentId, { label, round, kind, code, target } = {}, 
     if (one('SELECT 1 FROM experiment_arms WHERE link_id = ? AND brand_id = ? AND stopped_at IS NULL', link.id, B())) throw new Error(`${c} already measures another arm. Give this arm its own code.`);
   }
   const r = Math.max(1, Math.min(20, Math.round(Number(round) || 1)));
-  const id = Number(run(`INSERT INTO experiment_arms (brand_id, experiment_id, round, label, kind, link_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    B(), e.id, r, l, KINDS[kind] ? kind : 'ad', link?.id ?? null, userId).lastInsertRowid);
+  const id = Number(run(`INSERT INTO experiment_arms (brand_id, experiment_id, round, label, kind, link_id, ad_key, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    B(), e.id, r, l, k, link?.id ?? null, adKey, userId).lastInsertRowid);
   return arm(id);
+}
+// "platform:ad id" (the platform in lower case, as lib/paid.js keeps it), or null when none is given.
+function adKeyOf(ad) {
+  const v = String(ad ?? '').trim();
+  if (!v) return null;
+  const m = /^([A-Za-z]+):(\S+)$/.exec(v);
+  if (!m) throw new Error(`An arm's ad is "platform:ad id", as in Ads Manager, e.g. tiktok:1790000000000001: ${v.slice(0, 60)}`);
+  return `${m[1].toLowerCase()}:${m[2]}`;
 }
 export const arm = id => one(`SELECT a.*, l.code FROM experiment_arms a LEFT JOIN tracked_links l ON l.id = a.link_id AND l.brand_id = a.brand_id
   WHERE a.id = ? AND a.brand_id = ?`, Number(id), B()) || null;
