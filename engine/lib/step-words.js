@@ -56,6 +56,11 @@ const SAY = {
   'GET /api/v1/batches': 'Read the batches and the goal each is for',
   'POST /api/v1/batches/:id': 'Moved a batch to another goal',
   'GET /api/v1/pieces/:id/measure': 'Read a piece\'s numbers at each checkpoint',
+  'GET /api/v1/pieces/:id/brief': 'Read a piece\'s brief and what it still needs',
+  'POST /api/v1/pieces/:id/brief': 'Wrote a piece\'s brief',
+  'POST /api/v1/briefs': 'Started the brief of an AI avatar',
+  'GET /api/v1/briefs/:id': 'Read a brief and what it still needs',
+  'POST /api/v1/briefs/:id': 'Wrote a brief',
   // phase 5: the goal, its number, the checkpoints of a post, the talk before a plan
   'GET /api/v1/goals': 'Read the goals and where each stands',
   'GET /api/v1/goals/:id': 'Read a goal: its number, the decisions and the next step',

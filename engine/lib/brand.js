@@ -139,6 +139,8 @@ export const BRAND_TABLES = [
   'posts_copied',
   // lib/post-checkpoints.js (every post's 24 h, 48 h and 7 days checkpoints, typed by hand where not pulled, 8 Dec 2026)
   'post_checkpoints',
+  // lib/briefs.js (the brief before a design piece or an avatar, 9 Dec 2026)
+  'briefs',
 ];
 
 export const PERSON_BRAND_TABLES = [

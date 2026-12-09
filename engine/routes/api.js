@@ -140,6 +140,7 @@ import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
+import * as briefs from '../lib/briefs.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 
@@ -415,7 +416,7 @@ apiRouter.post('/api/v1/pieces', wrap((req, res) => {
 }));
 apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
   const b = req.body || {};
-  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
+  ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, skip_brief: b.skip_brief, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
 }));
 apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
   ok(res, await pieces.recordPost(req.params.id, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }));
@@ -424,6 +425,22 @@ apiRouter.get('/api/v1/pieces/:id/measure', wrap((req, res) => ok(res, postCheck
 apiRouter.get('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.due())));
 apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.enter(req.body || {}, req.member.user_id, { said_in: saidIn(req) }))));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
+// The brief before a design piece, and a brand's AI avatar (lib/briefs.js): fields, what is missing, the next question,
+// and the person's yes. A page has none: Vetto makes no web pages yet.
+const briefTarget = r => (r.target === 'piece' ? { target: 'piece', piece: pieces.get(r.target_id, { history: false }) } : { target: r.target, id: r.id });
+apiRouter.get('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.ofPiece(pieces.get(req.params.id, { history: false })) })));
+apiRouter.post('/api/v1/pieces/:id/brief', wrap((req, res) => ok(res, { brief: briefs.write({ target: 'piece', piece: pieces.get(req.params.id, { history: false }) }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) })));
+apiRouter.post('/api/v1/briefs', wrap((req, res) => {
+  const t = String(req.body?.target || '').toLowerCase();
+  if (t === 'page') throw Object.assign(new Error(briefs.CANNOT_PAGE), { status: 422 });
+  if (t !== 'avatar') throw Object.assign(new Error('target: "avatar" (a piece\'s brief is at POST /api/v1/pieces/:id/brief).'), { status: 400 });
+  ok(res, { brief: briefs.write({ target: 'avatar' }, req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
+apiRouter.get('/api/v1/briefs/:id', wrap((req, res) => ok(res, { brief: briefs.get(req.params.id) })));
+apiRouter.post('/api/v1/briefs/:id', wrap((req, res) => {
+  const b = briefs.get(req.params.id);
+  ok(res, { brief: briefs.write(briefTarget(b), req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null }) });
+}));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));
