@@ -189,7 +189,7 @@ export function fillKit(brandId, a = {}) {
 // three decisions keeps its words in the one decision log, as a piece's approval does. said_in: page, chat or api.
 // said_by: whose words they are, when an agent writes them (the API, the MCP): 'person' when the agent passes on the
 // person's own words, 'agent' when they are its own (lib/decisions.js words_by). On the page the person writes nothing:
-// their click on the button is their yes (Dumitru, 9 Dec 2026). yes: { goal, caps, way }, each { button, at }: the
+// their click on the button is their yes (the team's decision of 9 Dec 2026). yes: { goal, caps, way }, each { button, at }: the
 // button's text and when it was clicked; the words kept are the button's text and what it confirmed, as saved ("Yes,
 // confirm: orders a week 20 → 30 by 7 Mar 2027"), and they are the person's. The request id comes from the step log (a
 // brand made through the API logs its step in the new brand: lib/api-keys.js).

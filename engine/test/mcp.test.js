@@ -142,7 +142,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     let ins = await t('vetto_insights', {});
     assert.ok(Array.isArray(ins.insights));
     let file = await t('vetto_test_file', {});
-    assert.equal(file.next.stage, 'research');
+    assert.equal(file.first_open_stage.stage, 'research');
     // the almanac: six chapters, read first (phase 3, PR G)
     const alm = await t('vetto_almanac', {});
     assert.equal(alm.chapters.length, 6);

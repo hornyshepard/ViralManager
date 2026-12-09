@@ -122,7 +122,7 @@ export const QUESTIONS = [
     options: [['15m', '15 minutes'], ['hour', 'About an hour'], ['hours', 'A few hours']] },
 ];
 
-// At most 8 questions are shown (Dumitru, 9 Dec 2026; VETTO.md §5: a few questions split the paths, then only the ones
+// At most 8 questions are shown (the team's decision of 9 Dec 2026; VETTO.md §5: a few questions split the paths, then only the ones
 // that matter for that goal): the 8 that change Vetto's proposal most, of those this road asks. The rest wait behind
 // "More questions", optional. The order, the plan's weight first: the six that split the paths, the road's own questions
 // (how a business starts sets the number, ads set the ads cap, how people buy sets what is counted), then the time a

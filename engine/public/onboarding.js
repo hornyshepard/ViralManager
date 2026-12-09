@@ -83,7 +83,7 @@ function start(DATA, { signal } = {}) {
   const textShown = (q, a) => !!q.text && whenOn(q.text.when, a.pick);
   // the questions branch (phase 3, PR E): one with show is asked only when an earlier answer picked one of show.any
   const shownQ = (q) => !q.show || [].concat(q.show).some((c) => (ans(c.q).pick || []).some((k) => c.any.includes(k)));
-  // at most 8 are shown (Dumitru, 9 Dec 2026; lib/onboarding.js SHOWN_MAX): of those this road asks, the 8 that change the
+  // at most 8 are shown (the team's decision of 9 Dec 2026; lib/onboarding.js SHOWN_MAX): of those this road asks, the 8 that change the
   // plan most (rank); the rest wait behind "More questions", optional, and are walked only when the person asks for them
   const SHOWN_MAX = DATA.shownMax || 8;
   const split = () => { const asked = QS.filter(shownQ), top = new Set([...asked].sort((x, y) => (x.rank || 99) - (y.rank || 99)).slice(0, SHOWN_MAX));

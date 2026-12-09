@@ -1,4 +1,4 @@
-// The intake, the same on the page and through the API / MCP (round 1 of the phase 6 test set, case C02; Dumitru's
+// The intake, the same on the page and through the API / MCP (round 1 of the phase 6 test set, case C02; the team's
 // decision of 9 Dec 2026): at most 8 questions shown, the rest behind "More questions"; a click on "Yes, confirm" is the
 // person's yes, kept with who, when and the button's text; the MCP passes the person's words with said_by "person" and
 // the request id. The same answers make the same rows both ways: the goal, the caps, the way and three decisions.
@@ -34,7 +34,7 @@ const login = async uid => {
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const post = (p, who, body) => fetch(base + p, { method: 'POST', headers: { ...who, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), redirect: 'manual' });
-// a team member (an admin: no key cap, as Dumitru's key in round 1) who owns a brand of their own
+// a team member (an admin: no key cap, as the team's key in round 1) who owns a brand of their own
 async function person(name, slug) {
   const brand = Number(run('INSERT INTO brands (slug, name) VALUES (?, ?)', slug, name).lastInsertRowid);
   const id = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES (?, 'admin', ?, CURRENT_TIMESTAMP)`, `Owner of ${name}`, `tok-${slug}`).lastInsertRowid);

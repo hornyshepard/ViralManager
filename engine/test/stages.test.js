@@ -43,7 +43,8 @@ test('an empty file: eight stages, each empty, research next', async () => {
   assert.deepEqual(r.stages.map(s => s.stage), ['research', 'profile', 'goals', 'channels', 'sale', 'look', 'system', 'content']);
   // the brand's confirmed goal already decides the Goals stage (as the test file page counts it); the rest are empty
   assert.ok(r.stages.every(s => s.status === (s.stage === 'goals' ? 'approved' : 'empty')));
-  assert.equal(r.next.stage, 'research');
+  assert.equal(r.first_open_stage.stage, 'research');
+  assert.ok(!('next' in r), 'one next: next_step');
   assert.equal(r.content_money.planned_usd, 0);
   assert.equal(typeof r.spend_this_month.cap_usd, 'number');
   assert.equal((await api('/stages/nope')).status, 404);
@@ -87,7 +88,7 @@ test('the team decides: a veto needs its reason, goes to the taste log; an appro
   assert.equal(r.decided.version, 2);
   assert.equal(r.decided.status, 'approved');
   const o = await api('/stages');
-  assert.equal(o.next.stage, 'profile');
+  assert.equal(o.first_open_stage.stage, 'profile');
   const { method } = await api('/stages/profile/method');
   assert.equal(method.builds_on[0].stage, 'research');
   assert.ok(method.said_no_before.some(l => /Wrong rivals/.test(l)));
