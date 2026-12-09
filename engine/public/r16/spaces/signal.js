@@ -2,7 +2,7 @@
 // went out against each account's daily target, downloads toward the brand's own goal (none until the team sets one
 // here, 25 Nov 2026: never another brand's number). Sprints and Learnings left on 2 Nov.
 // The measuring loop (3 Nov 2026): what the team types here goes into the engine (POST /signal/numbers.json: each
-// account's followers and vouchers), never only into this browser. The goal's number (the day's downloads for FeedMe) is
+// account's followers and vouchers), never only into this browser. The goal's number (the day's downloads, for a downloads goal) is
 // typed on the goal's page only (/downloads, named after the goal: M11 of 9 Dec 2026); here it is shown and linked. "What came back" reads the week from
 // lib/measure.js, the worst row first; Links shows the taps on the tracked links (lib/links.js).
 // Data: VETTO_DATA from GET /r16/data.json. Nothing is invented: a zero is said as zero, an unknown as unknown.
@@ -44,8 +44,8 @@
   TN.accounts ||= {}; TN.posted ||= {};
   const MS = D.measure || { rows: [], red: 0, first: null }, LK = D.links || { count: 0, clicks7: 0, byDay: [], rows: [] };
   const DLD = D.downloadDays || [];
-  // the goal's page (lib/goal-page.js): "Downloads" for FeedMe, the goal's own name for the other brands; an older
-  // snapshot without it is FeedMe's Downloads page
+  // the goal's page (lib/goal-page.js): "Downloads" for a downloads goal, the goal's own name for the other brands; an older
+  // snapshot without it is the Downloads page
   const GP = D.goalPage || { on: DL, mode: 'days', title: 'Downloads', href: '/downloads' }, DLON = GP.on && GP.mode === 'days';
   const goalNow = () => (ASK === 'downloads' ? TN.downloads : ASK === 'daily' ? TN.daily : ASK === 'total' ? TN.goal : null);
   const goalLink = () => `<a class="b-pill" href="${esc(GP.href)}#type">Type it on ${esc(GP.title)}</a>`;

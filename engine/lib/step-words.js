@@ -95,7 +95,7 @@ export const TWINS = {
   'POST /radar/trends/terms': 'POST /api/v1/lens/watch',
   'POST /radar/trends/scan': 'POST /api/v1/lens/scan',
   // phases 4 and 5: a post's numbers at a checkpoint, a post of a piece, the talk before a plan
-  // the goal's number typed on the goal's page (/downloads: "Downloads" for FeedMe, the goal's own name for the other
+  // the goal's number typed on the goal's page (/downloads: "Downloads" for a downloads goal, the goal's own name for the other
   // brands) is the same action as POST /api/v1/goal/number; it is the one place in the app to type it (M11, 9 Dec 2026)
   'POST /downloads': 'POST /api/v1/goal/number',
   'POST /to-post/checkpoints': 'POST /api/v1/checkpoints',

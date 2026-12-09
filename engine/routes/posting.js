@@ -171,7 +171,7 @@ function downloadsLine(s = downloads.summary()) {
   </section>`;
 }
 
-// The goal's page (lib/goal-page.js): FeedMe's Downloads, or the goal's own name for a brand whose goal is another number
+// The goal's page (lib/goal-page.js): the Downloads page, or the goal's own name for a brand whose goal is another number
 // typed by hand. A brand with neither has no /downloads.
 const downloadsOn = (req, res, next) => (goalPageOf(brandCtx()).on ? next() : res.status(404).send(notFound(req)));
 const isGoalMode = () => goalPageOf(brandCtx()).mode === 'goal';
@@ -848,8 +848,8 @@ posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
 // 20 Oct, lib/results-log.js), the Numbers tab of Posting. On top, a post made outside Vetto is added with its link
 // (its own small form). Then the one form: Views, Likes, Comments, Shares and Saves of each post whose numbers are typed
 // (made by hand or outside Vetto, or with no TikTok connection), the ones due at about 24 h first and the others folded;
-// then Followers, Link clicks and Vouchers of each account for the day. The goal's number (the app's downloads for
-// FeedMe) is typed on its own page, /downloads (M11, 9 Dec 2026): here one row says where it stands and links there.
+// then Followers, Link clicks and Vouchers of each account for the day. The goal's number (the app's downloads, for
+// a downloads goal) is typed on its own page, /downloads (M11, 9 Dec 2026): here one row says where it stands and links there.
 // Under it, the month's downloads in one line.
 // Last numbers stay in grey in the fields. An empty field is unknown, never 0, and saves nothing. One number that cannot
 // be read saves nothing at all, and the page keeps what was typed.

@@ -24,7 +24,7 @@ export function week({ now = new Date() } = {}) {
   const from = daysAgo(7, now), until = daysAgo(1, now);
   const rows = [];
 
-  // the goal's number of each day, typed on the goal's page (lib/goal-page.js): FeedMe's downloads from App Store Connect,
+  // the goal's number of each day, typed on the goal's page (lib/goal-page.js): the day's downloads from App Store Connect,
   // or another brand's own goal under its own name ("Orders a week typed"). No row for a brand with no such page (F4).
   const gp = safe(() => goalPageOf(brandCtx()), { on: false });
   if (gp.on && gp.mode === 'days') {

@@ -89,7 +89,7 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   const accounts = q('SELECT id, name, platform, handle, daily_target FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY position IS NULL, position, id', [], B());
 
   // Signal: what was measured, the downloads typed, the goal. Downloads are read only for a brand that counts them
-  // (lib/goal-page.js: FeedMe's Downloads page, F4 of 9 Dec 2026); another brand's goal has its own page and words.
+  // (lib/goal-page.js: the Downloads page, F4 of 9 Dec 2026); another brand's goal has its own page and words.
   const g = goalOf();
   const page = goalPageOf(brandCtx());
   const dlOn = page.on && page.mode === 'days';
