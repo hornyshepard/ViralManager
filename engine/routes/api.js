@@ -97,7 +97,10 @@
 //                                         where it is, the proposal shown until a person decides); a
 //                                         step back keeps the reason; posted asks for the account when the batch has none
 //                                         (409 when the brand has none); post (the post's link) puts it in Numbers
-//   POST /api/v1/pieces/:id/files         { files: [{ url, name?, role? }] }: links to its files (a Mac path is fine)
+//   POST /api/v1/pieces/:id/files         { files: [{ url, name?, role?, made_in?, made_with? }] }: links to its files (a Mac path is fine)
+//   GET  /api/v1/figma/reader?node=5:146  the Plugin API code that reads a frame for the check (use_figma or the plugin)
+//   POST /api/v1/pieces/:id/check         { spec }: a Figma frame as lib/figma-read-piece.txt reads it -> pass / warn / fail per check
+//                                         (lib/figma-check.js, brand-design Gate 7); free, writes nothing
 //   POST /api/v1/pieces/:id/costs         { usd, what, provider?, model?, task? }: what was paid for it, counted under the brand's cap
 //   POST /api/v1/pieces/:id/post          { platform, account, url | post_id, posted_at?, job_id?, source? }: a post of the
 //                                         piece (phase 4 part C): from social-mcp after it posted, or by hand on any channel;
@@ -187,6 +190,8 @@ import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
 import * as briefs from '../lib/briefs.js';
+import * as figmaCheck from '../lib/figma-check.js';
+import { fontsOf } from '../lib/brandbook.js';
 import * as references from '../lib/references.js';
 import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
@@ -551,6 +556,23 @@ apiRouter.post('/api/v1/pieces/:id/post', wrap(async (req, res) => {
 apiRouter.get('/api/v1/pieces/:id/measure', wrap((req, res) => ok(res, postCheckpoints.forPiece(req.params.id))));
 apiRouter.get('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.due())));
 apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints.enter(req.body || {}, req.member.user_id, { said_in: saidIn(req) }))));
+// The reader the check needs, with the frame's id filled in: run it with use_figma (or in the plugin), send what it returns.
+apiRouter.get('/api/v1/figma/reader', wrap((req, res) => ok(res, { node: String(req.query?.node || ''), code: figmaCheck.reader(req.query?.node) })));
+// One checker for a Figma frame (lib/figma-check.js): the plugin and Claude send what lib/figma-read-piece.txt read; the brand's facts
+// come from Vetto (the kit's and the approved look's fonts, the piece's approved brief). Free, writes nothing; it flags.
+apiRouter.post('/api/v1/pieces/:id/check', wrap((req, res) => {
+  const piece = pieces.get(req.params.id, { history: false });
+  let brief = null;
+  try { brief = briefs.ofPiece(piece); } catch { brief = null; }
+  let kitFonts = [];
+  try { kitFonts = Object.values(fontsOf()).map(f => f.family); } catch { kitFonts = []; }
+  const look = stages.approved('look');
+  const facts = figmaCheck.factsFor({ kitFonts, lookFonts: (look?.body?.fonts || []).map(f => f?.name), lookColours: look?.body?.colours || [], brief: brief?.state === 'approved' ? brief : null,
+    mascot: (() => { try { return brandCtx().identity?.mascot?.name || null; } catch { return null; } })() });
+  const spec = req.body?.spec;
+  const found = figmaCheck.check(spec, facts);
+  ok(res, { piece: { id: piece.id, code: piece.code }, check: figmaCheck.summary(spec, found), facts });
+}));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
 // The brief before a design piece, and a brand's AI avatar (lib/briefs.js): fields, what is missing, the next question,
 // and the person's yes. A page has none: Vetto makes no web pages yet.

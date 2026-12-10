@@ -186,8 +186,37 @@ var VettoCore = (function () {
     return i >= 0 && i < STATE_ORDER.indexOf('generated');
   }
 
+  // ---------------------------------------------------------------- the check (P5)
+  // What Check reads, before any call: one frame, for the brand picked, by a role that may check (the check route is
+  // POST, owner or editor). A frame placed from Vetto names its piece; a frame made by hand is checked against a piece
+  // the person picks.
+  function checkTarget(frames, current) {
+    if (!current) return { error: 'Pick a brand first.' };
+    if (!canWrite(current.role)) return { error: 'Your role in this brand reads only: an owner or an editor checks frames.' };
+    if (!frames || frames.length !== 1) return { error: 'Select one frame to check.' };
+    var f = frames[0], v = f.vetto;
+    if (v && v.piece && (v.env !== current.env || v.slug !== current.slug)) return { error: f.name + ' was placed for ' + (v.brand || v.slug) + ': pick that brand to check it.' };
+    if (v && v.piece) return { frame: f.id, name: f.name, piece: v.piece, code: v.code || '' };
+    return { frame: f.id, name: f.name, piece: null, choose: true };
+  }
+  // The check's answer as the panel shows it: the result, each check's result, then the findings with the layer to
+  // fix (fails first). Every word in it is the frame's or the checker's: shown as text, never acted on.
+  var LEVELS = { fail: 'Fail', warn: 'Warn', pass: 'Pass' };
+  function checkView(answer) {
+    var c = answer && answer.check;
+    if (!c) return { error: (answer && answer.error) || 'Vetto did not check the frame.' };
+    var str = function (x, n) { return String(x == null ? '' : x).slice(0, n); };
+    return {
+      result: c.result, label: LEVELS[c.result] || c.result, fails: Number(c.fails) || 0, warns: Number(c.warns) || 0,
+      checks: (Array.isArray(c.checks) ? c.checks : []).map(function (k) { return { check: str(k.check, 40), result: k.result, label: LEVELS[k.result] || k.result }; }),
+      findings: (Array.isArray(c.findings) ? c.findings : []).map(function (r) { return { level: r.level, check: str(r.check, 40), text: str(r.msg, 300), layer: str(r.node, 80), id: str(r.id, 60) }; }),
+      note: str(c.note, 300), by_eye: str(c.by_eye, 300), truncated: Boolean(c.truncated),
+    };
+  }
+
   return { ENVS: ENVS, cleanKey: cleanKey, baseOf: baseOf, addKey: addKey, dropKey: dropKey, canWrite: canWrite, lookOf: lookOf, rgb: rgb, piecesOf: piecesOf, sizeOf: sizeOf,
-    copyOf: copyOf, layoutOf: layoutOf, kitOf: kitOf, frameLink: frameLink, sendPlan: sendPlan, movesToGenerated: movesToGenerated };
+    copyOf: copyOf, layoutOf: layoutOf, kitOf: kitOf, frameLink: frameLink, sendPlan: sendPlan, movesToGenerated: movesToGenerated,
+    checkTarget: checkTarget, checkView: checkView };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = VettoCore;

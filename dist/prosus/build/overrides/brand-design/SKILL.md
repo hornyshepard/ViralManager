@@ -225,9 +225,13 @@ phone 1x lens, window light, no flash, no filter, upright and wide.
 
 ## Gate 7. Checks before the team sees it
 
-**First, read every option back from Figma** with `use_figma` (fonts actually used, a silent fallback to Inter, text
-sizes, colours, what sits in the format's safe zone, cut or stacked text, visible guides) and fix every fault before
-the person sees the piece.
+**First, the automatic check on every option in Figma** (free, read-only in Figma): `vetto_piece_check` with the
+frame's `node` gives a reader; run it with the Figma MCP's `use_figma`, then `vetto_piece_check` again with `spec` =
+what it returned. It checks fonts (missing, silent Inter, outside the kit), contrast, white words over pictures with a
+fade or outline, one paint per element, the format's safe zone, cut or stacked text, big black blocks, an accent colour
+used as the ground, face/logo/mascot without a tick, visible guides, copy, facts (amounts, "up to", features not built)
+and the export weight, with the brand's facts Vetto holds. Fix every fail before the person sees the piece. With no
+piece in Vetto, read every option back with `use_figma` and check the same by eye.
 
 Then run `checklist.md` (in this folder) on every option and write the result in `filter.md`. A failed check is fixed,
 not explained. Look at renders made with the **real fonts** (headless Chrome with `@font-face`: `scripts/preview.py`); antialgorithm's `check.py` falls back to Helvetica for fonts it does not know, so its

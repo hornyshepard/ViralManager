@@ -1,7 +1,8 @@
-// Figma piece reader for the QA check (fix 5 of the 26 Nov 2026 Figma audit).
-// Runs inside the official Figma MCP's use_figma (Plugin API). Read-only: it changes nothing in the file.
-// Get it with the id filled in:  python3 creative/studio/figma-artworks/qa/check_piece.py --reader <node id>
-// Paste the printed code into use_figma, save the returned JSON to a file, then run check_piece.py on that file.
+// Figma piece reader for the check (fix 5 of the 26 Nov 2026 Figma audit; engine/lib/figma-check.js).
+// Runs inside the official Figma MCP's use_figma, or the Vetto plugin for Figma (Plugin API). Read-only: it changes
+// nothing in the file. Get it with the id filled in: vetto_piece_check with node (GET /api/v1/figma/reader?node=…), or
+// python3 creative/studio/figma-artworks/qa/check_piece.py --reader <node id>. Send what it returns as spec to
+// vetto_piece_check (POST /api/v1/pieces/:id/check), or save it and run check_piece.py on it.
 const ROOT_ID = '__ROOT_ID__';
 const root = await figma.getNodeByIdAsync(ROOT_ID);
 if (!root) throw new Error('No node ' + ROOT_ID);
@@ -27,6 +28,7 @@ async function walk(n, parentIdx, visibleChain, clipIdx) {
   if ('fills' in n && Array.isArray(n.fills)) { const f = n.fills.map(paint).filter(Boolean); if (f.length) rec.f = f; }
   if ('strokes' in n && Array.isArray(n.strokes) && n.strokes.length && n.strokeWeight !== figma.mixed && n.strokeWeight > 0) { const s = n.strokes.map(paint).filter(Boolean); if (s.length) { rec.st = s; rec.sw = n.strokeWeight; } }
   if ('effects' in n && n.effects.length) { const e = n.effects.filter(x => x.visible !== false).map(x => ({ t: x.type, c: x.color ? hex(x.color) : null, a: x.color ? +x.color.a.toFixed(2) : null, r: x.radius, ox: x.offset ? x.offset.x : 0, oy: x.offset ? x.offset.y : 0 })); if (e.length) rec.fx = e; }
+  if (n.type === 'VECTOR' && Array.isArray(n.vectorPaths) && n.vectorPaths.length) rec.open = n.vectorPaths.every(vp => !/z/i.test(vp.data)) ? 1 : 0;
   if (n.type === 'TEXT') {
     const fn = n.fontName === figma.mixed ? n.getRangeFontName(0, 1) : n.fontName;
     const fs = n.fontSize === figma.mixed ? n.getRangeFontSize(0, 1) : n.fontSize;

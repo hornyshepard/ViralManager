@@ -227,9 +227,12 @@ phone 1x lens, window light, no flash, no filter, upright and wide.
 
 ## Gate 7. Checks before the team sees it
 
-**First, the automatic check on every option in Figma** (`creative/studio/figma-artworks/qa/`, free, read-only in
-Figma): `python3 creative/studio/figma-artworks/qa/check_piece.py --reader <frame id>` prints the code; run it with the
-official Figma MCP's `use_figma`, save the returned JSON to the job folder, then
+**First, the automatic check on every option in Figma** (free, read-only in Figma). With a piece in Vetto:
+`vetto_piece_check` with the frame's `node` gives the reader; run it with the official Figma MCP's `use_figma`, then
+`vetto_piece_check` again with `spec` = what it returned. Vetto checks with the brand's facts it holds (kit and look
+fonts, accent-only colours, the approved brief's amounts and "coming soon" features). Without a piece in Vetto, the same
+checker runs on the Mac: `python3 creative/studio/figma-artworks/qa/check_piece.py --reader <frame id>` prints the code;
+save what `use_figma` returns to the job folder, then
 `python3 creative/studio/figma-artworks/qa/check_piece.py <that file> --brand <brand> --out <job folder>`. It checks
 fonts (missing, silent Inter, outside the kit), contrast, white words over pictures with a fade or outline, one paint
 per element, the format's safe zone, cut or stacked text, big black blocks, face/logo/mascot without a tick, visible
