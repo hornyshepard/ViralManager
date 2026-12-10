@@ -28,6 +28,7 @@ import * as router from './router.js';
 import * as att from './attachments.js';
 import { analysisUsd } from './analysis-cost.js';
 import * as spend from './spend.js';
+import { pieceLine } from './briefs.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS flows (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, ask TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'scratch',
@@ -403,7 +404,24 @@ export function question(ask, picked = null) {
     : 'What should Vetto make for this: videos, carousels, statics or character clips?';
 }
 
-export function nameFor(ask, picked = null) {
+// A design plan's name is a clean title, "A Figma post (one static)" (staging, Toqi, flow 22: the talk's answers were
+// glued after the ask); how it is made (Figma not connected) is the step's state, never the title. full: everything said.
+const COUNT_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const DESIGN_NOUN = { static: ['static', 'statics'], poster: ['poster', 'posters'], carousel: ['carousel', 'carousels'], logo: ['logo', 'logos'] };
+export function designTitle(ask, full = ask) {
+  const a = readAsk(full), d = a.design;
+  if (!d?.piece) return null;
+  const first = String(ask || '').toLowerCase(), n = a.counted ? a.count : 1;
+  const [one, many] = DESIGN_NOUN[d.piece];
+  const post = /\bposts?\b/.test(first) && d.piece !== 'logo';
+  const noun = post ? (n === 1 ? 'post' : 'posts') : n === 1 ? one : many;
+  const lead = `${n === 1 ? 'A' : COUNT_WORDS[n] || n}${d.route === 'figma' ? ' Figma' : ''} ${noun}`;   // every noun here starts with a consonant
+  const title = `${lead[0].toUpperCase()}${lead.slice(1)}${post ? ` (${COUNT_WORDS[n] || n} ${n === 1 ? one : many})` : ''}`;
+  return title.slice(0, NAME_MAX);
+}
+export function nameFor(ask, picked = null, full = null) {
+  const design = designTitle(String(ask || '').split('\n')[0], full || ask);
+  if (design) return design;
   const a = readAsk(ask, picked);
   const what = { make_video: 'videos', make_carousel: 'carousels', make_static: 'statics', make_character: 'character clips' }[a.format];
   const first = String(ask || '').trim().replace(/\s+/g, ' ');
@@ -788,7 +806,6 @@ const DONE_TEXT = {
   brand_check: p => `Checked${about(p)} against the Brand brain: voice, precedents, what the team said no to.`,
   plan_brief: p => `Brief drafted${about(p)}: one objective, one insight, one benefit.`,
   plan_script: p => `Hook and script drafted${about(p)}.`,
-  post_queue: () => 'In To post: it waits for its account and its day.',
   measure_numbers: () => 'The numbers are read 24 hours after posting, then each evening.',
   wait_day: () => 'Waited a day (in this prototype it goes on at once).',
 };
@@ -877,6 +894,53 @@ const agreed = (f, id) => {
   return { ok: ups.length > 0 && ups.every(x => x.state === 'done' && x.out?.agreed === true), ups };
 };
 
+// ---------------------------------------------------------------- a make step waits for a real piece (10 Dec 2026)
+// Staging, Toqi, flow 22: "Build it in Figma" passed by itself, "Approve or veto" asked a yes on nothing, and "Add to To
+// post" said it was there when nothing was made. A plan makes no piece by itself, so a make step is done only when a real
+// piece exists: frames the Vetto Figma plugin sent, a piece Claude saved with the Vetto MCP (a piece with a final file),
+// a Figma link or a piece's id given on the step. Until then it waits and says plainly what to do.
+const MAKES = { make_figma: ['static', 'carousel'], make_static: ['static'], make_carousel: ['carousel'], make_video: ['video', 'story'], make_character: ['video', 'story'] };
+const PIECE_ID = /^pc_[0-9a-f]{6,}$/i;
+const finals = files => (Array.isArray(files) ? files : []).filter(x => x && x.url && (x.role || 'final') === 'final');
+function pieceOut(r) {
+  const files = finals(json(r.files, []));
+  return { id: r.uid, kind: r.kind || null, code: r.subject ? `${r.subject} #${r.n}` : `Piece #${r.n}`, files: files.map(x => ({ url: x.url, name: x.name || 'file' })),
+    link: files[0]?.url || null, href: '/batches' };
+}
+const PIECE_SQL = `SELECT u.uid, u.kind, u.files, u.n, b.subject FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
+  WHERE u.brand_id = ? AND u.removed_at IS NULL AND b.deleted_at IS NULL AND u.uid IS NOT NULL`;
+// The newest piece of these kinds with a final file sent since the step began to wait (the plugin's Send, the MCP's files).
+export function pieceSince(since, kinds) {
+  const rows = all(`${PIECE_SQL} AND u.files IS NOT NULL AND u.files <> '[]' ORDER BY u.rowid DESC LIMIT 200`, B());
+  for (const r of rows) {
+    if (kinds?.length && r.kind && !kinds.includes(r.kind)) continue;
+    if (finals(json(r.files, [])).some(x => !since || String(x.at || '') >= since)) return pieceOut(r);
+  }
+  return null;
+}
+const pieceById = uid => { const r = one(`${PIECE_SQL} AND u.uid = ?`, B(), String(uid)); return r && finals(json(r.files, [])).length ? pieceOut(r) : null; };
+const pieceOfLink = url => ({ id: null, kind: null, code: /figma\.com/i.test(url) ? 'The Figma frame' : 'The piece', files: [{ url, name: url }], link: url, href: null });
+// The piece made upstream of a step (the nearest make step's), or null: nothing was made.
+const briefLine = p => { try { return pieceLine({ id: p.id, kind: p.kind }); } catch { return null; } };
+const madeUp = (f, id) => upstream(f, id, n => Boolean(n.out?.piece))?.out.piece || null;
+const genKind = f => { const k = readAsk(f.ask).format; return k === 'make_carousel' ? 'make_carousel' : 'make_static'; };
+const FIGMA_HOW = 'Nothing is built yet: this step waits until the piece exists. Build it from the approved brief, one of three ways. '
+  + '1) The Vetto Figma plugin: in the Figma desktop app, Plugins → Development → Import plugin from manifest (figma-plugin/manifest.json), run Vetto, '
+  + 'paste your key from Signal → Experiments, then Pieces → Place it, and Send the frames. 2) Paste the Figma link of the frame here. '
+  + '3) In Claude, with the Vetto MCP and Claude connected to Figma (the Vetto plugin or the official Figma MCP): ask it to build the piece from its brief with brand-design and save it with vetto_new_piece and vetto_piece_files. '
+  + 'Then tap Check again.';
+function makingOut(f, n, since = new Date().toISOString()) {
+  if (n.kind === 'make_figma') {
+    const gen = genKind(f), usd = CATALOG[gen].usd;
+    return { making: true, since, text: FIGMA_HOW, items: [{ title: 'Check again', why: 'Vetto looks for the frames the plugin sent, or the piece Claude saved.' },
+      { title: 'Make it by image generation instead', why: `About ${usd} USD ${gen === 'make_carousel' ? 'a carousel' : 'a static'}, only after your yes to the cost.` }],
+    figma: 'Figma: not connected to this brand yet. Use the plugin, a link, or Claude with the Vetto MCP.' };
+  }
+  const k = kindOf(n.kind);
+  return { ...n.out, making: true, since, items: [{ title: 'Check again', why: 'Vetto looks for the piece made since your yes.' }],
+    text: `${n.out?.text ? `${n.out.text} ` : ''}Nothing is made yet: this step waits until the piece exists. Make it in ${k.deep ? `the deep app (${k.deep})` : 'the deep app'}, or paste its link or its piece id (pc_…) here, then tap Check again.` };
+}
+
 // Runs every ready step until the flow stops (a pick, a cost) or ends. Returns the steps that now wait on a person.
 export function advance(id, { userId = null } = {}) {
   const f = get(id);
@@ -904,11 +968,25 @@ export function advance(id, { userId = null } = {}) {
         n.state = 'waiting';
         asked.push(n);
         continue;
+      } else if (n.kind === 'make_figma') {
+        n.out = makingOut(f, n);
+        n.state = 'waiting';
+        asked.push(n);
+        continue;
+      } else if (n.kind === 'pick_approve' && !madeUp(f, n.id)) {
+        // no approval stop on nothing: a plan whose make step made no piece has nothing to approve, and nothing goes on
+        n.out = { text: 'Nothing was made, so there is nothing to approve.' };
+        n.state = 'done';
+        for (const x of downstream(f, n.id)) { x.state = 'skipped'; x.out = { text: 'Skipped: nothing was made.' }; }
+        continue;
       } else if (k.pick) {
         const own = OWN_STOPS[n.kind]?.(f, n);
         const items = own ? own.items : n.kind === 'pick_approve' ? [{ title: 'Yes, go on' }, { title: 'No, stop here' }]
           : n.kind === 'pick_brief' ? BRIEF_ITEMS : optionsFor(f, n.id);
-        n.out = { items, text: own ? own.text : n.kind === 'pick_brief' ? BRIEF_TEXT : items.length ? '' : 'Nothing to pick from: write your own.' };
+        const piece = n.kind === 'pick_approve' ? madeUp(f, n.id) : null;
+        const brief = piece?.id ? briefLine(piece) : null;
+        n.out = { items, ...(piece ? { piece, ...(brief ? { brief } : {}) } : {}),
+          text: own ? own.text : n.kind === 'pick_brief' ? BRIEF_TEXT : piece ? `Look at ${piece.code}${piece.link ? ` (${piece.link})` : ''}${brief ? `, made from its brief (${brief.state_label})` : ''}, then say yes or veto.` : items.length ? '' : 'Nothing to pick from: write your own.' };
         n.state = 'waiting';
         asked.push(n);
         continue;
@@ -933,6 +1011,11 @@ export function advance(id, { userId = null } = {}) {
         n.state = 'cost';
         asked.push(n);
         continue;
+      } else if (n.kind === 'post_queue') {
+        // never "in To post" without a piece: it names the piece and links to it
+        const piece = madeUp(f, n.id);
+        n.out = piece ? { piece, text: `${piece.code} is ready for To post${piece.link ? `: ${piece.link}` : ''}. It goes out when you post it on the account you pick.` }
+          : { text: 'Nothing to post: no piece was made in this plan.' };
       } else n.out = { text: DONE_TEXT[n.kind]?.(pickedText(f, n.id)) || 'Done.' };
       n.state = 'done';
     }
@@ -958,6 +1041,29 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null, model = 
     else { n.out = { ...n.out, picked: 'Yes', agreed: true, text: `${n.out?.text || ''} Yes.`.trim() }; n.state = 'done'; }
     run('UPDATE flows SET nodes = ?, count = COALESCE(?, count), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.count ?? null, f.id, B());
     if (n.state === 'done') advance(f.id, { userId });
+    return get(f.id);
+  }
+  if (n.state === 'waiting' && n.out?.making) {
+    const said = String(own || words || '').trim();
+    const k = n.kind;
+    if (k === 'make_figma' && Number(pick) === 1 && !said) {
+      // switched to image generation: the step becomes the generated one, with "What I understood" and its cost stop
+      n.kind = genKind(f); n.state = 'idle'; n.out = null;
+      run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
+      advance(f.id, { userId });
+      return get(f.id);
+    }
+    const piece = !said ? pieceSince(n.out.since, MAKES[k]) : PIECE_ID.test(said) ? pieceById(said) : /^https?:\/\/\S+$/i.test(said) ? pieceOfLink(said) : null;
+    if (said && !piece) throw new Error(PIECE_ID.test(said) ? `Piece ${said} has no file yet: send its frames or link its file first.` : 'Paste the piece\'s link (https://…) or its id (pc_…).');
+    if (!piece) {
+      n.out = { ...n.out, checked: new Date().toISOString(), note: 'Nothing yet: no frames sent and no piece saved since this step began.' };
+      run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
+      return get(f.id);
+    }
+    n.out = { ...n.out, making: false, items: [], note: null, piece, text: `Made: ${piece.code}${piece.link ? `, ${piece.link}` : ''}.` };
+    n.state = 'done';
+    run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
+    advance(f.id, { userId });
     return get(f.id);
   }
   if (n.state === 'waiting') {
@@ -1001,7 +1107,9 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null, model = 
     // honest (C34): this plan makes nothing by itself; the yes covers this estimate, and the piece is made where it says
     n.out = { ...n.out, approved: true, usd, ...(m ? { model: m.key } : {}),
       text: `Yes to about ${usd} USD: ${what}. This yes covers that estimate only. The plan does not make the piece itself: it is made in ${k.deep ? `the deep app (${k.deep})` : 'the deep app'}, which shows its own cost again and spends only after a yes there.${m && models.length > 1 ? ` The deep app offers the same models before it spends and makes it with the one picked there; your pick of ${m.label} is kept here and in the decision log.` : ''}` };
-    n.state = 'done';
+    // the yes covers the estimate; the step waits for the piece itself (never done on a yes alone)
+    n.out = makingOut(f, n);
+    n.state = 'waiting';
     decisions.record({ about: 'spend', kind: m ? 'flow_model' : 'flow_cost', subject: { type: 'flow', id: f.id }, verdict: 'yes', userId, said_in: saidIn,
       what: `${f.name}: ${what}, about ${usd} USD${m && !m.best ? ` (the cheaper choice; the best was ${models[0].label} at about ${models[0].usd} USD)` : ''}${m && !m.confirmed ? ' (price not confirmed)' : ''}`,
       words: String(words || '').trim().slice(0, 200) || `Yes, ${m ? m.label : 'go on'}, about ${usd} USD`, origin: `flow:${f.id}:${n.id}:${Date.now()}` });

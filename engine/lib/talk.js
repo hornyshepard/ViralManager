@@ -990,7 +990,7 @@ export function pick(id, key, { userId = null, words = null, said_by = null, tap
   const way = arr(t.reply?.ways).find(w => w.key === String(key));
   if (!way) throw new Error('Pick one of the ways Vetto proposed.');
   const said = saidOf(t.messages);
-  const f = flows.createPlan({ name: flows.nameFor(t.messages.find(m => m.who === 'person')?.text || said), ask: said, kinds: withReads(t.id, way.steps), count: way.count, userId, talkId: t.id });
+  const f = flows.createPlan({ name: flows.nameFor(t.messages.find(m => m.who === 'person')?.text || said, null, said), ask: said, kinds: withReads(t.id, way.steps), count: way.count, userId, talkId: t.id });
   const messages = [...t.messages, { who: 'person', text: `I pick: ${way.name}`, at: new Date().toISOString(), way: way.key }];
   // the person's pick, in the one decision log (lib/decisions.js), like the way picked at onboarding
   const quoted = String(words ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null;

@@ -143,7 +143,11 @@ test('C34 on the page: "What I understood, right?" before any money; Change take
   assert.equal(j.ok, false, 'only a model offered');
   j = await page(`/flows/api/${f.id}/answer`, { node: m.id, yes: true, model: 'seedance-2.0-mini', words: 'Yes, Seedance 2.0 mini, 2.7 USD' });
   const done = make();
-  assert.equal(done.state, 'done');
+  // the yes covers the estimate; the step then waits for the piece itself, never done on a yes alone (10 Dec 2026)
+  assert.equal(done.state, 'waiting');
+  assert.equal(done.out.making, true);
+  assert.equal(done.out.approved, true);
+  assert.match(done.out.text, /Nothing is made yet: this step waits until the piece exists/);
   assert.equal(done.out.model, 'seedance-2.0-mini');
   assert.equal(done.out.usd, 2.7);
   assert.doesNotMatch(done.out.text, /In this prototype/);
