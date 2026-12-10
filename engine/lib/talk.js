@@ -610,7 +610,7 @@ function cleanClaude(raw, messages, k) {
   // two halves: each option is tied to the half it names, so the answer is read as that half (focused)
   const tied = halves.length >= 2 ? halves.map(h => ({ ...h, option: h.can ? options.find(o => o.toLowerCase().includes(h.text.toLowerCase())) || null : null })) : null;
   if (tied && !tied.some(h => h.option)) tied.filter(h => h.can).forEach((h, i) => { h.option = options[i] || null; });
-  return { kind, understood, have, missing: arr(raw.missing).slice(0, 5).map(m => clip(plain(m), 120)).filter(Boolean),
+  return { kind, understood, have, missing: arr(raw.missing).slice(0, 5).map(m => clip(plain(m), 120).replace(/[\s.;,:]+$/, '')).filter(Boolean),
     say: oneQuestion(text(raw.say, 500), question), question, options, ways, ...(tied ? { halves: tied } : {}),
     ...(kind === 'ask' && drafted.length ? { spare: drafted } : {}) };
 }

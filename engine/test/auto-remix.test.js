@@ -83,7 +83,7 @@ const save = id => one('SELECT * FROM radar_items WHERE id = ?', id);
 const setsOf = id => all('SELECT * FROM remix_sets WHERE radar_item_id = ? ORDER BY id', id);
 // A save saved through the form, read by the fake Claude; resolves once its analysis is done.
 async function saveViaForm(uid = 2) {
-  const r = await post('/radar', { url: url() }, uid);
+  const r = await post('/radar', { url: url(), read: '1' }, uid);
   const id = one('SELECT MAX(id) id FROM radar_items').id;
   await until(() => !['pending'].includes(save(id).analysis_status));
   return { id, msg: r.msg };
@@ -143,7 +143,7 @@ test('the waits say the remixes come by themselves: while it is read, while they
   let readIt, writeThem;
   holds.analysis = new Promise(r => { readIt = r; });
   holds.remix = new Promise(r => { writeThem = r; });
-  await post('/radar', { url: url() }, 2);
+  await post('/radar', { url: url(), read: '1' }, 2);
   const id = one('SELECT MAX(id) id FROM radar_items').id;
   await until(() => save(id).analysis_status === 'pending');
   const reading = await get(`/units/${id}`);

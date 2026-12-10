@@ -7,6 +7,10 @@ import { html, raw, page, pageHead, flash, localTime, tabs, RADAR_TABS, notFound
 import { requireUser } from '../lib/auth.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as brands from '../lib/brands.js';
+import { analysisUsd } from '../lib/analysis-cost.js';
+import { modes } from '../lib/config.js';
+// A study reads every video it lists, one analysis each: the estimate is on the choice, so pressing Study is the yes to it.
+const studyUsd = n => (modes.claude === 'demo' ? '' : `, about $${(n * analysisUsd()).toFixed(2)}`);
 
 export const brandsRouter = Router();
 
@@ -32,10 +36,10 @@ brandsRouter.get('/radar/brands', requireUser, (req, res) => {
       <h2>Study a TikTok account</h2>
       <form method="post" action="/radar/brands/study" class="row" data-busy="Listing the account's videos. This can take up to 2 minutes; keep this page open.">
         <input name="account" placeholder="@barstoolsports or the account link" required>
-        <select name="count">${[6, 12, 20, 30].map(n => html`<option value="${n}" ${n === 12 ? raw('selected') : ''}>last ${n} videos</option>`)}</select>
+        <select name="count">${[6, 12, 20, 30].map(n => html`<option value="${n}" ${n === 12 ? raw('selected') : ''}>last ${n} videos${studyUsd(n)}</option>`)}</select>
         <button class="primary">Study</button>
       </form>
-      <details class="a-more"><summary>How a study works</summary><p class="small muted">Each video is downloaded, measured and analysed like a save (about a minute and one Claude call each), then the video file is deleted. Studied videos stay out of Tensions and of the concepts' inspiration, which keep to your saves. Instagram accounts cannot be listed without a logged-in session. Every claim in a profile cites the videos it rests on.</p></details>
+      <details class="a-more"><summary>How a study works</summary><p class="small muted">Each video is downloaded, measured and analysed like a save (about a minute and one Claude call each, about $${analysisUsd().toFixed(2)} a video: the total is on the choice before you press Study), then the video file is deleted. Studied videos stay out of Tensions and of the concepts' inspiration, which keep to your saves. Instagram accounts cannot be listed without a logged-in session. Every claim in a profile cites the videos it rests on.</p></details>
     </section>
     ${(() => {
       const isStudied = a => a.studied > 0 || a.profile;
@@ -122,7 +126,7 @@ brandsRouter.get('/radar/brands/:platform/:handle', requireUser, (req, res) => {
       <div><b>${pc(a.shareRate)}</b><span>share rate · n=${a.shareRate.n}</span></div>
       <div><b>${a.analyzed}/${a.n}</b><span>analysed</span></div>
       ${a.platform === 'tiktok' ? html`<form method="post" action="/radar/brands/study" class="row acct-study"><input type="hidden" name="account" value="@${a.handle}">
-        <select name="count" aria-label="How many videos">${[6, 12, 20, 30].map(n => html`<option value="${n}" ${n === 12 ? raw('selected') : ''}>last ${n} videos</option>`)}</select>
+        <select name="count" aria-label="How many videos">${[6, 12, 20, 30].map(n => html`<option value="${n}" ${n === 12 ? raw('selected') : ''}>last ${n} videos${studyUsd(n)}</option>`)}</select>
         <button class="small">Study this account</button></form>` : ''}
     </div>
     <section class="card">

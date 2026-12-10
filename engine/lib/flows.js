@@ -26,6 +26,7 @@ import * as decisions from './decisions.js';
 import * as models from './models.js';
 import * as router from './router.js';
 import * as att from './attachments.js';
+import { analysisUsd } from './analysis-cost.js';
 import * as spend from './spend.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS flows (
@@ -91,7 +92,7 @@ export const CATALOG = {
     params: { attachment: { type: 'attachment', of: ['pdf', 'doc'], required: true }, pages: { type: 'pages' } } },
   read_site: { group: 'read', label: 'Read the site', sub: 'Its text, read under the content cap', space: 'hub', typed: true,
     params: { url: { type: 'url', required: true } } },
-  read_post: { group: 'read', label: 'Read the saved post', sub: 'Its Radar save and analysis', space: 'lens', typed: true, reads_usd: 0.08, deep: '/radar',
+  read_post: { group: 'read', label: 'Read the saved post', sub: 'Its Radar save and analysis', space: 'lens', typed: true, deep: '/radar',
     params: { save: { type: 'save', required: true }, why: { type: 'text' } } },
   read_figma: { group: 'read', label: 'Read the Figma file', sub: 'Frames and styles, with the brand\'s own Figma', space: 'core', typed: true,
     params: { url: { type: 'figma', required: true }, frames: { type: 'list' } } },
@@ -711,7 +712,7 @@ function readOut(f, n) {
     const r = one(`SELECT id, COALESCE(NULLIF(title, ''), url) title, COALESCE(why, mechanism, '') why FROM radar_items WHERE id = ? AND brand_id = ?`, p.save, B());
     if (!r) return { text: `Save #${p.save} is gone: nothing to read.` };
     return { save: r.id, facts: r.why ? [{ title: String(r.why).slice(0, 200), source: `Save #${r.id}` }] : [],
-      text: `Save #${r.id}: ${String(r.title).slice(0, 120)}.${r.why ? ` ${String(r.why).slice(0, 200)}` : ' Its analysis is made in Radar (about 0.08 USD, under the content cap).'}` };
+      text: `Save #${r.id}: ${String(r.title).slice(0, 120)}.${r.why ? ` ${String(r.why).slice(0, 200)}` : ` Its analysis is made in Radar after a yes to its estimate (about ${analysisUsd().toFixed(2)} USD, under the content cap): tap Analyze on its page.`}` };
   }
   if (n.kind === 'read_site') return { text: `${p.url} is not read yet: reading sites from a plan comes with its own build. Nothing was fetched.` };
   if (n.kind === 'read_figma') return { text: 'Reading Figma needs the brand\'s own Figma connection, which is not built yet. Nothing was read.' };
