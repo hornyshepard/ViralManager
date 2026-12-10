@@ -302,6 +302,8 @@ export function chain(kinds, { x = 0, gap = 120 } = {}) {
 export function question(ask, picked = null) {
   const a = readAsk(ask, picked);
   if (a.format) return null;
+  // a logo is a design piece: built in Figma from a visual brief, never "not made" (lib/talk.js designRoute, 10 Dec 2026)
+  if (a.notMade === 'a logo') return 'A logo gets no plan of posts: it is built in Figma from a visual brief, by Claude with brand-design or the Vetto Figma plugin, with no image-generation cost. Do you want videos, carousels, statics or character clips about it?';
   return a.notMade
     ? `Vetto does not make ${a.notMade} yet. It makes videos, carousels, statics and character clips. Do you want some of those, about it?`
     : 'What should Vetto make for this: videos, carousels, statics or character clips?';
