@@ -392,10 +392,10 @@ window.VettoPlan = (() => {
     }
     lp.remove(); if (tk !== M.token) return;
     const ns = D().flow.nodes, done = ns.filter(n => n.state === 'done').length, picks = ns.filter(n => n.out?.picked).length;
-    const yes = ns.filter(n => n.out?.approved).reduce((s, n) => s + (n.out?.usd || 0), 0), queued = ns.some(n => n.kind === 'post_queue' && n.state === 'done');
+    const yes = ns.filter(n => n.out?.approved).reduce((s, n) => s + (n.out?.usd || 0), 0), queued = ns.find(n => n.kind === 'post_queue' && n.state === 'done' && n.out?.piece)?.out.piece;   // never "in To post" without a piece (staging, flow 22)
     $('.pl-res', M.root)?.remove();
     const res = h(`<div class="pl-res" role="status"><div><b data-to="${done}">0</b><span>steps done</span></div><div><b data-to="${picks}">0</b><span>your picks</span></div>
-      <div><b data-to="${yes}" data-money>$0.00</b><span>approved</span></div>${queued ? '<div><b>In To post</b><span>waits for its day</span></div>' : ''}
+      <div><b data-to="${yes}" data-money>$0.00</b><span>approved</span></div>${queued ? `<div><b>Ready for To post</b><span>${queued.link ? `<a href="${esc(queued.link)}" target="_blank" rel="noopener">${esc(queued.code)}</a>` : esc(queued.code)}</span></div>` : ''}
       <button type="button" class="pl-x" aria-label="Close">✕</button></div>`);
     M.root.append(res); $('.pl-x', res).onclick = () => res.remove();
     if (!reduce()) res.animate([{ opacity: 0, transform: 'translate(-50%, 16px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 520, easing: SOFT });
@@ -525,7 +525,7 @@ window.VettoPlan = (() => {
     const steps = Object.keys(cols).map(Number).sort((a, b) => a - b).map(x => cols[x]);
     Object.values(M.nodes).forEach(n => n.classList.add('unborn')); Object.values(M.wires).forEach(w => { w.p.style.visibility = 'hidden'; w.lab.style.visibility = 'hidden'; });
     Object.values(M.plus).forEach(p => (p.style.visibility = 'hidden'));
-    const tx = $('.pl-ask', M.root), ask = D().flow.ask || D().flow.name, wasHidden = tx.hidden;
+    const tx = $('.pl-ask', M.root), ask = String(D().flow.ask || '').split('\n')[0].trim() || D().flow.name, wasHidden = tx.hidden;
     tx.hidden = false; tx.innerHTML = '<span></span><i class="pl-caret"></i>';
     for (let i = 0; i <= ask.length; i += 2) { $('span', tx).textContent = ask.slice(0, i); await sleep(24); if (tk !== M.token) return; }
     $('span', tx).textContent = ask;
@@ -589,9 +589,11 @@ window.VettoPlan = (() => {
     if (f.nodes.some(n => n.cx == null)) { tidyPlaces(); ctx.save(); }
     for (const n of f.nodes) { M.shown[n.id] = n.state; const el = makeNode(n); el.style.left = `${n.cx}px`; el.style.top = `${n.cy}px`; }
     M.cam = Camera(M.vp);
-    $('.pl-ask', body).textContent = f.ask || f.name;
+    // the ask's first line only: the talk's tapped answers after it are not the plan's words (staging, flow 22)
+    const ask0 = String(f.ask || '').split('\n')[0].trim();
+    $('.pl-ask', body).textContent = ask0 || f.name;
     // the plan's name already sits on the row above: the ask shows here only when it says something else
-    $('.pl-ask', body).hidden = !f.ask || f.ask.trim() === String(f.name).trim();
+    $('.pl-ask', body).hidden = !ask0 || ask0.toLowerCase() === String(f.name).trim().toLowerCase();
     bounds(); bands(); relayout(); pill(); meter();
     M.board.addEventListener('click', onClick); M.board.addEventListener('keydown', onKey);
     M.board.addEventListener('pointerover', e => { if (!M.drag) showBand(e.target.closest('.pl-n:not(.ghost)') ? spaceOf(e.target.closest('.pl-n').dataset.id) : null); });

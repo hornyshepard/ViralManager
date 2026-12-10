@@ -146,7 +146,7 @@
     if (n.state === 'waiting') {
       ask = `<form class="fl-pick" data-node="${n.id}">
         ${(o.items || []).map((it, i) => `<label class="opt"><input type="radio" name="pick" value="${i}" ${i === 0 ? 'checked' : ''}><span>${esc(it.title)}${it.why ? `<small>${esc(it.why)}</small>` : ''}</span></label>`).join('')}
-        ${n.kind === 'pick_approve' || n.kind === 'pick_brief' ? '' : n.kind === 'pick_understood' ? `<label>Change something <input type="text" name="own" maxlength="200" placeholder="What to change, in your words"></label>` : `<label>Or write your own <input type="text" name="own" maxlength="200" placeholder="Your own words"></label>`}
+        ${n.kind === 'pick_approve' || n.kind === 'pick_brief' ? '' : o.making ? `<label>Or paste its link or its piece id <input type="text" name="own" maxlength="200" placeholder="https://… or pc_…"></label>` : n.kind === 'pick_understood' ? `<label>Change something <input type="text" name="own" maxlength="200" placeholder="What to change, in your words"></label>` : `<label>Or write your own <input type="text" name="own" maxlength="200" placeholder="Your own words"></label>`}
         <div class="fl-actions"><button class="primary">${n.kind === 'pick_approve' || n.kind === 'pick_brief' ? 'Answer' : 'Pick'}</button></div>
         ${D.emailed ? '<p class="fl-note">Vetto emailed you when this step started waiting.</p>' : ''}</form>`;
     } else if (n.state === 'cost') {
@@ -156,7 +156,11 @@
         <div class="fl-actions">${models.length ? models.map((m, i) => `<button type="button" ${i === 0 ? 'class="primary" ' : ''}data-yes="${n.id}" data-model="${esc(m.key)}">Yes, ${esc(m.label)}, ${esc(m.usd)} USD</button>`).join('')
           : `<button type="button" class="primary" data-yes="${n.id}">Yes, go on</button>`}<button type="button" data-no="${n.id}">No</button></div></div>`;
     }
-    return `${o.text && n.state !== 'cost' ? `<p class="fl-out">${esc(o.text)}</p>` : ''}
+    // a make step's state (Figma not connected), what a check found, and the piece made: its files, linked (10 Dec 2026)
+    const piece = o.piece ? `<p class="fl-out"><b>${esc(o.piece.code)}</b> ${(o.piece.files || []).map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(' · ')}${o.piece.href ? ` · <a href="${esc(o.piece.href)}">its sheet on Batches</a>` : ''}</p>` : '';
+    return `${o.figma && n.state === 'waiting' ? `<p class="fl-meta">${esc(o.figma)}</p>` : ''}${o.text && n.state !== 'cost' ? `<p class="fl-out">${esc(o.text)}</p>` : ''}
+      ${o.note ? `<p class="fl-note">${esc(o.note)}</p>` : ''}${piece}
+      ${o.brief ? `<p class="fl-meta">Its brief: ${esc(o.brief.state_label || o.brief.state)}</p>` : ''}
       ${items && n.state !== 'waiting' ? `<ul class="fl-items">${items}</ul>` : ''}
       ${o.picked ? `<p class="fl-out"><b>Picked:</b> ${esc(o.picked)}</p>` : ''}
       ${ask}
