@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.33.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.37.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
@@ -139,7 +139,9 @@ const HAND_WORDS = ['by hand', 'manual', 'manually'];
 const MADE_IN = ['engine', 'claude', 'figma', 'hand', ...HAND_WORDS];
 const POST_SOURCES = ['social-mcp', 'hand', 'import', ...HAND_WORDS, 'social mcp'];
 const PIECE_FILES = { type: 'array', description: 'Links to its files', items: { type: 'object', required: ['url'], properties: { url: { type: 'string' }, name: { type: 'string' },
-  role: { type: 'string', enum: ['final', 'reference', 'source', 'other'] } } } };
+  role: { type: 'string', enum: ['final', 'reference', 'source', 'other'] },
+  made_in: { type: 'string', enum: ['engine', 'claude', 'figma', 'hand'], description: 'Where this file was made (a Figma frame you built through the Figma MCP: claude). Kept per file, so two makers of one piece keep both links; a piece not made yet takes it as its own' },
+  made_with: { type: 'string', description: 'The skill or tool that made it, e.g. brand-design, figma-mcp' } } } };
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
 const TOOLS = [
   // ---------------------------------------------------------------- sign-up, before any key (3 Dec 2026)
@@ -214,6 +216,23 @@ const TOOLS = [
     run: ({ brand, list, people, person, ...b }) => (person ? call(brand, 'POST', `/outreach/people/${Number(person)}`, b)
       : list ? call(brand, 'POST', `/outreach/${Number(list)}/people`, { people: people || [] })
         : Promise.reject(new Error('Name the list to add people to, or the person whose state changes.'))) },
+  { name: 'vetto_coverage', description: 'The coverage of a brand (Signal → Coverage): what the press and the web wrote about it, collected once a day from free sources (GDELT news, Google News, the alert feeds the team gave, links pasted by hand) while an outreach list is open or coverage is on. Each item with its outlet, day and source; mention = it names the brand or the person kept it; to_check = a source matched but the title does not name the brand, waiting for the person. Also the 7-day mentions, the share of voice against the named competitors, and what is not searched (Instagram, TikTok, paywalled print, broadcast). show filters; collect: true collects now (free, takes a few seconds per competitor).',
+    inputSchema: { type: 'object', properties: { ...brandProp, show: { type: 'string', enum: ['all', 'mentions', 'to_check', 'off'] }, limit: { type: 'integer' }, collect: { type: 'boolean', description: 'Collect now before reading' } } },
+    run: ({ brand, show, limit, collect }) => (collect ? call(brand, 'POST', '/coverage/collect', {})
+      : call(brand, 'GET', `/coverage?show=${encodeURIComponent(show || 'all')}${limit ? `&limit=${Number(limit)}` : ''}`)) },
+  { name: 'vetto_coverage_add', description: 'Put a link on the coverage list (an article, a post, a print piece the sources do not see: url, title, outlet, published_on YYYY-MM-DD, note); it counts as a mention. Or, with item and keep, record the person\'s own check of a found item: yes (it is about the brand) or no (it is not, kept out of the counts). Only the person\'s words.',
+    inputSchema: { type: 'object', properties: { ...brandProp, url: { type: 'string' }, title: { type: 'string' }, outlet: { type: 'string' }, published_on: { type: 'string' }, note: { type: 'string' },
+      item: { type: 'integer', description: 'A found item to check' }, keep: { type: 'string', enum: ['yes', 'no'] } } },
+    run: ({ brand, item, keep, note, ...b }) => (item ? call(brand, 'POST', `/coverage/items/${Number(item)}`, { keep, note }) : call(brand, 'POST', '/coverage', { ...b, note })) },
+  { name: 'vetto_coverage_search', description: 'What coverage searches for a brand: terms (its name as people write it, at most 3; the brand name by default), competitors (at most 4, for the share of voice), feeds (at most 5 https RSS links of Google Alerts or Talkwalker Alerts), on (collect each day even with no open outreach list). What is not sent stays. Free sources only.',
+    inputSchema: { type: 'object', properties: { ...brandProp, terms: { type: 'array', items: { type: 'string' } }, competitors: { type: 'array', items: { type: 'string' } },
+      feeds: { type: 'array', items: { type: 'string' } }, on: { type: 'boolean' } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/coverage/settings', b) },
+  { name: 'vetto_coverage_score', description: 'Pull-through: how many mentions carry the outreach lists\' key messages (word for word, in other words, or lost), per message, and the "lost" verdicts waiting for the person\'s check. Without confirm it only reads: the estimate (articles, checks, USD on Cloudflare Workers AI) and spend_check (the brand\'s cap after it, the same as vetto_spend_check). Scoring is paid: show the estimate and the cap check, ask, and call with confirm: true only on the person\'s yes; it runs in the background, read it again for the result. With score and found (yes|no): the person\'s own check of one verdict.',
+    inputSchema: { type: 'object', properties: { ...brandProp, confirm: { type: 'boolean', description: 'true only after the person said yes to the estimate in the chat' },
+      score: { type: 'integer', description: 'A verdict to check' }, found: { type: 'string', enum: ['yes', 'no'], description: 'Is the message in the article?' } } },
+    run: ({ brand, confirm, score, found }) => (score ? call(brand, 'POST', `/coverage/scores/${Number(score)}`, { found })
+      : confirm === true ? call(brand, 'POST', '/coverage/score', { confirm: true }) : call(brand, 'GET', '/coverage/score')) },
 
   // ---------------------------------------------------------------- the test file: eight stages, research to content
   { name: 'vetto_test_file', description: 'Where a brand\'s test stands: each of the eight stages (research, profile, goals, channels, sale, look, system, content) with its state (empty, proposed, approved, vetoed) and what it still lacks, first_open_stage (the first stage not approved), next_step (THE brand\'s one next step, the same as the platform\'s: follow it), the content money (planned budget against what each batch\'s arm spent) and this month\'s spend against the cap. Start every session here.',
@@ -258,6 +277,20 @@ const TOOLS = [
       material: { type: 'string', description: 'What the chat found for this stage: findings with sources, competitor ads, notes. Up to ~40,000 characters.' },
       confirm: { type: 'boolean', description: 'true only after the person said yes to the cost in the chat' } } },
     run: ({ brand, stage, ...b }) => call(brand, 'POST', `/stages/${stage}/recommend`, b) },
+  // the ways to reach the goals, a part of the Goals stage (lib/strategies.js, PR 5 of the strategy plan)
+  { name: 'vetto_strategies', description: 'The strategy ideas for a brand\'s goals (Test file → Strategies): the fixed criteria (strategy fit, distinct, brand link, cost, risk, 1-5, shown before any score), Vetto\'s latest proposal (the PESO mix and 3-5 ideas across content, ads, activation, PR, partnership, creators, each with the goal it serves, its scores, what says it worked and the notes it rests on; a PR idea with its headline and key messages), the team\'s own ideas and what was decided before, and the method Vetto follows. With propose: true Vetto writes a new proposal: one Claude call (about $0.15) under the brand\'s cap; without confirm the answer is needs_yes with the estimate and spend_check: show both, ask, and call again with confirm: true only on the person\'s yes. Present the ideas as Vetto\'s, criteria first.',
+    inputSchema: { type: 'object', properties: { ...brandProp, propose: { type: 'boolean', description: 'Ask Vetto for a new proposal' },
+      ask: { type: 'string', description: 'The person\'s wish, in their words' }, material: { type: 'string', description: 'What the chat found that the ideas should rest on, with sources' },
+      confirm: { type: 'boolean', description: 'true only after the person said yes to the cost in the chat' }, words: { type: 'string', description: 'The person\'s yes, quoted' } } },
+    run: ({ brand, propose, ...b }) => (propose ? call(brand, 'POST', '/strategies/propose', b) : call(brand, 'GET', '/strategies')) },
+  { name: 'vetto_strategy_idea', description: 'The team\'s word on a strategy idea, or its own idea. With idea and verdict: picked, or vetoed with the reason in the person\'s own words (required); both go to the decision and taste logs and Vetto reads the vetoes before it proposes again. A picked PR idea opens an outreach list with its key messages (add the people with vetto_outreach_people); a picked activation opens a batch on the board (account: which one, when the brand has several). Without idea: the team\'s own idea (kind, title, serves: a goal id or name, why, measure; a PR idea also headline and 1-4 key_messages). Only the person\'s words.',
+    inputSchema: { type: 'object', properties: { ...brandProp, idea: { type: 'integer', description: 'The idea to pick or veto' }, verdict: { type: 'string', enum: ['picked', 'vetoed'] },
+      reason: { type: 'string', description: 'Why not, in the person\'s words (a veto needs it)' }, account: { type: 'integer', description: 'For an activation: the board account its batch goes on' },
+      words: { type: 'string', description: 'What the person said, quoted' },
+      kind: { type: 'string', enum: ['content', 'ads', 'activation', 'pr', 'partnership', 'creators'] }, title: { type: 'string' }, serves: { type: 'string' }, why: { type: 'string' },
+      format: { type: 'string' }, measure: { type: 'string' }, headline: { type: 'string' }, key_messages: { type: 'array', items: { type: 'string' } } } },
+    run: ({ brand, idea, verdict, reason, account, words, ...b }) => (idea ? call(brand, 'POST', `/strategies/ideas/${Number(idea)}/decide`, { verdict, reason, account, words, said_in: 'chat' })
+      : call(brand, 'POST', '/strategies/ideas', b)) },
 
   // the talk before a plan (lib/talk.js, 8 Dec 2026): ask first, recommend 1-2 ways, draw only after the pick
   { name: 'vetto_talk', description: 'When a person asks Vetto to make something (posts, a campaign, a batch, "something for Friday"), talk it through before anything is drawn: send their words; Vetto reads what is asked, looks in what it already knows (almanac cards, goals, the brand\'s way of working, past plans) and answers with what it understood, what it knows (with sources), what is missing, and either ONE question with answers to tap, a plain "Vetto does not make that", or 1-2 ways of working (each with why, steps, stops for the person, cost). A research or analysis ask (market, competitors, culture, audience, ICPs) answers kind "research": what Vetto will look at, what it already has, and research (the research stage\'s link, its two directions and their skills): follow its vetto_says, never ask which pieces to make. When the brand kit lacks what Vetto\'s reasoning needs, kit names the fields in words and where to fill them in. Send each answer as the next turn with talk. "How are we doing?", "what next?" and "post it now" answer kinds status, next and post from Vetto\'s own data (the goal\'s number, the pieces, the posts, the next step), with a link: say them as they are. Two requests in one message: Vetto asks which to start with. Vetto thinks with Claude under the brand\'s content cap, with no stop: each turn carries talk.cost.line (pass it on); without Claude (no key, a cap reached) it answers by plain words and says why in talk.note. Pass said_by: "person" when the words are the person\'s own, passed on by you. Show the ways; on the person\'s pick, vetto_pick_way. Never draw or make before the pick.',
@@ -365,6 +398,15 @@ const TOOLS = [
       verdict: { type: 'string', enum: ['yes', 'no', 'neither', 'more'] }, reason: { type: 'string', description: 'The person\'s own words' },
       said_by: { type: 'string', enum: ['person', 'agent'] } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/references/picks', b) },
+  { name: 'vetto_taste_game', description: 'The taste game: about two minutes in which the person picks the card that feels more like them, 12 times, then the 3 of 9 they would post, so Vetto learns their taste and proposes a look (Visual language) they approve or veto. Read where the game is (the next pair or the grid, each card with its colours, font and layout, and play_url to see them drawn in Vetto), or start: true for a new one. Free: nothing is generated or paid.',
+    inputSchema: { type: 'object', properties: { ...brandProp, start: { type: 'boolean', description: 'Start a new game (the older ones stay)' } } },
+    run: ({ brand, start }) => (start ? call(brand, 'POST', '/taste/start', {}) : call(brand, 'GET', '/taste')) },
+  { name: 'vetto_taste_pick', description: 'The person\'s pick in the taste game: for a pair, n and left or right, or neither with their reason; for the grid, the 3 card ids they would post. Only the person picks: said_by "person". After the last pick Vetto proposes a Visual language version: show it and record their yes or veto with vetto_decide. Free.',
+    inputSchema: { type: 'object', required: ['said_by'], properties: { ...brandProp, n: { type: 'number', description: 'The pair\'s number, from vetto_taste_game' },
+      pick: { type: 'string', enum: ['left', 'right', 'neither'] }, reason: { type: 'string', description: 'With neither: why, in the person\'s words' },
+      grid: { type: 'array', items: { type: 'string' }, description: 'The 3 card ids of the grid the person would post' },
+      said_by: { type: 'string', enum: ['person', 'agent'] } } },
+    run: ({ brand, ...b }) => call(brand, 'POST', '/taste/pick', b) },
   { name: 'vetto_piece_files', description: 'Add links to a piece\'s files: an https link, a Figma link, or a path on the Mac for a large file (Vetto keeps the link, not the file). role: final, reference, source or other. Free.',
     inputSchema: { type: 'object', required: ['id', 'files'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, files: PIECE_FILES } },
     run: ({ brand, id, files }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/files`, { files }) },

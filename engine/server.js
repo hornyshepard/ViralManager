@@ -48,8 +48,11 @@ import { onboardingRouter, onboardingGate } from './routes/onboarding.js';
 import { people } from './routes/people.js';
 import { linksRouter } from './routes/links.js';
 import { outreachRouter } from './routes/outreach.js';
+import { coverageRouter } from './routes/coverage.js';
 import { experimentsRouter } from './routes/experiments.js';
 import { testFileRouter } from './routes/test-file.js';
+import { strategiesRouter } from './routes/strategies.js';
+import { reportRouter } from './routes/report.js';
 import { almanacRouter } from './routes/almanac.js';
 import { tasteGameRouter } from './routes/taste-game.js';
 import { teamRouter } from './routes/team.js';
@@ -108,6 +111,16 @@ export function createApp() {
   });
   // Before the login: the Cloudflare Worker asks it whether the container may sleep (lib/health.js).
   app.get('/health', (req, res) => res.json(health.status()));
+  // The Vetto plugin for Figma calls the brand API from its panel, whose origin is "null" (research/figma-plugin/PLAN.md
+  // §1.3). /api/v1 answers any origin: a call carries its brand key as Authorization, never a cookie, so no browser's
+  // own sign-in can be used from another site (no Allow-Credentials). The preflight answers before the session and
+  // the brand, with no key needed; the call itself is checked in routes/api.js.
+  app.use('/api/v1', (req, res, next) => {
+    res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST',
+      'Access-Control-Max-Age': '600', 'Access-Control-Expose-Headers': 'X-Vetto-Request' });
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   // The Design MCP's calls are bigger than the rest of the API: a review carries up to 12 screenshots of 2 MB (base64), a
   // check one HTML file. Only a call with a key in it gets the room; the key itself is checked in routes/api.js.
@@ -123,7 +136,7 @@ export function createApp() {
   app.use(stepsMiddleware); // the step log: one row per request that changes something or calls the brand API (lib/steps.js)
   app.use(apiRouter); // the brand API (routes/api.js): JSON only, before the pages
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, testFileRouter, almanacRouter, tasteGameRouter, stepsViewRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, outreachRouter, experimentsRouter, connectionsRouter, instagramRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter, teamRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, brandScanRouter, strategiesRouter, testFileRouter, almanacRouter, tasteGameRouter, stepsViewRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, people, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, outreachRouter, coverageRouter, reportRouter, experimentsRouter, connectionsRouter, instagramRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter, flowsRouter, teamRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

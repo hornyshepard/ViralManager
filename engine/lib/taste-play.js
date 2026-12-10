@@ -8,6 +8,8 @@ import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import * as game from './taste-game.js';
 import * as stages from './stages.js';
+import * as references from './references.js';
+import { idOf, localId } from './references-drawn.js';
 
 const KEY = 'taste_game', PLAYS_MAX = 20;
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
@@ -44,18 +46,30 @@ export function start(userId = null) {
 // What to show now for a play: { play, pair | grid | done, left, cards } with the cards in the shared reference shape.
 export function view(play) {
   const d = game.deck(play.seed), nx = game.next(d, play.picks), face = brandFace();
-  const ref = c => game.asReference(c, face);
+  // the shared reference shape, its id naming the deck (lib/references-drawn.js idOf), so two plays never share a card
+  const ref = c => ({ ...game.asReference(c, face), id: idOf(play.seed, c.id) });
   if (nx.pair) return { play: play.id, n: nx.pair.n, of: d.pairs.length, left: nx.left, mode: 'pair', cards: [ref(nx.pair.left), ref(nx.pair.right)] };
   if (nx.grid) return { play: play.id, mode: 'grid', pick: game.GRID_PICK, cards: nx.grid.map(ref) };
   return { play: play.id, done: true };
 }
 
-// One pick into the current play. When it was the last, the play proposes its look-stage version.
-export function pick(p, userId = null) {
+// One pick into the current play. Each is also a row of the shared reference picks (lib/references.js recordPick,
+// purpose taste, set taste:<seed>): the card picked in a pair (yes), a "neither" with its reason, the grid's three (yes).
+// said: { said_in: 'page'|'chat'|'api', said_by, request }, passed to recordPick (only the person's own picks are kept).
+// When it was the last, the play proposes its look-stage version.
+export function pick(p, userId = null, said = { said_in: 'page' }) {
   const v = read(), play = v.plays.at(-1);
   if (!play || play.done_at) throw new Error('There is no game going on. Start one.');
   const d = game.deck(play.seed);
-  const clean = game.checkPick(d, p);
+  const clean = game.checkPick(d, Array.isArray(p?.grid) ? { grid: p.grid.map(id => localId(play.seed, id)) } : p);
+  const set = `taste:${play.seed}`, ref = id => idOf(play.seed, id);
+  // the shared picks first: a pick it refuses (not the person's own) is not kept in the play either
+  if (clean.grid) clean.grid.forEach(id => references.recordPick({ purpose: 'taste', set_id: set, card_id: ref(id), source: 'drawn', verdict: 'yes', round: d.pairs.length + 1 }, userId, said));
+  else {
+    const pair = d.pairs.find(x => x.n === clean.n);
+    const card = clean.pick === 'neither' ? `pair:${pair.left.id}|${pair.right.id}` : (clean.pick === 'left' ? pair.left : pair.right).id;
+    references.recordPick({ purpose: 'taste', set_id: set, card_id: ref(card), source: 'drawn', verdict: clean.pick === 'neither' ? 'neither' : 'yes', reason: clean.reason || '', round: clean.n }, userId, said);
+  }
   play.picks.push({ ...clean, at: new Date().toISOString() });
   let proposed = null;
   if (game.next(d, play.picks).done) {

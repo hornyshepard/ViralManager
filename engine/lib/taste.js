@@ -65,6 +65,8 @@ export const KINDS = {
   store_text: 'a proposed App Store text',
   hook: 'a hook from the hook matrix',
   brand_stage: 'a stage of the test file (research to content)',
+  reference_pick: 'a reference shown to pick from (the taste game, a brief)',
+  strategy_idea: 'a strategy idea for the goals (content, ads, activation, PR, partnership, creators)',
 };
 const VERB = { no: 'No to', edit: 'Changed', yes: 'Yes to' };
 
@@ -76,7 +78,7 @@ const PIECE = [['Idea', ['Not our topic', 'Seen it before', 'Wrong moment']], ['
   ['Look', ['Looks AI', 'Not our style', 'Low quality']], ['Facts', ['Wrong about us', 'Wrong price or offer']], ['Fit', ['Not for this channel', 'Not our people']]];
 const SAVE = [['Idea', ['Not our topic', 'Seen it before', 'Wrong moment']], ['Look', ['Low quality', 'Not our style']], ['Fit', ['Not our people', 'Not for our channels']]];
 const ABOUT_US = [['Fit', ['Not us', 'Too vague', 'Not now']], ['Facts', ['Wrong about us', 'Wrong price or offer']]];
-const OFF_BY_KIND = { radar_save: SAVE, older_saves: SAVE, remix: SAVE, brand_proposal: ABOUT_US, campaign_brief: ABOUT_US, campaign_route: ABOUT_US, campaign_slot: ABOUT_US, brand_stage: ABOUT_US };
+const OFF_BY_KIND = { radar_save: SAVE, older_saves: SAVE, remix: SAVE, brand_proposal: ABOUT_US, campaign_brief: ABOUT_US, campaign_route: ABOUT_US, campaign_slot: ABOUT_US, brand_stage: ABOUT_US, strategy_idea: ABOUT_US };
 export const offGroups = kind => OFF_BY_KIND[slug(kind)] || PIECE;
 // One line from what was tapped and what was typed, within REASON_MAX.
 export function compose(picked = [], words = '') {

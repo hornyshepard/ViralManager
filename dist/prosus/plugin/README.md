@@ -1,4 +1,4 @@
-# Vetto for Prosus colleagues (plugin `vetto`, 0.28.0)
+# Vetto for Prosus colleagues (plugin `vetto`, 0.32.0)
 
 The creative and marketing skills the Vetto team uses every day, for your own brands and tests: ideas on an ad
 ladder, research in two directions, a brand's identity read from public material, brand design in Figma, video study,
@@ -72,7 +72,7 @@ posted anywhere by these skills.
 
 | Skill | What it does | Ask it like this | Costs | Needs |
 |---|---|---|---|---|
-| `vetto-tests` | Runs a brand's growth test in Vetto from the chat, stage by stage (research, profile, goals, channels, sale, look, system, content, the evening numbers), with every version, yes or veto and dollar saved. | "Let's work on the test for my brand. Where are we?" | Free in itself; each paid step it calls is asked first and counted against the brand's monthly cap. | A Vetto account (sign up in the chat). |
+| `vetto-tests` | Runs a brand's growth test in Vetto from the chat, stage by stage (research, profile, goals, channels, sale, look, system, content, the evening numbers), then the strategies for the goals, the outreach list and the press coverage with its pull-through, with every version, yes or veto and dollar saved. | "Let's work on the test for my brand. Where are we?" | Free in itself; each paid step it calls is asked first and counted against the brand's monthly cap. | A Vetto account (sign up in the chat). |
 | `audience-profile` | Turns the approved research into the audience profile: segments, the one to aim at, value proposition, positioning, main message and 3-5 ad angles with testable hypotheses. | "Who do we sell to, and with which message?" | Free. | A Vetto account, and both research directions done. |
 
 ### Third-party (MIT, coreyhaines31/marketingskills)

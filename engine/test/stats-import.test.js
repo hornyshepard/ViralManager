@@ -131,15 +131,19 @@ test('apply: a piece made outside Vetto, its post on its account and its numbers
 });
 
 test('a newer file adds numbers to the same posts; the same time with other numbers updates that snapshot', async () => {
-  const day = today();
-  const newer = await stats.plan([fmptFile(day, [900, 850, 6])], { taken: `${day} 00:01` });
+  // read a minute ago: always after yesterday's noon read and never a time still to come (today's 00:01 was, just after
+  // midnight). The day and the time are local, as --taken is.
+  const ago = new Date(Date.now() - 60 * 1000);
+  const day = today(ago);
+  const taken = `${day} ${String(ago.getHours()).padStart(2, '0')}:${String(ago.getMinutes()).padStart(2, '0')}`;
+  const newer = await stats.plan([fmptFile(day, [900, 850, 6])], { taken });
   assert.deepEqual(newer.posts.map(x => x.action), ['numbers', 'numbers', 'numbers']);
   assert.deepEqual(stats.apply(newer), { accounts: 0, handles: 0, pieces: 0, snapshots: 3, updated: 0, followers: 0 });
   const id = one('SELECT production_id FROM hand_posts WHERE post_id = ?', fmpt[0]).production_id;
   assert.equal(posted.latest(id).views, 900);
   assert.equal(all('SELECT * FROM metric_snapshots WHERE production_id = ?', id).length, 2, 'two reads, one post');
 
-  const corrected = await stats.plan([fmptFile(day, [910, 850, 6])], { taken: `${day} 00:01` });
+  const corrected = await stats.plan([fmptFile(day, [910, 850, 6])], { taken });
   assert.deepEqual(corrected.posts.map(x => x.action), ['update', 'same', 'same']);
   assert.equal(stats.apply(corrected).updated, 1);
   assert.equal(posted.latest(id).views, 910);

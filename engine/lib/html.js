@@ -270,7 +270,7 @@ export const BRAND_TABS = [['/brand', 'Brain'], ['/core/almanac', 'Almanac'], ['
 // while the brand has TikTok connected (A13, 9 Dec 2026): a TikTok for Business or ads connection, or a TikTok account.
 // Without one, /tiktok still opens by its address and says what to connect. The older sprint tests are retired (A14):
 // their tests run in Experiments.
-export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/tiktok', 'TikTok'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis']];
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/tiktok', 'TikTok'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/coverage', 'Coverage'], ['/experiments', 'Experiments'], ['/signal/diagnosis', 'Diagnosis'], ['/report', 'Report']];
 // Whether the brand has TikTok connected: what the TikTok dashboard reads (lib/tiktok-dashboard.js sourceList).
 export function tiktokOn() {
   if (!currentBrand()) return false;

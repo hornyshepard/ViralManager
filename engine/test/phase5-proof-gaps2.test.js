@@ -71,7 +71,9 @@ test('3. the goal view says what the latest number moved, and still says when it
   assert.match(v.why, /does not tie the number to one of them|does not come from Vetto's pieces/);
   assert.deepEqual([v.latest.previous.value, v.latest.previous.at], [20, null]);
   // a lower number a later day reads "down"; the day before is the reference then
-  const day = d => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  // days counted from the brand's own today (its timezone, as the API types it), never UTC's: they differ near midnight
+  const today = (await import('../lib/downloads.js')).todayOf();
+  const day = d => new Date(Date.parse(`${today}T12:00:00Z`) + d * 86400000).toISOString().slice(0, 10);
   const first = await api('/goal/number', { method: 'POST', body: { value: 25, day: day(-1) } });
   assert.equal(first.status, 200, first.error);
   const second = await api('/goal/number', { method: 'POST', body: { value: 24, day: day(0) } });

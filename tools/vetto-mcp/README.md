@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.33.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.37.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -100,6 +100,9 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `lens_scan_now` | a scan now of the watched terms and accounts, or a test search: without `confirm` only the plan and its cost; with `confirm: true` it runs (owner, paid, under the cap) |
 | `vetto_links`, `vetto_make_link` | tracked links `/go/<code>` and their taps |
 | `vetto_outreach`, `vetto_outreach_list`, `vetto_outreach_people` | Stage → Outreach: the people a push writes to (outlet, tier, where each stands) and the key messages coverage is checked against; Vetto sends nothing |
+| `vetto_coverage`, `vetto_coverage_add`, `vetto_coverage_search` | Signal → Coverage: what the press wrote, collected daily from free sources (GDELT, Google News, alert feeds, pasted links), the person's yes/no on unsure items, share of voice against named competitors |
+| `vetto_coverage_score` | Pull-through: which mentions carry the key messages (word for word, in other words, lost), the person's check on each "lost"; scoring is paid (Workers AI, cents): the estimate and the cap check first, `confirm: true` after a yes |
+| `vetto_strategies`, `vetto_strategy_idea` | Test file → Strategies: Vetto's 3-5 ideas for the goals (PESO mix, criteria fixed before scores; `propose: true`, one Claude call, about $0.15, `confirm: true` after a yes), the team's own idea, pick or veto with a reason (a picked PR idea opens an outreach list, a picked activation a batch) |
 | `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
@@ -112,6 +115,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 | `vetto_piece_brief`, `vetto_brief` | the brief of a static or carousel before it is made, and of a brand's AI avatar: what is missing, the next question, the person's yes (see "Briefs") |
 | `vetto_references`, `vetto_reference_pick` | references for the person to pick from (with their source and why) and their yes / no, kept with their words; Pinterest only as pasted links |
+| `vetto_taste_game`, `vetto_taste_pick` | the taste game: 12 pairs of drawn cards and a grid of 9, the person's picks only; the last pick proposes a Visual language version to approve or veto; free |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
 | `vetto_goal_number` | the goal's number of a day, read or typed by hand (source "hand", the person's name), in the same place as the goal's page (its own name, such as Downloads or Orders a week) |
 
@@ -131,6 +135,8 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
 | `vetto_brief` | `POST /api/v1/briefs` (`target: "avatar"`); `GET` / `POST /api/v1/briefs/:id` | `new: "avatar"` or `id`, `fields?`, `approve?`, `words?`, `said_by?` | `brief` |
 | `vetto_references` | `GET /api/v1/references` | `brief?`, `purpose?`, `ask?`, `q?`, `limit?` | `cards`, `ask`, `pinterest` |
 | `vetto_reference_pick` | `POST /api/v1/references/picks` | `verdict`, `card_id` / `url`, `source?`, `brief?`, `reason?`, `said_by` | `pick`, `brief?` |
+| `vetto_taste_game` | `GET /api/v1/taste` (`start: true`: `POST /api/v1/taste/start`) | `start?` | `playing`, `mode` (`pair`/`grid`), `n`, `of`, `cards`, `play_url`, `how`, `last` |
+| `vetto_taste_pick` | `POST /api/v1/taste/pick` | `n` + `pick` (`left`/`right`/`neither` + `reason`), or `grid` (3 ids); `said_by` | the next pair or the grid, or `done` with `proposed` (the Visual language version) |
 | `vetto_piece_files` | `POST /api/v1/pieces/:id/files` | `files: [{ url, name?, role? }]` | `piece` |
 | `vetto_piece_cost` | `POST /api/v1/pieces/:id/costs` | `usd`, `what`, `provider?` | `cost`, `piece` |
 | `vetto_piece_post` | `POST /api/v1/pieces/:id/post` | `platform`, `account`, `url` (or `post_id`), `posted_at?`, `job_id?`, `source?` | `piece`, `post`, `moved`, `measurement`, and `numbers` for a TikTok/Instagram post (`already: true` when the job or link was recorded before) |
@@ -209,8 +215,9 @@ the findings, the plan and the check of a new version.
 - Each brand has a monthly cap (USD). A key may also have its own monthly cap: what its person spent in the brand
   this month (costs written from the chat, stages Vetto wrote at their ask, paid scans they started). A paid call past
   either answers with an error (HTTP 402) and spends nothing.
-- Only paid things count: `vetto_recommend` (about $0.15, `confirm: true` after a yes, or inside the brand's standing
-  yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), Vetto's thinking in `vetto_talk`
+- Only paid things count: `vetto_recommend` and `vetto_strategies { propose: true }` (about $0.15 each, `confirm: true`
+  after a yes; `vetto_recommend` also inside the brand's standing yes), pull-through scoring in `vetto_coverage_score`
+  (cents on Workers AI, `confirm: true` after the estimate and a yes), the paid part of a scan (about $0.10, the owner or an approver, after a yes), Vetto's thinking in `vetto_talk`
   (under a cent a turn, under the content cap, with a cost line and no stop), and what the chat reports with `vetto_cost` or `vetto_piece_cost`. Everything else is free.
 - 120 calls a minute per key; 600 a minute from one address before the key is checked.
 

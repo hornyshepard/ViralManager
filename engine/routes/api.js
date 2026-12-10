@@ -10,6 +10,23 @@
 //   POST /api/v1/outreach/:id             { name?, messages?, goal?, link_code?, archived? }: change it
 //   POST /api/v1/outreach/:id/people      { name, outlet?, tier?, contact?, note? } or { people: [...] }: someone to write to
 //   POST /api/v1/outreach/people/:id      { state: to_write|written|answered|covered|declined, on?, note? }: where they stand
+// Coverage (lib/coverage.js, Signal → Coverage, 9 Dec 2026): what the press wrote, collected daily from free sources.
+//   GET  /api/v1/coverage                 the list (?show=mentions|to_check|off), counts, share of voice, what is searched
+//   POST /api/v1/coverage                 { url, title?, outlet?, published_on?, note? }: a pasted link (a mention)
+//   POST /api/v1/coverage/settings        { on?, terms?, competitors?, feeds? }: what is searched
+//   POST /api/v1/coverage/collect         collect now (free: GDELT, Google News, the alert feeds)
+//   POST /api/v1/coverage/items/:id       { keep: yes|no, note? }: the person's check
+//   GET  /api/v1/coverage/score           pull-through: the estimate, the last run, per message, the "lost" to check
+//   POST /api/v1/coverage/score           { confirm: true }: run it, paid (Workers AI), after the person's yes on the estimate
+//   POST /api/v1/coverage/scores/:id      { found: yes|no }: the person's check on a verdict
+// The monthly report (lib/monthly-report.js, Signal → Report, 10 Dec 2026): GET /api/v1/report ?month=YYYY-MM (this month by
+//                                         default) ?format=text: goals, what went out, press and outreach, strategies, money, decisions
+// Strategies (lib/strategies.js, Core → Test file → Strategies, 10 Dec 2026): the ways to reach the goals, a part of the Goals stage.
+//   GET  /api/v1/strategies               the criteria, the latest proposal (PESO mix, ideas with scores), the team's ideas, decided before
+//   POST /api/v1/strategies/propose       { ask?, material?, confirm }: Vetto proposes 3 to 5 ideas, one Claude call, on the person's yes
+//   POST /api/v1/strategies/ideas         { kind, title, serves?, why?, headline?, key_messages?, format?, measure? }: the team's own idea
+//   POST /api/v1/strategies/ideas/:id/decide  { verdict: picked|vetoed, reason, account?, words? }: a pick opens an outreach
+//                                         list (PR) or a batch (activation); both go to the decision and taste logs
 //   GET  /api/v1/experiments              the brand's goals with progress, then every experiment: arms, rounds, A/B call, weeks, paid totals and organic apart
 //   POST /api/v1/experiments              a new one;  POST /api/v1/experiments/:id  its settings
 //   POST /api/v1/experiments/:id/arms     a new arm (with its link code);  POST /api/v1/arms/:id/stop
@@ -136,6 +153,10 @@ import { brandCtx } from '../lib/brand-kit-store.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as outreach from '../lib/outreach.js';
+import * as coverage from '../lib/coverage.js';
+import * as strategies from '../lib/strategies.js';
+import * as monthlyReport from '../lib/monthly-report.js';
+import * as coverageScore from '../lib/coverage-score.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
@@ -163,6 +184,7 @@ import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
 import * as briefs from '../lib/briefs.js';
 import * as references from '../lib/references.js';
+import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 import * as router from '../lib/router.js';
@@ -300,6 +322,45 @@ apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
   ok(res, { added, list: outreach.get(req.params.id) });
 }));
 apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
+// The monthly report (lib/monthly-report.js): one month of the brand, read-only; ?format=text gives the plain-text version.
+apiRouter.get('/api/v1/report', wrap(async (req, res) => {
+  const r = await monthlyReport.report({ month: req.query.month });
+  if (String(req.query.format) === 'text') return res.type('text/plain; charset=utf-8').send(monthlyReport.text(r));
+  ok(res, { report: r, text: monthlyReport.text(r) });
+}));
+// Strategies (lib/strategies.js): Vetto's ideas for the goals, the team's own, picks and vetoes.
+apiRouter.get('/api/v1/strategies', (req, res) => ok(res, { ...strategies.overview(), method: strategies.method() }));
+apiRouter.post('/api/v1/strategies/propose', wrap(async (req, res) => {
+  const b = req.body || {};
+  keys.guard(req.member.membership_id, strategies.PROPOSE_USD);
+  if (b.confirm !== true) return ok(res, { needs_yes: true, estimate_usd: strategies.PROPOSE_USD, spend_check: stages.canSpend(strategies.PROPOSE_USD),
+    says: `Vetto's strategy ideas are one Claude call, about $${strategies.PROPOSE_USD.toFixed(2)}, counted under the brand's cap. Ask the person; on their yes, call again with confirm: true.` });
+  decisions.record({ about: 'spend', kind: 'strategy_propose', subject: { type: 'strategy_proposal', id: 'next' }, verdict: 'yes',
+    what: `Vetto's strategy ideas, about $${strategies.PROPOSE_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
+  ok(res, await strategies.propose({ ask: b.ask, material: b.material }, req.member.user_id));
+}));
+apiRouter.post('/api/v1/strategies/ideas', wrap((req, res) => ok(res, { idea: strategies.addOwn(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/strategies/ideas/:id/decide', wrap((req, res) => {
+  const b = req.body || {};
+  ok(res, strategies.decide(req.params.id, { verdict: b.verdict, reason: b.reason, account: b.account ?? null, words: b.words ?? null, said_in: b.said_in ?? null }, req.member.user_id));
+}));
+// Coverage (lib/coverage.js): what the press wrote, the person's checks, the share of voice.
+apiRouter.get('/api/v1/coverage', (req, res) => ok(res, { ...coverage.list({ show: String(req.query.show || 'all'), limit: req.query.limit }), pull_through: coverageScore.pullThrough() }));
+apiRouter.post('/api/v1/coverage', wrap((req, res) => ok(res, { item: coverage.add(req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/coverage/settings', wrap((req, res) => ok(res, { settings: coverage.saveSettings(req.body || {}) })));
+apiRouter.post('/api/v1/coverage/collect', wrap(async (req, res) => ok(res, { collected: await coverage.collect(), ...coverage.list({ limit: 50 }) })));
+apiRouter.post('/api/v1/coverage/items/:id', wrap((req, res) => ok(res, { item: coverage.check(req.params.id, req.body || {}) })));
+// with the cap check on the estimate (the same as vetto_spend_check), so the chat shows both before it asks for the yes
+apiRouter.get('/api/v1/coverage/score', (req, res) => {
+  const sc = coverageScore.summary();
+  ok(res, { ...sc, ...(sc.estimate?.pairs ? { spend_check: stages.canSpend(sc.estimate.usd) } : {}) });
+});
+apiRouter.post('/api/v1/coverage/score', wrap((req, res) => {
+  const est = coverageScore.estimate();
+  if (est.pairs) keys.guard(req.member.membership_id, est.usd);   // the key's own cap, as for the other paid calls
+  ok(res, { run: coverageScore.start({ confirm: req.body?.confirm, userId: req.member.user_id }) });
+}));
+apiRouter.post('/api/v1/coverage/scores/:id', wrap((req, res) => ok(res, { score: coverageScore.check(req.params.id, req.body || {}, req.member.user_id) })));
 
 // The brand's goals lead (lib/goals.js): the main one against its baseline and target, then every experiment's paid numbers.
 apiRouter.get('/api/v1/experiments', (req, res) => ok(res, { goals: goals.withProgress(), experiments: ex.reports().map(reportOut) }));
@@ -512,6 +573,24 @@ apiRouter.get('/api/v1/references', wrap((req, res) => {
 apiRouter.get('/api/v1/references/picks', wrap((req, res) => ok(res, { picks: references.picks({ brief: req.query.brief || null, set_id: req.query.set_id || null, purpose: req.query.purpose || null, limit: req.query.limit }) })));
 apiRouter.post('/api/v1/references/picks', wrap((req, res) => ok(res, references.recordPick(req.body || {}, req.member.user_id,
   { said_in: saidIn(req), said_by: req.body?.said_by, request: res.get('X-Vetto-Request') || null }))));
+// The taste game (lib/taste-play.js, routes/taste-game.js): the same play as the page. The chat shows each card (its
+// words: palette, font, layout and colours) or sends the person to the page to see them drawn; only the person picks.
+const TASTE_HOW = 'Show the two cards (their colours, font and layout), or send the person to play_url to see them drawn. Ask "Which feels more like you?" and pass their own pick: left, right, or neither with their reason. At the end, the 3 of the grid they would post. Only the person picks: said_by "person". Free: nothing is generated or paid.';
+const tasteOut = v => ({ ...v, play_url: `${config.baseUrl}/core/taste`, how: TASTE_HOW,
+  cards: (v.cards || []).map(c => ({ id: c.id, title: c.title, axes: c.axes, colours: c.draw ? { bg: c.draw.bg, ink: c.draw.ink, accent: c.draw.accent } : null, font: c.draw?.font || null, layout: c.draw?.layout || null })) });
+apiRouter.get('/api/v1/taste', wrap((req, res) => {
+  const now = tastePlay.current();
+  ok(res, { playing: Boolean(now), ...(now ? tasteOut(tastePlay.view(now)) : { play_url: `${config.baseUrl}/core/taste`, how: 'No game going on: start one (POST /api/v1/taste/start, vetto_taste_game start: true).' }), last: tastePlay.result() });
+}));
+apiRouter.post('/api/v1/taste/start', wrap((req, res) => {
+  const now = tastePlay.current() || tastePlay.start(req.member.user_id);
+  ok(res, { playing: true, ...tasteOut(tastePlay.view(now)) });
+}));
+apiRouter.post('/api/v1/taste/pick', wrap((req, res) => {
+  const b = req.body || {};
+  const p = Array.isArray(b.grid) ? { grid: b.grid } : { n: b.n, pick: b.pick, reason: b.reason };
+  ok(res, tasteOut(tastePlay.pick(p, req.member.user_id, { said_in: saidIn(req), said_by: b.said_by, request: res.get('X-Vetto-Request') || null })));
+}));
 apiRouter.post('/api/v1/pieces/:id/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, pieces.addCost(req.params.id, req.body || {}, req.member.user_id));

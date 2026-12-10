@@ -5,12 +5,15 @@
 //              new followers since the first day
 //   link_taps  people's taps on the brand's tracked links (lib/links.js)
 //   views      TikTok views gained (lib/tiktok-dashboard.js viewsIn), once TikTok is connected
+//   mentions   the press and web items that name the brand, collected on Signal → Coverage (lib/coverage.js)
+//   pull_through  the % of the scored mentions that carry a key message of the outreach list (lib/coverage-score.js)
 //   custom     a number the team names; the team types the total so far (goal_days), the latest day counts
 // A progress Vetto cannot read is null ("not known yet"), never 0. The kit's goal.target.metric lists the same keys
 // (lib/brand-kit.js); test/goal-metrics.test.js keeps the two lists equal.
 import { db, one, all } from './db.js';
 import { viewsIn } from './tiktok-dashboard.js';
 import { followerDays } from './followers.js';
+import { mentions, pullThrough } from './coverage.js';
 
 export const METRICS = {
   downloads: { label: 'Downloads', unit: 'downloads', col: 'downloads', from: 'typed each day on Downloads' },
@@ -20,6 +23,8 @@ export const METRICS = {
   followers: { label: 'New followers', unit: 'new followers', from: 'from the followers typed per account each evening on Signal, or pulled from TikTok on the days a linked account was pulled' },
   link_taps: { label: 'Taps on tracked links', unit: 'taps', from: 'counted on the tracked links by themselves' },
   views: { label: 'TikTok views', unit: 'views', from: 'read from TikTok by themselves, once it is connected' },
+  mentions: { label: 'Mentions', unit: 'mentions', from: 'collected each day on Signal → Coverage from free news sources, plus the links pasted there' },
+  pull_through: { label: 'Pull-through', unit: '% carrying a key message', from: 'scored on Signal → Coverage against the outreach list\'s key messages, after a yes on its cost' },
   custom: { label: 'Your own', unit: '', from: 'the total so far, typed by the team on the goal\'s page' },
 };
 export const isDaily = metric => Boolean(METRICS[metric]?.col);
@@ -61,6 +66,11 @@ export function progressOf(goal, { brandId, today, now = Date.now() }) {
     return one('SELECT COUNT(*) AS n FROM link_clicks WHERE brand_id = ? AND day BETWEEN ? AND ?', brandId, from, to).n;
   }
   if (goal.metric === 'views') return viewsIn(brandId, from, to, now);
+  if (goal.metric === 'mentions') {
+    if (!one('SELECT 1 FROM coverage_items WHERE brand_id = ? LIMIT 1', brandId)) return null;
+    return mentions({ from, until: to, brandId });
+  }
+  if (goal.metric === 'pull_through') return pullThrough({ from, until: to, brandId }).pct;
   if (goal.metric === 'custom') return one('SELECT value FROM goal_days WHERE brand_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC LIMIT 1', brandId, from, to)?.value ?? null;
   return null;
 }

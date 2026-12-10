@@ -14,7 +14,7 @@ export const PAGES = {
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
     '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge', '/publications/:id'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
-    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok', '/experiments', '/experiments/boost-tests'],
+    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok', '/experiments', '/experiments/boost-tests', '/coverage', '/report', '/report.txt'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/outreach', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
   atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
 };
@@ -57,7 +57,7 @@ export const TYPES = {
   // Signal
   '/signal': 'A', '/to-post/posted': 'C', '/to-post/tonight': 'F', '/downloads': 'F', '/learnings': 'H', '/sprints': 'C',
   '/sprints/new': 'F', '/sprints/:id': 'G', '/sprints/:id/lab': 'G', '/variants/:id': 'E', '/gates': 'G', '/gates/panel': 'G',
-  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B', '/experiments': 'B', '/experiments/boost-tests': 'B',
+  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/links': 'C', '/signal/diagnosis': 'B', '/tiktok': 'B', '/experiments': 'B', '/experiments/boost-tests': 'B', '/coverage': 'C', '/report': 'C',
   // Stage
   '/stage': 'A', '/campaigns': 'C', '/campaigns/new': 'F', '/campaigns/:id': 'G', '/outreach': 'C', '/drops': 'C', '/drops/new': 'F', '/units/:id/ad-plan': 'G',
   '/stage/store': 'B', '/stage/tests': 'B', '/stage/spend': 'B',
@@ -68,7 +68,7 @@ export const TYPES = {
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/auth/instagram/start', '/auth/instagram/callback', '/connect/instagram/disconnect', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
   '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/veil.json', '/onboarding/tour.json', '/onboarding/tour', '/onboarding/brand.json', '/onboarding/new-brand', '/onboarding/scan', '/onboarding/scan/:id.json',
-  '/publications/:id', '/flows/api/:id'];
+  '/publications/:id', '/flows/api/:id', '/report.txt'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);
 

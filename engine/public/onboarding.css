@@ -191,7 +191,7 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 
 /* ---------- on the glass (17 Nov 2026): the words in the glass's ink, every white surface turned frost ---------- */
 #onb-glass .onb-card :is(h1, .onb-label, .onb-can li, .onb-quiet, .onb-hint.is-error, .onb-line b) { color: var(--si-ink); }
-#onb-glass .onb-card :is(.onb-eyebrow, .onb-line, .onb-label em, .onb-hint, .onb-foot, .onb-back, .onb-photo-acts small) { color: var(--si-ink-2); }
+#onb-glass .onb-card :is(.onb-eyebrow, .onb-line, .onb-label em, .onb-hint, .onb-foot, .onb-back, .onb-photo-acts small, .onb-taste) { color: var(--si-ink-2); }
 #onb-glass .onb-card .onb-foot { border-top-color: var(--si-line); }
 #onb-glass .onb-card .onb-tip { border-color: var(--si-line); color: var(--si-ink-2); }
 #onb-glass .onb-card .onb-plan-n { color: var(--si-ink); }
@@ -272,3 +272,7 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 @media (max-width: 767px) {
   #onb-glass.onb-inplace .onb-frame { top: var(--onb-gap); }
 }
+
+/* the taste game offer on "Here's what we'd start with" (public/onboarding.js) */
+.onb-taste { display: flex; flex-direction: row; align-items: flex-start; gap: var(--g1); font: var(--t-14); color: var(--muted); cursor: pointer; }
+.onb-taste input { flex: none; margin: var(--g-half) 0 0; }

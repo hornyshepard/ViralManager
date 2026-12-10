@@ -1,6 +1,6 @@
 ---
 name: vetto-tests
-description: 'Run a brand''s test through Vetto from the chat, stage by stage (research, profile, goals, channels, sale, look, system, content, the evening numbers), with every version, yes or veto and dollar saved in Vetto. Use for the three tests (Hongry Royalty shop, the affiliate brand, Nine of Cups) or any brand in Vetto: "hai să lucrăm la testul X", "unde suntem cu testul", "ce urmează", "pâlnia", "pune bugetul pe batch", or when vetto_test_file is available.'
+description: 'Run a brand''s test through Vetto from the chat, stage by stage (research, profile, goals, channels, sale, look, system, content, the evening numbers), with every version, yes or veto and dollar saved in Vetto. Use for the three tests (Hongry Royalty shop, the affiliate brand, Nine of Cups) or any brand in Vetto: "hai să lucrăm la testul X", "unde suntem cu testul", "ce urmează", "pâlnia", "pune bugetul pe batch", "ce strategii avem", "lista de outreach", "ce a scris presa", or when vetto_test_file is available.'
 ---
 
 # Vetto tests, in the chat
@@ -76,7 +76,7 @@ what it already holds is not asked again; cite a card by its id when you use it.
 |---|---|---|
 | `research` | the scope picked for this test and why; findings per scope with sources; competitors (offer, price, message, ads); competitor ad messages word for word; what could not be found | `vetto_scan_start` / `vetto_scan` (the brand's own channels; `paid: true` only after a yes, about $0.10, owner only), `vetto_scan_mark` + `vetto_scan_update` for the person's veto on findings; web search; Spyglass (`getAccounts`, `getMedia`, `getBrandCampaigns`, `getBrandLandingPages`) for competitor ads; the onboarding answers in `vetto_brands`/`GET brand` |
 | `profile` | product/service, segments (who, pain, trigger, where), one positioning sentence, the main message, ideas, `based_on` | the approved research only; the `antialgorithm` skill for ideas |
-| `goals` | the main goal (what, metric, baseline or "unknown", target, by: YYYY-MM-DD), secondary goals (a target and a day make them goals of their own), recommendations that each name the goal they serve | the number is whatever result the brand needs (orders, downloads, sign-ups, leads, reviews, revenue…); ROAS only when revenue from ads is the point. Approving the stage makes the brand's goals; `vetto_scoreboard` leads with the main one |
+| `goals` | the main goal (what, metric, baseline or "unknown", target, by: YYYY-MM-DD), secondary goals (a target and a day make them goals of their own), recommendations that each name the goal they serve | the number is whatever result the brand needs (orders, downloads, sign-ups, leads, reviews, revenue…); ROAS only when revenue from ads is the point. Approving the stage makes the brand's goals; `vetto_scoreboard` leads with the main one. Then the ways to reach them: `vetto_strategies` (§2a) |
 | `channels` | organic and paid, each with its account, `connected` (checked today), how it is measured | TikTok Ads MCP (`advertiser_info_get`, `identity_get`) to check the ad account; `vetto_links` for bio links |
 | `sale` | each place (landing, affiliate, in_app, shop): url, what counts as one, what one is worth, its tracked link, the end-to-end check | `vetto_make_link`; open the `/go/` link in the browser pane, go through to the action, then `vetto_links` to see the tap counted. `ok: true` only when the count arrived |
 | `look` | found (where each colour and font came from) or picked by the owner (what was shown, what was chosen), or none (what a designer needs) | read the website's CSS, a GitHub repo, a Figma file (Figma MCP), a file the person sends. Vetto never invents an identity: with nothing to read, show options made from the brand's own material and let the owner pick |
@@ -94,11 +94,39 @@ the person's words), each with its files and cost. A piece made in the chat with
   (one variable, the metric, how many days and how much), and read it with the same skill when its numbers come in.
 - **`look` for a brand that already has one** → the `reverse-brand-identity` skill (look part); new pieces → `brand-design`.
 
+## 2a. After the goals: strategies, outreach, coverage
+
+1. **Strategies.** Once the goals are approved, `vetto_strategies` shows the criteria (strategy fit, distinct, brand
+   link, cost, risk), fixed before any score: show them first. For Vetto's ideas, `vetto_strategies { propose: true }`
+   with `material` (what the chat found, with sources) and `ask`: it answers `needs_yes` with the estimate and
+   `spend_check`; say both, ask, and call again with `confirm: true` only on the yes. Show the PESO mix and the 3-5
+   ideas as Vetto's block, each with the goal it serves, its scores and what says it worked. The person may bring their
+   own idea: `vetto_strategy_idea` with kind and title.
+2. **Their word on each idea.** `vetto_strategy_idea { idea, verdict }`: `picked`, or `vetoed` with the reason in their
+   words (required), and `words` quoted. A picked PR idea opens an outreach list with its key messages; a picked
+   activation opens a batch on the board (name the `account` when the brand has several). Vetto reads the vetoes the
+   next time it proposes.
+3. **Outreach.** On the list (`vetto_outreach`), the person adds who they will write to (`vetto_outreach_people`: name,
+   outlet, tier) and marks each as they go (written, answered, covered it, declined). Vetto writes to nobody: the person
+   does. The key messages (1-4 claims a journalist could repeat, the main one first) are set before anyone is written
+   to (`vetto_outreach_list`); a pitch link is a tracked link (`vetto_make_link`).
+4. **Coverage.** `vetto_coverage_search` sets what is searched (the name as people write it, up to 4 competitors, the
+   alert RSS feeds the person made). Free sources only (GDELT, Google News, the feeds, pasted links); Instagram,
+   TikTok, paywalled print and broadcast are not seen, so ask for those links and add them with `vetto_coverage_add`.
+   Items `to_check` wait for the person's yes or no (`vetto_coverage_add { item, keep }`), never yours.
+5. **Pull-through.** `vetto_coverage_score` reads which mentions carry the key messages. Scoring new mentions is paid
+   (cents on Workers AI): show its estimate and `spend_check`, ask, then `confirm: true` on the yes. Every "lost" waits
+   for the person's check (`vetto_coverage_score { score, found }`): the model can miss a message. The goal metrics
+   `mentions` and `pull_through` read from here.
+
 ## 3. Money (always)
 
 - `vetto_recommend` is one Claude call inside Vetto (about $0.15), counted under the cap by Vetto itself: no
   `vetto_cost` for it. Say the cost and ask; call it with `confirm: true` only on their yes. Inside the brand's standing
   yes (a daily sum the owner set) it runs without one; otherwise its answer is `needs_yes` and nothing is paid.
+- `vetto_strategies { propose: true }` (about $0.15, one Claude call) and pull-through scoring in
+  `vetto_coverage_score` (cents) are counted by Vetto too: no `vetto_cost`. Both answer with the estimate and
+  `spend_check` first; `confirm: true` only on the person's yes. Past the cap they refuse and nothing is paid.
 - Before any paid call (a paid scan, a picture, a clip, data): estimate it, `vetto_spend_check`, show the person the
   estimate and what the month would be after it, and wait for a yes. A key may have its own monthly cap on top of the brand's: the check says so.
 - After it ran: `vetto_cost` (what, provider, usd, stage). The chat's costs then count under the brand's cap.
@@ -110,7 +138,9 @@ the person's words), each with its files and cost. A piece made in the chat with
    Start Plus taps.
 2. `vetto_save_day` for each arm: spend, impressions, outcomes, revenue (clicks come from the link by themselves). Its
    answer has `vetto_says` (a winner, a loser to stop, an arm spending with nothing back): say it as Vetto's.
-3. `vetto_scoreboard`: the table for Floris. `vetto_test_file`: what changed in the content money.
+3. A brand with an open outreach list: `vetto_coverage` (what came in, what waits for a check), and, if there are new
+   mentions, offer the pull-through scoring with its estimate.
+4. `vetto_scoreboard`: the table for Floris. `vetto_test_file`: what changed in the content money.
    `vetto_update_experiment` pauses or stops a test; `vetto_stop_arm` stops a loser.
 
 ## Never

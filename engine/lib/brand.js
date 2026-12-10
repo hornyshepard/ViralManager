@@ -68,6 +68,12 @@ export const BRAND_TABLES = [
   'tracked_links',   // the code stays unique across brands: it is a public address (/go/<code>)
   'outreach_lists',  // lib/outreach.js: Stage → Outreach, the people a push writes to and its key messages
   'outreach_people',
+  'coverage_items',  // lib/coverage.js: Signal → Coverage, what the press wrote, collected daily from free sources
+  'coverage_counts', // share of voice: each name's 7-day count per collect day
+  'coverage_score_runs', // lib/coverage-score.js: pull-through runs, paid (Workers AI), counted under the brand's cap
+  'coverage_scores',  // each mention × key message: verbatim, paraphrase or lost, with the quote and the person's check
+  'strategy_proposals', // lib/strategies.js: Core → Test file → Strategies, Vetto's ideas for the goals
+  'strategy_ideas',     // each idea, Vetto's or the team's, with its pick or veto
   'demo_videos',
   'footage',
   'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)
