@@ -323,8 +323,12 @@ flowsRouter.post('/flows/:id/delete', requireUser, numeric, (req, res) => {
 // ---------------------------------------------------------------- /flows/:id
 // What the page's script reads: the flow, the steps it may add, and who was emailed.
 const clientData = f => ({
-  flow: { id: f.id, name: f.name, ask: f.ask, origin: f.origin, status: f.status, nodes: f.nodes, edges: f.edges, rules: f.rules },
+  flow: { id: f.id, name: f.name, ask: f.ask, origin: f.origin, status: f.status, nodes: f.nodes, edges: f.edges, rules: f.rules,
+    count: f.count || flows.readAsk(f.ask || '').count, base: f.updated_at },
   catalog: flows.CATALOG, groups: flows.GROUPS, nodesMax: flows.NODES_MAX,
+  // the param sheet (Start 8): what the plan costs as drawn, and the files of its talk a reading step may name
+  usd: flows.planUsd(f), over: flows.overCap(flows.planUsd(f)),
+  files: f.talk_id ? att.list(f.talk_id).map(a => ({ ref: a.ref, kind: a.kind, name: a.name || a.url || a.ref })) : [],
   emailed: flows.sent.filter(m => m.flow === f.id).slice(0, 1).map(m => ({ to: m.to ? 'you' : null, at: m.at }))[0] || null,
 });
 
@@ -359,5 +363,14 @@ flowsRouter.post('/flows/api/:id/answer', requireUser, numeric, api(req => {
   const b = req.body || {};
   return flows.answer(req.params.id, b.node, { pick: b.pick ?? null, own: b.own || '', yes: b.yes ?? null, model: b.model || null, words: b.words || '' }, { userId: req.user.id });
 }));
+// a change in words on a drawn plan (Start 8, C81): a before/after first; applied only with confirm (the person's yes)
+flowsRouter.post('/flows/api/:id/change', requireUser, numeric, (req, res) => {
+  try {
+    const b = req.body || {};
+    const c = flows.changeInWords(req.params.id, b.text, { confirm: b.confirm === true, base: b.base ?? null });
+    if (!c) return res.status(404).json({ ok: false, error: 'That flow is gone.' });
+    res.json({ ok: true, change: c, ...clientData(flows.get(req.params.id)) });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
 flowsRouter.post('/flows/api/:id/reset', requireUser, numeric, api(req => flows.reset(req.params.id)));
 flowsRouter.post('/flows/api/:id/rules', requireUser, numeric, api(req => flows.setRules(req.params.id, req.body || {})));

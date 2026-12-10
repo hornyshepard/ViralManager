@@ -131,7 +131,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 83);   // + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 88);   // + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -162,6 +162,31 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const picked = await t('vetto_pick_way', { talk: talked.talk.id, way: talked.talk.ways[0].key });
     assert.equal(picked.talk.status, 'made');
     assert.match(picked.flow.path, /^\/flows\/\d+$/);
+    // the plan once drawn, from the chat (Start 8): seen, changed in words (a before/after, then the yes), by parts, run, answered.
+    // Through an editor's own key and server, so this test stays under one key's 120 calls a minute.
+    const pkk = token(), puid = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Plans', 'member', ?)`, token()).lastInsertRowid);
+    run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', ?)`, puid, pkk);
+    const ps = mcp({ VETTO_KEYS: `feedme=${pkk}` });
+    const pl = (name, args) => { used.add(name); return ps.tool(name, args); };
+    try {
+      await ps.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+      const drawn = await pl('vetto_plan', { plan: picked.flow.id });
+      assert.equal(drawn.plan.id, picked.flow.id);
+      assert.ok(drawn.can_add.length > 10);
+      const before = await pl('vetto_plan_change', { plan: picked.flow.id, text: 'make it 4 statics instead of carousels' });
+      assert.equal(before.change.applied, false);
+      assert.match(before.vetto_says, /only on their yes/);
+      const applied = await pl('vetto_plan_change', { plan: picked.flow.id, text: 'make it 4 statics instead of carousels', confirm: true, base: before.change.base });
+      assert.equal(applied.change.applied, true);
+      assert.ok(applied.plan.steps.some(x => x.kind === 'make_static'));
+      const edited = await pl('vetto_plan_edit', { plan: picked.flow.id, count: 2 });
+      assert.equal(edited.plan.count, 2);
+      const ran = await pl('vetto_plan_run', { plan: picked.flow.id });
+      assert.ok(ran.plan.waiting.length, 'it stops at its first stop');
+      const at = ran.plan.steps.find(x => ran.plan.waiting.includes(x.id));
+      const answered = await pl('vetto_plan_answer', { plan: picked.flow.id, node: at.id, ...(at.options?.length ? { pick: 0 } : { own: 'People skip breakfast' }), words: 'that one', said_by: 'person' });
+      assert.equal(answered.plan.steps.find(x => x.id === at.id).state, 'done', `${at.kind} answered`);
+    } finally { ps.close(); }
     // a research ask: the research stage, never "what to make" (toqi on staging, 8 Dec 2026)
     const researched = await t('vetto_talk', { text: 'analyse our product, market, culture of our market and ICPs.' });
     assert.equal(researched.talk.kind, 'research');

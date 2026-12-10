@@ -263,7 +263,8 @@ window.VettoPlan = (() => {
     const ns = D().flow.nodes, cat = D().catalog;
     const pend = ns.filter(n => shownState(n) === 'cost').reduce((s, n) => s + (n.out?.usd || 0), 0);
     const yes = ns.filter(n => n.out?.approved && shownState(n) === 'done').reduce((s, n) => s + (n.out?.usd || 0), 0);
-    const est = ns.reduce((s, n) => s + (n.out?.usd || cat[n.kind]?.usd || 0), 0);
+    // the plan's cost as the engine counts it (every paid step for the plan's pieces, Start 8); per step only without it
+    const est = typeof D().usd === 'number' ? Math.max(D().usd, pend + yes) : ns.reduce((s, n) => s + (n.out?.usd || cat[n.kind]?.usd || 0), 0);
     const el = $('.pl-meter', M.root), full = Math.max(est, pend + yes, .01);
     el.hidden = !est;
     $('.pend', el).style.width = `${(100 * (pend + yes)) / full}%`; $('.spent', el).style.width = `${(100 * yes) / full}%`;

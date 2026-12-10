@@ -133,6 +133,16 @@
 //                                         a spend record each turn, no stop; plain words only without Claude, saying why
 //   GET  /api/v1/talks/:id                the talk: what was said, Vetto's last turn, its ways
 //   POST /api/v1/talks/:id/pick           { way, words?, said_by? }: the person's pick: the plan is drawn (a flow on Start), its link back
+// A plan once drawn (lib/flows.js, Start 8, PLAN.md §4): seen, changed, run and answered from the chat, as on Start.
+//   GET  /api/v1/flows/:id                the plan: its steps in the order they run, each with its state, params, what it
+//                                         says and waits for; its cost against the cap; the steps it may add
+//   POST /api/v1/flows/:id/edit           { add?: [{ kind, after?, params? }], remove?: [step ids], params?: { step: {…} },
+//                                         count? }: the same rules as the canvas (checkPlan): a stop the plan keeps is refused
+//   POST /api/v1/flows/:id/change         { text, confirm?, base? }: a change in words; without confirm a before/after with the
+//                                         new cost (nothing changes); with confirm: true (the person's yes) and base it is applied
+//   POST /api/v1/flows/:id/start          runs the plan up to its first stop (a pick, a yes to a cost)
+//   POST /api/v1/flows/:id/answer         { node, pick? | own? | yes?, model?, words, said_by? }: the person's answer at a stop,
+//                                         with their own words (words: required); a yes to a cost is theirs only
 // What a person sends in the talk (lib/attachments.js, research/start-chat/PLAN.md §1 and §4): pictures (9 Dec 2026),
 // PDFs and Office files (10 Dec 2026).
 //   POST /api/v1/attachments              multipart: file (one or more: PNG/JPG/WebP/HEIC 10 MB, PDF 32 MB, docx/pptx/xlsx
@@ -208,6 +218,7 @@ import * as references from '../lib/references.js';
 import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
+import * as flows from '../lib/flows.js';
 import * as router from '../lib/router.js';
 import * as bakeoffs from '../lib/bakeoffs.js';
 import * as att from '../lib/attachments.js';
@@ -837,6 +848,46 @@ apiRouter.post('/api/v1/talks/:id/pick', wrap((req, res) => {
   const b = req.body || {};
   const { talk: t, flow } = talk.pick(req.params.id, String(b.way || ''), { userId: req.member.user_id, words: b.words, said_by: b.said_by });
   ok(res, { ...talkOut(t), flow: { id: flow.id, name: flow.name, steps: flow.nodes.map(n => n.kind), path: `/flows/${flow.id}` } });
+}));
+
+// ---------------------------------------------------------------- a plan once drawn (lib/flows.js, Start 8)
+const planOut = (f, says) => ({ plan: flows.planView(f), vetto_says: says });
+const planSays = f => {
+  const v = flows.planView(f), w = v.steps.find(s => v.waiting.includes(s.id));
+  return w ? `The plan waits at ${w.label} (${w.id}): ${w.says || 'a pick'}${w.options ? ` Its options: ${w.options.join('; ')}.` : ''} Ask the person; send their answer with their own words (POST /api/v1/flows/${f.id}/answer, vetto_plan_answer). A yes to a cost is only theirs.`
+    : f.status === 'draft' ? `Show the person the steps and the cost (about ${v.usd.toFixed(2)} USD${v.over ? `; ${v.over}` : ''}). It runs only when they say so (POST /api/v1/flows/${f.id}/start, vetto_plan_run); a change: vetto_plan_change in their words, or vetto_plan_edit.`
+      : f.status === 'done' ? 'Every step is done. Send the person the plan\'s link.' : 'The plan is running. Send the person its link.';
+};
+const planOf = req => { const f = flows.get(req.params.id); if (!f) { const e = new Error('No such plan in this brand.'); e.status = 404; throw e; } return f; };
+apiRouter.get('/api/v1/flows/:id', wrap((req, res) => { const f = planOf(req); ok(res, { ...planOut(f, planSays(f)), can_add: flows.addable() }); }));
+apiRouter.post('/api/v1/flows/:id/edit', wrap((req, res) => {
+  planOf(req);
+  const b = req.body || {};
+  const f = flows.edit(req.params.id, { add: b.add ?? [], remove: b.remove ?? [], params: b.params ?? {}, count: b.count });
+  ok(res, planOut(f, `Tell the person what changed: the plan now has ${f.nodes.length} steps, about ${flows.planUsd(f).toFixed(2)} USD. ${planSays(f)}`));
+}));
+apiRouter.post('/api/v1/flows/:id/change', wrap((req, res) => {
+  planOf(req);
+  const b = req.body || {};
+  const c = flows.changeInWords(req.params.id, b.text, { confirm: b.confirm === true, base: b.base ?? null });
+  ok(res, { change: c, ...(c.applied ? { plan: flows.planView(flows.get(req.params.id)) } : {}),
+    vetto_says: c.applied ? `Tell the person: ${c.line}` : `Show the person the before and after as it is: ${c.line} Apply it only on their yes in their own words: POST /api/v1/flows/${req.params.id}/change { text, confirm: true, base: "${c.base}" } (vetto_plan_change with confirm).` });
+}));
+apiRouter.post('/api/v1/flows/:id/start', wrap((req, res) => {
+  planOf(req);
+  flows.advance(req.params.id, { userId: req.member.user_id });
+  const f = flows.get(req.params.id);
+  ok(res, planOut(f, planSays(f)));
+}));
+apiRouter.post('/api/v1/flows/:id/answer', wrap((req, res) => {
+  planOf(req);
+  const b = req.body || {};
+  const words = String(b.words || '').trim();
+  // a yes, a pick or a change at a stop is the person's: never without their words (C80, the hard rules)
+  if (!words && !String(b.own || '').trim()) return res.status(400).json({ ok: false, error: 'Pass the person\'s own words (words), quoted: an answer at a stop is theirs only.' });
+  const f = flows.answer(req.params.id, b.node, { pick: b.pick ?? null, own: b.own || '', yes: b.yes ?? null, model: b.model || null, words },
+    { userId: req.member.user_id, saidIn: saidIn(req) });
+  ok(res, planOut(f, planSays(f)));
 }));
 
 // ---------------------------------------------------------------- a new brand (lib/api-keys.js)

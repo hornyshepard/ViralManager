@@ -730,13 +730,173 @@ function reaches(edges, from, to) {
   return false;
 }
 
-export function save(id, { name, nodes, edges }) {
+// count: how many pieces the plan makes (the param sheet of a make step, Start 8), 1 to 10; absent keeps it.
+export function save(id, { name, nodes, edges, count }) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
   const g = checkPlan(nodes ?? f.nodes, edges ?? f.edges, { talkId: f.talk_id, ask: f.ask, was: f });
-  run(`UPDATE flows SET name = ?, nodes = ?, edges = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
-    String(name ?? f.name).trim().slice(0, NAME_MAX) || f.name, JSON.stringify(g.nodes), JSON.stringify(g.edges), f.id, B());
+  run(`UPDATE flows SET name = ?, nodes = ?, edges = ?, count = COALESCE(?, count), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+    String(name ?? f.name).trim().slice(0, NAME_MAX) || f.name, JSON.stringify(g.nodes), JSON.stringify(g.edges), countIn(count), f.id, B());
   return get(f.id);
+}
+const countIn = c => (c === undefined || c === null || c === '' || !Number.isFinite(Number(c)) ? null : Math.min(Math.max(Math.round(Number(c)), 1), 10));
+
+// ---------------------------------------------------------------- a plan seen and changed from anywhere (Start 8, PLAN.md 3.5, 4)
+// What the plan costs as drawn: every paid step at the model recommended first, for the plan's pieces.
+export function planUsd(f) {
+  const a = readAsk(f.ask || '');
+  const count = f.count || a.count, length = a.length || DEFAULT_LENGTH;
+  return r2((f.nodes || []).reduce((s, n) => s + stepUsd(n.kind, count, length), 0));
+}
+// One step as the API and the MCP show it: what it is, where it stands, what it waits for.
+export function stepView(n) {
+  const k = kindOf(n.kind) || {}, o = n.out || {};
+  return { id: n.id, kind: n.kind, label: k.label || n.kind, state: n.state, ...(n.params ? { params: n.params } : {}),
+    ...(k.usd ? { paid: true } : {}), ...(k.pick ? { stop: true } : {}), ...(KEPT[n.kind] ? { kept: KEPT[n.kind] } : {}),
+    ...(o.text ? { says: o.text } : {}), ...(o.items?.length ? { options: o.items.map(it => it.title) } : {}),
+    ...(o.picked ? { picked: o.picked } : {}), ...(o.usd !== undefined ? { usd: o.usd } : {}),
+    ...(o.models?.length ? { models: o.models.map(m => ({ key: m.key, label: m.label, usd: m.usd, best: m.best })) } : {}),
+    ...(o.piece ? { piece: { code: o.piece.code, link: o.piece.link || null } } : {}) };
+}
+export function planView(f) {
+  const usd = planUsd(f);
+  return { id: f.id, name: f.name, ask: f.ask, status: f.status, count: f.count || readAsk(f.ask || '').count, talk: f.talk_id ?? null,
+    path: `/flows/${f.id}`, base: f.updated_at, usd, over: overCap(usd),
+    steps: ordered(f).map(stepView), edges: f.edges.map(e => ({ from: e.from, to: e.to })),
+    waiting: f.nodes.filter(n => n.state === 'waiting' || n.state === 'cost').map(n => n.id) };
+}
+// The steps a plan may take, with their params (what vetto_plan_edit may add).
+export const addable = () => Object.entries(CATALOG).filter(([, k]) => !k.start)
+  .map(([kind, k]) => ({ kind, label: k.label, ...(k.params ? { params: Object.fromEntries(Object.entries(k.params).map(([p, r]) => [p, `${r.type}${r.required ? ', required' : ''}`])) } : {}) }));
+
+// A change by parts (the API and the MCP; the canvas saves the whole graph): steps added (after a step, or at the end),
+// steps taken out (the ones around them joined), params set, the pieces counted. Through checkPlan, as every save: a
+// stop the plan keeps is refused with its reason (C80). A step that already ran is not taken out or changed.
+export function edit(id, { add = [], remove: out = [], params = {}, count } = {}) {
+  const f = get(id);
+  if (!f) return null;
+  let g = { nodes: f.nodes.map(n => ({ ...n })), edges: f.edges.map(e => ({ ...e })) };
+  const node = nid => { const n = g.nodes.find(x => x.id === String(nid)); if (!n) throw new PlanError(`There is no step ${clip(nid)} in this plan.`); return n; };
+  const ran = n => { if (n.state === 'done') throw new PlanError(`${kindOf(n.kind).label} already ran: it stays as it is.`); };
+  for (const nid of [].concat(out || [])) { const n = node(nid); ran(n); g = without(g, n.id); }
+  for (const [nid, p] of Object.entries(params || {})) {
+    const n = node(nid); ran(n);
+    if (!kindOf(n.kind).params) throw new PlanError(`${kindOf(n.kind).label} takes no settings.`);
+    n.params = p && typeof p === 'object' && !Array.isArray(p) ? { ...(n.params || {}), ...p } : {};
+  }
+  for (const a of [].concat(add || [])) {
+    const kind = a?.kind || a;
+    if (!kindOf(kind) || kindOf(kind).start) throw new PlanError(`There is no step called ${clip(kind)} to add (vetto_plan lists them).`);
+    g = addAfter(g, kind, a?.after ? node(a.after).id : null, a?.params);
+  }
+  return save(f.id, { nodes: g.nodes, edges: g.edges, count });
+}
+// A new step after one (it takes that step's lines out), or after the last step that runs.
+function addAfter(g, kind, after = null, params = null) {
+  const at = after ? g.nodes.find(n => n.id === after) : ordered(g).at(-1);
+  const n = { id: freeId(g.nodes, `n${g.nodes.length + 1}`), kind, x: at ? at.x + 280 : 0, y: at ? at.y : 0, state: 'idle', out: null, note: '',
+    ...(params && typeof params === 'object' ? { params } : {}) };
+  const edges = g.edges.map(e => ({ ...e }));
+  if (at) {
+    const outs = edges.filter(e => e.from === at.id);
+    const kept = edges.filter(e => e.from !== at.id);
+    kept.push({ id: freeId(kept, `e${at.id}${n.id}`), from: at.id, to: n.id });
+    for (const e of outs) kept.push({ id: freeId(kept, `e${n.id}${e.to}`), from: n.id, to: e.to });
+    return { nodes: [...g.nodes, n], edges: kept };
+  }
+  return { nodes: [...g.nodes, n], edges };
+}
+
+// ---------------------------------------------------------------- a change in words (Start 8, PLAN.md 3.5, C81)
+// "Drop the videos, make it 5 statics": read by plain words (no paid call), answered as a before/after with the new cost,
+// applied only with confirm (the person's yes). base: the plan the before/after was made from (its updated_at): a plan
+// that changed since is not changed blindly. What the words do not settle is said, never guessed.
+const WORD_KINDS = [
+  [/campaign brief/, 'plan_brief'], [/\bboost/, 'measure_boost'], [/\bnumbers\b|\bmeasur/, 'measure_numbers'], [/\bwait/, 'wait_day'],
+  [/brand check/, 'brand_check'], [/\bscript|\bhook/, 'plan_script'], [/\bideas?\b/, 'plan_ideas'], [/\bpain/, 'pick_pain'],
+  [/feelings|\baudience/, 'research_feelings'], [/\btrends?\b|\bsaves\b/, 'research_saves'], [/winning ads|ads library/, 'research_ads'],
+  [/approv|\bveto/, 'pick_approve'], [/to post|\bqueue/, 'post_queue'], [/\bbrief\b/, 'pick_brief'], [/understood/, 'pick_understood'],
+  [/consent/, 'consent'], [/\bresearch\b/, 'research_stage'],
+  [/\bvideos?\b|tiktoks?|reels?/, 'make_video'], [/statics?\b/, 'make_static'], [/carousels?/, 'make_carousel'], [/\bcharacter/, 'make_character'], [/figma/, 'make_figma'],
+];
+const PAIRED = { plan_ideas: ['pick_idea'] };   // a step taken out with the one that only picks from it
+const kindsIn = phrase => { let t = ` ${phrase} `; const out = []; for (const [re, k] of WORD_KINDS) if (re.test(t)) { out.push(k); t = t.replace(re, ' '); } return out; };
+const FORMAT_KINDS = ['make_video', 'make_static', 'make_carousel', 'make_character'];
+const VIDEO_ONLY = ['plan_script'];
+const DROP_RE = /\b(?:drop|remove|delete|take out|take away|cut|skip|without|no more|scoate|fără|fara)\b([^,.;]*)/g;
+const ADD_RE = /\b(?:add|plus|adaugă|adauga)\b([^,.;]*)/g;
+const INSTEAD_RE = /\b(?:instead of|in place of|rather than|în loc de|in loc de)\b/;
+export function changeInWords(id, text, { confirm = false, base = null } = {}) {
+  const f = get(id);
+  if (!f) return null;
+  const said = String(text || '').trim().slice(0, 400);
+  if (!said) throw new PlanError('Say what to change, in your words: make it 5 statics, drop the boost, add a day\'s wait.');
+  const t = said.toLowerCase();
+  let g = { nodes: f.nodes.map(n => ({ ...n })), edges: f.edges.map(e => ({ ...e })) };
+  const did = [];
+  const ran = n => { if (n.state === 'done') throw new PlanError(`${kindOf(n.kind).label} already ran: it stays as it is.`); };
+  // 1. the format: the words before "instead of" (or all of them) name the new one
+  const left = t.split(INSTEAD_RE)[0];
+  const said0 = left.match(/\b(?:make it|make them|switch to|change to|turn (?:it|them) into|only|just)\b([^,.;]*)/);
+  const asked = said0 ? namedFormat(said0[1]) : INSTEAD_RE.test(t) ? namedFormat(left) : null;
+  if (asked) {
+    const olds = g.nodes.filter(n => FORMAT_KINDS.includes(n.kind) && n.kind !== asked);
+    for (const o of olds) {
+      ran(o);
+      // a new step in its place (a new id: the stops of the old one are weighed against what is left, rule 3)
+      const n = { ...o, id: freeId(g.nodes, `n${g.nodes.length + 1}`), kind: asked, out: null, state: 'idle' };
+      g.nodes.push(n);
+      for (const e of g.edges) { if (e.from === o.id) e.from = n.id; if (e.to === o.id) e.to = n.id; }
+      g.nodes = g.nodes.filter(x => x.id !== o.id);
+    }
+    const had = g.nodes.some(n => n.kind === asked);
+    if (!had) {
+      const approve = g.nodes.find(n => n.kind === 'pick_approve');
+      g = addAfter(g, asked, approve ? g.edges.find(e => e.to === approve.id)?.from || null : null);
+    }
+    if (olds.length || !had) did.push(`makes ${FORMAT_LABELS[asked].toLowerCase()}`);
+    // a design piece has no hook and script; one that is no longer made needs no brief
+    if (DESIGN_STEPS.includes(asked)) for (const n of g.nodes.filter(x => VIDEO_ONLY.includes(x.kind) && x.state !== 'done')) g = without(g, n.id);
+    if (!g.nodes.some(n => DESIGN_STEPS.includes(n.kind))) for (const n of g.nodes.filter(x => x.kind === 'pick_brief' && x.state !== 'done')) g = without(g, n.id);
+  }
+  // 2. how many
+  const was = f.count || readAsk(f.ask || '').count;
+  const n0 = countOf(t);
+  const count = n0 ? Math.min(Math.max(n0, 1), 10) : was;
+  if (count !== was) did.push(`${count} pieces`);
+  // 3. steps taken out, then steps added
+  for (const m of t.matchAll(DROP_RE)) {
+    for (const kind of kindsIn(m[1])) {
+      if (asked && FORMAT_KINDS.includes(kind)) continue;   // the format above already took care of it
+      for (const n of g.nodes.filter(x => x.kind === kind || (PAIRED[kind] || []).includes(x.kind))) { ran(n); g = without(g, n.id); }
+      did.push(`without ${kindOf(kind).label.toLowerCase()}`);
+    }
+  }
+  for (const m of t.matchAll(ADD_RE)) {
+    for (const kind of kindsIn(m[1])) {
+      if (g.nodes.some(n => n.kind === kind)) continue;
+      const anchor = ['brand_check', 'research_feelings', 'research_saves', 'research_ads'].includes(kind) ? g.nodes.find(n => kindOf(n.kind).start)?.id
+        : kind === 'measure_boost' ? g.nodes.find(n => n.kind === 'measure_numbers')?.id : null;
+      g = addAfter(g, kind, anchor || null);
+      did.push(`with ${kindOf(kind).label.toLowerCase()}`);
+    }
+  }
+  if (!did.length) throw new PlanError('Vetto saw no change to this plan in those words. Say it like: make it 5 statics instead of videos, drop the boost, add a day\'s wait.');
+  // through the same rules as every save: a stop the plan keeps is refused with its reason (C80)
+  const after = checkPlan(g.nodes, g.edges, { talkId: f.talk_id, ask: f.ask, was: f });
+  const ids0 = new Set(f.nodes.map(n => n.id)), ids1 = new Set(after.nodes.map(n => n.id));
+  const label = n => kindOf(n.kind).label;
+  const usd0 = planUsd(f), usd1 = planUsd({ ...f, nodes: after.nodes, count });
+  const added = after.nodes.filter(n => !ids0.has(n.id)).map(label), removed = f.nodes.filter(n => !ids1.has(n.id)).map(label);
+  const out = { before: ordered(f).map(stepView), after: ordered(after).map(stepView), added, removed,
+    count: { before: was, after: count }, usd: { before: usd0, after: usd1 }, over: overCap(usd1), base: f.updated_at, words: said,
+    line: `Before: ${f.nodes.length} steps, about ${usd0.toFixed(2)} USD. After: ${after.nodes.length} steps, about ${usd1.toFixed(2)} USD.`
+      + `${added.length ? ` Adds: ${added.join(', ')}.` : ''}${removed.length ? ` Takes out: ${removed.join(', ')}.` : ''}${count !== was ? ` Pieces: ${was} → ${count}.` : ''}` };
+  if (!confirm) return { ...out, applied: false, line: `${out.line} It changes only on your yes.` };
+  if (base && String(base) !== String(f.updated_at)) throw new PlanError('The plan changed since that before/after: ask for the change again.');
+  run('UPDATE flows SET nodes = ?, edges = ?, count = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?',
+    JSON.stringify(after.nodes), JSON.stringify(after.edges), count, f.id, B());
+  return { ...out, applied: true, base: get(f.id).updated_at, line: `${out.line} Changed.` };
 }
 
 export function remove(id) {
