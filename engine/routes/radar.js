@@ -36,6 +36,7 @@ import * as plans from '../lib/account-plans.js';
 import * as remix from '../lib/remix.js';
 import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
+import { onSave } from '../lib/attachments.js';
 import { titleOf } from '../lib/ideas.js';
 import * as focus from '../lib/radar-focus.js';
 import { ANALYSIS_USD } from '../lib/library-adapt.js';
@@ -88,6 +89,8 @@ export function addItem({ url, territory, mechanism, why, signal, source }, user
   const job = jobs.spawn(jobs.analyzeRadar(id));
   return { id, duplicate: false, job, platform: where.platform };
 }
+// A TikTok or Instagram link sent in the talk is this same save (lib/attachments.js addLink, source 'talk').
+onSave(addItem);
 
 // ---------------------------------------------------------------- API for the iOS Shortcut / Telegram bot
 radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), async (req, res) => {

@@ -68,7 +68,8 @@ function readingLine(rows) {
 }
 const fileChips = (t, rows, me) => (rows.length ? html`<ul class="tk-files" aria-label="What you sent">${rows.map(a => {
   const s = att.stateOf(a);
-  return html`<li class="fl-chip ${s.tone}">${a.removed_at || a.file_gone_at ? html`<b>${a.ref}</b> ${a.name}` : html`<a href="/flows/talk/${t.id}/attachments/${a.ref}"><b>${a.ref}</b> ${a.name}</a>`} · ${s.words}${!a.removed_at && Number(a.created_by) === Number(me)
+  return html`<li class="fl-chip ${s.tone}">${a.url && !a.removed_at ? html`<a href="${a.url}" rel="noopener noreferrer" target="_blank"><b>${a.ref}</b> ${a.name}</a>`
+    : a.removed_at || a.file_gone_at ? html`<b>${a.ref}</b> ${a.name}` : html`<a href="/flows/talk/${t.id}/attachments/${a.ref}"><b>${a.ref}</b> ${a.name}</a>`} · ${s.words}${!a.removed_at && Number(a.created_by) === Number(me)
     ? html`<form method="post" action="/flows/talk/${t.id}/attachments/${a.ref}/remove"><button type="submit" class="quiet small" aria-label="Remove ${a.ref}, ${a.name}">Remove</button></form>` : ''}</li>`;
 })}</ul>` : '');
 // ---------------------------------------------------------------- /light
@@ -191,7 +192,9 @@ const talkBody = (req, t) => {
       ${r.understood ? html`<p class="tk-line"><b>What I understood</b> ${r.understood}</p>` : ''}
       ${r.have?.length ? html`<div class="tk-line"><b>What I already know</b><ul class="tk-have">${r.have.map(h => html`<li>${h.text} <small>${h.source}</small></li>`)}</ul></div>`
         : html`<p class="tk-line"><b>What I already know</b> Nothing about this yet.</p>`}
-      ${r.sent?.length ? html`<div class="tk-line"><b>From what you sent</b><ul class="tk-have">${r.sent.map(x => (Array.isArray(x.facts) ? html`<li>${x.about || 'Read.'}${x.pages ? ` (pages ${x.pages})` : ''} <small>${x.source}</small>${x.facts.length ? html`<ul>${x.facts.map(f => html`<li>${f.text}${f.quote ? html` <q>${f.quote}</q>` : ''} <small>${[x.source, f.where].filter(Boolean).join(', ')}</small></li>`)}</ul>` : ''}</li>` : html`<li>${[x.shows || 'Seen.', x.colours?.length ? `Colours: ${x.colours.join(', ')}.` : '', x.text ? `Words on it: “${x.text}”.` : '', x.person ? 'A real person is in it: Vetto asks for their consent before changing or reusing them.' : ''].filter(Boolean).join(' ')} <small>${x.source}</small></li>`))}</ul></div>` : ''}
+      ${r.sent?.length ? html`<div class="tk-line"><b>From what you sent</b><ul class="tk-have">${r.sent.map(x => (x.role === 'reference' ? html`<li>${x.about || 'Read.'} A reference: what it does is noted, never kept as facts about your brand. <small>${x.source}</small>${x.takeaways?.length ? html`<ul>${x.takeaways.map(n => html`<li>${n}</li>`)}</ul>` : ''}</li>`
+    : x.radar ? html`<li>${x.about || 'Read from its Radar analysis.'}${x.why ? ` Why you picked it: ${x.why}.` : ''} <small>${x.source}</small></li>`
+    : Array.isArray(x.facts) ? html`<li>${x.about || 'Read.'}${x.pages ? ` (pages ${x.pages})` : ''} <small>${x.source}</small>${x.facts.length ? html`<ul>${x.facts.map(f => html`<li>${f.text}${f.quote ? html` <q>${f.quote}</q>` : ''} <small>${[x.source, f.where].filter(Boolean).join(', ')}</small></li>`)}</ul>` : ''}</li>` : html`<li>${[x.shows || 'Seen.', x.colours?.length ? `Colours: ${x.colours.join(', ')}.` : '', x.text ? `Words on it: “${x.text}”.` : '', x.person ? 'A real person is in it: Vetto asks for their consent before changing or reusing them.' : ''].filter(Boolean).join(' ')} <small>${x.source}</small></li>`))}</ul></div>` : ''}
       ${r.missing?.length ? html`<p class="tk-line"><b>Still missing</b> ${r.missing.join(', ')}</p>` : ''}
       ${r.note ? html`<p class="tk-note">${r.note}${r.kit?.href ? html` <a href="${r.kit.href}">Fill in the brand kit</a>` : ''}</p>` : ''}
       ${r.link?.href ? html`<p><a class="button primary" href="${r.link.href}">${r.link.label}</a></p>` : ''}

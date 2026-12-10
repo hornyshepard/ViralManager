@@ -161,8 +161,8 @@ test('C69 from the MCP: vetto_attach, then vetto_talk with A1, then vetto_attach
     const listed = await tool('vetto_attachments', { talk: id });
     assert.equal(listed.attachments[0].read.shows, 'A bowl of green soup on a white plate');
     assert.match(listed.attachments[0].says, /^read: /);
-    // a link is not read yet, and says so
-    await assert.rejects(tool('vetto_attach', { url: 'https://example.com/menu' }), /not read yet/);
+    // a Figma link waits for its own step, and says so (sites and posts: test/talk-links.test.js)
+    await assert.rejects(tool('vetto_attach', { url: 'https://www.figma.com/design/abc/Menu' }), /once the brand connects its Figma/);
   } finally { child.kill(); }
 });
 
@@ -229,7 +229,7 @@ test('what is refused: not a picture, a file of another talk, a link, too many',
   const res = await page('/flows/chat', form({ ask: 'Use this' }, [['files', 'trick.png', fake, 'image/png']]));
   assert.match(decodeURIComponent(res.headers.get('location')), /Vetto reads pictures \(PNG, JPG, WebP, HEIC\), PDFs and Office files/);
   assert.equal(one('SELECT COUNT(*) AS n FROM talks').n, n0, 'no talk opened for a refused file');
-  const link = await api('/attachments', { url: 'https://example.com' });
+  const link = await api('/attachments', { url: 'https://www.figma.com/design/abc/Menu' });
   assert.equal(link.status, 415);
   const t = withBrand(1, () => talk.open(1));
   const none = await api('/talks', { talk: t.id, text: 'Use A4', attachments: ['A4'] });
