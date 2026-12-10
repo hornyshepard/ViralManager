@@ -37,6 +37,8 @@ import * as docs from './documents.js';
 import * as web from './safe-fetch.js';
 import { detect } from './platforms.js';
 import * as stages from './stages.js';
+import * as decisions from './decisions.js';
+import { analysisUsd } from './analysis-cost.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), talk_id INTEGER NOT NULL, n INTEGER NOT NULL,
@@ -188,6 +190,9 @@ export function forTurn(talkId, refs = null) {
 // The Radar's save path (routes/radar.js addItem) is handed in when the routes load: a post link becomes that save.
 let saveLink = null;
 export const onSave = fn => { saveLink = fn; };
+// The yes that starts a save's analysis (routes/radar.js analyse_), handed in the same way.
+let analyseSave = null;
+export const onAnalyse = fn => { analyseSave = fn; };
 const LINK_RE = /https?:\/\/[^\s<>"'`]+/gi;
 // The links in what a person wrote, each once, without the punctuation that ends a sentence.
 // A Figma link in the words is left to the talk (its own step, lib/flows.js read_figma): it is not sent as a file here.
@@ -247,6 +252,26 @@ export async function addLink(talkId, url, { userId = null, note = null, words =
   return get(id);
 }
 
+// The person's yes to reading a post's Radar save: its analysis is a paid call, so it starts only here, after the
+// estimate was said (the chip's button on the talk page, or vetto_read_post with the person's own words). Kept in the
+// decision log as a yes to spend. A save already read, or being read, is not read again.
+export function readPost(talkId, r, { userId = null, words = '', saidIn = 'page' } = {}) {
+  const a = byRef(talkId, r);
+  if (!a || a.removed_at) throw bad('No such file in this talk.', 404);
+  if (a.kind !== 'post' || !a.ref_id) throw bad(`${a.ref} is not a saved post: only a TikTok or Instagram post is read in Radar.`);
+  const p = postOf(a);
+  if (!p) throw bad(`${a.ref}'s Radar save is gone.`, 404);
+  if (p.analysed) return { attachment: view(a), started: false, already: 'read' };
+  if (p.status === 'pending') return { attachment: view(a), started: false, already: 'being read' };
+  if (!analyseSave) throw bad('Reading posts is not set up on this Vetto.', 503);
+  const usd = analysisUsd();
+  analyseSave(a.ref_id);
+  decisions.record({ about: 'spend', kind: 'radar_analysis', subject: { type: 'radar_item', id: a.ref_id }, verdict: 'yes', userId, said_in: saidIn,
+    what: `Read ${a.ref} (Radar #${a.ref_id}) in Radar: one analysis, about $${usd.toFixed(2)}`, words: clip(words, 200) || `Yes, read it, about $${usd.toFixed(2)}`,
+    origin: `radar:${a.ref_id}:analysis:${Date.now()}` });
+  return { attachment: view(get(a.id)), started: true, usd };
+}
+
 // The Radar save behind a post link: its title, its analysis (when done) and the why the person gave.
 export function postOf(a) {
   if (a?.kind !== 'post' || !a.ref_id) return null;
@@ -263,10 +288,19 @@ export const WHY_QUESTION = 'Why this one: the sound, the picture, the trend or 
 export const WHY_OPTIONS = ['The sound', 'The picture', 'The trend', 'The words'];
 const WHY_RE = /\b(because|since|for (its|the)|i like|we like)\b|\b(sound|music|song|audio|picture|visuals?|look|trend|words|hook|caption|text|format|edit|pacing|cuts?|joke|vibe)\b|sunet|muzic|trend|cuvint|cuvânt|imagin/i;
 export const whyAsked = a => Boolean(a && a.kind === 'post' && !a.why && a.status !== 'failed');
+// The reason itself, out of the person's words (C31; save #85 on staging, 10 Dec 2026, kept the whole message with its
+// links): the links go, and what comes before "because" / "since" (or before "I like"), so the save's note is the why.
+export function reasonOf(words) {
+  let w = String(words || '').replace(/https?:\/\/\S+/gi, ' ').replace(/\s+/g, ' ').trim();
+  const m = /\b(?:because|since|cause)\s+(.+)$/i.exec(w) || /\b((?:i|we) (?:like|love)\b.+)$/i.exec(w);
+  if (m) w = m[1];
+  return clip(w.replace(/^[\s,:;.-]+|[\s,:;-]+$/g, ''), 300);
+}
 export function whyFromWords(rows, words, answering = false) {
   const waiting = rows.filter(whyAsked);
-  const w = clip(words, 300);
-  if (!waiting.length || !w || !(answering || WHY_RE.test(w))) return [];
+  if (!waiting.length || !(answering || WHY_RE.test(String(words || '').replace(/https?:\/\/\S+/gi, ' ')))) return [];
+  const w = reasonOf(words);
+  if (!w) return [];
   return waiting.map(a => {
     run('UPDATE attachments SET why = ? WHERE id = ? AND brand_id = ?', w, a.id, B());
     run(`UPDATE radar_items SET why = ? WHERE id = ? AND brand_id = ? AND (why IS NULL OR why = '')`, w, a.ref_id, B());
@@ -436,6 +470,7 @@ export function stateOf(a) {
     const p = postOf(a);
     const saved = a.got?.duplicate ? `already saved in Radar (#${a.ref_id}): not analysed again` : `saved in Radar (#${a.ref_id})`;
     if (whyAsked(a)) return { state: 'why', words: `${saved}; say why this one`, tone: 'warn' };
+    if (p && p.status === 'ask') return { state: 'ask', words: `${saved}; reading it costs about $${analysisUsd().toFixed(2)}, after your yes`, tone: 'warn' };
     if (p && !p.analysed) return { state: 'reading', words: p.status === 'error' ? `${saved}; its analysis stopped: ${clip(p.error, 80)}` : `${saved}, being analysed`, tone: 'tint' };
     return { state: 'uploaded', words: `${saved}, read with your next message`, tone: 'tint' };
   }
@@ -450,7 +485,7 @@ export function stateOf(a) {
 export const view = a => {
   const s = stateOf(a);
   return { ref: a.ref, kind: a.kind, name: a.name, bytes: a.bytes, ...(['pdf', 'office'].includes(a.kind) ? { pages: a.pages ?? null, picked: a.pick?.length ? docs.pagesLine(a.pick) : null } : {}),
-    ...(a.url ? { url: a.url } : {}), ...(a.kind === 'site' ? { role: a.got?.role || null, title: a.got?.title || null } : {}), ...(a.kind === 'post' ? { radar: a.ref_id, why: a.why || null, already_saved: Boolean(a.got?.duplicate) } : {}),
+    ...(a.url ? { url: a.url } : {}), ...(a.kind === 'site' ? { role: a.got?.role || null, title: a.got?.title || null } : {}), ...(a.kind === 'post' ? { radar: a.ref_id, why: a.why || null, already_saved: Boolean(a.got?.duplicate), ...(s.state === 'ask' ? { read_usd: analysisUsd() } : {}) } : {}),
     state: s.state, says: s.words, read: a.status === 'read' ? a.read : null,
     ...(a.kept_as ? { kept_as: a.kept_as, kept: a.kept_as === 'fact' ? (a.kept || []).map(f => f.n) : [] } : {}), ...(a.look_version ? { look_version: a.look_version } : {}),
     cost_usd: a.cost_usd ?? null, sent_at: a.created_at, by: a.created_by ?? null,

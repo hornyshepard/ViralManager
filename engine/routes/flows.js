@@ -89,7 +89,8 @@ const fileChips = (t, rows, me) => (rows.length ? html`<ul class="tk-files" aria
   const s = att.stateOf(a);
   return html`<li class="fl-chip ${s.tone}">${a.url && !a.removed_at ? html`<a href="${a.url}" rel="noopener noreferrer" target="_blank"><b>${a.ref}</b> ${a.name}</a>`
     : a.removed_at || a.file_gone_at ? html`<b>${a.ref}</b> ${a.name}` : html`<a href="/flows/talk/${t.id}/attachments/${a.ref}"><b>${a.ref}</b> ${a.name}</a>`} · ${s.words}${!a.removed_at && Number(a.created_by) === Number(me)
-    ? html`<form method="post" action="/flows/talk/${t.id}/attachments/${a.ref}/remove"><button type="submit" class="quiet small" aria-label="Remove ${a.ref}, ${a.name}">Remove</button></form>` : ''}</li>`;
+    ? html`<form method="post" action="/flows/talk/${t.id}/attachments/${a.ref}/remove"><button type="submit" class="quiet small" aria-label="Remove ${a.ref}, ${a.name}">Remove</button></form>` : ''}${s.state === 'ask' && !a.removed_at
+    ? html`<form method="post" action="/flows/talk/${t.id}/attachments/${a.ref}/read"><button type="submit" class="small" aria-label="Read ${a.ref} in Radar, about ${usdOf(att.view(a).read_usd || 0)}">Read it, about ${usdOf(att.view(a).read_usd || 0)}</button></form>` : ''}</li>`;
 })}</ul>` : '');
 // ---------------------------------------------------------------- /light
 // Mercury OS (Jason Yuan, 2019) as the model (13 Nov 2026): one line to say what you want (the Locus), and the
@@ -278,6 +279,14 @@ flowsRouter.get('/flows/talk/:id/attachments/:ref', requireUser, numeric, (req, 
   const f = att.fileOf(req.params.id, req.params.ref);
   if (!f) return next();
   res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="${f.name.replace(/[^\w.-]+/g, '-')}"` }).sendFile(f.file);
+});
+// The yes to reading a post's Radar save: its estimate is on the button (lib/attachments.js readPost).
+flowsRouter.post('/flows/talk/:id/attachments/:ref/read', requireUser, numeric, (req, res) => {
+  try {
+    if (!talk.get(req.params.id)) throw new Error('That talk is gone.');
+    att.readPost(req.params.id, req.params.ref, { userId: req.user.id, saidIn: 'page' });
+    res.redirect(`/flows/talk/${req.params.id}`);
+  } catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
 });
 // Keep what was read (step 4): the ticked facts, the file as a reference, or the look it shows as a proposal.
 flowsRouter.post('/flows/talk/:id/attachments/:ref/keep', requireUser, numeric, (req, res) => {

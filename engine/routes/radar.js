@@ -36,10 +36,10 @@ import * as plans from '../lib/account-plans.js';
 import * as remix from '../lib/remix.js';
 import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
-import { onSave } from '../lib/attachments.js';
+import { onSave, onAnalyse } from '../lib/attachments.js';
 import { titleOf } from '../lib/ideas.js';
 import * as focus from '../lib/radar-focus.js';
-import { ANALYSIS_USD } from '../lib/library-adapt.js';
+import { analysisUsd } from '../lib/analysis-cost.js';
 import { LENS_CSS } from './r16-lens.js';
 import { canApprove } from '../lib/brand-request.js';
 import * as standing from '../lib/standing.js';
@@ -51,8 +51,9 @@ radar.use(footageRouter);
 const RADAR_STATUSES = ['new', 'analyzed', 'used'];
 // Public Instagram reels download like TikToks; this is off only without the video tools or with ENGINE_INSTAGRAM_DOWNLOAD=off.
 const igAuto = () => toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off';
-const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: it is back in the list.' : r.duplicate ? 'Already in the Radar'
-  : r.held ? 'Saved. Not analysed by itself: the brand has no daily sum left for automatic work. Open it and tap Analyze again.'
+export const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: it is back in the list.' : r.duplicate ? 'Already in the Radar'
+  : r.held === 'ask' ? `Saved. Reading it costs about $${r.asks.toFixed(2)}: open it and tap Analyze when you want it read.`
+  : r.held ? 'Saved. Not analysed by itself: the brand has no daily sum left for automatic work. Open it and tap Analyze.'
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.'
   : remix.autoOn() ? 'Saved. 3 remixes are on the way.' : 'Saved to the Radar');
 // On the Radar page, with the cost: the 3 remixes come by themselves once the analysis is done (lib/remix.js auto).
@@ -64,8 +65,13 @@ const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform
 export const territories = (ctx = brandCtx()) => ctx.content.territories.map(t => t.label);
 
 // The one save path. A repeat (same url) returns the existing save and
-// keeps its source; it never adds a row or a second analysis. Returns {id, duplicate, job?, restored?, platform}.
-export function addItem({ url, territory, mechanism, why, signal, source }, userId) {
+// keeps its source; it never adds a row or a second analysis. Returns {id, duplicate, job?, restored?, platform, asks?}.
+// Saving spends nothing (10 Dec 2026, the team's decision): the analysis is paid, so it starts only on a yes to its
+// estimate. analyse: true is that yes (the Radar form's button says the cost before the press); the Shortcut's saves
+// start only inside the brand's standing yes (lib/standing.js); every other save waits as 'ask', with its estimate, for
+// "Analyze" on its page or in the talk (POST /radar/:id/analyze, /api/v1/talks/:id/attachments/:ref/analyze).
+export const ASK_TEXT = usd => `Not read yet: reading it costs about $${usd.toFixed(2)} and starts only after your yes. Tap Analyze.`;
+export function addItem({ url, territory, mechanism, why, signal, source }, userId, { analyse = false } = {}) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
   const where = detect(found);
@@ -73,24 +79,31 @@ export function addItem({ url, territory, mechanism, why, signal, source }, user
   // Saved again after it was archived: the team wants it, so it comes back.
   if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
   // auto_remix: once the analysis is done, the save gets its 3 remixes by itself (lib/remix.js auto, with its guards).
-  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix, source, analysis_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'ask')`,
     B(), where.url, where.platform, where.platform === 'instagram' ? where.id : null,
     territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
     String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId, String(source || 'manual').slice(0, 100));
   const id = Number(r.lastInsertRowid);
   // sent from the Shortcut, with nobody at the page: its analysis is paid work that starts by itself, so it runs only
   // inside the brand's standing yes (lib/standing.js, phase 3 PR D); held back, "Analyze again" on its page starts it
-  const held = source === 'api' ? standing.take('save', standing.SAVE_USD, { refId: id }) : null;
+  const usd = analysisUsd();
+  const held = source === 'api' ? standing.take('save', usd, { refId: id }) : analyse ? null : 'ask';
   if (held) {
-    run(`UPDATE radar_items SET analysis_status = 'error', analysis_error = ? WHERE id = ? AND brand_id = ?`,
-      `Not analysed by itself: ${held}. "Analyze again" starts it now (about $${standing.SAVE_USD.toFixed(2)}).`, id, B());
-    return { id, duplicate: false, job: null, held, platform: where.platform };
+    run(`UPDATE radar_items SET analysis_error = ? WHERE id = ? AND brand_id = ?`,
+      held === 'ask' ? ASK_TEXT(usd) : `Not analysed by itself: ${held}. "Analyze" starts it now (about $${usd.toFixed(2)}).`, id, B());
+    return { id, duplicate: false, job: null, held, asks: usd, platform: where.platform };
   }
-  const job = jobs.spawn(jobs.analyzeRadar(id));
-  return { id, duplicate: false, job, platform: where.platform };
+  return { id, duplicate: false, job: analyse_(id), platform: where.platform };
 }
-// A TikTok or Instagram link sent in the talk is this same save (lib/attachments.js addLink, source 'talk').
+// The yes to a save's estimate: its analysis starts now (once: a running one is not started twice).
+export function analyse_(id) {
+  const changed = run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'queued', analysis_error = NULL WHERE id = ? AND brand_id = ? AND analysis_status != 'pending'`, Number(id), B()).changes;
+  return changed ? jobs.spawn(jobs.analyzeRadar(Number(id))) : null;
+}
+// A TikTok or Instagram link sent in the talk is this same save (lib/attachments.js addLink, source 'talk'); its
+// reading starts on the person's yes there (lib/attachments.js readPost).
 onSave(addItem);
+onAnalyse(analyse_);
 
 // ---------------------------------------------------------------- API for the iOS Shortcut / Telegram bot
 radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), async (req, res) => {
@@ -163,10 +176,11 @@ function lensBlocks() {
   return html`<div class="lens-row">${fanned.length ? fanBlock(fanned) : ''}${picked ? focusBlock(picked) : ''}</div>`;
 }
 
-// Round 16 (2 Nov 2026): what saving costs, said before the press (the reading, then 3 remixes by themselves).
+// Round 16 (2 Nov 2026): what saving costs, said before the press. "Save and read it" is the yes to the reading's
+// estimate; "Save only" spends nothing (10 Dec 2026). The 3 remixes after it come only inside the standing yes.
 function saveCostLine() {
-  if (modes.claude === 'demo') return 'Saving starts the reading; Claude is in demo mode: no cost.';
-  return `Saving starts the reading: about $${ANALYSIS_USD.toFixed(2)} for the format, then 3 remixes about $${remix.REMIX_USD.toFixed(2)}.`;
+  if (modes.claude === 'demo') return 'Claude is in demo mode: reading it costs nothing.';
+  return `Save only spends nothing. Save and read it: about $${analysisUsd().toFixed(2)} for the format${remix.autoOn() ? `, then 3 remixes about $${remix.REMIX_USD.toFixed(2)} inside the brand's daily sum for automatic work` : ''}.`;
 }
 
 radar.get('/radar', requireUser, (req, res) => {
@@ -220,6 +234,7 @@ radar.get('/radar', requireUser, (req, res) => {
           ${i.duplicate_of ? html`<span class="r-meta">Same video as #${i.duplicate_of}: counted once in tensions.</span>` : ''}
         ${i.analysis_status === 'pending' ? html`<span class="r-meta shimmer">${i.analysis_stage || 'Queued'}…</span>` : ''}
         ${i.analysis_status === 'error' ? html`<span class="r-meta bad-text">Analysis failed: ${i.analysis_error}</span>` : ''}
+        ${i.analysis_status === 'ask' ? html`<span class="r-meta warn-text">${i.analysis_error || 'Not read yet: tap Analyze on its page.'}</span>` : ''}
         ${i.analysis_status === 'waiting' ? html`<span class="r-meta warn-text">${i.analysis_error
           ? 'Video not downloaded. Try "Analyze again" later or add a screen recording.' : 'Needs a screen recording for the video analysis.'}</span>` : ''}
         </span>
@@ -238,7 +253,7 @@ radar.get('/radar', requireUser, (req, res) => {
         <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(territories())}</select></label>
         <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
         <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
-        <div class="span2 form-actions row"><button class="primary">Save to the Radar</button><span class="small muted">${saveCostLine()}</span></div>
+        <div class="span2 form-actions row"><button name="read" value="0">Save only</button><button class="primary" name="read" value="1">${modes.claude === 'demo' ? 'Save and read it' : `Save and read it, about $${analysisUsd().toFixed(2)}`}</button><span class="small muted">${saveCostLine()}</span></div>
       </form>
       </div>
       <div class="card"><h3>iOS Shortcut</h3><p class="small muted">From the share sheet, in two taps.</p>
@@ -262,9 +277,10 @@ radar.get('/radar', requireUser, (req, res) => {
 
 radar.post('/radar', requireUser, (req, res) => {
   try {
-    const r = addItem({ ...req.body, source: 'manual' }, req.user.id);
+    // "Save and read it" (its estimate on the button) is the yes to the reading; "Save only" spends nothing
+    const r = addItem({ ...req.body, source: 'manual' }, req.user.id, { analyse: String(req.body?.read) === '1' });
     res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
-      ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : startedMessage())}`
+      ? `/radar?ok=${encodeURIComponent(r.duplicate || r.held ? savedMessage(r) : startedMessage())}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
   } catch (e) { res.redirect(`/radar?err=${encodeURIComponent(e.message)}`); }
 });
@@ -708,9 +724,10 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
       <div class="r-main">
         <section class="card">
           <div class="card-head"><h2>Format analysis</h2>
-            <form method="post" action="/radar/${i.id}/analyze"><button class="small">Analyze again</button></form></div>
+            <form method="post" action="/radar/${i.id}/analyze"><button class="small${i.analysis_status === 'ask' ? ' primary' : ''}">${i.analysis_status === 'ask' ? `Analyze, about $${analysisUsd().toFixed(2)}` : 'Analyze again'}</button></form></div>
           ${a ? analysisView(a, i.analysis_mode, i)
           : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
+          : i.analysis_status === 'ask' ? html`<p class="muted">${ASK_TEXT(analysisUsd())}</p>`
           : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (below).</p>` : html`<p class="muted">Analyzing…</p>`}
         </section>
         ${current(a) ? html`${partsView(a, i)}${deepView(a, i)}${chatView(i, req.user.id)}${uploadsView(a, i)}` : ''}
@@ -904,8 +921,8 @@ radar.post('/radar/:id/adaptations/:n/more-brand/undo', requireUser, (req, res) 
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
 
+// The person's press on Analyze, its estimate on the button: the yes to that cost.
 radar.post('/radar/:id/analyze', requireUser, (req, res) => {
-  const changed = run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'queued' WHERE id = ? AND brand_id = ? AND analysis_status != 'pending'`, Number(req.params.id), B()).changes;
-  if (changed) jobs.spawn(jobs.analyzeRadar(Number(req.params.id)));
+  analyse_(req.params.id);
   res.redirect(`/radar/${req.params.id}`);
 });

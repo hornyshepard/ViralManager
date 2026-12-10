@@ -5,7 +5,7 @@
 // - Anything else: the save keeps the ad's words and thumbnail only, and the analysis works from the caption, as it does
 //   today without a pack.
 // The save's signal is 'library' and its note says where it comes from; the prompts read both (claude.js), and its
-// adaptations are ads by default. The analysis is the only paid call (about $0.08), and only on the click. The save keeps the library id (library_id): the card links to
+// adaptations are ads by default. The analysis is the only paid call (its estimate on the button, lib/analysis-cost.js), and only on the click. The save keeps the library id (library_id): the card links to
 // it, and the unit page links back.
 import { one, all, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
@@ -14,9 +14,9 @@ import { modes } from './config.js';
 import { detect } from './platforms.js';
 import * as winning from './winning.js';
 import * as jobs from './jobs.js';
+import { analysisUsd } from './analysis-cost.js';
 
 addColumn('radar_items', 'library_id', 'TEXT');
-export const ANALYSIS_USD = 0.08;
 export const VIDEO_LINK = /^https?:\/\/\S+\.(mp4|webm|mov|m4v)(?:[?#]|$)/i;
 
 // Where the save's media comes from: { platform, url, video_id, media }.
@@ -34,7 +34,7 @@ export const noteOf = (x, ctx = brandCtx()) => {
 const captionOf = x => [...new Set([x.title, x.hook].filter(Boolean))].join(' / ').slice(0, 300) || null;
 
 // The cost line next to the button.
-export const costLine = x => `${modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `The analysis is one Claude call, about $${ANALYSIS_USD.toFixed(2)}.`}${sourceOf(x).media ? '' : ' No video to download: it reads the ad\'s picture and words.'}`;
+export const costLine = x => `${modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `The analysis is one Claude call, about $${analysisUsd().toFixed(2)}.`}${sourceOf(x).media ? '' : ' No video to download: it reads the ad\'s picture and words.'}`;
 
 // The save for one library example, made once. An example already adapted, or a post already in the Radar, gives that
 // save back (`duplicate`); the existing save is linked to the example when it had no link.

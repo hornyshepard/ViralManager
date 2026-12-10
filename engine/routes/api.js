@@ -143,6 +143,8 @@
 //                                         the next turn, POST /api/v1/talks { talk, text, attachments?: ["A1"] }, under the cap
 //   GET  /api/v1/talks/:id/attachments    what was sent in a talk, each with its exact state and what was read from it
 //   POST /api/v1/talks/:id/attachments/:ref/remove  the person who sent it takes it out (the file goes, its number stays)
+//   POST /api/v1/talks/:id/attachments/:ref/read    { words }: the person's yes to reading a post's Radar save (a paid
+//                                         analysis, its estimate said first); saving a post link spends nothing
 //   POST /api/v1/talks/:id/attachments/:ref/keep    { facts: [1, 3] | "all", as: fact | reference | look }: what the person
 //                                         ticks of what was read: facts go to the almanac with their source; a look is a
 //                                         proposed version of the look stage (it counts after their yes)
@@ -765,7 +767,7 @@ apiRouter.post('/api/v1/attachments', takeFiles, wrap(async (req, res) => {
     att.checkLink(b.url);
     const t = t0 || talk.open(req.member.user_id);
     const a = await att.addLink(t.id, String(b.url), { userId: req.member.user_id, note: b.note || null });
-    const extra = a.kind === 'post' ? (a.got?.duplicate ? ' It was already saved in Radar: the same save, not analysed again.' : ` It is saved in Radar; its analysis costs about $${standing.SAVE_USD.toFixed(2)}, under the content cap, no stop. Ask the person why this one (the sound, the picture, the trend, the words) unless they said it.`)
+    const extra = a.kind === 'post' ? (a.got?.duplicate ? ' It was already saved in Radar: the same save, not analysed again.' : ` It is saved in Radar, not read yet: saving spends nothing. Reading it (its analysis) costs about $${(att.view(a).read_usd ?? 0).toFixed(2)}: say the estimate and read it only after the person's yes (POST /api/v1/talks/${t.id}/attachments/${a.ref}/read, vetto_read_post, with their words). Ask the person why this one (the sound, the picture, the trend, the words) unless they said it.`)
       : a.kind === 'site' && a.got ? ` Vetto read the page free; it is ${a.got.role === 'brand' ? 'the brand\'s own site' : 'a reference (another brand\'s site): never facts about this brand'}.` : '';
     return ok(res, { talk: t.id, attachments: [att.view(a)], vetto_says: `${attachSays(t, [a.ref])}${extra}` });
   }
@@ -781,6 +783,15 @@ apiRouter.get('/api/v1/talks/:id/attachments', (req, res) => {
   ok(res, { talk: t.id, attachments: rows.map(att.view), keep_days: att.KEEP_DAYS,
     vetto_says: `Show each file with its number and its state as it is (never "done"); what was read is in read, with its source. A file is deleted ${att.KEEP_DAYS} days after it was sent; what was read stays.` });
 });
+apiRouter.post('/api/v1/talks/:id/attachments/:ref/read', wrap((req, res) => {
+  const t = talk.get(req.params.id);
+  if (!t) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
+  const b = req.body || {};
+  const out = att.readPost(t.id, req.params.ref, { userId: req.member.user_id, words: b.words, saidIn: 'chat' });
+  const a = out.attachment;
+  ok(res, { talk: t.id, ...out, vetto_says: out.started ? `Tell the person ${a.ref} is being read in Radar (#${a.radar}), about $${out.usd.toFixed(2)} under the content cap; its reading comes in a few minutes (vetto_attachments shows it). Their yes is in the decision log.`
+    : `Tell the person ${a.ref} is already ${out.already} in Radar: nothing new was spent.` });
+}));
 apiRouter.post('/api/v1/talks/:id/attachments/:ref/keep', wrap((req, res) => {
   const t = talk.get(req.params.id);
   if (!t) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });

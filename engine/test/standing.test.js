@@ -103,8 +103,8 @@ test('a Shortcut save outside the standing yes is kept, not analysed by itself; 
     assert.equal(out.ok, true);
     assert.match(out.message, /Not analysed by itself/);
     const i = one('SELECT * FROM radar_items WHERE id = ?', out.id);
-    assert.equal(i.analysis_status, 'error');
-    assert.match(i.analysis_error, /Analyze again" starts it now/);
+    assert.equal(i.analysis_status, 'ask', 'it waits for a person (saving spends nothing)');
+    assert.match(i.analysis_error, /"Analyze" starts it now \(about \$\d+\.\d\d\)/);
   } finally { modes.claude = was; }
 });
 

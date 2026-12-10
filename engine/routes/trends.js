@@ -11,7 +11,7 @@ import { isRadarUrl } from '../lib/platforms.js';
 import * as shelf from '../lib/radar-archive.js';
 import * as spend from '../lib/spend.js';
 import * as trends from '../lib/trends.js';
-import { addItem, startedMessage } from './radar.js';
+import { addItem, savedMessage } from './radar.js';
 import { canApprove } from '../lib/brand-request.js';
 
 export const trendsRouter = Router();
@@ -110,7 +110,8 @@ trendsRouter.post('/radar/trends/save', requireUser, (req, res) => {
   }
   const url = isRadarUrl(v.share_url) ? v.share_url : `https://www.tiktok.com/@${v.author || 'tiktok'}/video/${id}`;
   try {
-    addItem({ url, why: `${v.term} · ${v.score.toFixed(1)}× outperformance`, signal: 'save', source: `trend:${id}` }, req.user.id);
+    // saved, not read: its reading waits for a yes to its estimate on its page (routes/radar.js addItem)
+    const r = addItem({ url, why: `${v.term} · ${v.score.toFixed(1)}× outperformance`, signal: 'save', source: `trend:${id}` }, req.user.id);
+    return back(res, 'ok', savedMessage(r));
   } catch (e) { return back(res, 'err', e.message); }
-  back(res, 'ok', startedMessage());
 });
