@@ -82,6 +82,8 @@ const SAY = {
   'GET /api/v1/pieces/:id/measure': 'Read a piece\'s numbers at each checkpoint',
   'GET /api/v1/pieces/:id/brief': 'Read a piece\'s brief and what it still needs',
   'POST /api/v1/pieces/:id/brief': 'Wrote a piece\'s brief',
+  'POST /api/v1/pieces/:id/check': 'Checked a piece\'s Figma frame',
+  'GET /api/v1/figma/reader': 'Read the code that reads a Figma frame',
   'POST /api/v1/briefs': 'Started the brief of an AI avatar',
   'GET /api/v1/briefs/:id': 'Read a brief and what it still needs',
   'POST /api/v1/briefs/:id': 'Wrote a brief',

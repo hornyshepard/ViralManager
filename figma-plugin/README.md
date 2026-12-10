@@ -17,6 +17,13 @@ Three tabs:
   (made in Figma, with the plugin), and a piece not made yet moves to *generated*. Never to *approved*: the yes is given
   in Vetto (Studio → Batches). A frame placed for another brand, or not placed from a piece, is not sent, and says why.
   A viewer's key sends nothing.
+- **Check:** select one frame and check it. The plugin reads the frame in Figma with the same reader Claude runs
+  (`engine/lib/figma-read-piece.txt`, read-only), and Vetto checks it against the brand (`POST /api/v1/pieces/:id/check`,
+  the same checker as `vetto_piece_check`): fonts, contrast, words on a picture, paint, safe zone, clipping, black, the
+  brand's accent, the marks that need a tick, guides, copy, facts and export size. The panel lists pass / warn / fail,
+  fails first, each with a link that selects the layer to fix. A frame made by hand is checked against the piece you
+  pick. It flags; people decide: Check moves, approves and posts nothing, and a frame's words are only read. A viewer's
+  key checks nothing.
 
 It never spends, posts, approves or deletes. It generates no pictures.
 
@@ -45,9 +52,12 @@ reached, the panel says so.
 ## Changing it
 
 - `lib/core.js`: the pure part (keys, roles, the look, the pieces list, sizes), tested by Node.
-- `src/code.js`: Figma's main thread (the keys in `clientStorage`, placing frames, the kit, the selection for Send).
+- `src/code.js`: Figma's main thread (the keys in `clientStorage`, placing frames, the kit, the selection for Send, reading
+  a frame for Check). `build.mjs` puts the engine's frame reader in front of it as `readPiece`.
 - `src/ui.html`: the panel; its network calls run here.
 - `node build.mjs` writes `code.js` and `ui.html` next to the manifest (the files Figma loads). Commit them.
 - `npm test` (in this folder) runs the tests, and checks the built files are up to date. `test/place.test.js` runs the
   built `code.js` against a small stand-in for Figma's API. The engine's `npm test` runs them too
   (`engine/test/figma-plugin.test.js`), and `engine/test/plugin-send.test.js` runs `lib/core.js` against the real API.
+  `test/check.test.js` reads a stand-in frame (`test/frame.mjs`) with the built reader; `engine/test/plugin-check.test.js`
+  runs Check end to end against the real API (C95, C98).
