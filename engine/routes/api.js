@@ -19,6 +19,8 @@
 //   GET  /api/v1/coverage/score           pull-through: the estimate, the last run, per message, the "lost" to check
 //   POST /api/v1/coverage/score           { confirm: true }: run it, paid (Workers AI), after the person's yes on the estimate
 //   POST /api/v1/coverage/scores/:id      { found: yes|no }: the person's check on a verdict
+// The monthly report (lib/monthly-report.js, Signal → Report, 10 Dec 2026): GET /api/v1/report ?month=YYYY-MM (this month by
+//                                         default) ?format=text: goals, what went out, press and outreach, strategies, money, decisions
 // Strategies (lib/strategies.js, Core → Test file → Strategies, 10 Dec 2026): the ways to reach the goals, a part of the Goals stage.
 //   GET  /api/v1/strategies               the criteria, the latest proposal (PESO mix, ideas with scores), the team's ideas, decided before
 //   POST /api/v1/strategies/propose       { ask?, material?, confirm }: Vetto proposes 3 to 5 ideas, one Claude call, on the person's yes
@@ -150,6 +152,7 @@ import * as links from '../lib/links.js';
 import * as outreach from '../lib/outreach.js';
 import * as coverage from '../lib/coverage.js';
 import * as strategies from '../lib/strategies.js';
+import * as monthlyReport from '../lib/monthly-report.js';
 import * as coverageScore from '../lib/coverage-score.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
@@ -317,6 +320,12 @@ apiRouter.post('/api/v1/outreach/:id/people', wrap((req, res) => {
   ok(res, { added, list: outreach.get(req.params.id) });
 }));
 apiRouter.post('/api/v1/outreach/:id', wrap((req, res) => ok(res, { list: outreach.update(req.params.id, req.body || {}) })));
+// The monthly report (lib/monthly-report.js): one month of the brand, read-only; ?format=text gives the plain-text version.
+apiRouter.get('/api/v1/report', wrap(async (req, res) => {
+  const r = await monthlyReport.report({ month: req.query.month });
+  if (String(req.query.format) === 'text') return res.type('text/plain; charset=utf-8').send(monthlyReport.text(r));
+  ok(res, { report: r, text: monthlyReport.text(r) });
+}));
 // Strategies (lib/strategies.js): Vetto's ideas for the goals, the team's own, picks and vetoes.
 apiRouter.get('/api/v1/strategies', (req, res) => ok(res, { ...strategies.overview(), method: strategies.method() }));
 apiRouter.post('/api/v1/strategies/propose', wrap(async (req, res) => {
