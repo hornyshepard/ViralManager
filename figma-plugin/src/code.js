@@ -1,8 +1,9 @@
 // The plugin's main thread (Figma's sandbox): it opens the panel, keeps the brand keys in figma.clientStorage (on this
 // person's machine, never in the file, never shared with the team), places a piece's frames from the layout the panel
-// sends (lib/core.js layoutOf), adds the brand's kit as styles only on a click, and reads the selected frames for Send.
-// The network calls run in the panel. It never approves, posts or deletes.
-/* global figma, __html__, VettoCore */
+// sends (lib/core.js layoutOf), adds the brand's kit as styles only on a click, reads the selected frames for Send, and
+// reads one frame for Check with the same reader Claude runs (engine/lib/figma-read-piece.txt, put in by build.mjs as
+// readPiece). The network calls run in the panel. It never approves, posts or deletes.
+/* global figma, __html__, VettoCore, readPiece */
 
 var STORE = 'vetto.keys.v1';
 var MARK = 'vetto';   // plugin data on a placed frame: { env, slug, brand, piece, code }
@@ -35,6 +36,19 @@ figma.ui.onmessage = function (msg) {
     addKit(msg.kit).then(function (r) { send(Object.assign({ type: 'kit:done' }, r)); }, function (e) { send({ type: 'kit:done', error: String(e && e.message || e) }); });
   } else if (msg.type === 'selection:get') {
     send({ type: 'selection', fileKey: figma.fileKey || null, frames: selectedFrames() });
+  } else if (msg.type === 'check:read') {
+    var sel = selectedFrames();
+    if (sel.length !== 1) { send({ type: 'check:spec', frames: sel }); return; }
+    readPiece(sel[0].id).then(function (spec) { send({ type: 'check:spec', frames: sel, spec: spec }); },
+      function (e) { send({ type: 'check:spec', frames: sel, error: String(e && e.message || e) }); });
+  } else if (msg.type === 'focus') {
+    figma.getNodeByIdAsync(String(msg.id || '')).then(function (n) {
+      if (!n || !('visible' in n)) return;
+      var page = n; while (page && page.type !== 'PAGE') page = page.parent;
+      return (page && page !== figma.currentPage ? figma.setCurrentPageAsync(page) : Promise.resolve()).then(function () {
+        figma.currentPage.selection = [n]; figma.viewport.scrollAndZoomIntoView([n]);
+      });
+    });
   } else if (msg.type === 'notify') {
     figma.notify(String(msg.text || '').slice(0, 200));
   } else if (msg.type === 'close') {

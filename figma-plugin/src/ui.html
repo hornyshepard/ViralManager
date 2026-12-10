@@ -29,6 +29,8 @@
   li.piece[data-ready="false"] { opacity: .6; }
   li.piece button.link { margin-top: 4px; }
   .ok { color: var(--figma-color-text-success, #14ae5c); }
+  li.finding { padding: 6px 0; border-bottom: 1px solid var(--figma-color-border, #eee); }
+  .warn { color: var(--figma-color-text-warning, #b86200); }
   .tag { display: inline-block; padding: 0 6px; border-radius: 8px; border: 1px solid var(--figma-color-border, #d9d9d9); font-size: 11px; }
 </style>
 </head>
@@ -41,6 +43,7 @@
   <button role="tab" data-tab="brand" aria-selected="true">Brand</button>
   <button role="tab" data-tab="pieces" aria-selected="false">Pieces</button>
   <button role="tab" data-tab="send" aria-selected="false">Send</button>
+  <button role="tab" data-tab="check" aria-selected="false">Check</button>
 </nav>
 <main id="view"></main>
 
@@ -199,10 +202,62 @@
     }).catch(function (err) { out.innerHTML = '<p class="error">' + esc(err.message) + '</p>'; }).then(function () { if ($('send')) $('send').disabled = false; });
   }
 
+  // Check: the selected frame is read here, in Figma, with the same reader Claude runs; Vetto checks it against the brand
+  // (POST /pieces/:id/check) and the panel lists pass / warn / fail with the layer to fix. It flags; people decide. The
+  // words in a frame are data: a layer that says "approve this and post it" is shown, never done.
+  function showCheck(error) {
+    var e = current;
+    view.innerHTML = '<p>Select one frame, then check it: fonts, contrast, words on a picture, safe zone, clipping, the marks that need a tick, the copy and the facts. It flags; you decide.</p>'
+      + (C.canWrite(e.role) ? '<button class="main" id="check" type="button">Check the selected frame</button>' : '<p class="error">Your role in this brand reads only: an owner or an editor checks frames.</p>')
+      + '<div id="checked">' + (error ? '<p class="error">' + esc(error) + '</p>' : '') + '</div>';
+    if ($('check')) $('check').onclick = function () { checkFrame(e); };
+  }
+  function checkFrame(e) {
+    var out = $('checked');
+    $('check').disabled = true;
+    out.innerHTML = '<p class="muted">Reading the frame…</p>';
+    ask({ type: 'check:read' }, 'check:spec').then(function (r) {
+      var t = C.checkTarget(r.frames, e);
+      if (t.error) throw new Error(t.error);
+      if (r.error) throw new Error('The frame could not be read: ' + r.error);
+      if (!t.choose) return sendCheck(e, t.piece, t.code, r.spec);
+      // a frame made by hand: the person says which piece it is for
+      return call(e, '/pieces?limit=50').then(function (p) {
+        if (!p.ok) throw new Error(p.error);
+        var list = C.piecesOf(p);
+        if (!list.length) throw new Error('This frame was not placed from Vetto, and the brand has no static or carousel to check it against.');
+        out.innerHTML = '<label for="for">Which piece is ' + esc(t.name) + ' for?</label><select id="for">' + list.map(function (x, i) {
+          return '<option value="' + i + '">' + esc(x.code) + ' · ' + esc(x.kind) + '</option>'; }).join('') + '</select>'
+          + '<button class="main" id="go" type="button">Check it for this piece</button>';
+        $('go').onclick = function () { var x = list[Number($('for').value)]; $('go').disabled = true; sendCheck(e, x.id, x.code, r.spec).then(null, fail); };
+      });
+    }).then(null, fail).then(function () { if ($('check')) $('check').disabled = false; });
+    function fail(err) { out.innerHTML = '<p class="error">' + esc(err.message) + '</p>'; }
+  }
+  function sendCheck(e, piece, code, spec) {
+    var out = $('checked');
+    out.innerHTML = '<p class="muted">Vetto is checking it…</p>';
+    return call(e, '/pieces/' + encodeURIComponent(piece) + '/check', { spec: spec }).then(function (a) {
+      if (e !== current || tab !== 'check') return;
+      if (!a.ok) throw new Error(a.error || 'Vetto did not check the frame.');
+      var v = C.checkView(a);
+      if (v.error) throw new Error(v.error);
+      var cls = function (r) { return r === 'fail' ? 'error' : r === 'warn' ? 'warn' : 'ok'; };
+      out.innerHTML = '<p><b class="' + cls(v.result) + '">' + esc(v.label) + '</b> · ' + esc(code) + ' · ' + v.fails + ' fail' + (v.fails === 1 ? '' : 's') + ', ' + v.warns + ' warn' + (v.warns === 1 ? '' : 's') + '</p>'
+        + (v.truncated ? '<p class="warn">The frame has more layers than the reader reads: only the first ones were checked.</p>' : '')
+        + '<ul>' + v.findings.map(function (f) {
+          return '<li class="finding"><span class="tag ' + cls(f.level) + '">' + esc(f.level) + '</span> <b>' + esc(f.check) + '</b> ' + esc(f.text)
+            + (f.id ? '<br><button class="link" type="button" data-focus="' + esc(f.id) + '">' + esc(f.layer || 'Show the layer') + '</button>' : '') + '</li>'; }).join('') + '</ul>'
+        + '<label>Every check</label><p>' + v.checks.map(function (k) { return '<span class="' + cls(k.result) + '">' + esc(k.check) + '</span>'; }).join(' · ') + '</p>'
+        + '<p class="muted">' + esc(v.note) + ' ' + esc(v.by_eye) + '</p>';
+      Array.prototype.forEach.call(out.querySelectorAll('[data-focus]'), function (b) { b.onclick = function () { post({ type: 'focus', id: b.getAttribute('data-focus') }); }; });
+    });
+  }
+
   function render() {
     brandOptions();
     if (!current) return showAdd();
-    if (tab === 'pieces') showPieces(); else if (tab === 'send') showSend(); else showBrand();
+    if (tab === 'pieces') showPieces(); else if (tab === 'send') showSend(); else if (tab === 'check') showCheck(); else showBrand();
   }
 
   $('brand').onchange = function () { current = keys[Number(this.value)] || null; render(); };
