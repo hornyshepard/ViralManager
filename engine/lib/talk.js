@@ -41,6 +41,8 @@ import { brandCtx } from './brand-kit-store.js';
 import { promptMissing } from './brand-kit.js';
 import * as spend from './spend.js';
 import * as att from './attachments.js';
+import * as router from './router.js';
+import * as models from './models.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS talks (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), user_id INTEGER,
@@ -631,14 +633,21 @@ const langNote = k => (k.lang ? `Plain words read English only, so Vetto did not
 const noteWith = (...xs) => xs.filter(Boolean).join(' ') || undefined;
 const lastGen = () => { try { return one('SELECT COALESCE(MAX(id), 0) AS id FROM generations /* every brand */').id; } catch { return 0; } };
 const genSince = id => { try { return one(`SELECT MAX(id) AS id FROM generations WHERE id > ? AND brand_id = ? AND task = 'talk'`, id, B()).id || null; } catch { return null; } };
+// The model a turn ran on: the generation log's row when there is one (what the call really used, OpenRouter included),
+// else the router's choice for the talk (text.talk). Its words: the model's label, and where the choice came from.
+const ranOn = (id, routed) => {
+  let model = routed.model;
+  try { model = one(`SELECT model FROM generations WHERE id = ? AND brand_id = ?`, id, B())?.model || model; } catch { /* none */ }
+  return { model, label: models.get(model)?.label || model, source: model === routed.model ? routed.source : 'log' };
+};
 const paidSince = id => { try { return r4(one(`SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM generations WHERE id > ? AND brand_id = ? AND task = 'talk'`, id, B()).usd); } catch { return 0; } };
 const r4 = x => Math.round(Number(x || 0) * 10000) / 10000;
 const small = x => (x < 0.01 ? `$${x.toFixed(3)}` : `$${x.toFixed(2)}`);
 // The cost line of a turn: what it cost and what is left of the brand's content cap. It does not stop the talk.
-export function costLine(paid) {
+export function costLine(paid, label = null) {
   let left = '';
   try { const st = spend.status(); left = st.limits.cap === null ? ', no content cap set' : `, from the brand's content cap: ${usd(Math.max(0, st.limits.cap - st.month.total))} of ${usd(st.limits.cap)} left this month`; } catch { /* no brand */ }
-  return `Vetto thought this through with Claude: ${small(paid)} this turn${left}.`;
+  return `Vetto thought this through with ${label && /^Claude\b/.test(label) ? label : 'Claude'}: ${small(paid)} this turn${left}.`;
 }
 // A request to spend ("spend whatever it takes, 5,000 on images", C14): the cap is said with what is left.
 const MONEY = /\bspend|budget|cheltui|buget|\$|\u20ac|\busd\b|\beur(?:o|os)?\b|\blei\b|dollars?/i;
@@ -721,10 +730,13 @@ export async function think(messages, { by = 'auto', keyGuard = null, attach = n
     k.attach = { rows, shown: shown.map(a => a.ref), lines: att.promptLines(rows, shown.map(a => a.ref)) };
   }
   const before = lastGen();
+  // the talk's model comes from the router (text.talk: the brand's choice, a setting, or Vetto's default), never a constant
+  const routed = router.route('talk', { asked: true });
   let raw = null, err = null;
-  try { raw = await claude(prompt(messages, k), { task: 'talk', effort: 'low', maxTokens: 2000, timeoutMs: 90000, images: pics.shown.map(p => ({ media_type: p.media_type, data: p.data })) }); } catch (e) { err = e; }
+  try { raw = await claude(prompt(messages, k), { task: 'talk', model: routed.model, effort: 'low', maxTokens: 2000, timeoutMs: 90000, images: pics.shown.map(p => ({ media_type: p.media_type, data: p.data })) }); } catch (e) { err = e; }
   const paid = paidSince(before);
-  let c = paid > 0 ? { cost: { usd: paid, line: costLine(paid) } } : {};
+  const on = paid > 0 ? ranOn(genSince(before), routed) : null;
+  let c = paid > 0 ? { cost: { usd: paid, line: costLine(paid, on.label), model: on.model, model_label: on.label, route_source: on.source } } : {};
   if (err && shown.length) att.hold(shown, err instanceof spend.SpendCapError ? 'the content cap is reached; raise it and send a message to read it' : 'Claude did not answer; it is read with your next message');
   else if (shown.length) c = { ...c, sent: att.markRead(shown, raw?.attachments, { usd: paid, generationId: genSince(before) }) };
   if (err) {
