@@ -136,7 +136,9 @@
 // What a person sends in the talk (lib/attachments.js, research/start-chat/PLAN.md §1 and §4): pictures (9 Dec 2026),
 // PDFs and Office files (10 Dec 2026).
 //   POST /api/v1/attachments              multipart: file (one or more: PNG/JPG/WebP/HEIC 10 MB, PDF 32 MB, docx/pptx/xlsx
-//                                         20 MB), talk?, note?, pages? ("1-20", for a document over 30 pages): kept in
+//                                         20 MB), talk?, note?, pages? ("1-20", for a document over 30 pages); or JSON
+//                                         { url, talk?, note? }: a site (read once, free; never a local or private
+//                                         address) or a TikTok/Instagram post (its Radar save, source talk): kept in
 //                                         the talk as A1, A2… (a new talk with nothing said yet when talk is not given); read in
 //                                         the next turn, POST /api/v1/talks { talk, text, attachments?: ["A1"] }, under the cap
 //   GET  /api/v1/talks/:id/attachments    what was sent in a talk, each with its exact state and what was read from it
@@ -750,12 +752,20 @@ const takeFiles = (req, res, next) => upload.array('file', att.TURN_MAX)(req, re
 const attachSays = (t, refs) => `Tell the person ${refs.join(', ')} ${refs.length === 1 ? 'is' : 'are'} in the talk. ${att.READ_BY} Then send their words as the next turn, POST /api/v1/talks { talk: ${t.id}, text, attachments: ${JSON.stringify(refs)} } (vetto_talk with talk and attachments); reading costs about $${att.estimate(att.forTurn(t.id), talk.TALK_USD).toFixed(3)} with that turn, under the content cap, no stop.`;
 apiRouter.post('/api/v1/attachments', takeFiles, wrap(async (req, res) => {
   const b = req.body || {};
-  if (b.url && !(req.files || []).length) return res.status(415).json({ ok: false, error: 'Links (sites, TikTok and Instagram posts, Figma) are not read yet: Vetto reads pictures, PDFs and Office files for now. Send it as a file.' });
   const files = (req.files || []).map(f => ({ name: f.originalname, mime: f.mimetype, buffer: f.buffer }));
-  if (!files.length) return res.status(400).json({ ok: false, error: 'Send a picture or a document as file (multipart).' });
+  if (!files.length && !b.url) return res.status(400).json({ ok: false, error: 'Send a picture or a document as file (multipart), or a link as url.' });
   const t0 = b.talk ? talk.get(Number(b.talk)) : null;
   if (b.talk && !t0) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
   if (t0?.status === 'made') return res.status(409).json({ ok: false, error: 'This talk already has its plan. Send the files without talk: a new talk starts.' });
+  // a link (a site, a TikTok or Instagram post): checked before a talk is opened, then read (a site, free) or saved (a post)
+  if (!files.length) {
+    att.checkLink(b.url);
+    const t = t0 || talk.open(req.member.user_id);
+    const a = await att.addLink(t.id, String(b.url), { userId: req.member.user_id, note: b.note || null });
+    const extra = a.kind === 'post' ? (a.got?.duplicate ? ' It was already saved in Radar: the same save, not analysed again.' : ` It is saved in Radar; its analysis costs about $${standing.SAVE_USD.toFixed(2)}, under the content cap, no stop. Ask the person why this one (the sound, the picture, the trend, the words) unless they said it.`)
+      : a.kind === 'site' && a.got ? ` Vetto read the page free; it is ${a.got.role === 'brand' ? 'the brand\'s own site' : 'a reference (another brand\'s site): never facts about this brand'}.` : '';
+    return ok(res, { talk: t.id, attachments: [att.view(a)], vetto_says: `${attachSays(t, [a.ref])}${extra}` });
+  }
   att.check(files, { talkId: t0?.id ?? null });
   const t = t0 || talk.open(req.member.user_id);
   const rows = await att.add(t.id, files, { userId: req.member.user_id, note: b.note || null, pages: b.pages ? String(b.pages) : null });

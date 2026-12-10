@@ -557,7 +557,10 @@ person's face or body is in it.${k.attach.docs ? ` For a document (PDF or Office
 {"ref":"A2","about":"what the document is, one sentence","facts":[{"text":"one fact about the brand: what it sells, prices, audience, tone, claims, dates","where":"page 4","quote":"its own words, at most 15"}]}
 with up to 20 facts, each with its place: "page N" (a PDF's page counted from 1 in what was sent, never a number printed
 on the page; in a Word text, its [page N] mark), "slide N", "sheet Name" or "paragraph N", as the text marks it. A fact
-is only what the document says: never a guess. In "have", a line from a document names it: {"text":"…","attachment":"A2","where":"page 4"}.` : ''}` : '}'}`;
+is only what the document says: never a guess. In "have", a line from a document names it: {"text":"…","attachment":"A2","where":"page 4"}.
+A site marked "a reference: another brand's site" is NOT this brand: its entry is {"ref":"A3","about":"what the site is","takeaways":["what it does
+that the person may want, e.g. its tone, its layout, its offer"]}, never "facts", and never a "have" line about this brand
+from it. A saved post (its Radar analysis) gets {"ref":"A4","about":"what the post is and what makes it work, one sentence"}.` : ''}` : '}'}`;
 }
 // A date Claude writes in a "have" line must be in Vetto's data (the state, the cards, the goal): C14 of round 2 had the
 // goal's date a year off. A line with a date not there is dropped; the data's own lines say it right.
@@ -583,9 +586,11 @@ function cleanClaude(raw, messages, k) {
   const have = arr(raw.have).slice(0, 6).map(h => {
     const c = byId.get(String(h?.card || ''));
     const a = !c && (k.attach?.rows || []).find(x => x.ref === String(h?.attachment ?? h?.card ?? '').toUpperCase());
-    const at = a && a.kind !== 'image' ? att.placeOf(a, h?.where) : null;
-    return { text: text(h?.text, 220), source: c ? sourceOf(c) : a ? `You sent: ${a.ref}, ${a.name}${at ? `, ${at}` : ''}` : (k.goal && /goal/i.test(h?.text || '') ? 'Goals' : 'What Vetto knows'), card: c?.id || null };
-  }).filter(h => h.text && datesKnown(h.text, k));
+    const at = a && ['pdf', 'office'].includes(a.kind) ? att.placeOf(a, h?.where) : null;
+    // another brand's site is a reference: never a line of what Vetto knows about this brand (C73)
+    if (a?.kind === 'site' && a.got?.role !== 'brand') return null;
+    return { text: text(h?.text, 220), source: c ? sourceOf(c) : a ? `You sent: ${a.ref}, ${a.kind === 'site' ? a.url : a.name}${at ? `, ${at}` : ''}` : (k.goal && /goal/i.test(h?.text || '') ? 'Goals' : 'What Vetto knows'), card: c?.id || null };
+  }).filter(h => h?.text && datesKnown(h.text, k));
   const drafted = kind === 'ways' || kind === 'ask' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count, flows.lengthOf(said))).filter(w => makes(w.steps).length) : [];
   const ways = kind === 'ways' ? drafted : [];
   if (kind === 'ways' && !ways.length) return null;
@@ -725,6 +730,15 @@ export async function think(messages, { by = 'auto', keyGuard = null, attach = n
   if (now.length) {
     const picked = att.pickFromWords(now, lastSaid(messages));
     if (picked.length) now = now.map(a => picked.find(p => p.id === a.id) || a);
+    // a post link: why this one, before it is used (C31). Said in the words, or the answer to Vetto's question.
+    const answering = (messages.filter(m => m.who === 'vetto').at(-1)?.text || '').includes(att.WHY_QUESTION);
+    const told = att.whyFromWords(now, lastSaid(messages), answering);
+    if (told.length) now = now.map(a => told.find(p => p.id === a.id) || a);
+    const post = now.find(att.whyAsked);
+    if (post) {
+      return finish({ kind: 'ask', understood: '', have: [], missing: [], ways: [], by: 'words', say: `${post.ref} is ${post.got?.duplicate ? 'already in Radar, the same save' : 'saved in Radar'}.`,
+        question: att.WHY_QUESTION, options: att.WHY_OPTIONS, note: 'Vetto asked why this post before using it: nothing was read or paid in this turn.' }, messages, k);
+    }
     const long = now.find(att.pagesAsked);
     if (long) {
       const q = att.pagesQuestion(long);
@@ -820,7 +834,14 @@ export async function say(id, text, { userId = null, by = 'auto', saidIn = 'page
   if (t?.status === 'made') throw new Error('This talk already has its plan. Start a new one on Start.');
   const by0 = saidBy || (saidIn === 'page' ? 'person' : null);
   if (!t && Array.isArray(attachments) && attachments.length) throw Object.assign(new Error('Name the talk the files were sent to (talk).'), { status: 400 });
-  const now = t ? att.forTurn(t.id, attachments) : [];
+  // a link in the words (a site, a TikTok or Instagram post) is sent with them: kept as the talk's next A-number
+  const links = att.linksIn(words);
+  links.forEach(att.checkLink);   // a local or private address is refused before a talk is opened (C74)
+  if (links.length && !t) t = open(userId);
+  const linked = [];
+  for (const u of links) linked.push((await att.addLink(t.id, u, { userId, words })).ref);
+  const named = Array.isArray(attachments) && attachments.length ? [...new Set([...attachments, ...linked])] : attachments;
+  const now = t ? att.forTurn(t.id, named) : [];
   const messages = [...(t?.messages || []), { who: 'person', text: words, at: new Date().toISOString(), said_in: saidIn, ...(by0 ? { said_by: by0 } : {}),
     ...(now.length ? { attachments: now.map(a => a.ref) } : {}) }];
   if (messages.filter(m => m.who === 'person').length > TURNS_MAX) throw new Error('This talk is long enough. Pick a way, or start again on Start.');
