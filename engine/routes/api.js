@@ -545,7 +545,8 @@ apiRouter.post('/api/v1/pieces/:id/check', wrap((req, res) => {
   let kitFonts = [];
   try { kitFonts = Object.values(fontsOf()).map(f => f.family); } catch { kitFonts = []; }
   const look = stages.approved('look');
-  const facts = figmaCheck.factsFor({ kitFonts, lookFonts: (look?.body?.fonts || []).map(f => f?.name), lookColours: look?.body?.colours || [], brief: brief?.state === 'approved' ? brief : null });
+  const facts = figmaCheck.factsFor({ kitFonts, lookFonts: (look?.body?.fonts || []).map(f => f?.name), lookColours: look?.body?.colours || [], brief: brief?.state === 'approved' ? brief : null,
+    mascot: (() => { try { return brandCtx().identity?.mascot?.name || null; } catch { return null; } })() });
   const spec = req.body?.spec;
   const found = figmaCheck.check(spec, facts);
   ok(res, { piece: { id: piece.id, code: piece.code }, check: figmaCheck.summary(spec, found), facts });

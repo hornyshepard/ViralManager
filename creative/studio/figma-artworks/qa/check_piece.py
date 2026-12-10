@@ -21,7 +21,7 @@ Checks
   clipping    no text cut by the frame or by a clipping parent; no two texts on top of each other
   black       no big near-black block (his rule: no black accents; ink words are fine)
   brand       a colour the brand keeps as an accent (brands/<brand>.json "accent_only") is not used as the ground
-  marks       face, logo, app icon or BLOB present: needs a tick from Dumitru or Alina
+  marks       face, logo, app icon or BLOB present: needs a tick from a person
   guides      safe-zone or first-screen guides still visible (hide before export)
   copy        engine/lib/copylint.js on every text (generic words, bait, dead openers)
   facts       amounts other than the brand's own, "up to", features not built without "coming soon"
@@ -248,7 +248,7 @@ def check(spec, brand):
         label = (n.get("mc") or "") + " " + n["n"]
         for m in brand.get("needs_tick", []):
             if re.search(r"\b" + re.escape(m.lower()) + r"\b", label.lower()) and not (n["k"] == "TEXT"):
-                add("marks", "warn", f'"{m}" is on the piece: only with a tick from Dumitru or Alina', n)
+                add("marks", "warn", f'"{m}" is on the piece: only with a person\'s tick', n)
                 break
 
     # guides

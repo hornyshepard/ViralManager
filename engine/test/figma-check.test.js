@@ -122,6 +122,8 @@ test('the brand\'s facts come from Vetto: kit and look fonts, the brief\'s amoun
   assert.deepEqual(f.not_built, ['split pay', 'business accounts']);
   assert.deepEqual(f.needs_tick, fc.NEEDS_TICK);
   assert.deepEqual(fc.factsFor({}).amounts_allowed, []);
+  assert.deepEqual(fc.factsFor({ mascot: 'Sig' }).needs_tick, [...fc.NEEDS_TICK, 'Sig'], 'the brand\'s own mascot, by its kit name');
+  assert.deepEqual(fc.factsFor({ brief: { fields: { facts: '$5 off, then 12 USD a month, or 9 euros' } } }).amounts_allowed, ['$5', '12USD', '9euros'], 'any currency');
   assert.equal(fc.factsFor({}).accent_only, undefined);
   assert.deepEqual(fc.factsFor({ lookColours: [{ hex: '#ff2f89', role: 'accent only' }, { hex: '#2B0F3A', role: 'background' }] }).accent_only.colours, ['#FF2F89']);
 });

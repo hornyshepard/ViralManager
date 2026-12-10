@@ -1,5 +1,5 @@
 // One checker for a Figma piece (research/figma-plugin/PLAN.md §1.5, decision 3 of 9 Dec 2026): the measurable lines of
-// brand-design's Gate 7 and Dumitru's standing rules, ported from creative/studio/figma-artworks/qa/check_piece.py so
+// brand-design's Gate 7 and the team's standing rules, ported from creative/studio/figma-artworks/qa/check_piece.py so
 // the Vetto plugin for Figma, Claude (vetto_piece_check) and later the platform get the same answer. It reads what
 // lib/figma-read-piece.txt returns from Figma (the same reader, run in the plugin or through use_figma) and reports pass / warn /
 // fail per check, with the layer to fix. It flags; people decide. It reads layer geometry, not pixels, and does not judge
@@ -14,7 +14,7 @@
 //   clipping    no text cut by the frame or by a clipping parent; no two texts on top of each other
 //   black       no big near-black block (his rule: no black accents; ink words are fine)
 //   brand       a colour the brand keeps as an accent (facts.accent_only) is not used as the ground
-//   marks       face, logo, app icon or BLOB present: needs a tick from a person
+//   marks       face, logo, app icon or the brand's mascot present: needs a tick from a person
 //   guides      safe-zone or first-screen guides still visible (hide before export)
 //   copy        lib/copylint.js on every text (generic words, bait, dead openers)
 //   facts       amounts other than the brand's own, "up to", features not built without "coming soon"
@@ -31,8 +31,12 @@ const SAFE = new Map([
 ]);
 const DISPLAY = new Set(['300x250', '728x90', '160x600', '300x600', '320x50', '320x100', '970x250', '336x280']);
 const GUIDE_NAMES = ['safe zone guide', 'first screen line'];
-// Marks that are never on a piece without a person's tick (VETTO.md: no BLOB, no logo, no face without a yes).
-export const NEEDS_TICK = ['face', 'logo', 'app icon', 'BLOB', 'mascot'];
+// Marks that are never on a piece without a person's tick (VETTO.md: no mascot, no logo, no face without a yes). The
+// brand's own mascot, by its name in the kit, joins them in factsFor.
+export const NEEDS_TICK = ['face', 'logo', 'app icon', 'mascot'];
+// An amount of money in a text: any currency sign before or after the number, or an ISO code or the word after it.
+const CODES = (Intl.supportedValuesOf?.('currency') || []).join('|');
+const AMOUNT = new RegExp(String.raw`\p{Sc}\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:\p{Sc}|${CODES ? `(?:${CODES})\\b|` : ''}euros?\b|dollars?\b)`, 'gu');
 export const MAX_NODES = 2000;
 
 // Python's round(): half to even, so the colours mixed here are the ones the Python checker mixed.
@@ -241,7 +245,7 @@ export function check(spec, facts = {}) {
   for (const n of vis) {
     const label = lc(`${n.mc || ''} ${n.n}`);
     for (const m of facts.needs_tick || []) {
-      if (new RegExp(`\\b${escRe(lc(m))}\\b`).test(label) && n.k !== 'TEXT') { add('marks', 'warn', `"${m}" is on the piece: only with a tick from Dumitru or Alina`, n); break; }
+      if (new RegExp(`\\b${escRe(lc(m))}\\b`).test(label) && n.k !== 'TEXT') { add('marks', 'warn', `"${m}" is on the piece: only with a person's tick`, n); break; }
     }
   }
 
@@ -262,7 +266,7 @@ export function check(spec, facts = {}) {
   for (const t of texts) {
     if (inGuide(t)) continue;
     const c = t.tx.c;
-    for (const amt of c.match(/[€$£]\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:€|EUR|euro)/g) || [])
+    for (const amt of c.match(AMOUNT) || [])
       if (allowed.length && !allowed.includes(amt.replace(/ /g, ''))) add('facts', 'warn', `amount "${amt}" is not the brand's (${allowed.join(', ')}): check it is real`, t);
     if (/\bup to\b/i.test(c)) add('facts', 'warn', '"up to": one value per offer', t);
     for (const f of facts.not_built || [])
@@ -299,14 +303,15 @@ export function summary(spec, R) {
 // The brand's facts for the check, from what Vetto knows: the fonts of the kit and of the approved look, the look's colours
 // kept as an accent only (their role says so: "accent only"), the marks that always need a person's tick, and the piece's
 // own approved brief: the amounts it may say and what is "coming soon".
-export function factsFor({ kitFonts = [], lookFonts = [], lookColours = [], brief = null } = {}) {
+export function factsFor({ kitFonts = [], lookFonts = [], lookColours = [], brief = null, mascot = null } = {}) {
   const fonts = [...new Set([...kitFonts, ...lookFonts].map(f => String(f || '').trim()).filter(Boolean))];
   const said = brief?.fields?.facts ? String(brief.fields.facts) : '';
-  const amounts = [...new Set((said.match(/[€$£]\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:€|EUR|euro)/g) || []).map(a => a.replace(/ /g, '')))];
+  const amounts = [...new Set((said.match(AMOUNT) || []).map(a => a.replace(/ /g, '')))];
   const notBuilt = [...said.matchAll(/([^,.;:\n()]+?)\s*[(:,–-]?\s*coming soon/gi)].map(m => lc(m[1]).trim()).filter(x => x && x.length <= 60);
   const accents = (lookColours || []).filter(c => /accent[ -]only|only (as )?(an )?accent/i.test(String(c?.role || '')) && /^#[0-9A-F]{6}$/i.test(String(c?.hex || '').trim()))
     .map(c => String(c.hex).trim().toUpperCase());
-  return { fonts, needs_tick: NEEDS_TICK, amounts_allowed: amounts, not_built: [...new Set(notBuilt)],
+  const marks = [...new Set([...NEEDS_TICK, ...(String(mascot || '').trim() ? [String(mascot).trim()] : [])])];
+  return { fonts, needs_tick: marks, amounts_allowed: amounts, not_built: [...new Set(notBuilt)],
     ...(accents.length ? { accent_only: { colours: accents, max_share: 0.25, note: 'the brand keeps this colour as an accent, not a ground' } } : {}) };
 }
 
