@@ -88,6 +88,7 @@ export const BRAND_TABLES = [
   'paid_choices',
   'picture_jobs',
   'image_calls',    // lib/images.js (one row per image try)
+  'media_jobs',     // lib/media-gen.js (pictures and clips the platform made for the chat)
   'cover_drafts',   // lib/cover-drafts.js, UNIQUE (brand_id, production_id, round, idx)
   'daily_sets',     // lib/daily-set.js, UNIQUE (brand_id, day)
   'daily_options',  // lib/daily-set.js, UNIQUE (brand_id, set_id, k)

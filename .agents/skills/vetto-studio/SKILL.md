@@ -112,8 +112,14 @@ a placeholder picture, nothing paid).
 
 ## 5. The script
 
-`scripts/studio.py` runs in the team's Vetto folder (on Dumitru's Mac the main checkout, keys in `engine/.env`;
-elsewhere YOUR keys from `~/.vetto/config.env`). The Vetto MCP does not run it and makes no picture or video: it keeps
-the piece (`vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`) and the money (`vetto_spend_check` before a paid
-call, `vetto_piece_cost` after).
+Pictures and clips go through Vetto first (10 Dec 2026): `vetto_generate` makes them on the platform, paid with
+Vetto's own Cloudflare key, so no one keeps a provider key on their machine. Without `confirm` it gives the estimate and
+the caps (show them, wait for the yes); with `confirm: true` and the person's words it starts; `vetto_generation` brings
+the files to `~/Vetto/generated/<brand>/<job>/`. With `piece` the cost and files go on the piece by themselves, so no
+`vetto_piece_cost` after it. A reference is a path on the machine or `{ job, n }`, a picture an earlier job made.
+
+`scripts/studio.py` is for what Vetto does not make yet (a swap on a real clip with Kling, the edits) and for working
+offline. It runs in the team's Vetto folder (on Dumitru's Mac the main checkout, keys in `engine/.env`; elsewhere
+YOUR keys from `~/.vetto/config.env`). For those the MCP keeps the piece (`vetto_new_piece`, `vetto_piece_state`,
+`vetto_piece_files`) and the money (`vetto_spend_check` before a paid call, `vetto_piece_cost` after).
 `python3 <skill dir>/scripts/studio.py --help` lists every command.

@@ -50,8 +50,10 @@ brief asks), what we keep and what changes, what comes out (length, ratio, how m
 they say it is right. Read a reference in four parts: style, layout, copy, strategy. Remix, never a 1:1 copy.
 
 **Money (gate 2).**
-- Every paid call runs on **your own key** from `~/.vetto/config.env` (the plugin's `config.example.env` lists them),
-  never on anyone else's. No key, no call: say which key is missing.
+- Pictures and video clips are made by Vetto with `vetto_generate`, paid with Vetto's own key: nothing to set up on
+  your machine. Without `confirm` it gives the estimate and the caps; on the yes, `confirm: true` with the person's
+  words; `vetto_generation` brings the files. Only a swap on a real clip (Replicate) runs on **your own key** from
+  `~/.vetto/config.env`, never on anyone else's. No key, no call: say which key is missing.
 - No paid call without a yes in chat for that call: the estimate (what, which model, seconds or pictures, USD), the
   yes, then the call. `studio.py` refuses without `--go`.
 - With a brand in Vetto (`--brand SLUG`): Vetto is asked whether the brand's cap allows it before
@@ -101,5 +103,6 @@ files are, which code they belong to, and the piece's state and cost (or that it
 ## 5. The script
 
 `python3 <skill dir>/scripts/studio.py --help` lists every command. It needs Python 3, ffmpeg, Pillow, and yt-dlp for
-links. Keys: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` for pictures and video, `REPLICATE_API_TOKEN` for a
-swap, in `~/.vetto/config.env`.
+links. Pictures and video: `vetto_generate`, no key needed. The script's own `image` and `video` commands are for working
+without Vetto and need `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`; a swap needs `REPLICATE_API_TOKEN`; both in
+`~/.vetto/config.env`.

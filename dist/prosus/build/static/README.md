@@ -26,7 +26,7 @@ posted anywhere by these skills.
    ```
 
    Then open `~/.vetto/config.env` and fill in only the keys you will use. The file lists, for each key, which skill
-   needs it and what it costs.
+   needs it and what it costs. Pictures and video need no key: Vetto makes them (`vetto_generate`) and pays with its own.
 
 3. **Tools on your machine**, for the scripts: Python 3 with numpy and Pillow (`python3 -m pip install numpy pillow`),
    ffmpeg and yt-dlp (`brew install ffmpeg yt-dlp`), Node 18 or later. Optional: `whisper-cli` with a ggml model in

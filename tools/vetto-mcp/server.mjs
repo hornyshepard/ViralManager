@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.45.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.46.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
@@ -134,6 +134,37 @@ function pictureForm({ paths, talk, note, pages }) {
   if (note) form.append('note', String(note));
   if (pages) form.append('pages', String(pages));
   return form;
+}
+// A picture on this machine for vetto_generate, as base64 (Vetto checks the bytes again); { job, n } passes through.
+const REF_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+function refOf(r, where) {
+  if (r && typeof r === 'object' && r.job !== undefined) return { job: r.job, n: r.n ?? 1 };
+  const file = String(r?.path ?? r ?? '').replace(/^~(?=\/|$)/, os.homedir());
+  if (!file) throw new Error(`${where}: a path to a picture on this machine, or { job, n } for a picture Vetto made.`);
+  const type = REF_TYPES[path.extname(file).slice(1).toLowerCase()];
+  if (!type) throw new Error(`${path.basename(file)}: a reference is a PNG, JPG or WebP picture.`);
+  let buf;
+  try { buf = fs.readFileSync(file); } catch (e) { throw new Error(`Could not read ${file} (${e.code || e.message}).`); }
+  if (buf.length > 8 * 1024 * 1024) throw new Error(`${path.basename(file)}: a reference picture may be at most 8 MB.`);
+  return { data: buf.toString('base64'), type };
+}
+// A job's files, downloaded to this machine (the key stays here): ~/Vetto/generated/<brand>/<job>/ unless to is given.
+async function saveFiles(slug, job, to) {
+  const dir = path.resolve(String(to || path.join(process.env.VETTO_HOME || path.join(os.homedir(), 'Vetto'), 'generated', slug, String(job.id))).replace(/^~(?=\/|$)/, os.homedir()));
+  fs.mkdirSync(dir, { recursive: true });
+  const saved = [];
+  for (const f of job.files || []) {
+    const out = path.join(dir, f.name);
+    if (!fs.existsSync(out)) {
+      const headers = { ...stepHeaders(), authorization: `Bearer ${KEYS[slug]}` };
+      if (process.env.CF_ACCESS_CLIENT_ID) Object.assign(headers, { 'cf-access-client-id': process.env.CF_ACCESS_CLIENT_ID, 'cf-access-client-secret': process.env.CF_ACCESS_CLIENT_SECRET || '' });
+      const res = await fetch(`${BASE}${f.download}`, { headers, redirect: 'manual' });
+      if (!res.ok) throw new Error(`The file ${f.n} of job ${job.id} did not download (${res.status}).`);
+      fs.writeFileSync(out, Buffer.from(await res.arrayBuffer()));
+    }
+    saved.push(out);
+  }
+  return saved;
 }
 const POST_PLATFORMS = ['tiktok', 'instagram', 'linkedin', 'facebook', 'google_business', 'youtube', 'x', 'other'];
 const PIECE_STATES = ['script_written', 'reference_found', 'sent_to_generation', 'generated', 'approved', 'posted', 'boosted', 'measured_24h', 'measured_48h', 'measured_7d'];
@@ -359,6 +390,27 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['what', 'usd'], properties: { ...brandProp, what: { type: 'string' }, provider: { type: 'string', description: 'e.g. cloudflare, replicate, treg' }, usd: { type: 'number' }, stage: STAGE, ...COST_MODEL } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/costs', b) },
 
+  { name: 'vetto_generate', description: 'Make pictures or a video clip with Vetto: the platform runs the model and pays with its own key, so nothing needs a provider key on this machine. kind image: Nano Banana Pro, 2K, 1-4 pictures, up to 5 reference pictures (say "image 1", "image 2" in the prompt, in their order). kind video: Seedance 2.0 (the full model by default, quality first; model bytedance/seedance-2.0-mini for the cheaper one: show both prices), 4-12 s at 720p, with a first frame (and a last), or up to 4 reference pictures, not both; character true when our own AI character is in the pictures. A reference is a path on this machine (PNG, JPG, WebP up to 8 MB) or { job, n }, a picture an earlier job made (a picture first, then a clip from it). Without confirm it is free: the estimate, what will be made and spend_check (the brand\'s and the key\'s caps after it). Show them, wait for the person\'s yes, then call again with confirm: true and words (their yes, quoted). Never confirm on your own. Seedance refuses a real person in its input: never try to get around it. The job runs in the background: read it with vetto_generation. With piece, its cost and files go on that piece. Counted under the brand\'s cap.',
+    inputSchema: { type: 'object', required: ['kind', 'prompt'], properties: { ...brandProp, kind: { type: 'string', enum: ['image', 'video'] }, prompt: { type: 'string' },
+      model: { type: 'string', description: 'A model vetto_route offers for the task (image.picture, video.from_brief); the recommended one by default' },
+      count: { type: 'integer', description: 'Pictures 1-4, clips 1-2; 1 by default' }, ratio: { type: 'string', description: '9:16 by default; also 4:5, 3:4, 1:1, 4:3, 16:9 (pictures also 2:3, 3:2)' },
+      seconds: { type: 'integer', description: 'A clip\'s length, 4-12; 8 by default' },
+      refs: { type: 'array', description: 'Reference pictures: paths, or { job, n }', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { job: { type: 'integer' }, n: { type: 'integer' } } }] } },
+      first: { anyOf: [{ type: 'string' }, { type: 'object', properties: { job: { type: 'integer' }, n: { type: 'integer' } } }], description: 'A clip\'s first frame: a path, or { job, n }' },
+      last: { anyOf: [{ type: 'string' }, { type: 'object', properties: { job: { type: 'integer' }, n: { type: 'integer' } } }], description: 'A clip\'s last frame (with first)' },
+      character: { type: 'boolean', description: 'Our own AI character is in the input pictures (Seedance\'s virtual avatar)' },
+      piece: { type: 'string', description: 'The piece it is for (vetto_pieces): its cost and files go there' },
+      confirm: { type: 'boolean', description: 'true only after the person\'s yes to the estimate' }, words: { type: 'string', description: 'The person\'s yes, quoted (with confirm)' } } },
+    run: ({ brand, refs, first, last, ...b }) => call(brand, 'POST', '/generate', { ...b, ...(refs ? { refs: refs.map((r, i) => refOf(r, `refs[${i}]`)) } : {}),
+      ...(first ? { first: refOf(first, 'first') } : {}), ...(last ? { last: refOf(last, 'last') } : {}) }) },
+  { name: 'vetto_generation', description: 'A job of vetto_generate: running, done or failed, with each file and each error (a refusal by the model is not billed; no answer may be billed). When it is done its files are downloaded to this machine (~/Vetto/generated/<brand>/<job>/, or to) and their paths given: show them to the person. Without id: the brand\'s latest jobs. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer' }, to: { type: 'string', description: 'A folder for the files' }, save: { type: 'boolean', description: 'false: do not download the files' } } },
+    run: async ({ brand, id, to, save }) => {
+      if (id === undefined) return call(brand, 'GET', '/generate');
+      const r = await call(brand, 'GET', `/generate/${Number(id)}`);
+      if (save === false || !r.job.files?.length) return r;
+      return { ...r, saved: await saveFiles(r.slug, r.job, to) };
+    } },
   // ---------------------------------------------------------------- pieces and their states (phase 4, part A)
   { name: 'vetto_batches', description: 'The brand\'s batches: name, level (TOF, MOF, BOF), account, how many pieces, and the goal each is for. A batch belongs to one goal (the brand\'s main goal unless another was named) and its pieces count for that goal only. Pass id and goal to move a batch to another goal (a goal id from vetto_scoreboard): only when the person asked for it. Free.',
     inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer', description: 'With goal: the batch to move' }, goal: { type: 'integer', description: 'Without id: only the batches of this goal. With id: the goal the batch moves to' }, limit: { type: 'integer' } } },
@@ -622,7 +674,7 @@ async function handle(m) {
     CLIENT_PROTOCOL = String(m.params?.protocolVersion || '');
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: (slugs().length ? '' : NO_KEY) + (!ALL ? [WITH_LENS && LENS_INSTRUCTIONS, WITH_DESIGN && DESIGN_INSTRUCTIONS].filter(Boolean).join(' ') : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. When the person asks Vetto to make something, talk it through with vetto_talk first (it asks what is missing, then recommends 1-2 ways) and draw the plan only with vetto_pick_way after their pick. Then vetto_test_file; before working a stage read vetto_method (it carries the stage\'s almanac cards: what Vetto already knows, not to be asked again) and follow its asks and rules; for any question about the brand, read vetto_almanac before asking the person; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words); every yes and veto, whatever it was about, is read back with vetto_decisions. Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Every piece made in the chat (a video, a static, a carousel, a story) is saved with vetto_new_piece in its batch; a static or a carousel is made only after its brief is approved (vetto_piece_brief: one question at a time, references the person picked, then their yes), and a brand\'s AI avatar only after its own (vetto_brief); Vetto makes no web pages yet; moved with vetto_piece_state as it goes (approved only on the person\'s own words), its files linked with vetto_piece_files, its cost written with vetto_piece_cost and, once it went out, its post recorded with vetto_piece_post; its numbers at 24 h, 48 h and 7 days come from vetto_checkpoints (what is due) and go in with vetto_checkpoint, and vetto_piece_numbers reads a piece\'s checkpoints. Write every number into Vetto (the goal\'s number of the day, typed by the person: vetto_goal_number); read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. For a better design of a page, follow it like this. ' + DESIGN_INSTRUCTIONS) });
+      instructions: (slugs().length ? '' : NO_KEY) + (!ALL ? [WITH_LENS && LENS_INSTRUCTIONS, WITH_DESIGN && DESIGN_INSTRUCTIONS].filter(Boolean).join(' ') : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. When the person asks Vetto to make something, talk it through with vetto_talk first (it asks what is missing, then recommends 1-2 ways) and draw the plan only with vetto_pick_way after their pick. Then vetto_test_file; before working a stage read vetto_method (it carries the stage\'s almanac cards: what Vetto already knows, not to be asked again) and follow its asks and rules; for any question about the brand, read vetto_almanac before asking the person; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words); every yes and veto, whatever it was about, is read back with vetto_decisions. Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Pictures and video clips are made by Vetto itself, paid with the platform\'s key (none on this machine): vetto_generate without confirm gives the estimate; on the person\'s yes call it with confirm: true and their words, then vetto_generation for the files. Every piece made in the chat (a video, a static, a carousel, a story) is saved with vetto_new_piece in its batch; a static or a carousel is made only after its brief is approved (vetto_piece_brief: one question at a time, references the person picked, then their yes), and a brand\'s AI avatar only after its own (vetto_brief); Vetto makes no web pages yet; moved with vetto_piece_state as it goes (approved only on the person\'s own words), its files linked with vetto_piece_files, its cost written with vetto_piece_cost and, once it went out, its post recorded with vetto_piece_post; its numbers at 24 h, 48 h and 7 days come from vetto_checkpoints (what is due) and go in with vetto_checkpoint, and vetto_piece_numbers reads a piece\'s checkpoints. Write every number into Vetto (the goal\'s number of the day, typed by the person: vetto_goal_number); read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. For a better design of a page, follow it like this. ' + DESIGN_INSTRUCTIONS) });
   }
   if (m.method === 'ping') return reply(m.id, {});
   // Every tool takes skill: the skill Claude is following, so the step log says which method did the work.

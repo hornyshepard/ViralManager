@@ -42,7 +42,7 @@
     },
     {
       "why": "MCP tool this plugin does not have",
-      "re": "\\bvetto_(run|generate|skill|looks|job|material[a-z_]*|taste|pick|providers)\\b"
+      "re": "\\bvetto_(run|skill|looks|job|material[a-z_]*|taste|pick|providers)\\b"
     },
     {
       "why": "the team's key file",

@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.45.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.46.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -112,6 +112,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_route` | which model a task takes, its price (confirmed or not), why, and the other models the person may pick (free) |
 | `vetto_bakeoff` | a bake-off of 2-3 models on the same input: estimate (free, shown before any call), record what each gave and cost, the person's pick in their own words; the winner then serves that kind at this brand |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run (with a task, Vetto prices it); what the chat paid for, and the model it ran on |
+| `vetto_generate`, `vetto_generation` | pictures (Nano Banana Pro) and video clips (Seedance 2.0) made and paid by Vetto with its own key, so no provider key on your machine: free estimate first, then `confirm: true` with the person's yes; the job's files downloaded to `~/Vetto/generated/<brand>/<job>/`; counted under the brand's and the key's caps |
 | `vetto_batches` | the brand's batches with their name, level and the goal each is for; `id` and `goal` move a batch to another goal (free) |
 | `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
