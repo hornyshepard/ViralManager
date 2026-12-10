@@ -160,7 +160,7 @@ flowsRouter.post('/flows/chat', requireUser, takeFiles, async (req, res) => {
   try {
     if (req.fileErr) throw req.fileErr;
     let id = null;
-    if (att.check(sent(req)).length) { id = talk.open(req.user.id).id; att.add(id, sent(req), { userId: req.user.id }); }
+    if (att.check(sent(req)).length) { id = talk.open(req.user.id).id; await att.add(id, sent(req), { userId: req.user.id }); }
     const t = await talk.say(id, ask, { userId: req.user.id });
     res.redirect(`/flows/talk/${t.id}`);
   } catch (e) { back(e); }
@@ -245,7 +245,7 @@ flowsRouter.post('/flows/talk/:id/say', requireUser, numeric, takeFiles, async (
       if (!t) throw new Error('That talk is gone.');
       if (t.status === 'made') throw new Error('This talk already has its plan. Start a new one on Start.');
       if (!String(req.body?.text || '').trim()) throw new Error('Write what you want first.');
-      att.add(t.id, sent(req), { userId: req.user.id });
+      await att.add(t.id, sent(req), { userId: req.user.id });
     }
     await talk.say(req.params.id, String(req.body?.text || ''), { userId: req.user.id }); res.redirect(`/flows/talk/${req.params.id}`);
   } catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }

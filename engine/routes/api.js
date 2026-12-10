@@ -706,7 +706,7 @@ const takeFiles = (req, res, next) => upload.array('file', att.TURN_MAX)(req, re
   res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ ok: false, error: words[e.code] || e.message });
 });
 const attachSays = (t, refs) => `Tell the person ${refs.join(', ')} ${refs.length === 1 ? 'is' : 'are'} in the talk. ${att.READ_BY} Then send their words as the next turn, POST /api/v1/talks { talk: ${t.id}, text, attachments: ${JSON.stringify(refs)} } (vetto_talk with talk and attachments); reading costs about $${att.estimate(att.forTurn(t.id), talk.TALK_USD).toFixed(3)} with that turn, under the content cap, no stop.`;
-apiRouter.post('/api/v1/attachments', takeFiles, wrap((req, res) => {
+apiRouter.post('/api/v1/attachments', takeFiles, wrap(async (req, res) => {
   const b = req.body || {};
   if (b.url && !(req.files || []).length) return res.status(415).json({ ok: false, error: 'Links (sites, TikTok and Instagram posts, Figma) are not read yet: Vetto reads pictures for now. Send the picture as a file.' });
   const files = (req.files || []).map(f => ({ name: f.originalname, mime: f.mimetype, buffer: f.buffer }));
@@ -716,7 +716,7 @@ apiRouter.post('/api/v1/attachments', takeFiles, wrap((req, res) => {
   if (t0?.status === 'made') return res.status(409).json({ ok: false, error: 'This talk already has its plan. Send the files without talk: a new talk starts.' });
   att.check(files, { talkId: t0?.id ?? null });
   const t = t0 || talk.open(req.member.user_id);
-  const rows = att.add(t.id, files, { userId: req.member.user_id, note: b.note || null });
+  const rows = await att.add(t.id, files, { userId: req.member.user_id, note: b.note || null });
   ok(res, { talk: t.id, attachments: rows.map(att.view), vetto_says: attachSays(t, rows.map(a => a.ref)) });
 }));
 apiRouter.get('/api/v1/talks/:id/attachments', (req, res) => {

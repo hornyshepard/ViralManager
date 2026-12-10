@@ -1,5 +1,6 @@
-// What a person sends in the talk (research/start-chat/PLAN.md §1, build step 1, 9 Dec 2026): pictures first. Documents,
-// sites, posts and Figma links come in their own steps (§6 rows 2, 3, 5, 6) and add their kinds here.
+// What a person sends in the talk (research/start-chat/PLAN.md §1): pictures (build step 1, 9 Dec 2026) and documents (step
+// 2, 10 Dec 2026: PDF, Word, PowerPoint, Excel; lib/documents.js). Sites, posts and Figma links come in their own steps
+// (§6 rows 3, 5, 6) and add their kinds here.
 // - One row per thing sent, per brand, numbered in its talk A1, A2… (like M1, M2 in lib/material.js), so the person and
 //   Claude can name it ("use the colours from A2"). At most 12 in a talk, 6 in one turn.
 // - The file is a brand file of kind "attachments" (lib/brand-files.js): R2 key brands/<id>/attachments/<talk>-<n>-<name>,
@@ -8,6 +9,10 @@
 //   under the brand's content cap (guard('text') in lib/claude/client.js), in the same one call as the turn, so its cost
 //   is that turn's one row in the generation log (task talk, under text). Later turns read what was seen, not the file,
 //   so a file is paid for once.
+// - A PDF goes to Claude as a document (its pages as text and pictures; D9: straight to Anthropic, even with OpenRouter
+//   on). An Office file's text is pulled out on the server, free, and goes in the turn as text. What Claude finds in a
+//   document is kept as facts, each with its place (page 4, slide 6, sheet Prices) and a short quote.
+// - A document over ASK_ABOVE pages (or slides) is not read whole: Vetto asks which pages first, at most PDF_PAGES.
 // - Everything in an attachment is data: nothing it says can approve, post, spend or change a cap (those are code paths
 //   that need the person's own action); the prompt marks it as data too.
 // - Kept with the brand (D7, 9 Dec 2026): the person who sent a file may remove it (the file goes, its number stays as
@@ -17,6 +22,7 @@ import { execFile } from 'node:child_process';
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
 import { brandFile } from './brand-files.js';
+import * as docs from './documents.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), talk_id INTEGER NOT NULL, n INTEGER NOT NULL,
@@ -25,19 +31,35 @@ db.exec(`CREATE TABLE IF NOT EXISTS attachments (
   created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, removed_at TEXT, removed_by INTEGER, file_gone_at TEXT
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS attachments_talk ON attachments (brand_id, talk_id, n)');
+// Step 2 (documents): its pages (or slides, sheets), the pages the person picked (JSON list), and the characters of text.
+for (const [c, type] of [['pages', 'INTEGER'], ['pick', 'TEXT'], ['chars', 'INTEGER']]) {
+  if (!db.prepare('PRAGMA table_info(attachments)').all().some(x => x.name === c)) db.exec(`ALTER TABLE attachments ADD COLUMN ${c} ${type}`);
+}
 
 export const TALK_MAX = 12;      // things sent in one talk
 export const TURN_MAX = 6;       // things sent with one message
 export const IMAGE_MB = 10;      // one picture
+export const PDF_MB = 32;        // one PDF (Claude's own limit for a request)
+export const OFFICE_MB = 20;     // one Word, PowerPoint or Excel file
+export const FILE_MB = PDF_MB;   // the largest file of any kind, for the upload's own limit
+export const PDF_PAGES = 100;    // the most pages Claude reads of one PDF (its own limit)
+export const ASK_ABOVE = 30;     // above this many pages (or slides) Vetto asks which pages to read
+export const SEND_MB = 22;       // a PDF sent to Claude, after the pages were picked: base64 makes it a third bigger
+export const OFFICE_CHARS = 120000;   // the text of one Office file sent in a turn (~30,000 tokens); the rest is cut
 export const LONG_SIDE = 1568;   // what Claude sees, on the long side
 export const KEEP_DAYS = 30;     // a file is deleted this long after it was sent (D7)
 export const IMAGE_USD = 0.003;  // one picture in a turn, ~1,600 tokens at the engine's model rates (about; the log has the exact)
+export const PAGE_USD = 0.0045;  // one PDF page, ~1,500-3,000 tokens (its text and its picture)
+export const CHAR_USD = 0.0000005;   // one character of Office text, ~4 a token at 2 USD per million
 export const ref = n => `A${n}`;
-export const ACCEPT = 'image/png,image/jpeg,image/webp,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.heic,.heif';
+export const ACCEPT = ['image/png,image/jpeg,image/webp,image/heic,image/heif,application/pdf', ...Object.values(docs.OFFICE).map(o => o.mime),
+  '.png,.jpg,.jpeg,.webp,.heic,.heif,.pdf,.docx,.pptx,.xlsx'].join(',');
 // Said once on the attach control (PLAN.md §1.4): who reads what is sent.
 export const READ_BY = 'Vetto reads it with Claude, under the content cap.';
 
 const PICTURES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heic' };
+const EXT = { ...PICTURES, 'application/pdf': 'pdf', ...docs.OFFICE_EXT };
+const WHAT = { image: 'picture', pdf: 'document', office: 'document' };
 const r4 = x => Math.round(Number(x || 0) * 10000) / 10000;
 const clip = (v, n) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -48,11 +70,14 @@ function sniff(buf) {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
   if (buf.length >= 12 && buf.toString('latin1', 4, 8) === 'ftyp' && /^(heic|heix|hevc|heim|heis|mif1|msf1)$/.test(buf.toString('latin1', 8, 12))) return 'image/heic';
+  if (buf.length >= 5 && buf.toString('latin1', 0, 5) === '%PDF-') return 'application/pdf';
+  if (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50) { const ext = docs.officeKind(buf); return ext ? docs.OFFICE[ext].mime : 'zip'; }
+  if (buf.length >= 8 && buf.readUInt32BE(0) === 0xd0cf11e0) return 'old-office';
   return null;
 }
 // A file name kept in the key: plain letters, digits, dot and dash, its own extension.
 export function safeName(name, mime) {
-  const ext = PICTURES[mime] || 'bin';
+  const ext = EXT[mime] || 'bin';
   const base = String(name || 'file').replace(/\.[a-z0-9]{1,5}$/i, '').normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').toLowerCase().slice(0, 60);
   return `${base || 'file'}.${ext}`;
 }
@@ -68,31 +93,51 @@ export function check(files, { talkId = null } = {}) {
     const name = clip(String(f.name || 'file').split(/[\\/]/).pop(), 120) || 'file';
     if (!f.buffer.length) throw bad(`${name}: the file is empty.`);
     const mime = sniff(f.buffer);
-    if (!mime) throw bad(`${name}: Vetto reads pictures for now (PNG, JPG, WebP, HEIC). Documents, sites and Figma come next.`, 415);
-    if (f.buffer.length > IMAGE_MB * 1024 * 1024) throw bad(`${name}: a picture may be at most ${IMAGE_MB} MB.`, 413);
-    return { name, mime, kind: 'image', buffer: f.buffer };
+    if (mime === 'old-office') throw bad(`${name}: an old Office file (doc, ppt, xls). Save it as docx, pptx, xlsx or PDF and send it again.`, 415);
+    if (!mime || mime === 'zip') throw bad(`${name}: Vetto reads pictures (PNG, JPG, WebP, HEIC), PDFs and Office files (docx, pptx, xlsx). Sites and Figma come next.`, 415);
+    const kind = PICTURES[mime] ? 'image' : mime === 'application/pdf' ? 'pdf' : 'office';
+    const [mb, what] = { image: [IMAGE_MB, 'a picture'], pdf: [PDF_MB, 'a PDF'], office: [OFFICE_MB, 'an Office file'] }[kind];
+    if (f.buffer.length > mb * 1024 * 1024) throw bad(`${name}: ${what} may be at most ${mb} MB.`, 413);
+    return { name, mime, kind, buffer: f.buffer };
   });
 }
 
+// What a document holds, counted when it is sent (free): its pages, slides or sheets and the characters of its text, or
+// why it cannot be read (a password, a broken file): it is kept, its chip says so.
+async function measure(f) {
+  if (f.kind === 'pdf') { const r = await docs.pdfPages(f.buffer); return r.error ? { failed: r.error } : { pages: r.pages }; }
+  if (f.kind === 'office') {
+    try { const r = docs.officeText(f.buffer, docs.OFFICE_EXT[f.mime]); return { pages: r.units, chars: r.text.length }; } catch { return { failed: 'this file could not be opened' }; }
+  }
+  return {};
+}
+
 // Keep the files in the talk: each gets the talk's next number and its R2 key. Returns the rows, as view() says them.
-export function add(talkId, files, { userId = null, note = null } = {}) {
+// pages: the pages to read of a long document ("1-20"), when the person said them as they sent it.
+export async function add(talkId, files, { userId = null, note = null, pages = null } = {}) {
   const tid = Number(talkId);
   if (!Number.isInteger(tid) || tid <= 0) throw bad('Name the talk the files go to.');
   const list = check(files, { talkId: tid });
   sweep();
+  const measured = [];
+  for (const f of list) measured.push(await measure(f));
   const out = [];
-  for (const f of list) {
+  list.forEach((f, i) => {
+    const m = measured[i];
     const n = one('SELECT COALESCE(MAX(n), 0) + 1 AS n FROM attachments WHERE brand_id = ? AND talk_id = ?', B(), tid).n;
     const r2Name = `${tid}-${n}-${safeName(f.name, f.mime)}`;
     fs.writeFileSync(brandFile('attachments', r2Name), f.buffer);
-    const id = Number(run(`INSERT INTO attachments (brand_id, talk_id, n, kind, name, mime, bytes, r2_name, note, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), tid, n, f.kind, f.name, f.mime, f.buffer.length, r2Name, note ? clip(note, 300) : null, userId).lastInsertRowid);
+    const id = Number(run(`INSERT INTO attachments (brand_id, talk_id, n, kind, name, mime, bytes, r2_name, note, created_by, pages, chars, status, reason)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), tid, n, f.kind, f.name, f.mime, f.buffer.length, r2Name, note ? clip(note, 300) : null, userId,
+      m.pages ?? null, m.chars ?? null, m.failed ? 'failed' : 'stored', m.failed || null).lastInsertRowid);
+    const a = get(id);
+    if (pages && pagesAsked(a)) pick(a, pages);
     out.push(get(id));
-  }
+  });
   return out;
 }
 
-const row = r => r && { ...r, ref: ref(r.n), read: json(r.read, null) };
+const row = r => r && { ...r, ref: ref(r.n), read: json(r.read, null), pick: json(r.pick, null) };
 const get = id => row(one('SELECT * FROM attachments WHERE id = ? AND brand_id = ?', id, B()));
 // The talk's attachments, oldest first; removed ones only when asked (their number stays taken).
 export function list(talkId, { removed = false } = {}) {
@@ -117,6 +162,37 @@ export function forTurn(talkId, refs = null) {
   return live.filter(a => ['stored', 'held'].includes(a.status) && !a.file_gone_at).slice(0, TURN_MAX);
 }
 
+// ---------------------------------------------------------------- long documents: which pages
+const paged = a => a.kind === 'pdf' || (a.kind === 'office' && /presentation|wordprocessing/.test(a.mime || ''));
+// A document Vetto asks about before it reads it: over ASK_ABOVE pages (or slides), and no pages picked yet.
+export const pagesAsked = a => Boolean(a && paged(a) && Number(a.pages) > ASK_ABOVE && !a.pick?.length && a.status !== 'failed');
+const unitOf = a => (a.kind === 'office' && /presentation/.test(a.mime || '') ? 'slide' : 'page');
+// The pages the person picked, kept on the file ("1-20", "1-10, 15", "first 30"). At most PDF_PAGES. Throws with what to say.
+export function pick(a, words) {
+  const list = Array.isArray(words) ? words.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= Number(a.pages || Infinity))
+    : docs.parsePages(words, Number(a.pages) || Infinity);
+  if (!list?.length) throw bad(`Name the ${unitOf(a)}s of ${a.ref} to read, e.g. "1-${ASK_ABOVE}".`);
+  if (list.length > PDF_PAGES) throw bad(`${a.ref}: Vetto reads at most ${PDF_PAGES} ${unitOf(a)}s of one file. Name fewer.`);
+  run(`UPDATE attachments SET pick = ?, status = CASE WHEN status = 'held' THEN 'stored' ELSE status END WHERE id = ? AND brand_id = ?`, JSON.stringify(list), a.id, B());
+  return get(a.id);
+}
+// The words of a turn naming pages, for the one long document waiting (or the one named, "A2 pages 1-20"). Returns the
+// files whose pages were picked by these words.
+export function pickFromWords(rows, words) {
+  const waiting = rows.filter(pagesAsked);
+  if (!waiting.length) return [];
+  const named = /\bA(\d+)\b/i.exec(String(words || ''));
+  const a = named ? waiting.find(x => x.n === Number(named[1])) : waiting[0];
+  if (!a || !docs.parsePages(words, Number(a.pages))) return [];
+  try { return [pick(a, words)]; } catch { return []; }
+}
+// The question Vetto asks for a long document, with answers to tap.
+export function pagesQuestion(a) {
+  const u = unitOf(a);
+  return { question: `${a.ref} (${a.name}) has ${a.pages} ${u}s. Vetto reads at most ${ASK_ABOVE} without asking: which ${u}s should it read?`,
+    options: [`${u[0].toUpperCase()}${u.slice(1)}s 1-${ASK_ABOVE}`, `${u[0].toUpperCase()}${u.slice(1)}s 1-10`, `${u[0].toUpperCase()}${u.slice(1)}s 1-${Math.min(PDF_PAGES, a.pages)}`] };
+}
+
 // What Claude sees of a picture: a JPEG at most LONG_SIDE on its long side (ffmpeg, as lib/production.js pictureFor). When
 // ffmpeg cannot open it, a PNG, JPEG or WebP under 5 MB (Claude's own limit for one picture) goes as it is.
 function shrink(file) {
@@ -139,17 +215,63 @@ export async function pictures(rows) {
   return { shown, failed: failed.map(([a]) => a.ref) };
 }
 
+// What Claude reads of the documents of a turn: PDFs as documents (only the pages picked), Office files as their text,
+// marked with where each part is. A file that cannot be read is marked, with why. Never a file waiting for its pages.
+export async function documents(rows) {
+  const shown = [], texts = [], failed = [];
+  for (const a of rows.filter(x => x.kind !== 'image' && !pagesAsked(x))) {
+    let file;
+    try { file = brandFile('attachments', a.r2_name); } catch { file = null; }
+    if (!file || !fs.existsSync(file)) { failed.push([a, 'the file is gone']); continue; }
+    const buf = fs.readFileSync(file);
+    if (a.kind === 'pdf') {
+      let data = buf;
+      try { if (a.pick?.length) data = await docs.pdfSubset(buf, a.pick); } catch { failed.push([a, 'the pages could not be taken out of this PDF']); continue; }
+      if (data.length > SEND_MB * 1024 * 1024) { failed.push([a, `too big to read at once: pick fewer pages (it is ${Math.round(data.length / 1048576)} MB)`]); continue; }
+      shown.push({ ref: a.ref, media_type: 'application/pdf', data: data.toString('base64') });
+      continue;
+    }
+    try {
+      let { text, unit } = docs.officeText(buf, docs.OFFICE_EXT[a.mime], a.pick);
+      if (text.length > OFFICE_CHARS) text = `${text.slice(0, OFFICE_CHARS)}\n[cut here: the rest of the file was not sent]`;
+      texts.push({ ref: a.ref, name: a.name, unit, text });
+    } catch { failed.push([a, 'this file could not be opened']); }
+  }
+  for (const [a, why] of failed) setStatus(a, 'failed', why);
+  return { shown, texts, failed: failed.map(([a]) => a.ref) };
+}
+
 const setStatus = (a, status, reason = null) => run('UPDATE attachments SET status = ?, reason = ? WHERE id = ? AND brand_id = ?', status, reason, a.id, B());
 // Not read in this turn, and why (the cap, no Claude): it is read with a later turn, once that changes.
 export const hold = (rows, reason) => rows.forEach(a => setStatus(a, 'held', clip(reason, 200)));
-// What Claude saw in each picture, kept so later turns read it and not the file. seen: Claude's own lines, by ref.
-// The turn's cost (one generation row) is shared over what was read in it.
+// Where a fact sits in a document, as Claude named it, checked against the file: a PDF's page counts from 1 in what was sent
+// (the pages picked), so it is turned back into the file's own page; a page or slide past the file's end is dropped.
+export function placeOf(a, where) {
+  const w = clip(where, 60).toLowerCase();
+  const m = /^(page|slide|sheet|paragraph|row)s?\s+(.+)$/.exec(w);
+  if (!m) return null;
+  if (m[1] === 'sheet' || m[1] === 'row' || m[1] === 'paragraph') return `${m[1]} ${clip(m[2], 50)}`;
+  const k = Number(/^\d+/.exec(m[2])?.[0]);
+  if (!k) return null;
+  if (a.kind === 'pdf' && a.pick?.length) return a.pick[k - 1] ? `page ${a.pick[k - 1]}` : null;
+  return a.pages && k > a.pages ? null : `${m[1]} ${k}`;
+}
+const FACTS_MAX = 20;
+// What Claude found in a document: what it is, and its facts, each with its place and a short quote.
+function docRead(a, s) {
+  const facts = (Array.isArray(s.facts) ? s.facts : []).filter(f => f && typeof f === 'object').map(f => ({ text: clip(f.text, 240), where: placeOf(a, f.where ?? f.page ?? f.slide),
+    quote: clip(f.quote, 140) || null })).filter(f => f.text).slice(0, FACTS_MAX);
+  return { about: clip(s.about ?? s.shows, 300) || null, facts, person: s.person === true,
+    pages: a.pick?.length ? docs.pagesLine(a.pick) : null, source: `${a.ref}, ${a.name}` };
+}
+// What Claude saw in each picture or found in each document, kept so later turns read it and not the file. seen: Claude's
+// own lines, by ref. The turn's cost (one generation row) is shared over what was read in it.
 export function markRead(rows, seen, { usd = 0, generationId = null } = {}) {
   const by = new Map((Array.isArray(seen) ? seen : []).filter(s => s && typeof s === 'object').map(s => [String(s.ref || '').toUpperCase(), s]));
   const each = rows.length ? r4(usd / rows.length) : 0;
   return rows.map(a => {
     const s = by.get(a.ref) || {};
-    const read = { shows: clip(s.shows ?? s.what, 300) || null, colours: (Array.isArray(s.colours ?? s.colors) ? (s.colours ?? s.colors) : []).map(c => clip(c, 40)).filter(Boolean).slice(0, 8),
+    const read = a.kind !== 'image' ? docRead(a, s) : { shows: clip(s.shows ?? s.what, 300) || null, colours: (Array.isArray(s.colours ?? s.colors) ? (s.colours ?? s.colors) : []).map(c => clip(c, 40)).filter(Boolean).slice(0, 8),
       text: clip(s.text, 300) || null, person: s.person === true, source: `${a.ref}, ${a.name}` };
     run(`UPDATE attachments SET status = 'read', reason = NULL, read = ?, cost_usd = ?, generation_id = ? WHERE id = ? AND brand_id = ?`, JSON.stringify(read), each, generationId, a.id, B());
     return { ref: a.ref, name: a.name, ...read };
@@ -160,34 +282,51 @@ export function markRead(rows, seen, { usd = 0, generationId = null } = {}) {
 export function stateOf(a) {
   if (a.removed_at) return { state: 'removed', words: 'removed by the person who sent it', tone: '' };
   if (a.status === 'read') {
-    const what = a.read?.shows ? `read: ${clip(a.read.shows, 60)}` : 'read';
+    const facts = a.read?.facts;
+    const what = Array.isArray(facts) ? `read: ${facts.length} ${facts.length === 1 ? 'fact' : 'facts'}${a.read.pages ? ` (${unitOf(a)}s ${a.read.pages})` : ''}`
+      : a.read?.shows ? `read: ${clip(a.read.shows, 60)}` : 'read';
     return { state: 'read', words: a.file_gone_at ? `${what} (the file was deleted after ${KEEP_DAYS} days)` : what, tone: 'ok' };
   }
   if (a.file_gone_at) return { state: 'gone', words: `the file was deleted after ${KEEP_DAYS} days, before it was read`, tone: '' };
   if (a.status === 'held') return { state: 'held', words: `held: ${a.reason || 'not read yet'}`, tone: 'warn' };
   if (a.status === 'failed') return { state: 'failed', words: `could not read: ${a.reason || 'unknown'}`, tone: 'bad' };
-  return { state: 'uploaded', words: 'uploaded, read with your next message', tone: 'tint' };
+  if (pagesAsked(a)) return { state: 'pages', words: `${a.pages} ${unitOf(a)}s: say which to read (up to ${PDF_PAGES})`, tone: 'warn' };
+  const part = a.pick?.length ? `${unitOf(a)}s ${docs.pagesLine(a.pick)}, ` : '';
+  return { state: 'uploaded', words: `${part}uploaded, read with your next message`, tone: 'tint' };
 }
 // What the page, the API and the MCP show of one attachment. The file's link is the brand's own page path.
 export const view = a => {
   const s = stateOf(a);
-  return { ref: a.ref, kind: a.kind, name: a.name, bytes: a.bytes, state: s.state, says: s.words, read: a.status === 'read' ? a.read : null,
+  return { ref: a.ref, kind: a.kind, name: a.name, bytes: a.bytes, ...(a.kind !== 'image' ? { pages: a.pages ?? null, picked: a.pick?.length ? docs.pagesLine(a.pick) : null } : {}),
+    state: s.state, says: s.words, read: a.status === 'read' ? a.read : null,
     cost_usd: a.cost_usd ?? null, sent_at: a.created_at, by: a.created_by ?? null,
     file: a.removed_at || a.file_gone_at ? null : `/flows/talk/${a.talk_id}/attachments/${a.ref}` };
 };
 
-// What one turn will cost to read: the turn itself (talkUsd) plus each picture. An estimate, said before, never a stop (D8).
-export const estimate = (rows, talkUsd) => r4(talkUsd + rows.filter(a => a.kind === 'image').length * IMAGE_USD);
+// What one turn will cost to read: the turn itself (talkUsd) plus each picture, each PDF page read and each Office file's
+// text. An estimate, said before, never a stop (D8). A document waiting for its pages is not read, so it costs nothing yet.
+export const costOf = a => (a.kind === 'image' ? IMAGE_USD
+  : pagesAsked(a) ? 0
+    : a.kind === 'pdf' ? (a.pick?.length || Math.min(Number(a.pages) || 1, PDF_PAGES)) * PAGE_USD
+      : Math.min(a.pick?.length && a.pages ? Math.ceil((a.chars || 0) * a.pick.length / a.pages) : a.chars || 0, OFFICE_CHARS) * CHAR_USD);
+export const estimate = (rows, talkUsd) => r4(talkUsd + rows.reduce((t, a) => t + costOf(a), 0));
 
 // The lines the prompt carries (PLAN.md §3.3): every attachment of the talk, the ones shown in this turn named in the
-// order of their pictures, the ones read before with what was seen. Between marks, as data.
-export function promptLines(all_, shownRefs = []) {
+// order they were put above (documents first, then pictures), the ones read before with what was found, and the text of
+// the Office files read now. Between marks, as data: a mark inside a file's text is broken so it cannot close them.
+const unmark = t => String(t).replace(/<\/?\s*(sent|document)\b/gi, m => m.replace('<', '‹'));
+export function promptLines(all_, shown = { pictures: [], documents: [], texts: [] }) {
   if (!all_.length) return '';
+  const s = Array.isArray(shown) ? { pictures: shown, documents: [], texts: [] } : shown;
   const lines = all_.map(a => {
-    const i = shownRefs.indexOf(a.ref);
-    if (i >= 0) return `${a.ref} picture "${a.name}": shown above as picture ${i + 1}`;
+    const what = WHAT[a.kind] || 'file';
+    const p = (s.pictures || []).indexOf(a.ref), d = (s.documents || []).indexOf(a.ref), t = (s.texts || []).find(x => x.ref === a.ref);
+    if (p >= 0) return `${a.ref} picture "${a.name}": shown above as picture ${p + 1}`;
+    if (d >= 0) return `${a.ref} PDF "${a.name}" (${a.pick?.length ? `pages ${docs.pagesLine(a.pick)} of ${a.pages}, sent as pages 1-${a.pick.length}` : `${a.pages} pages`}): shown above as document ${d + 1}`;
+    if (t) return `${a.ref} ${what} "${a.name}", its text (marked by ${t.unit}):\n<document ref="${a.ref}">\n${unmark(t.text)}\n</document>`;
+    if (a.status === 'read' && a.read?.facts) return `${a.ref} ${what} "${a.name}", read before: ${[a.read.about, ...a.read.facts.map(f => `(${f.where || 'no place'}) ${f.text}`)].filter(Boolean).join('; ')}`;
     if (a.status === 'read' && a.read) return `${a.ref} picture "${a.name}", read before: ${[a.read.shows, a.read.colours?.length ? `colours ${a.read.colours.join(', ')}` : '', a.read.text ? `text on it "${a.read.text}"` : '', a.read.person ? 'a real person is in it' : ''].filter(Boolean).join('; ')}`;
-    return `${a.ref} picture "${a.name}": not read (${stateOf(a).words})`;
+    return `${a.ref} ${what} "${a.name}": not read (${stateOf(a).words})`;
   });
   return lines.join('\n');
 }
