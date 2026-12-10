@@ -26,6 +26,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS text_checks (key TEXT PRIMARY KEY, warnings 
 
 // The cheapest model that proofreads well; no thinking, a short answer. List price $1 in, $5 out per million tokens.
 export const MODEL = router.route('proofread', { asked: true }).model;   // CLAUDE_PROOFREAD_MODEL, else the router's (lib/router.js)
+// Asked again on every proofread, so a brand's own choice of the checking model (lib/bakeoffs.js) applies there.
+const modelNow = () => router.route('proofread', { asked: true }).model;
 const PROMPT_VERSION = 2;
 // Where a hook starts: 3-8 words on its first line (creative/4-create/create-hook-types.md). A starting point.
 export const HOOK_START_WORDS = 8;
@@ -299,7 +301,7 @@ const mode = () => (process.env.ENGINE_TEXTCHECK === 'local' || modes.claude !==
 // Pages call the check without waiting: there the proofread runs in the background and shows on the next view. Under the
 // test runner that is off (a stray call would land in another test's fake Claude); tests call checkScreenText.
 const background = () => mode() === 'proofread' && (process.env.ENGINE_TEXTCHECK === 'proofread' || !process.env.NODE_TEST_CONTEXT);
-const keyOf = items => crypto.createHash('sha256').update(JSON.stringify([PROMPT_VERSION, MODEL, items.map(x => [x.role, x.text])])).digest('hex');
+const keyOf = items => crypto.createHash('sha256').update(JSON.stringify([PROMPT_VERSION, modelNow(), items.map(x => [x.role, x.text])])).digest('hex');
 const cached = key => json(one('SELECT warnings FROM text_checks WHERE key = ?', key)?.warnings, null);
 const pending = new Map();
 const failedAt = new Map();
@@ -317,12 +319,12 @@ Return a JSON array, empty when nothing is wrong: [{"n": the item's number, "iss
 }
 
 async function proofread(items, ctx, key) {
-  const r = await trace.context({ task: 'proofread', ref_id: ctx.ref ?? null }, () => claude.ask(proofreadPrompt(items), { model: MODEL, maxTokens: 800, task: 'proofread' }));
+  const r = await trace.context({ task: 'proofread', ref_id: ctx.ref ?? null }, () => claude.ask(proofreadPrompt(items), { model: modelNow(), maxTokens: 800, task: 'proofread' }));
   const list = (Array.isArray(r) ? r : Array.isArray(r?.warnings) ? r.warnings : []).map(x => ({ x: items[Number(x?.n) - 1], issue: String(x?.issue || '').trim().slice(0, 200), fix: String(x?.fix || '').trim().slice(0, 600) }))
     .filter(w => w.x && w.issue && w.fix && w.fix !== w.x.text)
     .map(w => ({ where: w.x.where, text: w.x.text, issues: [w.issue], fix: w.fix, source: 'proofread' }));
   run('INSERT INTO text_checks (key, warnings, model) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET warnings = excluded.warnings, model = excluded.model, created_at = CURRENT_TIMESTAMP',
-    key, JSON.stringify(list), MODEL);
+    key, JSON.stringify(list), modelNow());
   return list;
 }
 
