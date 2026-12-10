@@ -244,6 +244,11 @@ export function halvesOf(text) {
   return halves.slice(0, 3);
 }
 const cap1 = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
+// a logo is a design piece (built in Figma, withDesign says how), so it is never "not made"; it only gets no plan of posts
+const notMadeLine = whats => {
+  const logo = whats.filter(w => w === 'a logo'), rest = whats.filter(w => w !== 'a logo');
+  return [logo.length ? 'A logo gets no plan of posts.' : '', rest.length ? `Vetto does not make ${andList(rest)} yet.` : ''].filter(Boolean).join(' ');
+};
 function twoReply(halves, k) {
   const no = halves.filter(h => !h.can), can = halves.filter(h => h.can).sort((a, b) => (a.kind === 'research' ? -1 : b.kind === 'research' ? 1 : 0));
   const both = `Two things here: ${andList(halves.map(h => h.text))}.`;
@@ -251,7 +256,7 @@ function twoReply(halves, k) {
   if (no.length) {
     const c = can[0];
     return { kind: 'ask', understood: `You want ${andList(halves.map(h => h.text))}.`, have, missing: ['which to start with'],
-      say: `${both} Vetto does not make ${andList(no.map(h => h.what))} yet.`, question: `Shall we start with ${c.text}?`,
+      say: `${both} ${notMadeLine(no.map(h => h.what))}`, question: `Shall we start with ${c.text}?`,
       options: [`Yes, ${c.text}`, 'Something else'], ways: [], halves: halves.map(h => ({ text: h.text, can: h.can, option: h === c ? `Yes, ${c.text}` : null })) };
   }
   return { kind: 'ask', understood: `You want ${andList(halves.map(h => h.text))}.`, have, missing: ['which to start with'],
@@ -439,7 +444,7 @@ function byWords(raw, k) {
   if (!a.format) {
     return a.notMade
       ? { kind: 'cannot', understood: `You want ${a.notMade}.`, have, missing: [],
-        say: `Vetto does not make ${a.notMade} yet. It makes videos, carousels, statics and character clips.`,
+        say: `${notMadeLine([a.notMade])} It makes videos, carousels, statics and character clips.`,
         question: CANNOT_QUESTION, options: FORMAT_OPTIONS, ways: [] }
       : { kind: 'ask', understood: 'You want something made, but not yet which pieces.', have, missing: ['which pieces'],
         say: 'Before I draw anything I need to know what to make.', question: 'What should Vetto make for this: videos, carousels, statics or character clips?',
@@ -461,7 +466,10 @@ function byWords(raw, k) {
 
 // ---------------------------------------------------------------- thinking with Claude
 const stageNow = () => { try { const v = stages.latest('research'); return v ? `research stage: version ${v.version}, ${v.status}` : 'research stage: empty'; } catch { return 'research stage: unknown'; } };
-const catalogText = () => Object.entries(flows.CATALOG).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [costs ~${c.usd} USD${c.once ? '' : ' each'}]` : ''}`).join('\n');
+// The price of a paid step is said per piece it makes ("about 0.08 USD per static"): "[costs ~0.08 USD each]" under the
+// carousels' line came back as "statics at about 0.15 USD less than a carousel" (Start, 10 Dec 2026).
+const PER = { make_video: '8-second video', make_carousel: 'carousel', make_static: 'static', make_character: 'character clip' };
+const catalogText = () => Object.entries(flows.CATALOG).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [about ${c.usd} USD ${c.once ? 'once' : `per ${PER[k] || 'piece'}`}]` : ''}`).join('\n');
 // No language found in the words (English, or too few words to tell) is English, said outright: "the language of the
 // person's last message" let Claude follow the brand's market instead (C63 of round 2: English in, Portuguese out).
 const langLine = k => (k.lang ? `The person writes in ${k.lang.name}. Write every text you return (understood, have, missing, say, question, options,
@@ -498,7 +506,8 @@ file already shows.
 ` : ''}
 What Vetto makes, as steps of a plan (use only these keys, in the order they run):
 ${catalogText()}
-Vetto does not make logos, visual identities, websites, apps, merch or packaging.
+Vetto does not make visual identities, websites, apps, merch or packaging.
+${DESIGN_PROMPT}
 Research is not a plan of pieces: it is the first stage of the brand's test file (${stageNow()}), in two directions:
 market_brand (${DIRECTIONS.market_brand.looks}) and culture_audience (${DIRECTIONS.culture_audience.looks}).
 
@@ -511,8 +520,8 @@ Rules:
   tap. Never ask what the brand's accounts above already answer. Vetto has asked ${questionsAsked(messages)} of
   at most ${QUESTIONS_MAX} questions: at ${QUESTIONS_MAX}, recommend and say what you assumed.
 - For something Vetto does not make (kind "cannot"): one short sentence naming only the thing they asked for (not the
-  whole list), then ask whether they want pieces Vetto makes ABOUT that same thing (e.g. a logo: posts or a reel that
-  show the brand's look). The question and 2 to 5 options are required. Never offer work unrelated to what they asked.
+  whole list), then ask whether they want pieces Vetto makes ABOUT that same thing (e.g. a website: posts or a reel
+  that show what the site offers). The question and 2 to 5 options are required. Never offer work unrelated to what they asked.
 - A research or analysis ask (the market, the product, competitors, prices, positioning, the culture, the audience,
   ICPs, segments; in any language, e.g. "analizează piața"): kind "research", with "directions" naming what it asks
   for (market_brand, culture_audience, or both). Say in plain words what Vetto will look at and what it already has.
@@ -644,6 +653,39 @@ function capHave(s) {
   return { text: c.cap_usd === null || c.cap_usd === undefined ? 'No content cap is set: Vetto still asks before each paid step.'
     : `Content cap: ${usd(Math.max(0, c.cap_usd - c.spent_usd))} of ${usd(c.cap_usd)} left this month. Vetto spends nothing past it, and asks before each paid step.`, source: 'Spend' };
 }
+// ---------------------------------------------------------------- a design piece: built in Figma, or generated
+// A poster, a static, a carousel or a logo goes through the visual brief (the "Write the brief" stop), then it is built
+// in Figma, by Claude with the brand-design skill or placed by the Vetto Figma plugin from the brief, with no
+// image-generation cost; or it is made by image generation, at its price. Both are offered, neither pushed. Until 10 Dec
+// 2026 the talk said "Vetto does not work in Figma" (Start: "make me a design poster", then "you make them in figma or
+// should i pay for the generation?").
+const DESIGN_RE = /poster|\blogo|static|carous|carus|banner|flyer|\bdesign|figma|afi[șs]|\bpoz/;
+export function designRoute() {
+  const st = flows.CATALOG.make_static.usd, ca = flows.CATALOG.make_carousel.usd;
+  return {
+    figma: { label: 'Build it in Figma', usd: 0, how: 'After your yes on the visual brief, Claude builds the piece in Figma with the brand-design skill, or the Vetto Figma plugin places it from the brief. No image generation is paid.' },
+    generate: { label: 'Make it by image generation', static_usd: st, carousel_usd: ca },
+    line: `A design piece starts with the visual brief. Then it is built in Figma (by Claude with brand-design, or placed by the Vetto Figma plugin), with no image-generation cost, or made by image generation: a static about ${st} USD, a carousel about ${ca} USD. You pick.`,
+  };
+}
+const DESIGN_PROMPT = `A design piece (a poster, a static, a carousel, a logo) is never something Vetto "does not make", and Vetto
+never says it does not work in Figma: after the visual brief it is built in Figma (by Claude with the brand-design skill,
+or placed by the Vetto Figma plugin) with no image-generation cost, or made by image generation
+(a static about ${flows.CATALOG.make_static.usd} USD, a carousel about ${flows.CATALOG.make_carousel.usd} USD). Offer both with their cost, push neither; a logo gets no plan of posts.`;
+// sentences that deny the Figma route, or that turn the design prices around, are dropped: the route's line says them
+const DENIES = /\b(?:not|n't|never|no)\b[^.!?]*\bfigma\b|\bfigma\b[^.!?]*\b(?:not|n't)\b|\b(?:does not|doesn't|cannot|can't|do not|don't)\s+(?:make|do|design|create)\b[^.!?]*\b(?:logos?|posters?|statics?|carousels?|print)\b/i;
+const PRICED_DESIGN = /\b(?:statics?|carousels?)\b[^.!?]*\d+(?:\.\d+)?\s*(?:usd|\$)|\$\s*\d[^.!?]*\b(?:statics?|carousels?)\b/i;
+const sentences = t => String(t || '').split(/(?<=[.!?])\s+/).filter(Boolean);
+function withDesign(out, messages, k) {
+  const said = messages.filter(m => m.who === 'person').map(m => m.text).join(' ').toLowerCase();
+  const design = DESIGN_RE.test(said) || (out.ways || []).some(w => w.steps?.some(s => flows.DESIGN_STEPS.includes(s)));
+  const say = sentences(out.say).filter(x => !DENIES.test(x) && !(design && PRICED_DESIGN.test(x))).join(' ');
+  const have = (out.have || []).filter(h => !DENIES.test(h.text) && !PRICED_DESIGN.test(h.text));
+  if (!design) return { ...out, say, have };
+  const d = designRoute();
+  return { ...out, have, design: d, say: k.lang ? say : `${say} ${d.line}`.trim() };
+}
+
 // What every reply goes through, by Claude or by words: no internal keys, no sentence that says a yes or a post was
 // recorded, a relayed yes said for what it is, the cap when money is asked about, and the language it was written in.
 function finish(r, messages, k) {
@@ -653,7 +695,7 @@ function finish(r, messages, k) {
     have: (r.have || []).map(h => ({ ...h, text: plain(h.text) })), lang: k.lang?.code || null };
   if (RELAYED.test(latest) && !/not recorded/.test(out.say) && !k.lang) out.say = `${RELAYED_LINE} ${out.say}`.trim();
   if (MONEY.test(latest) && /\d/.test(latest)) { const c = capHave(k.state); if (c && !out.have.some(h => h.source === 'Spend')) out.have = [c, ...out.have].slice(0, 7); }
-  return out;
+  return DATA_KINDS.includes(out.kind) ? out : withDesign(out, messages, k);
 }
 
 // One turn of thinking. by: 'auto' (Claude when it is there, else plain words, saying why) or 'words' (asked so, by a

@@ -209,7 +209,8 @@ test('C63: two requests get "which first?", the logo said as not made; the answe
   let j = await api('/talks', { text: 'Make me a logo and 3 TikToks for the launch.' });
   assert.equal(j.talk.kind, 'ask', 'Claude merged the two: Vetto asks which first');
   assert.match(j.talk.says, /a logo and 3 TikToks for the launch/);
-  assert.match(j.talk.says, /does not make a logo yet/);
+  assert.match(j.talk.says, /A logo gets no plan of posts/);
+  assert.doesNotMatch(j.talk.says, /does not make logos/, 'Claude\'s "does not make logos" is dropped: a logo is built in Figma');
   assert.equal(j.talk.question, 'Shall we start with 3 TikToks for the launch?');
   assert.deepEqual(j.talk.options, ['Yes, 3 TikToks for the launch', 'Something else']);
   assert.deepEqual(j.talk.halves, [{ text: 'a logo', can: false }, { text: '3 TikToks for the launch', can: true }]);

@@ -30,7 +30,7 @@ export const userText = ({ query, what, slots, k, ctx = brandCtx() }) => {
 };
 
 // The notes Claude picked, in its order: only notes it was shown, at most k. Throws when the call fails.
-export async function pick(notes, { query, what, slots = null, k = 15, model = MODEL, timeoutMs = 20000, ctx = brandCtx() }) {
+export async function pick(notes, { query, what, slots = null, k = 15, model = router.route('kb_pick', { asked: true }).model, timeoutMs = 20000, ctx = brandCtx() }) {
   if (modes.claude === 'demo') return [];   // no key: nothing picked, the caller uses word matching
   needKit(ctx);
   spend.guard('text');   // SpendCapError at the brand cap, before the call: the caller falls back to word matching
