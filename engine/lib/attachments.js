@@ -183,7 +183,9 @@ let saveLink = null;
 export const onSave = fn => { saveLink = fn; };
 const LINK_RE = /https?:\/\/[^\s<>"'`]+/gi;
 // The links in what a person wrote, each once, without the punctuation that ends a sentence.
-export const linksIn = words => [...new Set((String(words || '').match(LINK_RE) || []).map(u => u.replace(/[).,;:!?\]}]+$/, '')))].slice(0, TURN_MAX);
+// A Figma link in the words is left to the talk (its own step, lib/flows.js read_figma): it is not sent as a file here.
+export const linksIn = words => [...new Set((String(words || '').match(LINK_RE) || []).map(u => u.replace(/[).,;:!?\]}]+$/, '')))]
+  .filter(u => !/(^|\.)figma\.com$/i.test(hostOf(u))).slice(0, TURN_MAX);
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
 // The brand's own sites: the website its scan read (lib/brand-scan.js), so a page there is the brand's, every other site
 // a reference.
