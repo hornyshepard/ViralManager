@@ -99,7 +99,7 @@ function xlsxText(buf, entries) {
     const path = s.target ? `xl/${s.target.replace(/^\/?xl\//, '')}` : '';
     const xml = read(path);
     const rows = [...xml.matchAll(/<row\s[^>]*?r="(\d+)"[^>]*>([\s\S]*?)<\/row>/g)].slice(0, ROWS_MAX).map(([, r, cells]) => {
-      const vals = [...cells.matchAll(/<c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(([, attrs, inner = '']) => {
+      const vals = [...cells.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(([, attrs, inner = '']) => {
         const t = /\bt="([^"]+)"/.exec(attrs)?.[1];
         if (t === 'inlineStr') return squeeze(texts(inner, 't'));
         const v = /<v>([^<]*)<\/v>/.exec(inner)?.[1];
