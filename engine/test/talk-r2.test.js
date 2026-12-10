@@ -94,7 +94,9 @@ test('C28: the fourth turn keeps what Claude learned and states its question as 
   assert.equal(r.question, null);
   assert.ok(r.ways.length >= 1);
   assert.equal(r.ways[0].count, 2, 'the ways follow the assumption');
-  assert.ok(r.ways[0].steps.includes('make_carousel'));
+  // carousels are a design piece (10 Dec 2026): Figma first, image generation (make_carousel) next to it, the brief in both
+  assert.ok(r.ways.every(w => w.steps.includes('pick_brief') && !w.steps.includes('make_video')));
+  assert.ok(r.ways.some(w => w.steps.includes('make_carousel')));
   assert.ok(r.cost, 'the turn is paid for once, and said');
 });
 

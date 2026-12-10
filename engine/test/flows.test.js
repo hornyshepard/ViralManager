@@ -38,16 +38,17 @@ test('an ask is read by plain words: how many, which format, a campaign, ads', (
 
 test('an ask with no known format is not drawn: Vetto asks which pieces, or says what it does not make (T36, 8 Dec 2026)', async () => {
   // the case from staging: "make me a logo" drew a plan for 3 videos
+  // since 10 Dec 2026 a logo is a design piece: no plan of posts, the visual brief, then built in Figma (no image cost)
   const logo = flows.readAsk('make me a logo');
-  assert.equal(logo.format, null);
-  assert.equal(logo.notMade, 'a logo');
-  assert.deepEqual(flows.stepsFor('make me a logo'), []);
-  assert.match(flows.question('make me a logo'), /A logo gets no plan of posts: it is built in Figma/);
+  assert.equal(logo.design.piece, 'logo');
+  assert.equal(logo.notMade, undefined);
+  assert.deepEqual(flows.stepsFor('make me a logo'), ['start_chat', 'brand_check', 'pick_brief', 'make_figma', 'pick_approve', 'post_queue', 'measure_numbers']);
+  assert.equal(flows.question('make me a logo'), null);
   assert.match(flows.question('make me a website'), /does not make a website yet/);
-  const p = flows.preview('make me a logo');
+  const p = flows.preview('make me a website');
   assert.equal(p.known, false);
   assert.equal(p.usd, 0);
-  assert.throws(() => flows.create({ ask: 'make me a logo', origin: 'chat' }), /A logo gets no plan of posts/);
+  assert.equal(flows.preview('make me a logo').usd, 0, 'a logo in Figma: no image generation paid');
   // nothing that says what to make: a question, not videos
   assert.equal(flows.readAsk('something nice for friday').format, null);
   assert.match(flows.question('something nice for friday'), /What should Vetto make/);
@@ -66,17 +67,22 @@ test('an ask with no known format is not drawn: Vetto asks which pieces, or says
   // what it makes as answers to tap; no plan is drawn until a way is picked
   const before = flows.list().length;
   const post = (body, to = '/flows/chat') => fetch(`${base}${to}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body });
-  const r = await post('ask=make+me+a+logo');
+  // a logo is a design piece since 10 Dec 2026: its page shows the design ways, Figma first, and draws nothing yet
+  const lg = await post('ask=make+me+a+logo');
+  const logoPage = await (await fetch(`${base}${lg.headers.get('location')}`, { headers: { cookie } })).text();
+  assert.match(logoPage, /built in Figma/);
+  assert.match(logoPage, /Use this way/);
+  assert.equal(flows.list().length, before, 'no plan drawn before the pick');
+  const r = await post('ask=make+me+a+website');
   assert.equal(r.status, 302);
   const at = r.headers.get('location');
   assert.match(at, /^\/flows\/talk\/\d+$/);
   assert.equal(flows.list().length, before, 'no plan drawn');
   const page = await (await fetch(`${base}${at}`, { headers: { cookie } })).text();
-  assert.match(page, /A logo gets no plan of posts/);
-  assert.match(page, /built in Figma/);
+  assert.match(page, /does not make a website yet/);
   assert.match(page, /name="text" value="Statics"/, 'what Vetto makes, as answers to tap');
   assert.doesNotMatch(page, /Use this way/, 'no way yet: nothing to make was named');
-  const read = await (await fetch(`${base}/flows/api/read?ask=make+me+a+logo`, { headers: { cookie } })).json();
+  const read = await (await fetch(`${base}/flows/api/read?ask=make+me+a+website`, { headers: { cookie } })).json();
   assert.equal(read.known, false);
   // the tapped answer: now Vetto knows what to make and recommends ways, still without drawing
   const r2 = await post('text=Statics', `${at}/say`);
@@ -85,7 +91,7 @@ test('an ask with no known format is not drawn: Vetto asks which pieces, or says
   const ways = await (await fetch(`${base}${at}`, { headers: { cookie } })).text();
   assert.match(ways, /Use this way/);
   // the pick draws the plan
-  const r3 = await post('way=straight', `${at}/pick`);
+  const r3 = await post('way=generate', `${at}/pick`);   // statics: in Figma or by image generation
   assert.match(r3.headers.get('location'), /^\/flows\/\d+$/);
   const made = flows.get(r3.headers.get('location').split('/').pop());
   assert.ok(made.nodes.some(n => n.kind === 'make_static'));
@@ -181,7 +187,7 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
   const talkAt = r.headers.get('location');
   assert.match(talkAt, /^\/flows\/talk\/\d+$/, 'a talk first: the plan waits for a way to be picked');
   assert.match(await (await get(talkAt)).text(), /Use this way/);
-  r = await post(`${talkAt}/pick`, { way: 'straight' });
+  r = await post(`${talkAt}/pick`, { way: 'generate' });   // carousels: in Figma or by image generation (10 Dec 2026)
   const id = Number(r.headers.get('location').match(/\/flows\/(\d+)/)[1]);
   const pageHtml = await (await get(`/flows/${id}`)).text();
   assert.match(pageHtml, /id="fl-data"/);

@@ -154,7 +154,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(Array.isArray((await t('vetto_almanac', { q: 'goals' })).cards));
 
     // the talk before a plan (lib/talk.js, 8 Dec 2026): ask first, ways, the plan only after the pick
-    let talked = await t('vetto_talk', { text: 'make me a logo' });
+    let talked = await t('vetto_talk', { text: 'make me a website' });
     assert.equal(talked.talk.kind, 'cannot');
     talked = await t('vetto_talk', { text: 'Carousels', talk: talked.talk.id });
     assert.equal(talked.talk.status, 'ready');

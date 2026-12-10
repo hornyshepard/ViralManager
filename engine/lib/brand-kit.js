@@ -306,6 +306,15 @@ export function needKit(ctx) {
   return ctx;
 }
 
+// The talk thinks on an incomplete kit (10 Dec 2026): the system prompt gets plain words where a field is blank ("this
+// brand", "a brand"), never a guess; the missing facts are said to the model in the talk's own prompt (lib/talk.js).
+export function softKit(ctx) {
+  const c = ctx || {};
+  const name = blank(c.core?.name) ? 'this brand' : c.core.name;
+  return { ...c, core: { ...(c.core || {}), name }, identity: { ...(c.identity || {}), full_name: blank(c.identity?.full_name) ? name : c.identity.full_name },
+    words: { ...(c.words || {}), descriptor: blank(c.words?.descriptor) ? 'brand' : c.words.descriptor }, market: { ...(c.market || {}) } };
+}
+
 // D10: the fields a brand needs before it can post. Returns their dotted paths when empty, [] when ready.
 export function requiredMissing(ctx) {
   const c = ctx || {};

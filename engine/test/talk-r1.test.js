@@ -225,26 +225,27 @@ test('C61: Romanian in, Claude told to answer in Romanian; by plain words it say
 });
 
 // C63 "Make me a logo and 3 TikToks for the launch." (round 1: words dropped the logo; Claude merged the two).
-test('C63: two requests get "which first?", the logo said as not made; the answer reads the TikToks', async () => {
+// Since 10 Dec 2026 a logo is a design piece Vetto makes (the visual brief, then Figma or image generation): both halves can.
+test('C63: two requests get "which first?", the logo a design piece; the answer reads the TikToks', async () => {
   answer = { kind: 'ways', understood: 'TikToks that show the brand look instead of a logo.', say: 'Vetto does not make logos.', ways: [{ name: 'Look', why: 'Instead of a logo.', count: 3, steps: ['make_video'] }] };
   let j = await api('/talks', { text: 'Make me a logo and 3 TikToks for the launch.' });
   assert.equal(j.talk.kind, 'ask', 'Claude merged the two: Vetto asks which first');
   assert.match(j.talk.says, /a logo and 3 TikToks for the launch/);
-  assert.match(j.talk.says, /A logo gets no plan of posts/);
+  assert.match(j.talk.says, /built in Figma/);
   assert.doesNotMatch(j.talk.says, /does not make logos/, 'Claude\'s "does not make logos" is dropped: a logo is built in Figma');
-  assert.equal(j.talk.question, 'Shall we start with 3 TikToks for the launch?');
-  assert.deepEqual(j.talk.options, ['Yes, 3 TikToks for the launch', 'Something else']);
-  assert.deepEqual(j.talk.halves, [{ text: 'a logo', can: false }, { text: '3 TikToks for the launch', can: true }]);
+  assert.equal(j.talk.question, 'Which do we start with: a logo, or 3 TikToks for the launch?');
+  assert.deepEqual(j.talk.options, ['A logo', '3 TikToks for the launch']);
+  assert.deepEqual(j.talk.halves, [{ text: 'a logo', can: true }, { text: '3 TikToks for the launch', can: true }]);
   assert.deepEqual(j.talk.ways, []);
   assert.match(j.vetto_says, /Two requests/);
   answer = { kind: 'ways', understood: '3 TikToks for the launch.', say: 'Two ways.', ways: [{ name: 'Launch', why: 'For the launch.', count: 3, steps: ['make_video'] }] };
-  j = await api('/talks', { talk: j.talk.id, text: 'Yes, 3 TikToks for the launch' });
+  j = await api('/talks', { talk: j.talk.id, text: '3 TikToks for the launch' });
   assert.equal(j.talk.kind, 'ways');
   assert.equal(j.talk.ways[0].pieces, 3);
   // by words: the same question; research and videos: research first
   const w = await talk.say(null, 'Make me a logo and 3 TikToks for the launch.', { by: 'words' });
-  assert.equal(w.reply.question, 'Shall we start with 3 TikToks for the launch?');
-  const w2 = await talk.say(w.id, 'Yes, 3 TikToks for the launch', { by: 'words' });
+  assert.equal(w.reply.question, 'Which do we start with: a logo, or 3 TikToks for the launch?');
+  const w2 = await talk.say(w.id, '3 TikToks for the launch', { by: 'words' });
   assert.equal(w2.reply.kind, 'ways');
   assert.equal(w2.reply.ways[0].count, 3);
   assert.ok(w2.reply.ways.every(x => x.steps.includes('make_video')));
@@ -275,7 +276,7 @@ test('without Claude the talk says so and why: the content cap reached stops the
   run(`INSERT INTO outside_costs (brand_id, what, provider, usd) VALUES (1, 'test spend', 'test', 1)`);
   try {
     const n = asked.length;
-    const j = await api('/talks', { text: '3 carousels for the weekend' });
+    const j = await api('/talks', { text: '3 videos for the weekend' });
     assert.equal(asked.length, n, 'no call past the cap');
     assert.equal(j.talk.by, 'words');
     assert.match(j.talk.note, /^Vetto answered without thinking, by plain words, because the brand's content cap stops Claude: Spend cap reached for this brand/);

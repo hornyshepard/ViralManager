@@ -421,6 +421,22 @@ function researchReply(directions, k, have, { understood = '', say = '' } = {}) 
 const KIT_WORDS = { 'core.name': 'name', 'words.category': 'category', 'market.country': 'country', 'market.currency': 'currency', 'market.language': 'language' };
 export const KIT_HREF = '/onboarding/brand?again=1';
 export const kitMissing = () => { try { return promptMissing(brandCtx()); } catch { return []; } };
+// The side note on an incomplete kit when Claude did think: only the facts that matter to this reply (a price needs the
+// currency, the market's country and the category a research ask, the language the words written). The name always.
+const KIT_MATTERS = { 'market.currency': /pric|cost|\$|\u20ac|\busd\b|\beur|discount|offer|voucher|budget|spend|cheltui|buget|pre[țt]/i,
+  'market.country': /market|countr|local|city|ora[șs]|pia[țt]|competit|concuren/i, 'words.category': /market|competit|concuren|position|categor|pia[țt]/i, 'market.language': /caption|copy|\btext|language|translat|limb|\bwords?\b/i };
+export function kitSide(miss, out, said) {
+  const text = `${said} ${out.kind === 'research' ? 'market' : ''} ${out.say || ''}`;
+  const left = miss.filter(m => !KIT_MATTERS[m] || KIT_MATTERS[m].test(text));
+  if (!left.length) return {};
+  const words = left.map(m => KIT_WORDS[m] || m.split('.').pop());
+  return { note: `Side note: the brand kit has no ${andList(words)} yet, so Vetto did not use ${words.length === 1 ? 'it' : 'them'} here. Fill ${words.length === 1 ? 'it' : 'them'} in when you can.`,
+    kit: { missing: words, href: KIT_HREF } };
+}
+const kitLine = miss => (miss.length ? `
+THE BRAND KIT is not complete: the brand's ${andList(miss.map(m => KIT_WORDS[m] || m.split('.').pop()))} ${miss.length === 1 ? 'is' : 'are'} not filled in. Think
+with what you have; never guess ${miss.length === 1 ? 'it' : 'them'}, never ask for ${miss.length === 1 ? 'it' : 'them'} and never stop for ${miss.length === 1 ? 'it' : 'them'}: Vetto adds a side note itself where it matters.
+` : '');
 export function kitNote(miss) {
   const words = miss.map(m => KIT_WORDS[m] || m.split('.').pop());
   return { note: `Vetto's own reasoning needs the brand kit first: the brand's ${andList(words)} ${words.length === 1 ? 'is' : 'are'} not filled in yet. Until then Vetto reads by plain words.`,
@@ -442,7 +458,14 @@ function byWords(raw, k) {
   if (research) return researchReply(research, k, have0);
   // after QUESTIONS_MAX questions Vetto stops asking: it recommends videos and says it assumed so (eval T40)
   const tired = questionsAsked(messages) >= QUESTIONS_MAX;
-  const read = flows.readAsk(said), a = !read.format && !read.notMade && tired ? { ...read, format: 'make_video', assumed: true } : read;
+  // a design ask is never assumed to be videos: it goes to its own questions and ways (designReply)
+  const read = flows.readAsk(said);
+  if (read.design) {
+    // the latest answer says how, over what was said before ("figma post", then "Image generation, about 0.08 USD each")
+    const now = flows.routeOf(latest);
+    return designReply(now.route ? { ...read, design: { ...read.design, ...now } } : read, k, have0, tired, said);
+  }
+  const a = !read.format && !read.notMade && tired ? { ...read, format: 'make_video', assumed: true } : read;
   const have = have0;
   if (!a.format) {
     return a.notMade
@@ -467,6 +490,72 @@ function byWords(raw, k) {
     question: null, options: [], ways };
 }
 
+// ---------------------------------------------------------------- a design piece, by plain words
+// A poster, a post, a static, a carousel, a banner or a logo (flows.designOf): "What I understood" names the piece, and
+// the ways are design ways only: the visual brief, then built in Figma (no image-generation cost) or made by image
+// generation (its price). Never a video step (Start, 10 Dec 2026). A piece the words leave open is asked first, one short
+// question with taps. How it is made, when not said, is the pick between the two ways (Figma first, at no image cost);
+// Figma asked for on a brand with no Figma connected is one question with the three ways to reach it.
+// No brand connects its Figma in Vetto yet (Start step 5): until it does, every brand is "not connected".
+export const figmaConnected = () => false;
+export const FIGMA_CONNECT = 'Figma is not connected to this brand yet: paste a Figma link, connect the Vetto Figma plugin, or use the Vetto MCP in Claude with Claude connected to Figma (the plugin or the official Figma MCP).';
+export const DESIGN_PIECE_OPTIONS = ['A static post', 'A carousel', 'A poster or banner', 'A logo'];
+const PIECE_WORDS = { static: ['static post', 'static posts'], poster: ['poster', 'posters'], carousel: ['carousel', 'carousels'], logo: ['logo', 'logos'] };
+export function designHow(piece) {
+  const usd = flows.CATALOG[flows.DESIGN_PIECES[piece] || 'make_static'].usd;
+  const gen = `Image generation, about ${usd} USD ${piece === 'carousel' ? 'a carousel' : 'each'}`;
+  return figmaConnected()
+    ? { question: 'How should it be made: built in Figma from the brief, or by image generation?', options: ['Build it in Figma', gen] }
+    : { question: 'Figma is not connected to this brand yet. How should it be made?',
+      options: ['Paste a Figma link', 'Connect the Vetto Figma plugin', 'Use the Vetto MCP in Claude, with Figma', gen] };
+}
+const PLURAL = /\b(?:carousels|statics|posters|banners|posts|logos|flyers)\b/i;
+function designReply(a, k, have, tired, said = '') {
+  const d = a.design;
+  const piece = d.piece || (tired ? 'static' : null);
+  const [one, many] = PIECE_WORDS[piece] || ['design piece', 'design pieces'];
+  // "a poster" is one; "carousels", "posts" with no number are the usual three
+  const n = a.counted ? a.count : PLURAL.test(said) ? a.count : 1;
+  const understood = piece ? `${n} ${n === 1 ? one : many}${d.route === 'figma' ? ', built in Figma' : d.route === 'generate' ? ', by image generation' : ''}${a.platform ? ` for ${a.platform}` : ''}.`
+    : `You want a design piece${d.route === 'figma' ? ' built in Figma' : ''}.`;
+  const ask = (question, options, missing, say) => ({ kind: 'ask', understood, have, missing: [missing], say, question, options, ways: [] });
+  if (!piece) return ask('What kind of piece: a static post, a carousel, a poster or banner, or a logo?', DESIGN_PIECE_OPTIONS, 'which design piece',
+    'A design piece starts with its visual brief. First, which piece?');
+  // Figma named but not connected, and no way to reach it said yet: the three ways, with image generation next to them
+  const figmaOpen = d.route === 'figma' && !figmaConnected() && !d.connect;
+  if (figmaOpen && !tired) {
+    const h = designHow(piece);
+    return ask(h.question, h.options, 'how it is made', figmaOpen ? 'Vetto builds it in Figma once it can reach your Figma.' : 'It can be built in Figma or made by image generation.');
+  }
+  const fmt = flows.DESIGN_PIECES[piece];
+  const brief = 'Starts with the visual brief (purpose, look, references, blocks), then your yes.';
+  const figma = { key: 'figma', name: 'Build it in Figma', why: `${brief} Then Claude builds it in Figma with the brand-design skill, or the Vetto Figma plugin places it${d.connect === 'link' ? ' in the file you link' : ''}. No image generation is paid.`,
+    steps: flows.designSteps({ ...a, format: fmt }, 'figma') };
+  const gen = { key: 'generate', name: 'Make it by image generation', why: `${brief} Then it is made by image generation, after "What I understood" and its cost.`,
+    steps: flows.designSteps({ ...a, format: fmt }, 'generate') };
+  const ways = (d.route === 'generate' ? [gen, figma] : [figma, gen]).map((w, i) => wayOut(w, i, n));
+  return { kind: 'ways', understood, have, missing: [], question: null, options: [], ways,
+    say: `${tired && !d.piece ? 'I assumed a static post: say so if you meant something else. ' : ''}Two ways to make it: in Figma, or by image generation. Pick one and I draw its steps.${figmaConnected() || d.connect ? '' : ` ${FIGMA_CONNECT}`}` };
+}
+
+// Claude's reply to a design ask: never a video step, never "1 video" (Start, 10 Dec 2026). Ways drawn while the piece
+// or how it is made is still open, a way with a step that is not a design step, or an "understood" that says video:
+// the design answer by words is said instead (its question, or its design ways), with what Claude knew kept.
+const NOT_DESIGN = new Set(['make_video', 'make_character']);
+function designGuard(r, messages, k) {
+  const view = focused(messages), said = saidOf(view);
+  const read = flows.readAsk(said);
+  // a design piece is never "not made" either: Claude's "cannot" for a logo or a poster gets the design answer
+  if (!read.design || !['ways', 'ask', 'cannot'].includes(r.kind) || r.halves?.length) return r;
+  const now = flows.routeOf(lastSaid(messages));
+  const own = designReply(now.route ? { ...read, design: { ...read.design, ...now } } : read, k, r.have || [], questionsAsked(messages) >= QUESTIONS_MAX, said);
+  const video = /\bvideos?\b|\bclips?\b|\breels?\b/i.test(r.understood || '');
+  const wrongSteps = (r.ways || []).some(w => w.steps.some(s => NOT_DESIGN.has(s)));
+  if (r.kind === 'ask' && !video) return { ...r, ways: [] };
+  if (r.kind === 'ways' && own.kind === 'ways' && !wrongSteps && !video) return r;
+  return { ...own, have: r.have?.length ? r.have : own.have };
+}
+
 // ---------------------------------------------------------------- thinking with Claude
 const stageNow = () => { try { const v = stages.latest('research'); return v ? `research stage: version ${v.version}, ${v.status}` : 'research stage: empty'; } catch { return 'research stage: unknown'; } };
 // The price of a paid step is said per piece it makes ("about 0.08 USD per static"): "[costs ~0.08 USD each]" under the
@@ -488,7 +577,7 @@ read what they ask, check what Vetto already knows, and either ask the ONE thing
 does not make, point a research ask to the research stage, answer how the brand is doing or what comes next from the
 state below, or recommend 1 or 2 ways of working. You never draw, make, post or record anything in this turn.
 LANGUAGE: ${langLine(k)}
-
+${kitLine(k.kitMiss || [])}
 Where the brand stands now, from Vetto's own data (the ONLY source for any state, count or number you say; never say
 something is missing, empty or not posted when this says it is there):
 ${state}
@@ -511,7 +600,7 @@ file already shows.
 What Vetto makes, as steps of a plan (use only these keys, in the order they run):
 ${catalogText()}
 Vetto does not make visual identities, websites, apps, merch or packaging.
-${DESIGN_PROMPT}
+${DESIGN_PROMPT()}
 Research is not a plan of pieces: it is the first stage of the brand's test file (${stageNow()}), in two directions:
 market_brand (${DIRECTIONS.market_brand.looks}) and culture_audience (${DIRECTIONS.culture_audience.looks}).
 
@@ -637,9 +726,8 @@ function assumeInstead(r, messages, k) {
 const WITHOUT = 'Vetto answered without thinking, by plain words';
 function offline(keyGuard, usd = TALK_USD) {
   if (modes.claude !== 'real') return { note: `${WITHOUT}: Claude is not set up on this Vetto (no key).` };
-  // an incomplete kit: Claude cannot be asked (lib/claude/client.js needKit); said in words, never as the raw error
-  const miss = kitMissing();
-  if (miss.length) return kitNote(miss);
+  // an incomplete kit no longer stops Claude (10 Dec 2026): it thinks with what the kit has, and a missing fact is said
+  // only where it matters, as a side note (kitSide)
   try { spend.guard('text'); } catch (e) { if (e instanceof spend.SpendCapError) return { note: `${WITHOUT}, because the brand's content cap stops Claude: ${e.message}`, capped: true }; throw e; }
   if (keyGuard) { try { keyGuard(usd); } catch (e) { return { note: `${WITHOUT}, because this key's own cap stops Claude: ${e.message}`, capped: true }; } }
   return null;
@@ -687,10 +775,17 @@ export function designRoute() {
     line: `A design piece starts with the visual brief. Then it is built in Figma (by Claude with brand-design, or placed by the Vetto Figma plugin), with no image-generation cost, or made by image generation: a static about ${st} USD, a carousel about ${ca} USD. You pick.`,
   };
 }
-const DESIGN_PROMPT = `A design piece (a poster, a static, a carousel, a logo) is never something Vetto "does not make", and Vetto
+const DESIGN_PROMPT = () => `A design piece (a poster, a static, a carousel, a logo) is never something Vetto "does not make", and Vetto
 never says it does not work in Figma: after the visual brief it is built in Figma (by Claude with the brand-design skill,
 or placed by the Vetto Figma plugin) with no image-generation cost, or made by image generation
-(a static about ${flows.CATALOG.make_static.usd} USD, a carousel about ${flows.CATALOG.make_carousel.usd} USD). Offer both with their cost, push neither; a logo gets no plan of posts.`;
+(a static about ${flows.CATALOG.make_static.usd} USD, a carousel about ${flows.CATALOG.make_carousel.usd} USD). Offer both with their cost, push neither; a logo gets no plan of posts.
+A "post", a "figma post", a poster, a static, a carousel, a banner or a logo is a design piece, never a video, unless the
+words say video (a TikTok, a reel, a clip): "understood" names the piece, and its ways are design ways only (pick_brief,
+then make_figma, or pick_understood and make_static / make_carousel), never make_video, plan_script or a video model.
+When the words leave open which piece (a post: a static or a carousel?) or how it is made (Figma or image generation),
+ask that ONE thing first, with taps, before any way. ${figmaConnected() ? '' : `This brand has no Figma connected yet: when Figma is the way,
+the options are to paste a Figma link, connect the Vetto Figma plugin, or use the Vetto MCP in Claude with Claude
+connected to Figma (the plugin or the official Figma MCP), next to image generation with its cost.`}`;
 // sentences that deny the Figma route, or that turn the design prices around, are dropped: the route's line says them
 const DENIES = /\b(?:not|n't|never|no)\b[^.!?]*\bfigma\b|\bfigma\b[^.!?]*\b(?:not|n't)\b|\b(?:does not|doesn't|cannot|can't|do not|don't)\s+(?:make|do|design|create)\b[^.!?]*\b(?:logos?|posters?|statics?|carousels?|print)\b/i;
 const PRICED_DESIGN = /\b(?:statics?|carousels?)\b[^.!?]*\d+(?:\.\d+)?\s*(?:usd|\$)|\$\s*\d[^.!?]*\b(?:statics?|carousels?)\b/i;
@@ -698,7 +793,8 @@ const sentences = t => String(t || '').split(/(?<=[.!?])\s+/).filter(Boolean);
 function withDesign(out, messages, k) {
   const said = messages.filter(m => m.who === 'person').map(m => m.text).join(' ').toLowerCase();
   const design = DESIGN_RE.test(said) || (out.ways || []).some(w => w.steps?.some(s => flows.DESIGN_STEPS.includes(s)));
-  const say = sentences(out.say).filter(x => !DENIES.test(x) && !(design && PRICED_DESIGN.test(x))).join(' ');
+  // "Figma is not connected to this brand yet: …" says how to reach it, never that Vetto does not work in Figma
+  const say = sentences(out.say).filter(x => (x.startsWith(FIGMA_CONNECT.split(':')[0]) || !DENIES.test(x)) && !(design && PRICED_DESIGN.test(x))).join(' ');
   const have = (out.have || []).filter(h => !DENIES.test(h.text) && !PRICED_DESIGN.test(h.text));
   if (!design) return { ...out, say, have };
   const d = designRoute();
@@ -777,7 +873,8 @@ export async function think(messages, { by = 'auto', keyGuard = null, attach = n
   // an OpenRouter model name (provider/model) is not sent there, the client picks the Anthropic model instead.
   const reading = docs.shown.length || docs.texts.length;
   try {
-    raw = await claude(prompt(messages, k), { task: 'talk', model: docs.shown.length && /\//.test(routed.model || '') ? null : routed.model, effort: 'low',
+    k.kitMiss = kitMissing();
+    raw = await claude(prompt(messages, k), { task: 'talk', kit: 'soft', model: docs.shown.length && /\//.test(routed.model || '') ? null : routed.model, effort: 'low',
       maxTokens: reading ? 6000 : 2000, timeoutMs: reading ? 180000 : 90000,
       images: pics.shown.map(p => ({ media_type: p.media_type, data: p.data })), documents: docs.shown.map(d => ({ media_type: d.media_type, data: d.data })) });
   } catch (e) { err = e; }
@@ -814,7 +911,11 @@ export async function think(messages, { by = 'auto', keyGuard = null, attach = n
     if (a) return finish({ ...a, by: 'claude', ...c }, messages, k);
     return words({ ...c, note: `After ${QUESTIONS_MAX} questions Vetto recommends instead of asking again.` });
   }
-  if (r) { const { spare, ...kept } = r; return finish({ ...kept, by: 'claude', ...c }, messages, k); }
+  if (r) {
+    const { spare, ...kept } = r;
+    const side = k.kitMiss?.length ? kitSide(k.kitMiss, kept, saidOf(view)) : {};
+    return finish({ ...designGuard(kept, messages, k), by: 'claude', ...c, ...side, ...(side.note ? { note: noteWith(side.note, kept.note) } : {}) }, messages, k);
+  }
   return words({ ...c, note: noteWith('Claude\'s answer could not be used, so Vetto read this by plain words.', langNote(k)) });
 }
 

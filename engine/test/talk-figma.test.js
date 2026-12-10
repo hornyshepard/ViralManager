@@ -69,10 +69,12 @@ test('"make me a design poster": no "not in Figma", the Figma route next to gene
   assert.ok(r2.design, 'the route, as data');
 });
 
-test('by plain words too: a poster draws statics, with the Figma route said next to it', async () => {
-  const t = await talk.say(null, 'make me a design poster', { by: 'words' });
+test('by plain words too: a poster draws the Figma and the generated way, brief first', async () => {
+  const t = await talk.say(null, 'make me a design poster, by image generation', { by: 'words' });
   assert.equal(t.reply.kind, 'ways');
-  assert.ok(t.reply.ways.every(w => w.steps.includes('pick_brief') && w.steps.includes('make_static')), 'the brief stop before the static');
+  assert.ok(t.reply.ways.every(w => w.steps.includes('pick_brief')), 'the brief stop in both ways');
+  assert.ok(t.reply.ways[0].steps.includes('make_static'), 'the generated way first, as asked');
+  assert.ok(t.reply.ways[1].steps.includes('make_figma'));
   assert.match(t.reply.say, PRICES);
   assert.match(t.reply.say, /Figma/);
   const v = await talk.say(null, '3 videos for the launch', { by: 'words' });
