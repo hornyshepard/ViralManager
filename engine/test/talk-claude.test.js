@@ -37,7 +37,10 @@ test('Claude thinks the turn: the prompt holds what Vetto knows, the catalog and
   const p = requests.at(-1).messages[0].content;
   assert.match(p, /never ask what this answers/);
   assert.match(p, /make_carousel: Make carousels/);
-  assert.match(p, /does not make logos/);
+  assert.match(p, /does not make visual identities/);
+  assert.match(p, /never says it does not work in Figma/);
+  assert.match(p, /make_static: Make statics \(One image each\) \[about 0\.08 USD per static\]/);
+  assert.match(p, /make_carousel: Make carousels \(Slides with native text\) \[about 0\.15 USD per carousel\]/);
   assert.match(p, /PERSON: something for friday/);
   if (card) assert.ok(p.includes(`[${card.id}]`), 'the cards, by id');
   assert.equal(t.reply.by, 'claude');

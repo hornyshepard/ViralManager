@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.38.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.41.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -89,7 +89,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_recommend` | Vetto writes a stage itself: recommendations, insights, questions (one Claude call in Vetto, about $0.15, under the cap; `confirm: true` after the person's yes) |
 | `vetto_talk` | before anything is drawn: Vetto reads a request, says what it already knows, asks the one thing missing (answers to tap) or recommends 1-2 ways of working (why, steps, stops, cost); "how are we doing", "what next" and "post it now" are answered from Vetto's data with a link; two requests in one message get "which first?". It thinks with Claude under the brand's content cap with a cost line and no stop, and says so when it answers by plain words instead; `said_by` marks whose words they are |
 | `vetto_pick_way` | the person's pick of a way: only now is the plan drawn on Start, and the pick goes into the decision log |
-| `vetto_attach` | the person sends a picture (a path on this machine, up to 6; PNG, JPG, WebP, HEIC, 10 MB each): kept with the brand as A1, A2… in the talk and read with the next `vetto_talk` turn (pass `attachments`), about $0.003 a picture on top of the turn, under the content cap, no stop. Kept 30 days; the person who sent it may take it out. Links are not read yet |
+| `vetto_attach` | the person sends a picture or a document (a path on this machine, up to 6; PNG, JPG, WebP, HEIC up to 10 MB; PDF up to 32 MB and 100 pages; docx, pptx, xlsx up to 20 MB): kept with the brand as A1, A2… in the talk and read with the next `vetto_talk` turn (pass `attachments`), about $0.003 a picture or $0.0045 a PDF page on top of the turn, under the content cap, no stop. A document over 30 pages is read only after the person names the pages (`pages`, or their words). Facts come back with their page or slide. Kept 30 days; the person who sent it may take it out. Links are not read yet |
 | `vetto_attachments` | what was sent in a talk: each file's number, its exact state (uploaded, read, held and why, could not read) and what Vetto read from it, with its source |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
@@ -108,6 +108,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
 | `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment. `vetto_scoreboard` with `goal` (an id or "main"): that goal's transparency view, the same as its page in Vetto (the latest number and where it came from, its pieces with their numbers, money against the caps, decisions with the person's words, the next step) |
 | `vetto_route` | which model a task takes, its price (confirmed or not), why, and the other models the person may pick (free) |
+| `vetto_bakeoff` | a bake-off of 2-3 models on the same input: estimate (free, shown before any call), record what each gave and cost, the person's pick in their own words; the winner then serves that kind at this brand |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run (with a task, Vetto prices it); what the chat paid for, and the model it ran on |
 | `vetto_batches` | the brand's batches with their name, level and the goal each is for; `id` and `goal` move a batch to another goal (free) |
 | `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |

@@ -53,6 +53,12 @@
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
 //   POST /api/v1/spend/check              { usd, kind? } or { task, model?, count?, seconds?, characters?, input? }: does the cap (generation, or kind 'ads') allow a paid call? With a task the router prices it (estimate)
 //   GET  /api/v1/route?task=&count=&seconds=&characters=&input=   which model a task takes, its price, why, and the other choices (lib/router.js; free)
+//   GET  /api/v1/bakeoffs?kind=           this brand's bake-offs, newest first (free)
+//   POST /api/v1/bakeoffs/estimate        { kind, candidates: [model], inputTokens?, outputTokens?, count?, seconds?, input? }: what
+//                                         running them costs, each priced as the router prices it, shown before any call (free)
+//   POST /api/v1/bakeoffs                 { kind, input, candidates: [{ model, output, usd }], judged_by? }: a bake-off that was run
+//   POST /api/v1/bakeoffs/:id/decide      { winner, words }: the person's pick, only in their own words; from then on the router
+//                                         gives that kind the winner at this brand (source bakeoff)
 //   POST /api/v1/costs                    { what, provider, usd, stage?, model?, task? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
@@ -127,8 +133,10 @@
 //                                         a spend record each turn, no stop; plain words only without Claude, saying why
 //   GET  /api/v1/talks/:id                the talk: what was said, Vetto's last turn, its ways
 //   POST /api/v1/talks/:id/pick           { way, words?, said_by? }: the person's pick: the plan is drawn (a flow on Start), its link back
-// What a person sends in the talk (lib/attachments.js, research/start-chat/PLAN.md §1 and §4, 9 Dec 2026): pictures now.
-//   POST /api/v1/attachments              multipart: file (one or more, PNG/JPG/WebP/HEIC, 10 MB each), talk?, note?: kept in
+// What a person sends in the talk (lib/attachments.js, research/start-chat/PLAN.md §1 and §4): pictures (9 Dec 2026),
+// PDFs and Office files (10 Dec 2026).
+//   POST /api/v1/attachments              multipart: file (one or more: PNG/JPG/WebP/HEIC 10 MB, PDF 32 MB, docx/pptx/xlsx
+//                                         20 MB), talk?, note?, pages? ("1-20", for a document over 30 pages): kept in
 //                                         the talk as A1, A2… (a new talk with nothing said yet when talk is not given); read in
 //                                         the next turn, POST /api/v1/talks { talk, text, attachments?: ["A1"] }, under the cap
 //   GET  /api/v1/talks/:id/attachments    what was sent in a talk, each with its exact state and what was read from it
@@ -187,6 +195,7 @@ import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 import * as router from '../lib/router.js';
+import * as bakeoffs from '../lib/bakeoffs.js';
 import * as att from '../lib/attachments.js';
 import multer from 'multer';
 
@@ -502,6 +511,17 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   }
   ok(res, { ...r, ...(k ? { key_cap: k } : {}) });
 }));
+// ---------------------------------------------------------------- bake-offs (lib/bakeoffs.js, model router PR 6)
+apiRouter.get('/api/v1/bakeoffs', wrap((req, res) => ok(res, { bakeoffs: bakeoffs.list({ kind: req.query?.kind || null }) })));
+apiRouter.post('/api/v1/bakeoffs/estimate', wrap((req, res) => {
+  const { kind, candidates, ...size } = req.body || {};
+  const num = v => (v === undefined || v === '' ? undefined : Number(v));
+  ok(res, { estimate: bakeoffs.estimate({ kind, candidates: Array.isArray(candidates) ? candidates : [], inputTokens: num(size.inputTokens), outputTokens: num(size.outputTokens),
+    count: num(size.count) ?? 1, seconds: num(size.seconds) ?? 0, ...(size.input ? { input: String(size.input) } : {}) }) });
+}));
+apiRouter.post('/api/v1/bakeoffs', wrap((req, res) => ok(res, { bakeoff: bakeoffs.record({ ...(req.body || {}), userId: req.member.user_id }) })));
+apiRouter.post('/api/v1/bakeoffs/:id/decide', wrap((req, res) => ok(res, { bakeoff: bakeoffs.decide(req.params.id, { winner: req.body?.winner, words: req.body?.words,
+  userId: req.member.user_id, said_in: saidIn(req) }) })));
 apiRouter.post('/api/v1/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, { cost: stages.addCost(req.body || {}, req.member.user_id) });
@@ -721,24 +741,24 @@ apiRouter.post('/api/v1/talks', wrap(async (req, res) => {
 // ---------------------------------------------------------------- what a person sends (lib/attachments.js)
 // A file comes as multipart (the MCP reads it on the person's machine and sends it); a link ({ url }) is read from a later
 // step of the build (sites, posts, Figma), and says so. Nothing is paid here: the file is read in the next turn.
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.IMAGE_MB * 1024 * 1024, files: att.TURN_MAX } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.FILE_MB * 1024 * 1024, files: att.TURN_MAX } });
 const takeFiles = (req, res, next) => upload.array('file', att.TURN_MAX)(req, res, e => {
   if (!e) return next();
-  const words = { LIMIT_FILE_SIZE: `A picture may be at most ${att.IMAGE_MB} MB.`, LIMIT_FILE_COUNT: `Send at most ${att.TURN_MAX} files at once.`, LIMIT_UNEXPECTED_FILE: 'Send the files as file.' };
+  const words = { LIMIT_FILE_SIZE: `A file may be at most ${att.FILE_MB} MB (a picture ${att.IMAGE_MB}, an Office file ${att.OFFICE_MB}).`, LIMIT_FILE_COUNT: `Send at most ${att.TURN_MAX} files at once.`, LIMIT_UNEXPECTED_FILE: 'Send the files as file.' };
   res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ ok: false, error: words[e.code] || e.message });
 });
 const attachSays = (t, refs) => `Tell the person ${refs.join(', ')} ${refs.length === 1 ? 'is' : 'are'} in the talk. ${att.READ_BY} Then send their words as the next turn, POST /api/v1/talks { talk: ${t.id}, text, attachments: ${JSON.stringify(refs)} } (vetto_talk with talk and attachments); reading costs about $${att.estimate(att.forTurn(t.id), talk.TALK_USD).toFixed(3)} with that turn, under the content cap, no stop.`;
-apiRouter.post('/api/v1/attachments', takeFiles, wrap((req, res) => {
+apiRouter.post('/api/v1/attachments', takeFiles, wrap(async (req, res) => {
   const b = req.body || {};
-  if (b.url && !(req.files || []).length) return res.status(415).json({ ok: false, error: 'Links (sites, TikTok and Instagram posts, Figma) are not read yet: Vetto reads pictures for now. Send the picture as a file.' });
+  if (b.url && !(req.files || []).length) return res.status(415).json({ ok: false, error: 'Links (sites, TikTok and Instagram posts, Figma) are not read yet: Vetto reads pictures, PDFs and Office files for now. Send it as a file.' });
   const files = (req.files || []).map(f => ({ name: f.originalname, mime: f.mimetype, buffer: f.buffer }));
-  if (!files.length) return res.status(400).json({ ok: false, error: 'Send a picture as file (multipart).' });
+  if (!files.length) return res.status(400).json({ ok: false, error: 'Send a picture or a document as file (multipart).' });
   const t0 = b.talk ? talk.get(Number(b.talk)) : null;
   if (b.talk && !t0) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
   if (t0?.status === 'made') return res.status(409).json({ ok: false, error: 'This talk already has its plan. Send the files without talk: a new talk starts.' });
   att.check(files, { talkId: t0?.id ?? null });
   const t = t0 || talk.open(req.member.user_id);
-  const rows = att.add(t.id, files, { userId: req.member.user_id, note: b.note || null });
+  const rows = await att.add(t.id, files, { userId: req.member.user_id, note: b.note || null, pages: b.pages ? String(b.pages) : null });
   ok(res, { talk: t.id, attachments: rows.map(att.view), vetto_says: attachSays(t, rows.map(a => a.ref)) });
 }));
 apiRouter.get('/api/v1/talks/:id/attachments', (req, res) => {

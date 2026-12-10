@@ -42,11 +42,12 @@ test('an ask with no known format is not drawn: Vetto asks which pieces, or says
   assert.equal(logo.format, null);
   assert.equal(logo.notMade, 'a logo');
   assert.deepEqual(flows.stepsFor('make me a logo'), []);
-  assert.match(flows.question('make me a logo'), /does not make a logo yet/);
+  assert.match(flows.question('make me a logo'), /A logo gets no plan of posts: it is built in Figma/);
+  assert.match(flows.question('make me a website'), /does not make a website yet/);
   const p = flows.preview('make me a logo');
   assert.equal(p.known, false);
   assert.equal(p.usd, 0);
-  assert.throws(() => flows.create({ ask: 'make me a logo', origin: 'chat' }), /does not make a logo/);
+  assert.throws(() => flows.create({ ask: 'make me a logo', origin: 'chat' }), /A logo gets no plan of posts/);
   // nothing that says what to make: a question, not videos
   assert.equal(flows.readAsk('something nice for friday').format, null);
   assert.match(flows.question('something nice for friday'), /What should Vetto make/);
@@ -71,7 +72,8 @@ test('an ask with no known format is not drawn: Vetto asks which pieces, or says
   assert.match(at, /^\/flows\/talk\/\d+$/);
   assert.equal(flows.list().length, before, 'no plan drawn');
   const page = await (await fetch(`${base}${at}`, { headers: { cookie } })).text();
-  assert.match(page, /does not make a logo yet/);
+  assert.match(page, /A logo gets no plan of posts/);
+  assert.match(page, /built in Figma/);
   assert.match(page, /name="text" value="Statics"/, 'what Vetto makes, as answers to tap');
   assert.doesNotMatch(page, /Use this way/, 'no way yet: nothing to make was named');
   const read = await (await fetch(`${base}/flows/api/read?ask=make+me+a+logo`, { headers: { cookie } })).json();

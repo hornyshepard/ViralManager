@@ -141,6 +141,8 @@ export const BRAND_TABLES = [
   'design_reviews',
   // lib/stages.js (the test file, research to content, and what the chat paid for, 26 Nov 2026)
   'brand_stages', 'outside_costs',
+  // lib/bakeoffs.js (a bake-off of models at a brand, its winner served there only; model router PR 6, 10 Dec 2026)
+  'model_bakeoffs',
   // lib/pieces.js (a piece's posts: from social-mcp, by hand on any channel, or imported, 8 Dec 2026)
   'piece_posts',     // M3 (9 Dec 2026): not written any more, copied into posts
   // lib/post-records.js (one record per post, M3 of phase 6, 9 Dec 2026)

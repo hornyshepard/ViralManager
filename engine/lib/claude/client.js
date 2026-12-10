@@ -44,16 +44,21 @@ export async function readStream(res) {
 // `effort` (low | medium | high | xhigh | max) sets how much the model thinks before it answers; the model's own default
 // is high. `routeModel` names the OpenRouter model for one call; it is ignored without OpenRouter. With no `model`, the
 // model router picks it for the task (lib/router.js); a task with no route yet gets the engine default ('other'). Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
-export async function ask(prompt, { model = null, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null, routeModel = null } = {}) {
+// `documents` are PDFs ({ media_type: 'application/pdf', data: base64 }), read as document blocks (their text and page
+// pictures). OpenRouter maps pictures only, so a call with a document goes to Anthropic directly, still under the same
+// cap and in the same log (D9, research/start-chat/PLAN.md, 9 Dec 2026); without an Anthropic key it is refused.
+export async function ask(prompt, { model = null, maxTokens = 4000, images = [], documents = [], timeoutMs = 180000, task = null, effort = null, routeModel = null } = {}) {
   model ||= router.route(router.placed(task) ? task : 'other', { asked: true }).model;
   const system = SYSTEM(needKit(brandCtx()));   // throws NoBrand outside a brand, KitError on an incomplete kit, before anything is sent
   spend.guard('text');   // throws SpendCapError when the brand's month is at its cap (lib/spend.js), before anything is sent
-  const content = images.length
-    ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type || 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
+  if (documents.length && !config.claude.apiKey) throw new ClaudeError('Claude: documents are read by Anthropic directly, and this Vetto has no Anthropic key.');
+  const content = images.length || documents.length
+    ? [...documents.map(d => ({ type: 'document', source: { type: 'base64', media_type: d.media_type || 'application/pdf', data: d.data } })),
+      ...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type || 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;
   // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
   const max = Math.max(maxTokens, 16000);
-  const or = openrouter.on();   // through OpenRouter on its one model, never streamed (openrouter.js)
+  const or = openrouter.on() && !documents.length;   // through OpenRouter on its one model, never streamed (openrouter.js); documents never (D9)
   if (or) model = routeModel || openrouter.model();   // routeModel: a named OpenRouter model for this call (the judge test)
   const stream = !or && max > STREAM_ABOVE;
   const payload = { model, max_tokens: max, ...(stream ? { stream: true } : {}), ...(effort ? { output_config: { effort } } : {}),

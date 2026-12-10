@@ -130,7 +130,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 78);   // + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two
+    assert.equal(names.length, 79);   // + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -289,6 +289,10 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.equal(priced.allowed, true);
     assert.deepEqual([priced.estimate.model, priced.estimate.usd, priced.estimate.confirmed], ['bytedance/seedance-2.0-mini', 1.44, true]);
     await assert.rejects(t('vetto_spend_check', { task: 'video.from_brief', model: 'kwaivgi/kling-v3-omni-video', seconds: 8 }), /model: one of/);
+    // a bake-off: the estimate before any call (free), then the list (model router, PR 6)
+    const bake = await t('vetto_bakeoff', { action: 'estimate', kind: 'text.write', candidates: ['claude-sonnet-5-5', 'claude-opus-5-5'], inputTokens: 1000000, outputTokens: 100000 });
+    assert.equal(bake.estimate.usd, 9);
+    assert.deepEqual((await t('vetto_bakeoff', { action: 'list' })).bakeoffs, []);
     const cost = await t('vetto_cost', { what: 'One picture', provider: 'cloudflare', usd: 0.04, stage: 'content', model: 'google/nano-banana-pro', task: 'image.picture' });
     assert.ok(cost.cost.id);
     const sp = await t('vetto_spend', {});
