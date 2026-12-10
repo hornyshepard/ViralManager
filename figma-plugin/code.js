@@ -187,16 +187,98 @@ var VettoCore = (function () {
     return i >= 0 && i < STATE_ORDER.indexOf('generated');
   }
 
+  // ---------------------------------------------------------------- the check (P5)
+  // What Check reads, before any call: one frame, for the brand picked, by a role that may check (the check route is
+  // POST, owner or editor). A frame placed from Vetto names its piece; a frame made by hand is checked against a piece
+  // the person picks.
+  function checkTarget(frames, current) {
+    if (!current) return { error: 'Pick a brand first.' };
+    if (!canWrite(current.role)) return { error: 'Your role in this brand reads only: an owner or an editor checks frames.' };
+    if (!frames || frames.length !== 1) return { error: 'Select one frame to check.' };
+    var f = frames[0], v = f.vetto;
+    if (v && v.piece && (v.env !== current.env || v.slug !== current.slug)) return { error: f.name + ' was placed for ' + (v.brand || v.slug) + ': pick that brand to check it.' };
+    if (v && v.piece) return { frame: f.id, name: f.name, piece: v.piece, code: v.code || '' };
+    return { frame: f.id, name: f.name, piece: null, choose: true };
+  }
+  // The check's answer as the panel shows it: the result, each check's result, then the findings with the layer to
+  // fix (fails first). Every word in it is the frame's or the checker's: shown as text, never acted on.
+  var LEVELS = { fail: 'Fail', warn: 'Warn', pass: 'Pass' };
+  function checkView(answer) {
+    var c = answer && answer.check;
+    if (!c) return { error: (answer && answer.error) || 'Vetto did not check the frame.' };
+    var str = function (x, n) { return String(x == null ? '' : x).slice(0, n); };
+    return {
+      result: c.result, label: LEVELS[c.result] || c.result, fails: Number(c.fails) || 0, warns: Number(c.warns) || 0,
+      checks: (Array.isArray(c.checks) ? c.checks : []).map(function (k) { return { check: str(k.check, 40), result: k.result, label: LEVELS[k.result] || k.result }; }),
+      findings: (Array.isArray(c.findings) ? c.findings : []).map(function (r) { return { level: r.level, check: str(r.check, 40), text: str(r.msg, 300), layer: str(r.node, 80), id: str(r.id, 60) }; }),
+      note: str(c.note, 300), by_eye: str(c.by_eye, 300), truncated: Boolean(c.truncated),
+    };
+  }
+
   return { ENVS: ENVS, cleanKey: cleanKey, baseOf: baseOf, addKey: addKey, dropKey: dropKey, canWrite: canWrite, lookOf: lookOf, rgb: rgb, piecesOf: piecesOf, sizeOf: sizeOf,
-    copyOf: copyOf, layoutOf: layoutOf, kitOf: kitOf, frameLink: frameLink, sendPlan: sendPlan, movesToGenerated: movesToGenerated };
+    copyOf: copyOf, layoutOf: layoutOf, kitOf: kitOf, frameLink: frameLink, sendPlan: sendPlan, movesToGenerated: movesToGenerated,
+    checkTarget: checkTarget, checkView: checkView };
 })();
 
 
+// From engine/lib/figma-read-piece.txt (build.mjs): read-only, it changes nothing in the file.
+async function readPiece(rootId) {
+// Figma piece reader for the check (fix 5 of the 26 Nov 2026 Figma audit; engine/lib/figma-check.js).
+// Runs inside the official Figma MCP's use_figma, or the Vetto plugin for Figma (Plugin API). Read-only: it changes
+// nothing in the file. Get it with the id filled in: vetto_piece_check with node (GET /api/v1/figma/reader?node=…), or
+// python3 creative/studio/figma-artworks/qa/check_piece.py --reader <node id>. Send what it returns as spec to
+// vetto_piece_check (POST /api/v1/pieces/:id/check), or save it and run check_piece.py on it.
+const ROOT_ID = String(rootId);
+const root = await figma.getNodeByIdAsync(ROOT_ID);
+if (!root) throw new Error('No node ' + ROOT_ID);
+let page = root; while (page && page.type !== 'PAGE') page = page.parent;
+await figma.setCurrentPageAsync(page);
+const rb = root.absoluteBoundingBox;
+const hex = c => '#' + [c.r, c.g, c.b].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+const paint = p => {
+  if (p.visible === false) return null;
+  const o = { t: p.type, o: p.opacity == null ? 1 : +p.opacity.toFixed(3) };
+  if (p.type === 'SOLID') o.c = hex(p.color);
+  else if (p.type.startsWith('GRADIENT')) o.s = p.gradientStops.map(s => [hex(s.color), +s.color.a.toFixed(2), +s.position.toFixed(2)]);
+  else if (p.type === 'IMAGE') o.img = 1;
+  return o;
+};
+const box = n => { const b = n.absoluteRenderBounds || n.absoluteBoundingBox; return b ? [Math.round(b.x - rb.x), Math.round(b.y - rb.y), Math.round(b.width), Math.round(b.height)] : null; };
+const nodes = [];
+let order = 0;
+async function walk(n, parentIdx, visibleChain, clipIdx) {
+  const vis = visibleChain && n.visible !== false;
+  const rec = { i: order++, id: n.id, n: n.name.slice(0, 80), k: n.type, p: parentIdx, v: vis ? 1 : 0, b: box(n), op: 'opacity' in n ? +n.opacity.toFixed(3) : 1 };
+  if (clipIdx != null) rec.clip = clipIdx;
+  if ('fills' in n && Array.isArray(n.fills)) { const f = n.fills.map(paint).filter(Boolean); if (f.length) rec.f = f; }
+  if ('strokes' in n && Array.isArray(n.strokes) && n.strokes.length && n.strokeWeight !== figma.mixed && n.strokeWeight > 0) { const s = n.strokes.map(paint).filter(Boolean); if (s.length) { rec.st = s; rec.sw = n.strokeWeight; } }
+  if ('effects' in n && n.effects.length) { const e = n.effects.filter(x => x.visible !== false).map(x => ({ t: x.type, c: x.color ? hex(x.color) : null, a: x.color ? +x.color.a.toFixed(2) : null, r: x.radius, ox: x.offset ? x.offset.x : 0, oy: x.offset ? x.offset.y : 0 })); if (e.length) rec.fx = e; }
+  if (n.type === 'VECTOR' && Array.isArray(n.vectorPaths) && n.vectorPaths.length) rec.open = n.vectorPaths.every(vp => !/z/i.test(vp.data)) ? 1 : 0;
+  if (n.type === 'TEXT') {
+    const fn = n.fontName === figma.mixed ? n.getRangeFontName(0, 1) : n.fontName;
+    const fs = n.fontSize === figma.mixed ? n.getRangeFontSize(0, 1) : n.fontSize;
+    rec.tx = { c: n.characters.slice(0, 400), fam: fn.family, sty: fn.style, sz: fs, miss: n.hasMissingFont ? 1 : 0, mixed: (n.fontName === figma.mixed || n.fontSize === figma.mixed) ? 1 : 0, auto: n.textAutoResize };
+  }
+  if (n.type === 'INSTANCE') { const mc = await n.getMainComponentAsync(); if (mc) rec.mc = (mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent.name + ' / ' : '') + mc.name; }
+  if ('clipsContent' in n && n.clipsContent) rec.clips = 1;
+  nodes.push(rec);
+  const myIdx = rec.i;
+  const childClip = rec.clips ? myIdx : clipIdx;
+  if ('children' in n) for (const c of n.children) { if (nodes.length > 600) break; await walk(c, myIdx, vis, childClip); }
+}
+await walk(root, null, true, null);
+const out = { root: { id: root.id, name: root.name, w: Math.round(rb.width), h: Math.round(rb.height), type: root.type }, nodes, truncated: nodes.length > 600 ? 1 : 0 };
+// file sizes as they would export now (1x)
+try { out.export = { png: (await root.exportAsync({ format: 'PNG' })).length, jpg: (await root.exportAsync({ format: 'JPG' })).length }; } catch (e) { out.export = { error: String(e.message || e) }; }
+return out;
+}
+
 // The plugin's main thread (Figma's sandbox): it opens the panel, keeps the brand keys in figma.clientStorage (on this
 // person's machine, never in the file, never shared with the team), places a piece's frames from the layout the panel
-// sends (lib/core.js layoutOf), adds the brand's kit as styles only on a click, and reads the selected frames for Send.
-// The network calls run in the panel. It never approves, posts or deletes.
-/* global figma, __html__, VettoCore */
+// sends (lib/core.js layoutOf), adds the brand's kit as styles only on a click, reads the selected frames for Send, and
+// reads one frame for Check with the same reader Claude runs (engine/lib/figma-read-piece.txt, put in by build.mjs as
+// readPiece). The network calls run in the panel. It never approves, posts or deletes.
+/* global figma, __html__, VettoCore, readPiece */
 
 var STORE = 'vetto.keys.v1';
 var MARK = 'vetto';   // plugin data on a placed frame: { env, slug, brand, piece, code }
@@ -229,6 +311,19 @@ figma.ui.onmessage = function (msg) {
     addKit(msg.kit).then(function (r) { send(Object.assign({ type: 'kit:done' }, r)); }, function (e) { send({ type: 'kit:done', error: String(e && e.message || e) }); });
   } else if (msg.type === 'selection:get') {
     send({ type: 'selection', fileKey: figma.fileKey || null, frames: selectedFrames() });
+  } else if (msg.type === 'check:read') {
+    var sel = selectedFrames();
+    if (sel.length !== 1) { send({ type: 'check:spec', frames: sel }); return; }
+    readPiece(sel[0].id).then(function (spec) { send({ type: 'check:spec', frames: sel, spec: spec }); },
+      function (e) { send({ type: 'check:spec', frames: sel, error: String(e && e.message || e) }); });
+  } else if (msg.type === 'focus') {
+    figma.getNodeByIdAsync(String(msg.id || '')).then(function (n) {
+      if (!n || !('visible' in n)) return;
+      var page = n; while (page && page.type !== 'PAGE') page = page.parent;
+      return (page && page !== figma.currentPage ? figma.setCurrentPageAsync(page) : Promise.resolve()).then(function () {
+        figma.currentPage.selection = [n]; figma.viewport.scrollAndZoomIntoView([n]);
+      });
+    });
   } else if (msg.type === 'notify') {
     figma.notify(String(msg.text || '').slice(0, 200));
   } else if (msg.type === 'close') {
