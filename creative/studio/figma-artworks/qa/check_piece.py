@@ -2,8 +2,12 @@
 """Check a Figma piece before the team sees it (fix 5 of the 26 Nov 2026 Figma audit).
 
 It automates the measurable lines of brand-design's Gate 7 checklist and Dumitru's standing rules. It reads what
-read_piece.js returned from Figma (use_figma, read-only) and reports pass / warn / fail per check. It flags; people
+engine/lib/figma-read-piece.txt returned from Figma (use_figma, read-only) and reports pass / warn / fail per check. It flags; people
 decide. The eye checks of Gate 7 (one job, eye order, the AI finish, three options different in kind) stay manual.
+
+Since 10 Dec 2026 the engine has the same checker (engine/lib/figma-check.js, POST /api/v1/pieces/:id/check,
+vetto_piece_check), with the brand's facts from Vetto; it gives the same findings as this file on the same reading and
+facts (engine/test/figma-check.test.js). This file stays for a reading saved on the Mac, with a brands/<brand>.json.
 
   python3 creative/studio/figma-artworks/qa/check_piece.py --reader 5:146     # prints the use_figma code for that node
   python3 creative/studio/figma-artworks/qa/check_piece.py piece.json [--brand feedme] [--out DIR]
@@ -16,6 +20,7 @@ Checks
   safe-zone   words and buttons inside the format's safe zone (engine/lib/statics.js sizes; 1.91:1 and 300x250 ours)
   clipping    no text cut by the frame or by a clipping parent; no two texts on top of each other
   black       no big near-black block (his rule: no black accents; ink words are fine)
+  brand       a colour the brand keeps as an accent (brands/<brand>.json "accent_only") is not used as the ground
   marks       face, logo, app icon or BLOB present: needs a tick from Dumitru or Alina
   guides      safe-zone or first-screen guides still visible (hide before export)
   copy        engine/lib/copylint.js on every text (generic words, bait, dead openers)
@@ -77,6 +82,21 @@ def has(node, kind):
     return any(p["t"].startswith(kind) for p in node.get("f", []))
 
 
+def is_line(n):
+    """An open path (a rule, an underline, a strike-through) paints only its stroke: Figma ignores its fill.
+    Reads from read_piece.js since 1 Dec 2026 carry "open"; older reads fall back to a thin stroked vector."""
+    if n["k"] != "VECTOR":
+        return False
+    if "open" in n:
+        return n["open"] == 1
+    b = n.get("b")
+    return bool(n.get("st")) and bool(b) and min(b[2], b[3]) <= 30
+
+
+def near(a, b, tol=12):
+    return all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= tol for i in (1, 3, 5))
+
+
 def copylint(texts):
     if not texts:
         return {}
@@ -93,6 +113,9 @@ def copylint(texts):
 def check(spec, brand):
     W, H = spec["root"]["w"], spec["root"]["h"]
     nodes = spec["nodes"]
+    for n in nodes:  # a line's fill never shows: drop it so it is not read as a ground or a block (false fail, 1 Dec 2026)
+        if is_line(n):
+            n.pop("f", None)
     by = {n["i"]: n for n in nodes}
     vis = [n for n in nodes if n["v"] and n.get("b")]
     texts = [n for n in vis if n["k"] == "TEXT" and n.get("tx") and n["tx"]["c"].strip()]
@@ -209,6 +232,17 @@ def check(spec, brand):
         if n["k"] != "TEXT" and s and lum(s[0]) < 0.012 and s[1] * n.get("op", 1) > 0.5 and n["b"][2] * n["b"][3] > 0.02 * W * H and not in_guide(n):
             add("black", "warn", f"near-black block ({s[0]}) over {100 * n['b'][2] * n['b'][3] / (W * H):.0f}% of the piece: his rule is no black accents", n)
 
+    # a brand colour that is an accent only, used as a ground (brands/<brand>.json "accent_only")
+    acc = brand.get("accent_only")
+    if acc:
+        for c in acc["colours"]:
+            hits = [n for n in vis if n["k"] != "TEXT" and solid(n) and near(solid(n)[0], c.upper()) and solid(n)[1] > 0.5
+                    and not in_guide(n)]
+            share = sum(n["b"][2] * n["b"][3] for n in hits) / (W * H)
+            if share > acc.get("max_share", 0.25):
+                big = max(hits, key=lambda n: n["b"][2] * n["b"][3])
+                add("brand", "fail", f"{c} covers about {100 * min(share, 1):.0f}% of the piece: {acc.get('note', 'an accent colour, not a ground')}", big)
+
     # marks that need a tick
     for n in vis:
         label = (n.get("mc") or "") + " " + n["n"]
@@ -269,7 +303,7 @@ def report(spec, R):
     fails = [r for r in R if r["level"] == "fail"]
     warns = [r for r in R if r["level"] == "warn"]
     lines.append(f"{len(fails)} fail, {len(warns)} warn. A fail is fixed before the team sees the piece; a warn is looked at.")
-    ran = ["fonts", "contrast", "on-picture", "paint", "safe-zone", "clipping", "black", "marks", "guides", "copy", "facts", "export"]
+    ran = ["fonts", "contrast", "on-picture", "paint", "safe-zone", "clipping", "black", "brand", "marks", "guides", "copy", "facts", "export"]
     lines += ["", "| Check | Result |", "|---|---|"]
     for c in ran:
         rs = [r for r in R if r["check"] == c]
@@ -294,7 +328,7 @@ def main():
     ap.add_argument("--out", help="folder for check.md and check.json (default: next to the spec)")
     a = ap.parse_args()
     if a.reader:
-        print((HERE / "read_piece.js").read_text().replace("__ROOT_ID__", a.reader))
+        print((ROOT / "engine/lib/figma-read-piece.txt").read_text().replace("__ROOT_ID__", a.reader))
         return
     if not a.spec:
         ap.error("give a spec file or --reader")
