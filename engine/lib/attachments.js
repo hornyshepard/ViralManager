@@ -114,13 +114,17 @@ async function measure(f) {
 
 // Keep the files in the talk: each gets the talk's next number and its R2 key. Returns the rows, as view() says them.
 // pages: the pages to read of a long document ("1-20"), when the person said them as they sent it.
-export async function add(talkId, files, { userId = null, note = null, pages = null } = {}) {
+// Pictures are kept at once (the rows come back as they are); documents are measured first, so they come back as a
+// promise. Await it either way.
+export function add(talkId, files, opts = {}) {
   const tid = Number(talkId);
   if (!Number.isInteger(tid) || tid <= 0) throw bad('Name the talk the files go to.');
   const list = check(files, { talkId: tid });
   sweep();
-  const measured = [];
-  for (const f of list) measured.push(await measure(f));
+  if (list.every(f => f.kind === 'image')) return keep(tid, list, list.map(() => ({})), opts);
+  return Promise.all(list.map(measure)).then(measured => keep(tid, list, measured, opts));
+}
+function keep(tid, list, measured, { userId = null, note = null, pages = null } = {}) {
   const out = [];
   list.forEach((f, i) => {
     const m = measured[i];

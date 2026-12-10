@@ -253,8 +253,8 @@ test('Office text: Word pages, PowerPoint slides, Excel sheets; what is refused'
   assert.deepEqual(await docs.pdfPages(Buffer.from('%PDF-1.4 broken')), { error: 'the PDF could not be opened' });
   const t = withBrand(1, () => talk.open(1));
   const old = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(100)]);
-  await assert.rejects(withBrand(1, () => att.add(t.id, [{ name: 'deck.ppt', buffer: old }], { userId: 1 })), /old Office file/);
-  await assert.rejects(withBrand(1, () => att.add(t.id, [{ name: 'a.zip', buffer: zipOf({ 'a.txt': 'x' }) }], { userId: 1 })), /PDFs and Office files/);
+  await assert.rejects(async () => withBrand(1, () => att.add(t.id, [{ name: 'deck.ppt', buffer: old }], { userId: 1 })), /old Office file/);
+  await assert.rejects(async () => withBrand(1, () => att.add(t.id, [{ name: 'a.zip', buffer: zipOf({ 'a.txt': 'x' }) }], { userId: 1 })), /PDFs and Office files/);
   const [bad] = await withBrand(1, () => att.add(t.id, [{ name: 'locked.pdf', buffer: Buffer.from('%PDF-1.4 broken') }], { userId: 1 }));
   assert.deepEqual([bad.status, bad.reason], ['failed', 'the PDF could not be opened']);
 });
