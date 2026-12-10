@@ -13,6 +13,7 @@ const SAY = {
   'POST /api/v1/outreach/:id': 'Changed an outreach list',
   'POST /api/v1/outreach/:id/people': 'Added people to an outreach list',
   'POST /api/v1/outreach/people/:id': 'Marked where someone on an outreach list stands',
+  'GET /api/v1/report': 'Read the monthly report',
   'GET /api/v1/strategies': 'Read the strategy ideas for the goals',
   'POST /api/v1/strategies/propose': 'Asked Vetto for strategy ideas (paid)',
   'POST /api/v1/strategies/ideas': 'Added a strategy idea of the team',
