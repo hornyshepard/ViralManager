@@ -337,18 +337,19 @@ function dataReply(kind, k, from = {}) {
 }
 
 // ---------------------------------------------------------------- a way of working: its steps, checked
-// Steps only from the catalog, one start at the top, nothing posted without a yes before it, at most STEPS_MAX.
-export function cleanSteps(kinds) {
+// Steps only from the catalog, one start at the top, at most STEPS_MAX. The rules of a plan are lib/flows.js checkPlan's
+// (Start 7a): nothing posted without a yes before it, a "What I understood" before a paid step (C34), a brief before a
+// design step, a why before a piece from a saved post (C31), the same as on the canvas and at the run.
+// opts: talkId and ask, for the steps that read the talk's files and for a why said in the ask.
+export function cleanSteps(kinds, opts = {}) {
   const out = [];
   for (const k of arr(kinds)) {
-    const c = flows.kindOf(k);
-    if (!c || (c.start && out.length) || out.at(-1) === k) continue;
-    if (k === 'post_queue' && !out.includes('pick_approve')) out.push('pick_approve');
+    const c = flows.kindOf(k?.kind || k);
+    if (!c || (c.start && out.length) || (out.at(-1)?.kind || out.at(-1)) === (k?.kind || k)) continue;
     out.push(k);
   }
-  if (!out.length || !flows.kindOf(out[0]).start) out.unshift('start_chat');
-  // no paid step without "What I understood, right?" before it (C34, lib/flows.js withUnderstood)
-  return flows.withUnderstood(out).slice(0, STEPS_MAX);
+  if (!out.length || !flows.kindOf(out[0]?.kind || out[0]).start) out.unshift('start_chat');
+  return flows.checkKinds(out.slice(0, STEPS_MAX), opts).map(n => n.kind).slice(0, STEPS_MAX);
 }
 const makes = kinds => kinds.filter(k => flows.kindOf(k).group === 'make');
 // length: seconds per piece, when the ask said it (flows.lengthOf). The estimate is at the model Vetto recommends first;
@@ -363,7 +364,7 @@ export function wayOut(w, i, count, length = null) {
   const priced = m => `${m.label} about ${m.usd} USD${m.confirmed ? '' : ' (price not confirmed)'}`;
   return { key: String(w.key || `way${i + 1}`).replace(/[^\w-]/g, '').slice(0, 24) || `way${i + 1}`, name: clip(w.name, 80) || `Way ${i + 1}`,
     why: clip(w.why, 400), count: n, steps, labels: steps.map(k => flows.kindOf(k).label),
-    picks: steps.filter(k => flows.kindOf(k).pick).length, usd: r2(usd),
+    picks: steps.filter(k => flows.kindOf(k).pick).length, usd: r2(usd), ...(flows.overCap(usd) ? { over: flows.overCap(usd) } : {}),
     ...(offer.length ? { length: secs, price: `${n} × ${secs} s: ${priced(offer[0])}, recommended${offer[1] ? `; or ${priced(offer[1])}, ${r2(offer[0].usd - offer[1].usd)} USD less` : ''}. You pick the model at the cost stop.` } : {}) };
 }
 
@@ -471,7 +472,8 @@ const stageNow = () => { try { const v = stages.latest('research'); return v ? `
 // The price of a paid step is said per piece it makes ("about 0.08 USD per static"): "[costs ~0.08 USD each]" under the
 // carousels' line came back as "statics at about 0.15 USD less than a carousel" (Start, 10 Dec 2026).
 const PER = { make_video: '8-second video', make_carousel: 'carousel', make_static: 'static', make_character: 'character clip' };
-const catalogText = () => Object.entries(flows.CATALOG).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [about ${c.usd} USD ${c.once ? 'once' : `per ${PER[k] || 'piece'}`}]` : ''}`).join('\n');
+// typed steps (they take params: which file, which save) are proposed by Claude from Start 7b on; until then not listed
+const catalogText = () => Object.entries(flows.CATALOG).filter(([, c]) => !c.typed).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [about ${c.usd} USD ${c.once ? 'once' : `per ${PER[k] || 'piece'}`}]` : ''}`).join('\n');
 // No language found in the words (English, or too few words to tell) is English, said outright: "the language of the
 // person's last message" let Claude follow the brand's market instead (C63 of round 2: English in, Portuguese out).
 const langLine = k => (k.lang ? `The person writes in ${k.lang.name}. Write every text you return (understood, have, missing, say, question, options,
@@ -810,6 +812,19 @@ export function open(userId = null) {
   return get(id);
 }
 
+// The files sent in the talk become the plan's first steps (Start 7a, PLAN.md 3.3): a picture its "Look at the pictures",
+// a PDF or document its "Read the document", right after the start, each with the file it reads. A picture read as
+// showing a real person brings the consent before any piece (checkPlan's needs, C84).
+const READ_OF = { image: 'read_image', pdf: 'read_doc', doc: 'read_doc' };
+export function withReads(talkId, kinds) {
+  let files = [];
+  try { files = att.list(talkId).filter(a => READ_OF[a.kind]); } catch { /* no attachments */ }
+  if (!files.length) return kinds;
+  const reads = files.map(a => ({ kind: READ_OF[a.kind], params: { attachment: a.ref } }));
+  const [first, ...rest] = kinds;
+  return flows.kindOf(first?.kind || first)?.start ? [first, ...reads, ...rest] : [...reads, ...kinds];
+}
+
 // The person picks a way: only now are the steps drawn, as a plan. The pick is kept in the talk, and in the decision log
 // with the person's words: what they said (words; said_by: whose, when an agent passes them on), or on the page the label
 // of the button they tapped (tapped), kept with the way's name as theirs (round 1 of the phase 6 test set).
@@ -821,7 +836,7 @@ export function pick(id, key, { userId = null, words = null, said_by = null, tap
   const way = arr(t.reply?.ways).find(w => w.key === String(key));
   if (!way) throw new Error('Pick one of the ways Vetto proposed.');
   const said = saidOf(t.messages);
-  const f = flows.createPlan({ name: flows.nameFor(t.messages.find(m => m.who === 'person')?.text || said), ask: said, kinds: way.steps, count: way.count, userId });
+  const f = flows.createPlan({ name: flows.nameFor(t.messages.find(m => m.who === 'person')?.text || said), ask: said, kinds: withReads(t.id, way.steps), count: way.count, userId, talkId: t.id });
   const messages = [...t.messages, { who: 'person', text: `I pick: ${way.name}`, at: new Date().toISOString(), way: way.key }];
   // the person's pick, in the one decision log (lib/decisions.js), like the way picked at onboarding
   const quoted = String(words ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null;
