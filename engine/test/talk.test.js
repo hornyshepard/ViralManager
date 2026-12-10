@@ -38,7 +38,10 @@ test('something Vetto does not make: it says so plainly, offers what it makes, d
   assert.equal(t.status, 'talking');
   assert.equal(t.reply.kind, 'cannot');
   assert.equal(t.reply.by, 'words');
-  assert.match(t.reply.say, /does not make a logo yet/);
+  assert.match(t.reply.say, /A logo gets no plan of posts/);
+  assert.match(t.reply.say, /built in Figma .* no image-generation cost/, 'a logo: the Figma route (10 Dec 2026)');
+  assert.ok(t.reply.design?.figma, 'the route, as data');
+  assert.equal((await talk.say(null, 'make me a website', { by: 'words' })).reply.say.includes('does not make a website yet'), true, 'what is not a design piece is still said as not made');
   assert.deepEqual(t.reply.options, ['Videos', 'Carousels', 'Statics', 'Character clips']);
   assert.deepEqual(t.reply.ways, []);
   assert.equal(flows.list().length, n, 'no plan');
