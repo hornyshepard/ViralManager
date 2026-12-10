@@ -25,6 +25,8 @@ import * as goals from './goals.js';
 import * as decisions from './decisions.js';
 import * as models from './models.js';
 import * as router from './router.js';
+import * as att from './attachments.js';
+import * as spend from './spend.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS flows (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, ask TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'scratch',
@@ -39,6 +41,9 @@ addColumn('flows', 'rules', "TEXT NOT NULL DEFAULT '{}'");
 // How many pieces a plan makes (8 Dec 2026): set by the way the person picked in the talk (lib/talk.js); an older plan
 // reads it from its ask.
 addColumn('flows', 'count', 'INTEGER');
+// The talk a plan was drawn from (Start 7a, 10 Dec 2026): a node's params may name that talk's attachments (A1, A2…), and
+// only that talk's, at this brand. Empty for a plan from scratch and for plans drawn before.
+addColumn('flows', 'talk_id', 'INTEGER');
 export const RULE_DEFAULTS = { email: true };
 
 export const NAME_MAX = 80;
@@ -47,7 +52,7 @@ export const NODES_MAX = 40;
 
 // The groups of the palette, in the order a flow usually runs. space: the space of the deep app the step comes from.
 export const GROUPS = [
-  ['start', 'Start'], ['research', 'Research'], ['pick', 'You pick'], ['brand', 'Brand'], ['plan', 'Plan'],
+  ['start', 'Start'], ['read', 'Read'], ['research', 'Research'], ['pick', 'You pick'], ['brand', 'Brand'], ['plan', 'Plan'],
   ['make', 'Make'], ['post', 'Post'], ['measure', 'Measure'], ['control', 'Flow'],
 ];
 // Every step a flow can hold. pick: it stops and waits for a person's choice; usd: it stops for a yes before it spends
@@ -77,6 +82,47 @@ export const CATALOG = {
   measure_numbers: { group: 'measure', label: 'Read the numbers', sub: 'Views, follows, downloads', space: 'signal', deep: '/to-post/posted' },
   measure_boost: { group: 'measure', label: 'Boost the winner', sub: 'About 5 USD a day', space: 'stage', usd: 5, once: true, deep: '/paid' },
   wait_day: { group: 'control', label: 'Wait a day', sub: 'Then go on', space: 'hub' },
+  // ---- Start 7a (research/start-chat/PLAN.md 3.2, 10 Dec 2026): steps that read what was sent, and the stops they bring.
+  // typed: the step takes params (3.1); Claude proposes typed steps from Start 7b on, so until then the talk's prompt
+  // does not list them. Reading never stops for a yes (his decision): it runs under the content cap (guard('text')).
+  read_image: { group: 'read', label: 'Look at the pictures', sub: 'What you sent, read under the content cap', space: 'hub', typed: true,
+    params: { attachment: { type: 'attachment', of: ['image'], required: true }, person: { type: 'bool' } } },
+  read_doc: { group: 'read', label: 'Read the PDF or document', sub: 'Facts with their page numbers', space: 'hub', typed: true,
+    params: { attachment: { type: 'attachment', of: ['pdf', 'doc'], required: true }, pages: { type: 'pages' } } },
+  read_site: { group: 'read', label: 'Read the site', sub: 'Its text, read under the content cap', space: 'hub', typed: true,
+    params: { url: { type: 'url', required: true } } },
+  read_post: { group: 'read', label: 'Read the saved post', sub: 'Its Radar save and analysis', space: 'lens', typed: true, reads_usd: 0.08, deep: '/radar',
+    params: { save: { type: 'save', required: true }, why: { type: 'text' } } },
+  read_figma: { group: 'read', label: 'Read the Figma file', sub: 'Frames and styles, with the brand\'s own Figma', space: 'core', typed: true,
+    params: { url: { type: 'figma', required: true }, frames: { type: 'list' } } },
+  keep_facts: { group: 'pick', label: 'Keep what is right', sub: 'You tick the facts Vetto keeps', space: 'core', pick: true, typed: true },
+  ask_why: { group: 'pick', label: 'Why this reference?', sub: 'The sound, the picture, the trend or the words', space: 'studio', pick: true, typed: true },
+  consent: { group: 'pick', label: 'Consent of the person shown', sub: 'In your words, kept in the decision log', space: 'studio', pick: true, typed: true },
+  look_propose: { group: 'brand', label: 'Propose the visual language', sub: 'A look version from what was read; your yes approves it', space: 'core', pick: true, typed: true, deep: '/core/test?open=look' },
+  research_stage: { group: 'research', label: 'The research stage', sub: 'Two directions, with its own estimate and yes', space: 'core', typed: true, deep: '/core/test?open=research' },
+};
+
+// ---------------------------------------------------------------- what a step needs upstream (Start 7a, PLAN.md 3.1)
+// Before 7a the one such rule was written by hand in the talk (post_queue after pick_approve). Now it is data on the
+// kind: needs = [{ kind, when, why }], the kind that must be upstream, when the rule applies (always when absent), and
+// the reason said when a person tries to remove it. checkPlan puts a missing one in right before the step.
+//   saved_post: the step comes from a saved post (start_save or read_post upstream) and nobody said why (C31);
+//   person: a picture upstream shows a real person (read as such, or marked by the person) (C84);
+//   reference: a character goes into something sent or saved (a picture or a post upstream) (C84).
+CATALOG.post_queue.needs = [{ kind: 'pick_approve', why: 'Nothing goes out without a yes: the approval before To post stays.' }];
+for (const [k, c] of Object.entries(CATALOG)) {
+  if (c.group !== 'make') continue;
+  c.needs = [
+    { kind: 'ask_why', when: 'saved_post', why: 'A piece from a saved post waits for why that one: the why stays.' },
+    { kind: 'consent', when: k === 'make_character' ? 'reference' : 'person', why: 'Nobody real is shown without their consent: the consent stays.' },
+  ];
+}
+// The stops a person may not take away once they are in a plan (PLAN.md 3.5), with the reason said when they try.
+export const KEPT = {
+  pick_approve: 'Nothing goes out without a yes: the approval before To post stays.',
+  pick_understood: 'No paid step without "What I understood" before it: it stays.',
+  pick_brief: 'A static or a carousel is made only after its brief is approved: the brief stays.',
+  consent: 'Nobody real is shown without their consent: the consent stays.',
 };
 export const kindOf = k => CATALOG[k] || null;
 
@@ -292,8 +338,9 @@ export function ensureUnderstood(nodes, edges) {
 }
 
 // A chain of steps placed one under the other, each joined to the next.
+// A step is a kind ('make_video') or a typed step ({ kind: 'read_doc', params: { attachment: 'A2' } }, Start 7a).
 export function chain(kinds, { x = 0, gap = 120 } = {}) {
-  const nodes = kinds.map((kind, i) => ({ id: `n${i + 1}`, kind, x, y: i * gap, state: 'idle', out: null, note: '' }));
+  const nodes = kinds.map((k, i) => ({ id: `n${i + 1}`, kind: k?.kind || k, ...(k?.params ? { params: k.params } : {}), x, y: i * gap, state: 'idle', out: null, note: '' }));
   const edges = nodes.slice(1).map((n, i) => ({ id: `e${i + 1}`, from: nodes[i].id, to: n.id }));
   return { nodes, edges };
 }
@@ -353,24 +400,30 @@ export function create({ name, ask = '', origin = 'scratch', userId = null, form
 }
 
 // A plan from the way the person picked in the talk (lib/talk.js pick): its steps were checked there; drawn only now.
-export function createPlan({ name, ask = '', kinds = [], count = null, userId = null }) {
-  const graph = chain(withUnderstood(kinds.filter(k => kindOf(k))).slice(0, NODES_MAX));
-  if (!graph.nodes.length) throw new Error('That way has no steps.');
+// talkId: the talk it comes from, whose attachments its steps may read. Its graph meets checkPlan like any other.
+export function createPlan({ name, ask = '', kinds = [], count = null, userId = null, talkId = null }) {
+  const steps = kinds.filter(k => kindOf(k?.kind || k));
+  if (!steps.length) throw new Error('That way has no steps.');
+  // the way is one line: checked, then laid out again in the order it runs (the stops checkPlan put in, in their place)
+  const graph = chain(ordered(checkPlan(...Object.values(chain(steps.slice(0, NODES_MAX))), { talkId, ask })).map(n => ({ kind: n.kind, ...(n.params ? { params: n.params } : {}) })));
   const n = Number.isFinite(Number(count)) && Number(count) > 0 ? Math.min(Math.round(Number(count)), 10) : null;
-  const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', B(),
+  const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by, count, talk_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', B(),
     String(name || 'New flow').trim().slice(0, NAME_MAX) || 'New flow', String(ask).trim().slice(0, ASK_MAX), 'chat',
-    JSON.stringify(graph.nodes), JSON.stringify(graph.edges), userId, n);
+    JSON.stringify(graph.nodes), JSON.stringify(graph.edges), userId, n, talkId ? Number(talkId) : null);
   return get(r.lastInsertRowid);
 }
 
 // A graph from the canvas, checked: known steps, ids that exist, at most one edge per pair, no loop, no edge into a start.
-export function clean(nodes, edges) {
+// Since Start 7a the rules of a plan are checkPlan's: clean is its name for the canvas.
+export const clean = (nodes, edges, opts = {}) => checkPlan(nodes, edges, opts);
+function structure(nodes, edges) {
   if (!Array.isArray(nodes) || !Array.isArray(edges)) throw new Error('The flow did not arrive whole. Reload the page.');
   if (nodes.length > NODES_MAX) throw new Error(`A flow holds at most ${NODES_MAX} steps.`);
   const ns = nodes.filter(n => n && kindOf(n.kind) && /^[\w-]{1,24}$/.test(String(n.id)))
     .map(n => ({ id: String(n.id), kind: n.kind, x: Math.round(Number(n.x) || 0), y: Math.round(Number(n.y) || 0),
       // its place on the Plan canvas (public/plan.js), apart from x, y of the Flow row; absent until the canvas sets it
       ...(Number.isFinite(Number(n.cx)) && n.cx !== null && n.cx !== '' ? { cx: Math.max(0, Math.round(Number(n.cx))), cy: Math.max(0, Math.round(Number(n.cy) || 0)) } : {}),
+      ...(n.params && typeof n.params === 'object' && !Array.isArray(n.params) ? { params: n.params } : {}),
       state: ['idle', 'done', 'waiting', 'cost', 'skipped'].includes(n.state) ? n.state : 'idle', out: n.out ?? null,
       note: String(n.note || '').slice(0, 400) }));
   const ids = new Set(ns.map(n => n.id));
@@ -384,11 +437,183 @@ export function clean(nodes, edges) {
     seen.add(key);
     es.push({ id: /^[\w-]{1,24}$/.test(String(e.id)) ? String(e.id) : `e${es.length + 1}`, from, to });
   }
-  // a paid step put on the canvas gets its "What I understood" (C34); a person cannot take it away
-  const g0 = ensureBrief(ns, es);   // a design step gets its brief stop, then "What I understood"
-  const g = ensureUnderstood(g0.nodes, g0.edges);
-  if (g.nodes.length > NODES_MAX) throw new Error(`A flow holds at most ${NODES_MAX} steps, with a "What I understood" before each paid step.`);
+  return { nodes: ns, edges: es };
+}
+
+// ---------------------------------------------------------------- checkPlan: one set of rules (Start 7a, PLAN.md 3.4)
+// The one check of a plan, in the three places a plan changes or runs: when the talk draws a way (lib/talk.js
+// cleanSteps), when the canvas, the API or the MCP saves (save), and when a step is about to run (advance). So a plan
+// changed by hand meets the same rules as one Vetto drew:
+//   1. only catalog kinds, valid params; an attachment named in params is this talk's, at this brand, of the right kind;
+//   2. what a step needs is upstream (needs): a missing approval, consent or why goes in right before it; a design step
+//      gets its brief, a paid step its "What I understood" (C34);
+//   3. a stop that was in the plan (KEPT) is not taken away while the step that needs it stays: refused, with the reason;
+//   4. at most NODES_MAX steps. What Vetto does not make has no kind, so it never becomes a step.
+// Paid steps still stop at their cost (advance), the way's total is said against the cap (overCap), nothing posts from
+// a plan (post_queue only adds to To post), and spend.guard still runs at the paid call itself.
+// opts: talkId (whose attachments), ask (the plan's words: a why said there counts, C31), was (the plan before this
+// change, for rule 3), drop (the talk: a step with bad params is left out instead of refused).
+export class PlanError extends Error { constructor(m) { super(m); this.name = 'PlanError'; this.status = 400; } }
+export function checkPlan(nodes, edges, { talkId = null, ask = '', was = null, drop = false } = {}) {
+  let g = structure(nodes, edges);
+  for (const n of [...g.nodes]) {
+    try { const p = paramsOf(n, talkId); if (p) n.params = p; else delete n.params; } catch (e) {
+      if (!drop || !(e instanceof PlanError)) throw e;
+      g = without(g, n.id);
+    }
+  }
+  if (was) keptStops(was, g);
+  g = ensureNeeds(g.nodes, g.edges, { talkId, ask });
+  const g0 = ensureBrief(g.nodes, g.edges);   // a design step gets its brief stop, then "What I understood"
+  g = ensureUnderstood(g0.nodes, g0.edges);
+  if (g.nodes.length > NODES_MAX) throw new PlanError(`A flow holds at most ${NODES_MAX} steps, with the stops each step needs.`);
   return g;
+}
+
+// A step taken out, the steps around it joined.
+function without(g, id) {
+  const ins = g.edges.filter(e => e.to === id).map(e => e.from), outs = g.edges.filter(e => e.from === id).map(e => e.to);
+  const edges = g.edges.filter(e => e.from !== id && e.to !== id);
+  for (const a of ins) for (const b of outs) if (!edges.some(e => e.from === a && e.to === b)) edges.push({ id: freeId(edges, `e${a}${b}`), from: a, to: b });
+  return { nodes: g.nodes.filter(n => n.id !== id), edges };
+}
+const freeId = (xs, base) => { let id = base.slice(0, 24); for (let i = 2; xs.some(x => x.id === id); i++) id = `${base.slice(0, 20)}${i}`; return id; };
+
+// A step's params, checked against its kind's schema. Unknown keys go; a required one missing, or a wrong one, is refused
+// in words the person can act on.
+const PAGES_RE = /^\s*\d{1,4}(\s*-\s*\d{1,4})?(\s*,\s*\d{1,4}(\s*-\s*\d{1,4})?){0,9}\s*$/;
+function paramsOf(n, talkId) {
+  const k = kindOf(n.kind), schema = k.params;
+  if (!schema) return null;
+  const given = n.params || {}, out = {};
+  for (const [key, rule] of Object.entries(schema)) {
+    const v = given[key];
+    if (v === undefined || v === null || v === '') {
+      if (rule.required) throw new PlanError(`${k.label}: it needs ${PARAM_WORDS[rule.type]}.`);
+      continue;
+    }
+    out[key] = paramValue(k, key, rule, v, talkId);
+  }
+  return out;
+}
+const PARAM_WORDS = { attachment: 'the file it reads (A1, A2…)', url: 'the address of the site', figma: 'the Figma link', save: 'the saved post', pages: 'the pages', text: 'some words', list: 'a list', bool: 'yes or no' };
+function paramValue(k, key, rule, v, talkId) {
+  const bad = why => new PlanError(`${k.label}: ${why}`);
+  if (rule.type === 'attachment') {
+    const r = String(v).trim().toUpperCase();
+    if (!/^A\d{1,3}$/.test(r)) throw bad(`${clip(v)} is not a file of the talk (A1, A2…).`);
+    if (!talkId) throw bad(`this plan comes from no talk, so it has no ${r}.`);
+    const a = att.byRef(talkId, r);   // this talk, this brand (lib/attachments.js reads under B())
+    if (!a) throw bad(`there is no ${r} in this talk.`);
+    if (!rule.of.includes(a.kind)) throw bad(`${r} is a ${a.kind === 'image' ? 'picture' : a.kind}, not ${rule.of.includes('image') ? 'a picture' : 'a PDF or document'}.`);
+    return r;
+  }
+  if (rule.type === 'url' || rule.type === 'figma') {
+    let u = null;
+    try { u = new URL(String(v).trim()); } catch { /* below */ }
+    if (!u || !['http:', 'https:'].includes(u.protocol) || String(v).length > 500) throw bad(`${clip(v)} is not a web address.`);
+    if (rule.type === 'figma' && !/(^|\.)figma\.com$/i.test(u.hostname)) throw bad(`${clip(v)} is not a Figma link.`);
+    return u.toString();
+  }
+  if (rule.type === 'save') {
+    const id = Number(v);
+    const row = Number.isInteger(id) && id > 0 ? one('SELECT id FROM radar_items WHERE id = ? AND brand_id = ?', id, B()) : null;
+    if (!row) throw bad(`there is no save #${clip(v)} at this brand.`);
+    return id;
+  }
+  if (rule.type === 'pages') { if (!PAGES_RE.test(String(v))) throw bad(`${clip(v)} is not a list of pages (1-10, 12).`); return String(v).replace(/\s+/g, ''); }
+  if (rule.type === 'bool') return v === true || v === 'true' || v === 1 || v === '1';
+  if (rule.type === 'list') {
+    if (!Array.isArray(v)) throw bad(`${key} is a list.`);
+    return v.map(x => String(x).trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+  }
+  return String(v).replace(/\s+/g, ' ').trim().slice(0, 400);
+}
+const clip = v => { const t = String(v); return t.length > 40 ? `${t.slice(0, 40)}…` : t; };
+
+// Rule 3: a stop that was in the plan stays while a step that needed it stays (PLAN.md 3.5, C80).
+function keptStops(was, g) {
+  const ids = new Set(g.nodes.map(n => n.id));
+  const wf = { nodes: was.nodes || [], edges: was.edges || [] };
+  const needed = (stop, d) => (stop === 'pick_approve' && d.kind === 'post_queue') || (stop === 'pick_understood' && kindOf(d.kind)?.usd)
+    || (stop === 'pick_brief' && DESIGN_STEPS.includes(d.kind)) || (stop === 'consent' && kindOf(d.kind)?.group === 'make');
+  for (const x of wf.nodes) {
+    if (!KEPT[x.kind] || ids.has(x.id)) continue;
+    if (downstream(wf, x.id).some(d => ids.has(d.id) && needed(x.kind, d))) throw new PlanError(KEPT[x.kind]);
+  }
+}
+
+// Rule 2: each step's needs (CATALOG[kind].needs), put in right before it when missing upstream.
+const ancestors = (es, ns, id) => {
+  const seen = new Set(), stack = [id], out = [];
+  while (stack.length) { const x = stack.pop(); for (const e of es) if (e.to === x && !seen.has(e.from)) { seen.add(e.from); stack.push(e.from); const n = ns.find(y => y.id === e.from); if (n) out.push(n); } }
+  return out;
+};
+// A why said with the link (C31): "make one like this, for the sound" needs no "Why this reference?".
+const WHY_WORDS = /\bbecause\b|\bfor (its|the)\b|\bthe (sound|song|music|hook|edit|cut|format|trend|words|look|colou?rs?|joke)\b|\bi like\b|pentru c[ăa]|fiindc[ăa]|sunetul|muzica|trendul|formatul/i;
+export const saidWhy = text => WHY_WORDS.test(String(text || '').replace(/https?:\/\/\S+/g, ' '));
+function shows(n, talkId) {
+  if (n.kind !== 'read_image') return false;
+  if (n.params?.person === true) return true;
+  try { return Boolean(talkId && n.params?.attachment && att.byRef(talkId, n.params.attachment)?.read?.person); } catch { return false; }
+}
+function applies(when, ups, { talkId, ask }) {
+  if (!when) return true;
+  if (when === 'saved_post') return ups.some(u => u.kind === 'start_save' || u.kind === 'read_post') && !ups.some(u => u.params?.why) && !saidWhy(ask);
+  if (when === 'person') return ups.some(u => shows(u, talkId));
+  if (when === 'reference') return ups.some(u => ['read_image', 'read_post', 'start_save'].includes(u.kind));
+  return false;
+}
+function ensureNeeds(nodes, edges, ctx) {
+  const ns = [...nodes], es = edges.map(e => ({ ...e }));
+  for (const n of nodes) {
+    for (const need of kindOf(n.kind)?.needs || []) {
+      const ups = ancestors(es, ns, n.id);
+      if (!applies(need.when, ups, ctx) || ups.some(u => u.kind === need.kind)) continue;
+      putBefore(ns, es, n, need.kind);
+    }
+  }
+  return { nodes: ns, edges: es };
+}
+// A new step right before n: the edges into n go into it, and it into n.
+function putBefore(ns, es, n, kind) {
+  const id = freeId(ns, `${kind[0]}${n.id}`);
+  ns.push({ id, kind, x: n.x, y: Math.max(0, (n.y || 0) - 60),
+    ...(n.cx !== undefined ? { cx: n.cx, cy: Math.max(0, (n.cy || 0) - 60) } : {}), state: 'idle', out: null, note: '' });
+  for (const e of es) if (e.to === n.id) e.to = id;
+  es.push({ id: freeId(es, `e${id}`), from: id, to: n.id });
+}
+
+// The steps of a graph in the order they run (ties in the order they were listed): the talk shows a way this way.
+export function ordered(g) {
+  const left = new Map(g.nodes.map(n => [n.id, g.edges.filter(e => e.to === n.id).length])), out = [];
+  const queue = g.nodes.filter(n => !left.get(n.id));
+  while (queue.length) {
+    const n = queue.shift();
+    out.push(n);
+    for (const e of g.edges.filter(x => x.from === n.id)) {
+      left.set(e.to, left.get(e.to) - 1);
+      if (!left.get(e.to)) queue.push(g.nodes.find(x => x.id === e.to));
+    }
+    queue.sort((a, b) => g.nodes.indexOf(a) - g.nodes.indexOf(b));
+  }
+  return out;
+}
+// The talk's way: kinds (or typed steps) in, the checked kinds out, in the order they run. A step whose params do not
+// hold is left out (the talk drew it; nothing was asked of the person yet).
+export function checkKinds(kinds, opts = {}) {
+  const steps = kinds.filter(k => kindOf(k?.kind || k)).slice(0, NODES_MAX);
+  if (!steps.length) return [];
+  return ordered(checkPlan(...Object.values(chain(steps)), { ...opts, drop: true }));
+}
+// Rule 4: a way over what is left of the content cap is drawn, and says so (its paid steps refuse at the call itself).
+export function overCap(usd) {
+  try {
+    const st = spend.status();
+    if (st.limits.cap === null || st.limits.cap === undefined) return null;
+    const left = Math.max(0, st.limits.cap - st.month.total);
+    return usd > left ? `About ${r2(usd)} USD is over what is left of the content cap (${r2(left)} USD): raise the cap or make fewer.` : null;
+  } catch { return null; }
 }
 function reaches(edges, from, to) {
   const stack = [from], seen = new Set();
@@ -405,7 +630,7 @@ function reaches(edges, from, to) {
 export function save(id, { name, nodes, edges }) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
-  const g = clean(nodes ?? f.nodes, edges ?? f.edges);
+  const g = checkPlan(nodes ?? f.nodes, edges ?? f.edges, { talkId: f.talk_id, ask: f.ask, was: f });
   run(`UPDATE flows SET name = ?, nodes = ?, edges = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
     String(name ?? f.name).trim().slice(0, NAME_MAX) || f.name, JSON.stringify(g.nodes), JSON.stringify(g.edges), f.id, B());
   return get(f.id);
@@ -435,7 +660,7 @@ function upstream(f, id, test) {
 // The brief stop (pick_brief): the plan has no piece yet, so the stop says what comes first and asks for a yes or a stop.
 const BRIEF_TEXT = 'Before any static or carousel is made, its brief is written and approved: Vetto asks one question at a time (purpose, look, at least 3 references you pick, the blocks and the words), then your yes in your words. It is done on each piece\'s sheet on Studio → Batches, or in Claude with vetto_piece_brief. Vetto makes no web pages yet.';
 const BRIEF_ITEMS = [{ title: 'Yes: each piece gets its brief first', why: 'Nothing is made before its brief is approved.' }, { title: 'No, stop here' }];
-const OWN_ITEMS = ['pick_approve', 'pick_understood', 'pick_brief']; // their items and picks are a yes or a no, never content
+const OWN_ITEMS = ['pick_approve', 'pick_understood', 'pick_brief', 'consent', 'look_propose', 'ask_why']; // a yes, a no or a reason, never content
 const pickedText = (f, id) => upstream(f, id, n => n.out?.picked && !OWN_ITEMS.includes(n.kind))?.out.picked || '';
 const optionsFor = (f, id) => upstream(f, id, n => !OWN_ITEMS.includes(n.kind) && Array.isArray(n.out?.items) && n.out.items.length)?.out.items || [];
 
@@ -460,6 +685,49 @@ function ideas(f, id) {
     { title: `The remix: a trend we saved, turned to ${pain}`, why: 'A known format, our twist in the first second.' },
   ];
 }
+
+// ---------------------------------------------------------------- reading steps and their stops (Start 7a, PLAN.md 3.2)
+// A plan does not call Claude by itself (this prototype's honesty, top of the file): a reading step says what was read
+// in the talk (the attachment's own record, lib/attachments.js) or the save (Radar), and plainly what is not read yet.
+const RESEARCH_TEXT = 'Research is the test file\'s first stage, in two directions (market and brand; culture and audience). It shows its own estimate and spends only after a yes there.';
+function readOut(f, n) {
+  const p = n.params || {};
+  if (n.kind === 'read_image' || n.kind === 'read_doc') {
+    const a = f.talk_id && p.attachment ? att.byRef(f.talk_id, p.attachment) : null;
+    if (!a) return { text: `${p.attachment || 'The file'} is gone from the talk: nothing to read.` };
+    if (a.status === 'read' && a.read) {
+      const r = a.read, facts = [r.shows, r.text].filter(Boolean).map(t => ({ title: t, source: r.source || `${a.ref}, ${a.name}` }));
+      return { ref: a.ref, facts, person: r.person === true, text: `${a.ref} read: ${r.shows || r.text || 'nothing said about it'}${p.pages ? ` (pages ${p.pages})` : ''}.` };
+    }
+    return { ref: a.ref, facts: [], text: `${a.ref} (${a.name}) is not read yet. It is read in the talk with Claude, under the content cap and with no stop: send a message there.` };
+  }
+  if (n.kind === 'read_post') {
+    const r = one(`SELECT id, COALESCE(NULLIF(title, ''), url) title, COALESCE(why, mechanism, '') why FROM radar_items WHERE id = ? AND brand_id = ?`, p.save, B());
+    if (!r) return { text: `Save #${p.save} is gone: nothing to read.` };
+    return { save: r.id, facts: r.why ? [{ title: String(r.why).slice(0, 200), source: `Save #${r.id}` }] : [],
+      text: `Save #${r.id}: ${String(r.title).slice(0, 120)}.${r.why ? ` ${String(r.why).slice(0, 200)}` : ' Its analysis is made in Radar (about 0.08 USD, under the content cap).'}` };
+  }
+  if (n.kind === 'read_site') return { text: `${p.url} is not read yet: reading sites from a plan comes with its own build. Nothing was fetched.` };
+  if (n.kind === 'read_figma') return { text: 'Reading Figma needs the brand\'s own Figma connection, which is not built yet. Nothing was read.' };
+  return { text: 'Done.' };
+}
+// What each new stop asks (items and words), from what was read upstream.
+const readUp = (f, id) => { const out = []; const seen = new Set(), queue = [...before(f, id)]; while (queue.length) { const n = queue.shift(); if (seen.has(n.id)) continue; seen.add(n.id); if (kindOf(n.kind)?.group === 'read' && n.out) out.push(n); queue.push(...before(f, n.id)); } return out; };
+const OWN_STOPS = {
+  keep_facts: (f, n) => {
+    const facts = readUp(f, n.id).flatMap(r => r.out.facts || []).slice(0, 10);
+    return facts.length ? { items: facts.map(x => ({ title: x.title, why: x.source })), text: 'Pick what is right: only what you keep goes into what Vetto knows, with its source.' }
+      : { items: [], text: 'Nothing read yet to keep. Write what is right, in your own words, or read the file in the talk first.' };
+  },
+  ask_why: () => ({ items: [], text: 'Why this reference: the sound, the picture, the trend or the words? Say it in your own words; nothing is made before.' }),
+  consent: () => ({ items: [{ title: 'Yes: they agreed to be shown' }, { title: 'No, stop here' }],
+    text: 'A real person is shown. Nothing is made with them before their consent: say who agreed and how, in your own words. It is kept in the decision log.' }),
+  look_propose: (f, n) => {
+    const read = readUp(f, n.id).flatMap(r => r.out.facts || []).length;
+    return { items: [{ title: 'Yes, approve this look' }, { title: 'No, not this look' }],
+      text: `Vetto proposes a look version from ${read ? 'what was read' : 'what the brand already has'}. It is written in the look stage and approved only with your yes; Vetto never picks a logo.` };
+  },
+};
 
 // What a step that needs no one says when it is done (picked: the nearest pick upstream, or '').
 const about = p => (p ? ` for “${p}”` : '');
@@ -560,9 +828,9 @@ const agreed = (f, id) => {
 export function advance(id, { userId = null } = {}) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
-  // a plan saved before C34 gets its "What I understood" now, and a design step its brief stop (9 Dec 2026)
-  const g0 = ensureBrief(f.nodes, f.edges);
-  const g = ensureUnderstood(g0.nodes, g0.edges);
+  // every run meets the plan's rules first (checkPlan): a plan saved before gets the stops it needs now (C34, briefs,
+  // Start 7a needs), and a step whose params no longer hold (a file removed) is refused before anything runs
+  const g = checkPlan(f.nodes, f.edges, { talkId: f.talk_id, ask: f.ask });
   f.nodes = g.nodes; f.edges = g.edges;
   const asked = [];
   for (let guard = 0; guard < NODES_MAX * 2; guard++) {
@@ -571,6 +839,8 @@ export function advance(id, { userId = null } = {}) {
     for (const n of ready) {
       const k = kindOf(n.kind);
       if (k.start) n.out = { text: f.ask || 'Started by hand.' };
+      else if (k.group === 'read') n.out = readOut(f, n);
+      else if (n.kind === 'research_stage') n.out = { text: RESEARCH_TEXT, link: k.deep };
       else if (k.group === 'research') {
         const items = safeResearch(n.kind);
         n.out = items.length ? { items, text: `${items.length} found in what Vetto already has.` }
@@ -582,9 +852,10 @@ export function advance(id, { userId = null } = {}) {
         asked.push(n);
         continue;
       } else if (k.pick) {
-        const items = n.kind === 'pick_approve' ? [{ title: 'Yes, go on' }, { title: 'No, stop here' }]
+        const own = OWN_STOPS[n.kind]?.(f, n);
+        const items = own ? own.items : n.kind === 'pick_approve' ? [{ title: 'Yes, go on' }, { title: 'No, stop here' }]
           : n.kind === 'pick_brief' ? BRIEF_ITEMS : optionsFor(f, n.id);
-        n.out = { items, text: n.kind === 'pick_brief' ? BRIEF_TEXT : items.length ? '' : 'Nothing to pick from: write your own.' };
+        n.out = { items, text: own ? own.text : n.kind === 'pick_brief' ? BRIEF_TEXT : items.length ? '' : 'Nothing to pick from: write your own.' };
         n.state = 'waiting';
         asked.push(n);
         continue;
@@ -643,6 +914,19 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null, model = 
     if (n.kind === 'pick_approve' && Number(pick) === 1) return stop(f, n, 'Vetoed. The flow stops here.');
     if (n.kind === 'pick_brief' && Number(pick) === 1) return stop(f, n, 'No brief, so nothing is made: a static or a carousel is made only after its brief is approved. The flow stops here.');
     if (n.kind === 'pick_brief' && String(own || '').trim()) throw new Error('Pick one: the brief comes first, or stop here.');
+    if (n.kind === 'consent' && Number(pick) === 1) return stop(f, n, 'No consent, so nothing is made with them. The plan stops here.');
+    if (n.kind === 'consent') {
+      // a consent is a yes in the person's own words, kept in the decision log (C84); a tap alone is not one
+      const said = String(own || words || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      if (!said || said === items[0]?.title) throw new Error('Say it in your own words: who agreed to be shown, and how.');
+      decisions.record({ about: 'way', kind: 'flow_consent', subject: { type: 'flow', id: f.id }, verdict: 'yes', userId, said_in: saidIn,
+        what: `${f.name}: consent of the person shown, before any piece is made with them`, words: said, origin: `flow:${f.id}:${n.id}:consent` });
+      n.out = { ...n.out, picked: 'Yes', consent: said, text: `Consent: “${said}”. Kept in the decision log.` };
+      n.state = 'done';
+      run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
+      advance(f.id, { userId });
+      return get(f.id);
+    }
     n.out = { ...n.out, picked: text };
     n.state = 'done';
   } else if (n.state === 'cost') {

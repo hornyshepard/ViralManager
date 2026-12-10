@@ -35,7 +35,12 @@
   const graph = () => ({ name: D.flow.name, nodes: D.flow.nodes, edges: D.flow.edges });
   function save() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => call('/save', graph()).then(j => { D = j; status('Saved'); }).catch(e => status(e.message, true)), 500);
+    // a change the plan's rules refuse (a stop taken away, Start 7a) is said, and the plan as it was saved comes back
+    saveTimer = setTimeout(() => call('/save', graph()).then(j => { D = j; status('Saved'); }).catch(e => {
+      status(e.message, true);
+      fetch(`/flows/api/${D.flow.id}`, { credentials: 'same-origin', headers: { accept: 'application/json' } }).then(r => r.json())
+        .then(j => { if (j.ok !== false && j.flow) { D = j; render(); status(e.message, true); } }).catch(() => {});
+    }), 500);
   }
   function act(path, body) {
     clearTimeout(saveTimer);
