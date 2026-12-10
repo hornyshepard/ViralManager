@@ -78,6 +78,9 @@ export const CATALOG = {
   make_video: { group: 'make', label: 'Make videos', sub: 'The model and the length you pick', space: 'studio', usd: 1.2, models: 'video', deep: '/productions' },
   make_carousel: { group: 'make', label: 'Make carousels', sub: 'Slides with native text', space: 'studio', usd: 0.15, deep: '/productions' },
   make_static: { group: 'make', label: 'Make statics', sub: 'One image each', space: 'studio', usd: 0.08, deep: '/productions' },
+  // a design piece built in Figma from its approved brief: by Claude with the brand-design skill, or placed by the Vetto
+  // Figma plugin. No image generation is paid, so no cost stop (10 Dec 2026).
+  make_figma: { group: 'make', label: 'Build it in Figma', sub: 'From the approved brief: Claude with brand-design, or the Vetto Figma plugin', space: 'studio', deep: '/productions' },
   make_character: { group: 'make', label: 'Put a character in', sub: 'Fred or Frank in a clip', space: 'studio', usd: 1.34, models: 'character', deep: '/characters/put' },
   post_queue: { group: 'post', label: 'Add to To post', sub: 'On the account you pick', space: 'studio', deep: '/to-post' },
   measure_numbers: { group: 'measure', label: 'Read the numbers', sub: 'Views, follows, downloads', space: 'signal', deep: '/to-post/posted' },
@@ -214,14 +217,47 @@ export const platformOf = text => { const t = String(text || '').toLowerCase(); 
 export const namedFormat = text => FORMAT_WORDS.find(([, re]) => re.test(String(text || '').toLowerCase()))?.[0] || null;
 export const FORMAT_LABELS = { make_video: 'Videos', make_carousel: 'Carousels', make_static: 'Statics', make_character: 'Character clips' };
 
+// ---------------------------------------------------------------- a design piece, read by plain words
+// "figma post", "post", "poster", "static", "carousel", "banner" and "logo" are design pieces, never videos (Start, 10 Dec
+// 2026: "make a a figma post" was understood as 1 video and offered Seedance). A post is a design piece unless the words
+// say video (a TikTok, a reel, a clip…). piece: which one, null while the words do not say (Vetto asks); route: figma
+// (built in Figma, no image-generation cost) or generate (image generation, at its price), null when the words name
+// neither or both ("you make them in figma or should i pay for the generation?"); connect: how Figma is reached, when the
+// words say it (a link, the Vetto Figma plugin, the Vetto MCP in Claude).
+const DESIGN_WORDS = /figma|poster|banner|flyer|afi[șs]|static|carous|carus|\blogo|\bdesign|\bposts?\b|postăr|postar/;
+const SURE_DESIGN = /figma|poster|banner|flyer|afi[șs]|static|carous|carus|\blogo|\bdesign/;
+const VIDEO_WORDS = /video|tiktok|reel|\bclip(s|uri|urile|ul)?\b|\bshorts?\b|\bfilm|\bugc\b|\bstor(y|ies)\b|fred|frank|charact|personaj/;
+export const DESIGN_PIECES = { static: 'make_static', poster: 'make_static', carousel: 'make_carousel', logo: 'make_static' };
+const PIECE_RE = [['carousel', /carous|carus|slide/], ['logo', /\blogo/], ['poster', /poster|banner|flyer|afi[șs]/], ['static', /static|\bimag|\bpoz|single (post|image)/]];
+const CONNECT_RE = [['link', /figma\.com|figma link|paste a (figma )?link|\blink\b/], ['plugin', /plugin/], ['mcp', /\bmcp\b|in claude|claude/]];
+export function designOf(text, picked = null) {
+  const t = String(text || '').toLowerCase();
+  if (picked && !DESIGN_STEPS.includes(picked)) return null;
+  if (!DESIGN_WORDS.test(t) && !DESIGN_STEPS.includes(picked)) return null;
+  if (VIDEO_WORDS.test(t) && !SURE_DESIGN.test(t)) return null;
+  // "a campaign from the post that worked, with ads": the post is a saved one, the ask is content (videos, as before)
+  if (!SURE_DESIGN.test(t) && CONTENT_WORDS.test(t.replace(/\bposts?\b|postăr\w*|postar\w*/g, ''))) return null;
+  const piece = picked === 'make_carousel' ? 'carousel' : picked === 'make_static' ? 'static' : PIECE_RE.find(([, re]) => re.test(t))?.[0] || null;
+  return { piece, ...routeOf(t) };
+}
+// How a design piece is made, as the words say it (a tapped answer alone, too: "Paste a Figma link").
+export function routeOf(text) {
+  const t = String(text || '').toLowerCase();
+  const figma = /figma/.test(t), generate = /generat|\bpay\b|plăt|plati|\bai image|image gen|nano/.test(t);
+  return { route: figma && !generate ? 'figma' : generate && !figma ? 'generate' : null, connect: figma ? CONNECT_RE.find(([, re]) => re.test(t))?.[0] || null : null };
+}
+
 // A format the person picked (the buttons under Vetto's question) wins over the words.
 export function readAsk(text, picked = null) {
   const t = String(text || '').toLowerCase();
   const n = countOf(t) || 3;
-  const named = (FORMAT_LABELS[picked] ? picked : null) || FORMAT_WORDS.find(([, re]) => re.test(t))?.[0] || null;
-  const notMade = named ? null : NOT_MADE.find(([, re]) => re.test(t))?.[0] || null;
-  const format = named || (!notMade && CONTENT_WORDS.test(t) ? 'make_video' : null);
+  const design = FORMAT_LABELS[picked] && !DESIGN_STEPS.includes(picked) ? null : designOf(t, picked);
+  const named = (FORMAT_LABELS[picked] ? picked : null) || (design ? DESIGN_PIECES[design.piece] || null : FORMAT_WORDS.find(([, re]) => re.test(t))?.[0] || null);
+  const notMade = named || design ? null : NOT_MADE.find(([, re]) => re.test(t))?.[0] || null;
+  // a design ask never falls back to videos: no piece named yet means Vetto asks which one
+  const format = named || (!notMade && !design && CONTENT_WORDS.test(t) ? 'make_video' : null);
   return {
+    ...(design ? { design } : {}),
     count: Math.min(Math.max(n, 1), 10),
     counted: Boolean(countOf(t)),
     length: lengthOf(t),
@@ -240,6 +276,9 @@ export function readAsk(text, picked = null) {
 export function stepsFor(ask, picked = null) {
   const a = readAsk(ask, picked);
   if (!a.format) return [];
+  // a design piece asked in Figma: the brief, then built there; otherwise the plan as before (the brief before its make step)
+  if (a.design?.route === 'figma') return designSteps(a);
+  if (a.design?.piece === 'logo') return designSteps(a, a.design.route || 'figma');   // a logo gets no plan of posts
   return [
     a.fromSave ? 'start_save' : a.weekly ? 'start_week' : 'start_chat',
     a.fromSave ? 'research_saves' : 'research_feelings',
@@ -259,9 +298,16 @@ export function stepsFor(ask, picked = null) {
   ].filter(Boolean);
 }
 
+// The steps of a design piece: the visual brief, then built in Figma (no image-generation cost) or made by image
+// generation (its cost stop, after "What I understood"). Never a video step, never a script.
+export function designSteps(a, route = a.design?.route) {
+  const make = route === 'generate' ? ['pick_understood', a.format || 'make_static'] : ['make_figma'];
+  return [a.fromSave ? 'start_save' : 'start_chat', 'brand_check', 'pick_brief', ...make, 'pick_approve', 'post_queue', 'measure_numbers'];
+}
+
 // The steps that make a design piece: each gets "Write the brief" before it (lib/briefs.js: no static or carousel is
 // made before its brief is approved). Its brief stop goes before "What I understood".
-export const DESIGN_STEPS = ['make_static', 'make_carousel'];
+export const DESIGN_STEPS = ['make_static', 'make_carousel', 'make_figma'];
 export function withBrief(kinds) {
   const out = [];
   for (const k of kinds) {

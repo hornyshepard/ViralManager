@@ -6,7 +6,7 @@ import * as openrouter from './openrouter.js';
 import * as spend from '../spend.js';
 import { SYSTEM } from '../prompts/shared.js';
 import { brandCtx } from '../brand-kit-store.js';
-import { needKit } from '../brand-kit.js';
+import { needKit, softKit } from '../brand-kit.js';
 import * as router from '../router.js';
 
 export class ClaudeError extends Error {}
@@ -47,9 +47,11 @@ export async function readStream(res) {
 // `documents` are PDFs ({ media_type: 'application/pdf', data: base64 }), read as document blocks (their text and page
 // pictures). OpenRouter maps pictures only, so a call with a document goes to Anthropic directly, still under the same
 // cap and in the same log (D9, research/start-chat/PLAN.md, 9 Dec 2026); without an Anthropic key it is refused.
-export async function ask(prompt, { model = null, maxTokens = 4000, images = [], documents = [], timeoutMs = 180000, task = null, effort = null, routeModel = null } = {}) {
+export async function ask(prompt, { model = null, maxTokens = 4000, images = [], documents = [], timeoutMs = 180000, task = null, effort = null, routeModel = null, kit = 'strict' } = {}) {
   model ||= router.route(router.placed(task) ? task : 'other', { asked: true }).model;
-  const system = SYSTEM(needKit(brandCtx()));   // throws NoBrand outside a brand, KitError on an incomplete kit, before anything is sent
+  // throws NoBrand outside a brand, KitError on an incomplete kit, before anything is sent; kit 'soft' (the talk) thinks
+  // on an incomplete kit with plain words where a field is blank (brand-kit.js softKit)
+  const system = SYSTEM(kit === 'soft' ? softKit(brandCtx()) : needKit(brandCtx()));
   spend.guard('text');   // throws SpendCapError when the brand's month is at its cap (lib/spend.js), before anything is sent
   if (documents.length && !config.claude.apiKey) throw new ClaudeError('Claude: documents are read by Anthropic directly, and this Vetto has no Anthropic key.');
   const content = images.length || documents.length

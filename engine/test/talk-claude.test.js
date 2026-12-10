@@ -68,28 +68,29 @@ test('Claude\'s ways are checked: catalog steps only, a yes before posting, a wa
 
 test('an answer Vetto cannot use, or a failed call, falls back to plain words and says so', async () => {
   answer = 'not json at all';
-  let t = await talk.say(null, 'make me a logo');
+  let t = await talk.say(null, 'make me a website');
   assert.equal(t.reply.by, 'words');
   assert.match(t.reply.note, /plain words/);
   assert.equal(t.reply.kind, 'cannot');
   answer = { kind: 'ways', ways: [{ steps: ['nonsense'] }] };
-  t = await talk.say(null, '3 statics');
+  t = await talk.say(null, '3 statics by image generation');
   assert.equal(t.reply.by, 'words');
   assert.equal(t.reply.kind, 'ways');
-  assert.ok(t.reply.ways.every(w => w.steps.includes('make_static')));
+  assert.ok(t.reply.ways[0].steps.includes('make_static'), 'image generation asked: that way first');
+  assert.ok(t.reply.ways.every(w => !w.steps.includes('make_video')));
   const n = requests.length;
   t = await talk.say(null, '2 carousels', { by: 'words' });
   assert.equal(requests.length, n, 'by words: no call');
 });
 
 test('a "cannot" is never a dead end, and the brand\'s way of working is not offered (8 Dec 2026, staging)', async () => {
-  answer = { kind: 'cannot', understood: 'They want a logo made.', have: [], missing: [],
-    say: 'Vetto does not make logos. Vetto can help with outreach to your 15 key contacts.', question: null, options: [] };
-  const t = await talk.say(null, 'make me a logo');
+  answer = { kind: 'cannot', understood: 'They want a website made.', have: [], missing: [],
+    say: 'Vetto does not make websites. Vetto can help with outreach to your 15 key contacts.', question: null, options: [] };
+  const t = await talk.say(null, 'make me a website');
   assert.equal(t.reply.by, 'claude');
   assert.equal(t.reply.kind, 'cannot');
   assert.match(t.reply.question, /posts about it/);
-  assert.equal(t.reply.understood, 'You want a logo made.');
+  assert.equal(t.reply.understood, 'You want a website made.');
   assert.deepEqual(t.reply.options, ['Videos', 'Carousels', 'Statics', 'Character clips'], 'answers to tap, always');
   const p = requests.at(-1).messages[0].content;
   assert.match(p, /background only: never offer it/);
@@ -126,24 +127,29 @@ test('a research ask by Claude: kind research, its directions, the research stag
   assert.doesNotMatch(JSON.stringify(r.reply), /What should Vetto make/);
 });
 
-test('an incomplete brand kit: the fields said in words with where to fill them, a words answer, no call, no raw error', async () => {
+test('an incomplete brand kit: Claude still thinks (10 Dec 2026); a missing fact is a side note only where it matters', async () => {
   const id = Number(run('INSERT INTO brands (slug, name) VALUES (?, ?)', 'toqi-like', 'Toqi like').lastInsertRowid);
   const n = requests.length;
+  answer = { kind: 'research', directions: ['market_brand', 'culture_audience'], understood: 'You want research on your market and audience.',
+    have: [], missing: [], say: 'I will read your market and your people.', question: null, options: [] };
   const t = await withBrand(id, () => talk.say(null, 'analyse our product, market, culture of our market and ICPs.'));
-  assert.equal(requests.length, n, 'nothing sent to Claude');
-  assert.equal(t.reply.by, 'words');
-  assert.equal(t.reply.kind, 'research', 'still the best answer by words');
-  assert.match(t.reply.note, /^Vetto's own reasoning needs the brand kit first: the brand's .*country, currency and language are not filled in yet\. Until then Vetto reads by plain words\.$/);
-  assert.doesNotMatch(t.reply.note, /kit incomplete|market\.|brand \d+/);
-  assert.ok(t.reply.kit.missing.includes('country') && t.reply.kit.missing.includes('language'));
+  assert.equal(requests.length, n + 1, 'Claude was asked');
+  assert.equal(t.reply.by, 'claude');
+  assert.equal(t.reply.kind, 'research');
+  assert.match(t.reply.note, /^Side note: the brand kit has no .*country.* yet/, 'a research ask: the market facts matter');
+  assert.doesNotMatch(t.reply.note, /kit incomplete|market\.|brand \d+|plain words/);
+  assert.ok(t.reply.kit.missing.includes('country'));
   assert.equal(t.reply.kit.href, '/onboarding/brand?again=1');
   const v = talk.view(t);
   assert.equal(v.note, t.reply.note);
   assert.deepEqual(v.kit, t.reply.kit);
-  // a make ask in the same brand: the same note, the words answer as before
-  const m = await withBrand(id, () => talk.say(null, '3 carousels'));
+  // a make ask with no price, market or copy in it: no side note
+  answer = { kind: 'ways', understood: 'You want 3 carousels.', have: [], missing: [], say: 'Two ways.', question: null, options: [],
+    ways: [{ key: 'fig', name: 'In Figma', why: 'No image cost.', count: 3, steps: ['start_chat', 'brand_check', 'pick_brief', 'make_figma', 'pick_approve', 'post_queue'] }] };
+  const m = await withBrand(id, () => talk.say(null, '3 carousels in figma, with the plugin'));
   assert.equal(m.reply.kind, 'ways');
-  assert.equal(m.reply.note, t.reply.note);
+  assert.equal(m.reply.by, 'claude');
+  assert.equal(m.reply.kit, undefined);
 });
 
 test('a failed call: a plain note, never the raw error', async () => {

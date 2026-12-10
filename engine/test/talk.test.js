@@ -34,14 +34,18 @@ const api = (p, body) => fetch(`${base}/api/v1${p}`, { method: body ? 'POST' : '
 
 test('something Vetto does not make: it says so plainly, offers what it makes, draws nothing (T36)', async () => {
   const n = flows.list().length;
-  const t = await talk.say(null, 'make me a logo');
+  // a logo is a design piece since 10 Dec 2026: its design ways (Figma first, no image cost), never "not made"
+  const logo = await talk.say(null, 'make me a logo');
+  assert.equal(logo.reply.kind, 'ways');
+  assert.equal(logo.reply.by, 'words');
+  assert.match(logo.reply.say, /built in Figma .* no image-generation cost/, 'a logo: the Figma route (10 Dec 2026)');
+  assert.ok(logo.reply.design?.figma, 'the route, as data');
+  assert.deepEqual(logo.reply.ways.map(w => w.key), ['figma', 'generate']);
+  const t = await talk.say(null, 'make me a website');
   assert.equal(t.status, 'talking');
   assert.equal(t.reply.kind, 'cannot');
   assert.equal(t.reply.by, 'words');
-  assert.match(t.reply.say, /A logo gets no plan of posts/);
-  assert.match(t.reply.say, /built in Figma .* no image-generation cost/, 'a logo: the Figma route (10 Dec 2026)');
-  assert.ok(t.reply.design?.figma, 'the route, as data');
-  assert.equal((await talk.say(null, 'make me a website', { by: 'words' })).reply.say.includes('does not make a website yet'), true, 'what is not a design piece is still said as not made');
+  assert.equal(t.reply.say.includes('does not make a website yet'), true, 'what is not a design piece is still said as not made');
   assert.deepEqual(t.reply.options, ['Videos', 'Carousels', 'Statics', 'Character clips']);
   assert.deepEqual(t.reply.ways, []);
   assert.equal(flows.list().length, n, 'no plan');
@@ -59,26 +63,29 @@ test('a vague ask: Vetto asks what to make; the answer gets 1-2 ways, still no p
   assert.equal(t.reply.kind, 'ways');
   assert.equal(t.reply.ways.length, 2);
   assert.equal(t.messages.length, 4, 'two turns each');
+  // carousels are a design piece (10 Dec 2026): built in Figma or by image generation, the brief first in both
   for (const w of t.reply.ways) {
     assert.ok(flows.kindOf(w.steps[0]).start, 'one start step first');
-    assert.ok(w.steps.includes('make_carousel') && !w.steps.includes('make_video'));
+    assert.ok(w.steps.includes('pick_brief') && !w.steps.includes('make_video'));
     assert.ok(w.steps.indexOf('pick_approve') < w.steps.indexOf('post_queue'), 'nothing posted without a yes before it');
     assert.ok(w.why.length > 20, 'each way says why');
-    assert.equal(w.usd, Math.round(3 * 0.15 * 100) / 100);
   }
-  assert.equal(t.reply.ways[0].key, talk.known('').feelings ? 'from_feeling' : 'straight', 'the audience\'s feelings first only when Vetto has them');
+  assert.deepEqual(t.reply.ways.map(w => w.key), ['figma', 'generate']);
+  assert.equal(t.reply.ways[0].usd, 0, 'Figma: no image generation paid');
+  assert.ok(t.reply.ways[1].steps.includes('make_carousel'));
+  assert.equal(t.reply.ways[1].usd, Math.round(3 * 0.15 * 100) / 100);
   assert.equal(flows.list().length, n, 'still no plan before the pick');
 
-  const { flow, talk: done } = talk.pick(t.id, 'from_feeling', { userId: 1 });
+  const { flow, talk: done } = talk.pick(t.id, 'generate', { userId: 1 });
   assert.equal(done.status, 'made');
   assert.equal(done.flow_id, flow.id);
-  assert.deepEqual(flow.nodes.map(x => x.kind), t.reply.ways.find(w => w.key === 'from_feeling').steps);
+  assert.deepEqual(flow.nodes.map(x => x.kind), t.reply.ways.find(w => w.key === 'generate').steps);
   assert.equal(flow.count, 3);
   assert.equal(flow.origin, 'chat');
   const d = one(`SELECT * FROM decision_log WHERE subject_type = 'talk' AND subject_id = ?`, String(t.id));
   assert.equal(d.about, 'way');
   assert.equal(d.verdict, 'yes');
-  assert.equal(talk.pick(t.id, 'from_feeling').flow.id, flow.id, 'picking again opens the same plan');
+  assert.equal(talk.pick(t.id, 'generate').flow.id, flow.id, 'picking again opens the same plan');
   await assert.rejects(talk.say(t.id, 'one more thing'), /already has its plan/);
 });
 
@@ -191,11 +198,13 @@ test('a research ask from the API (and so the MCP): the same answer, the stage l
 });
 
 test('a make ask still works as before: pieces named, no research', async () => {
-  for (const ask of ['3 videos about our competitors', '2 carousels for our audience', 'posts about our product']) {
+  for (const ask of ['3 videos about our competitors', '2 carousels for our audience']) {
     const t = await talk.say(null, ask);
     assert.equal(t.reply.kind, 'ways', ask);
     assert.equal(t.reply.research, undefined, ask);
   }
-  assert.equal((await talk.say(null, 'make me a logo')).reply.kind, 'cannot');
+  // a post is a design piece (10 Dec 2026): which one is asked first
+  assert.match((await talk.say(null, 'posts about our product')).reply.question, /What kind of piece/);
+  assert.equal((await talk.say(null, 'make me a website')).reply.kind, 'cannot');
   assert.equal((await talk.say(null, 'something nice for friday')).reply.kind, 'ask');
 });
