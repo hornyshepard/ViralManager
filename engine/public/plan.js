@@ -22,7 +22,7 @@ window.VettoPlan = (() => {
   // an animation ends on time even in a tab that draws no frames
   const fin = (an, ms) => Promise.race([an.finished.catch(() => {}), new Promise(r => setTimeout(r, (ms ?? an.effect?.getTiming().duration ?? 400) + 150))]);
   const ICON = {
-    start: 'M4 6h16v10H9l-4 3v-3H4z', research: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z', pick: 'M5 12l4 4 10-10',
+    start: 'M4 6h16v10H9l-4 3v-3H4z', read: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', research: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z', pick: 'M5 12l4 4 10-10',
     brand: 'M12 3l2.4 5.6 5.6 2.4-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z', plan: 'M12 4a5 5 0 0 0-3 9v3h6v-3a5 5 0 0 0-3-9zM10 20h4',
     make: 'M4 6h12v12H4zM16 10l4-2v8l-4-2', post: 'M12 4v12M7 9l5-5 5 5M5 20h14', measure: 'M5 19V11M10 19V6M15 19v-6M20 19V9', control: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   };

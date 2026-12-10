@@ -602,7 +602,7 @@ export function ordered(g) {
 // The talk's way: kinds (or typed steps) in, the checked kinds out, in the order they run. A step whose params do not
 // hold is left out (the talk drew it; nothing was asked of the person yet).
 export function checkKinds(kinds, opts = {}) {
-  const steps = kinds.filter(k => kindOf(k?.kind || k));
+  const steps = kinds.filter(k => kindOf(k?.kind || k)).slice(0, NODES_MAX);
   if (!steps.length) return [];
   return ordered(checkPlan(...Object.values(chain(steps)), { ...opts, drop: true }));
 }

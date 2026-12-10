@@ -347,7 +347,7 @@ export function cleanSteps(kinds, opts = {}) {
     out.push(k);
   }
   if (!out.length || !flows.kindOf(out[0]?.kind || out[0]).start) out.unshift('start_chat');
-  return flows.checkKinds(out, opts).map(n => n.kind).slice(0, STEPS_MAX);
+  return flows.checkKinds(out.slice(0, STEPS_MAX), opts).map(n => n.kind).slice(0, STEPS_MAX);
 }
 const makes = kinds => kinds.filter(k => flows.kindOf(k).group === 'make');
 // length: seconds per piece, when the ask said it (flows.lengthOf). The estimate is at the model Vetto recommends first;
