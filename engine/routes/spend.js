@@ -5,6 +5,7 @@
 // own sign-in. The level is always said in words, never by colour alone.
 //   POST /stage/spend           { cap, warn_percent, trend_cap, ads_cap, words? }: the caps (owner), a decision in the log
 //   POST /stage/spend/standing  { usd_per_day, words? }: the standing yes (owner or approver, own sign-in)
+//   POST /stage/spend/models    { kind, model, words? }: the owner's model for a text tier (model router PR 6), logged
 import { Router } from 'express';
 import { html, page, pageHead, flash } from '../lib/html.js';
 import { requireUser, requireOwner, requireApprover, requireOwnLogin } from '../lib/auth.js';
@@ -14,6 +15,9 @@ import { all, one } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as spend from '../lib/spend.js';
 import * as decisions from '../lib/decisions.js';
+import * as router from '../lib/router.js';
+import * as models from '../lib/models.js';
+import * as bakeoffs from '../lib/bakeoffs.js';
 
 export const spendRouter = Router();
 
@@ -25,6 +29,33 @@ const percent = s => (String(s ?? '').trim() === '' ? NaN : Number(s) / 100);
 // An empty field means the default brand cap (spend.DEFAULT_CAP), or no trend sub-cap; anything else is a number setLimits checks.
 const usdOrNone = s => (String(s ?? '').trim() === '' ? null : Number(s));
 const shown = v => (v === null || v === undefined ? '' : v);
+// The text tiers in words, and the models a tier may take (every priced Claude model in lib/models.js).
+const TIER_WORDS = { 'text.check': 'Checking, sorting, short answers', 'text.talk': 'The talk on Start', 'text.write': 'Writing: scripts, words, ads',
+  'text.think': 'Thinking: profiles, comparisons, strategy', 'text.top': 'Only when asked' };
+const textModels = () => Object.keys(models.MODELS).filter(id => models.MODELS[id].unit === 'tokens' && models.MODELS[id].provider === 'anthropic');
+const perMillion = id => { const r = models.MODELS[id]?.rate || []; return `$${r[0]} / $${r[1]} per million tokens`; };
+const SOURCE_WORDS = { default: 'Vetto\'s default', brand: 'chosen for this brand', bakeoff: 'a bake-off winner here', env: 'set on the machine' };
+
+// The models card: each text tier's model now, where that choice came from, and the owner's form; then the bake-offs.
+function modelsCard(admin) {
+  const rows = router.TEXT_KINDS.map(k => ({ k, r: router.route(k) }));
+  const recent = bakeoffs.list({ limit: 5 });
+  const label = id => models.get(id)?.label || id;
+  return html`<section class="card" id="models">
+    <div class="card-head"><h2>Models for text</h2><span class="small muted">Text calls are cents, so they do not stop for a yes</span></div>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>Tier</th><th>Model</th><th>Price</th><th>From</th></tr></thead><tbody>
+      ${rows.map(({ k, r }) => html`<tr><th scope="row">${TIER_WORDS[k]}</th><td>${r.label}</td><td class="small">${perMillion(r.model)}</td><td class="small">${SOURCE_WORDS[r.source] || r.source}</td></tr>`)}
+    </tbody></table></div>
+    ${admin ? html`<form method="post" action="/stage/spend/models" class="grid-form">
+      <label>Tier <select name="kind" required>${rows.map(({ k }) => html`<option value="${k}">${TIER_WORDS[k]}</option>`)}</select></label>
+      <label>Model <select name="model"><option value="">Vetto's default</option>${textModels().map(id => html`<option value="${id}">${label(id)} (${perMillion(id)})</option>`)}</select></label>
+      <label class="span2">In your words <input name="words" maxlength="300" placeholder="Why this model for this brand" autocomplete="off"></label>
+      <p class="small muted span2">The choice stays at this brand and goes into the decision log. A bake-off (two or three models on the same input, a person picks) is the way to be sure: it is run from the chat, with its cost shown first.</p>
+      <div class="form-actions span2"><button class="primary">Save the model</button></div>
+    </form>` : html`<p class="small muted">The brand's owner chooses a tier's model.</p>`}
+    ${recent.length ? html`<h3>Bake-offs</h3><ul class="small">${recent.map(b => html`<li>${b.kind}: ${b.candidates.map(c => label(c.model)).join(' vs ')}${b.winner ? html`, <b>${label(b.winner)}</b> picked${b.words ? html`: “${b.words}”` : ''}` : ', waiting for a pick'}</li>`)}</ul>` : ''}
+  </section>`;
+}
 
 // This brand's generations this month by task. trace.summary() reads every brand, so this is a brand-scoped query.
 const byTask = () => {
@@ -78,6 +109,7 @@ function render(req, res, { bad = null, values = null, code = 200 } = {}) {
         <div class="form-actions span2"><button class="primary">Save the standing yes</button></div>
       </form>` : html`<p class="small muted">The owner, or an approver the owner named, sets it.</p>`}
     </section>
+    ${modelsCard(admin)}
     ${admin ? html`<section class="card"><h2>Caps for this brand</h2>
       <form method="post" action="/stage/spend" class="grid-form">
         <label>Brand cap per month, USD <input type="number" name="cap" value="${v.cap}" step="0.01" min="0.01" placeholder="Empty: ${usd(spend.DEFAULT_CAP)}"></label>
@@ -116,4 +148,15 @@ spendRouter.post('/stage/spend/standing', requireUser, requireApprover, requireO
     if (!(e instanceof RangeError)) throw e;
     res.redirect(`/stage/spend?err=${encodeURIComponent(e.message)}#standing`);
   }
+});
+
+spendRouter.post('/stage/spend/models', requireUser, requireOwner, (req, res) => {
+  const b = req.body || {};
+  try {
+    bakeoffs.setTier(String(b.kind || ''), String(b.model || '') || null, { userId: req.user.id, words: b.words, said_in: 'page' });
+  } catch (e) {
+    if (e.status !== 400) throw e;
+    return res.redirect(`/stage/spend?err=${encodeURIComponent(e.message)}#models`);
+  }
+  res.redirect(`/stage/spend?ok=${encodeURIComponent('Model saved for this brand.')}#models`);
 });

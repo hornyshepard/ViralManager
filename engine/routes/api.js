@@ -53,6 +53,12 @@
 //   GET  /api/v1/spend                    this month against the cap, what the chat paid for
 //   POST /api/v1/spend/check              { usd, kind? } or { task, model?, count?, seconds?, characters?, input? }: does the cap (generation, or kind 'ads') allow a paid call? With a task the router prices it (estimate)
 //   GET  /api/v1/route?task=&count=&seconds=&characters=&input=   which model a task takes, its price, why, and the other choices (lib/router.js; free)
+//   GET  /api/v1/bakeoffs?kind=           this brand's bake-offs, newest first (free)
+//   POST /api/v1/bakeoffs/estimate        { kind, candidates: [model], inputTokens?, outputTokens?, count?, seconds?, input? }: what
+//                                         running them costs, each priced as the router prices it, shown before any call (free)
+//   POST /api/v1/bakeoffs                 { kind, input, candidates: [{ model, output, usd }], judged_by? }: a bake-off that was run
+//   POST /api/v1/bakeoffs/:id/decide      { winner, words }: the person's pick, only in their own words; from then on the router
+//                                         gives that kind the winner at this brand (source bakeoff)
 //   POST /api/v1/costs                    { what, provider, usd, stage?, model?, task? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
@@ -186,6 +192,7 @@ import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
 import * as router from '../lib/router.js';
+import * as bakeoffs from '../lib/bakeoffs.js';
 import * as att from '../lib/attachments.js';
 import multer from 'multer';
 
@@ -501,6 +508,17 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
   }
   ok(res, { ...r, ...(k ? { key_cap: k } : {}) });
 }));
+// ---------------------------------------------------------------- bake-offs (lib/bakeoffs.js, model router PR 6)
+apiRouter.get('/api/v1/bakeoffs', wrap((req, res) => ok(res, { bakeoffs: bakeoffs.list({ kind: req.query?.kind || null }) })));
+apiRouter.post('/api/v1/bakeoffs/estimate', wrap((req, res) => {
+  const { kind, candidates, ...size } = req.body || {};
+  const num = v => (v === undefined || v === '' ? undefined : Number(v));
+  ok(res, { estimate: bakeoffs.estimate({ kind, candidates: Array.isArray(candidates) ? candidates : [], inputTokens: num(size.inputTokens), outputTokens: num(size.outputTokens),
+    count: num(size.count) ?? 1, seconds: num(size.seconds) ?? 0, ...(size.input ? { input: String(size.input) } : {}) }) });
+}));
+apiRouter.post('/api/v1/bakeoffs', wrap((req, res) => ok(res, { bakeoff: bakeoffs.record({ ...(req.body || {}), userId: req.member.user_id }) })));
+apiRouter.post('/api/v1/bakeoffs/:id/decide', wrap((req, res) => ok(res, { bakeoff: bakeoffs.decide(req.params.id, { winner: req.body?.winner, words: req.body?.words,
+  userId: req.member.user_id, said_in: saidIn(req) }) })));
 apiRouter.post('/api/v1/costs', wrap((req, res) => {
   keys.guard(req.member.membership_id, Number(req.body?.usd) || 0);
   ok(res, { cost: stages.addCost(req.body || {}, req.member.user_id) });

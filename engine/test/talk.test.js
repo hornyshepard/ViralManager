@@ -38,7 +38,10 @@ test('something Vetto does not make: it says so plainly, offers what it makes, d
   assert.equal(t.status, 'talking');
   assert.equal(t.reply.kind, 'cannot');
   assert.equal(t.reply.by, 'words');
-  assert.match(t.reply.say, /does not make a logo yet/);
+  assert.match(t.reply.say, /A logo gets no plan of posts/);
+  assert.match(t.reply.say, /built in Figma .* no image-generation cost/, 'a logo: the Figma route (10 Dec 2026)');
+  assert.ok(t.reply.design?.figma, 'the route, as data');
+  assert.equal((await talk.say(null, 'make me a website', { by: 'words' })).reply.say.includes('does not make a website yet'), true, 'what is not a design piece is still said as not made');
   assert.deepEqual(t.reply.options, ['Videos', 'Carousels', 'Statics', 'Character clips']);
   assert.deepEqual(t.reply.ways, []);
   assert.equal(flows.list().length, n, 'no plan');
@@ -89,7 +92,9 @@ test('what Vetto already knows is said, with where it comes from (T38)', async (
 
 test('the steps of a way are checked: catalog only, one start, a yes before posting, at most 16', () => {
   assert.deepEqual(talk.cleanSteps(['make_video', 'nonsense', 'post_queue']), ['start_chat', 'pick_understood', 'make_video', 'pick_approve', 'post_queue'], 'a "What I understood" before the paid step (C34)');
-  assert.deepEqual(talk.cleanSteps(['start_save', 'start_week', 'make_static', 'make_static']), ['start_save', 'pick_brief', 'pick_understood', 'make_static']);
+  // a piece from a saved post waits for why that one (C31, Start 7a needs), unless the ask said it
+  assert.deepEqual(talk.cleanSteps(['start_save', 'start_week', 'make_static', 'make_static']), ['start_save', 'ask_why', 'pick_brief', 'pick_understood', 'make_static']);
+  assert.deepEqual(talk.cleanSteps(['start_save', 'make_static'], { ask: 'https://www.tiktok.com/@x/video/1 one like this, for the sound' }), ['start_save', 'pick_brief', 'pick_understood', 'make_static']);
   assert.ok(talk.cleanSteps(Array(40).fill(0).map((_, i) => (i % 2 ? 'wait_day' : 'plan_ideas'))).length <= talk.STEPS_MAX);
   const w = talk.wayOut({ name: 'Ads', steps: ['make_video', 'measure_boost'], count: 99 }, 0, 3);
   assert.equal(w.count, 10, 'at most 10 pieces');

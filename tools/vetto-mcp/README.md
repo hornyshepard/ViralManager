@@ -108,6 +108,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
 | `vetto_experiments`, `vetto_scoreboard` | one brand's experiments in full; every brand's main goal first, then the ROAS of each experiment. `vetto_scoreboard` with `goal` (an id or "main"): that goal's transparency view, the same as its page in Vetto (the latest number and where it came from, its pieces with their numbers, money against the caps, decisions with the person's words, the next step) |
 | `vetto_route` | which model a task takes, its price (confirmed or not), why, and the other models the person may pick (free) |
+| `vetto_bakeoff` | a bake-off of 2-3 models on the same input: estimate (free, shown before any call), record what each gave and cost, the person's pick in their own words; the winner then serves that kind at this brand |
 | `vetto_spend`, `vetto_spend_check`, `vetto_cost` | the month against the cap; may this paid call run (with a task, Vetto prices it); what the chat paid for, and the model it ran on |
 | `vetto_batches` | the brand's batches with their name, level and the goal each is for; `id` and `goal` move a batch to another goal (free) |
 | `vetto_pieces` | the brand's pieces with their state, files, cost and goal (their batch's), named after their batch ("Ce mâncăm? #2"); `id` for one piece with every change of state and its costs (free) |
