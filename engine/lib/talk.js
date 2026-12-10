@@ -554,8 +554,11 @@ Answer only JSON:
 "attachments":[{"ref":"A1","shows":"what the picture shows, one sentence","colours":["its main colours"],"text":"the words on it, or null","person":true}]}
 In "attachments", one entry for each picture shown in this turn (${k.attach.shown.join(', ')}); person: true when a real
 person's face or body is in it.${k.attach.docs ? ` For a document (PDF or Office text) the entry is instead
-{"ref":"A2","about":"what the document is, one sentence","facts":[{"text":"one fact about the brand: what it sells, prices, audience, tone, claims, dates","where":"page 4","quote":"its own words, at most 15"}]}
-with up to 20 facts, each with its place: "page N" (a PDF's page counted from 1 in what was sent, never a number printed
+{"ref":"A2","about":"what the document is, one sentence","facts":[{"text":"one fact about the brand: what it sells, prices, audience, tone, claims, dates","where":"page 4","quote":"its own words, at most 15","chapter":"strategy"}]}
+with up to 20 facts; "chapter" says where the fact belongs: strategy (what the brand is, sells, claims, its goals),
+people (who buys, the audience), market (prices, category, demand) or competitors (other brands). A brand book (or a
+document that shows the brand's own colours and fonts) adds "look":{"colours":["#rrggbb"],"fonts":["Font name"],"voice":"how the brand talks, one sentence"},
+only what the document shows. Each fact has its place: "page N" (a PDF's page counted from 1 in what was sent, never a number printed
 on the page; in a Word text, its [page N] mark), "slide N", "sheet Name" or "paragraph N", as the text marks it. A fact
 is only what the document says: never a guess. In "have", a line from a document names it: {"text":"…","attachment":"A2","where":"page 4"}.
 A site marked "a reference: another brand's site" is NOT this brand: its entry is {"ref":"A3","about":"what the site is","takeaways":["what it does

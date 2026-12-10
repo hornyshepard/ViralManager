@@ -66,6 +66,25 @@ function readingLine(rows) {
   try { const st = spend.status(); left = st.limits.cap === null ? ', no content cap set' : `, under the content cap ($${Math.max(0, st.limits.cap - st.month.total).toFixed(2)} of $${st.limits.cap.toFixed(2)} left)`; } catch { /* no brand */ }
   return `Reading ${waiting.map(a => a.ref).join(', ')} with your next message costs about ${usdOf(att.estimate(waiting, talk.TALK_USD))}${left}.`;
 }
+// Keep (step 4, PLAN.md §1.3): what was read stays in the talk until the person ticks what is right. A tick per fact, then
+// one of three buttons: the ticked facts (they go to the almanac with their source), the file as a reference, or the look
+// a site or brand book shows (a proposed version of the look stage, never approved here).
+const keptLine = a => (!a?.kept_as && !a?.look_version ? ''
+  : html`<p class="tk-meta">${[a.kept_as === 'fact' ? `Kept: ${(a.kept || []).length} ${(a.kept || []).length === 1 ? 'fact' : 'facts'}, in what Vetto knows.` : a.kept_as === 'reference' ? 'Kept as a reference.' : '',
+    a.look_version ? `Look proposed as version ${a.look_version}: it counts after your yes on the look stage.` : ''].filter(Boolean).join(' ')}</p>`);
+function keepForm(t, x, files) {
+  const a = files.find(f => f.ref === x.ref && !f.removed_at);
+  if (!a || a.status !== 'read') return '';
+  const ticked = new Set(a.kept_as === 'fact' ? (a.kept || []).map(f => f.n) : []);
+  const facts = x.role === 'reference' || x.radar || !Array.isArray(x.facts) ? [] : x.facts;
+  const look = x.role !== 'reference' && (x.look?.colours?.length || x.look?.fonts?.length);
+  return html`<form method="post" action="/flows/talk/${t.id}/attachments/${a.ref}/keep" aria-label="Keep from ${a.ref}">
+    ${facts.length ? html`<ul class="tk-have">${facts.map((f, i) => html`<li><label class="check"><input type="checkbox" name="fact" value="${i + 1}"${ticked.has(i + 1) ? raw(' checked') : ''}>
+      <span>${f.text}${f.quote ? html` <q>${f.quote}</q>` : ''} <small>${[x.source, f.where].filter(Boolean).join(', ')}</small></span></label></li>`)}</ul>` : ''}
+    <p>${facts.length ? html`<button type="submit" name="as" value="fact" class="primary small">Keep the ticked facts</button> ` : ''}<button type="submit" name="as" value="reference" class="quiet small">Keep as a reference</button>${look ? html` <button type="submit" name="as" value="look" class="quiet small">Propose this look</button>` : ''}</p>
+    ${keptLine(a)}
+  </form>`;
+}
 const fileChips = (t, rows, me) => (rows.length ? html`<ul class="tk-files" aria-label="What you sent">${rows.map(a => {
   const s = att.stateOf(a);
   return html`<li class="fl-chip ${s.tone}">${a.url && !a.removed_at ? html`<a href="${a.url}" rel="noopener noreferrer" target="_blank"><b>${a.ref}</b> ${a.name}</a>`
@@ -192,9 +211,9 @@ const talkBody = (req, t) => {
       ${r.understood ? html`<p class="tk-line"><b>What I understood</b> ${r.understood}</p>` : ''}
       ${r.have?.length ? html`<div class="tk-line"><b>What I already know</b><ul class="tk-have">${r.have.map(h => html`<li>${h.text} <small>${h.source}</small></li>`)}</ul></div>`
         : html`<p class="tk-line"><b>What I already know</b> Nothing about this yet.</p>`}
-      ${r.sent?.length ? html`<div class="tk-line"><b>From what you sent</b><ul class="tk-have">${r.sent.map(x => (x.role === 'reference' ? html`<li>${x.about || 'Read.'} A reference: what it does is noted, never kept as facts about your brand. <small>${x.source}</small>${x.takeaways?.length ? html`<ul>${x.takeaways.map(n => html`<li>${n}</li>`)}</ul>` : ''}</li>`
-    : x.radar ? html`<li>${x.about || 'Read from its Radar analysis.'}${x.why ? ` Why you picked it: ${x.why}.` : ''} <small>${x.source}</small></li>`
-    : Array.isArray(x.facts) ? html`<li>${x.about || 'Read.'}${x.pages ? ` (pages ${x.pages})` : ''} <small>${x.source}</small>${x.facts.length ? html`<ul>${x.facts.map(f => html`<li>${f.text}${f.quote ? html` <q>${f.quote}</q>` : ''} <small>${[x.source, f.where].filter(Boolean).join(', ')}</small></li>`)}</ul>` : ''}</li>` : html`<li>${[x.shows || 'Seen.', x.colours?.length ? `Colours: ${x.colours.join(', ')}.` : '', x.text ? `Words on it: “${x.text}”.` : '', x.person ? 'A real person is in it: Vetto asks for their consent before changing or reusing them.' : ''].filter(Boolean).join(' ')} <small>${x.source}</small></li>`))}</ul></div>` : ''}
+      ${r.sent?.length ? html`<div class="tk-line"><b>From what you sent</b><ul class="tk-have">${r.sent.map(x => (x.role === 'reference' ? html`<li>${x.about || 'Read.'} A reference: what it does is noted, never kept as facts about your brand. <small>${x.source}</small>${x.takeaways?.length ? html`<ul>${x.takeaways.map(n => html`<li>${n}</li>`)}</ul>` : ''}${keepForm(t, x, files)}</li>`
+    : x.radar ? html`<li>${x.about || 'Read from its Radar analysis.'}${x.why ? ` Why you picked it: ${x.why}.` : ''} <small>${x.source}</small>${keepForm(t, x, files)}</li>`
+    : Array.isArray(x.facts) ? html`<li>${x.about || 'Read.'}${x.pages ? ` (pages ${x.pages})` : ''} <small>${x.source}</small>${keepForm(t, x, files) || (x.facts.length ? html`<ul>${x.facts.map(f => html`<li>${f.text}${f.quote ? html` <q>${f.quote}</q>` : ''} <small>${[x.source, f.where].filter(Boolean).join(', ')}</small></li>`)}</ul>` : '')}</li>` : html`<li>${[x.shows || 'Seen.', x.colours?.length ? `Colours: ${x.colours.join(', ')}.` : '', x.text ? `Words on it: “${x.text}”.` : '', x.person ? 'A real person is in it: Vetto asks for their consent before changing or reusing them.' : ''].filter(Boolean).join(' ')} <small>${x.source}</small>${keepForm(t, x, files)}</li>`))}</ul></div>` : ''}
       ${r.missing?.length ? html`<p class="tk-line"><b>Still missing</b> ${r.missing.join(', ')}</p>` : ''}
       ${r.note ? html`<p class="tk-note">${r.note}${r.kit?.href ? html` <a href="${r.kit.href}">Fill in the brand kit</a>` : ''}</p>` : ''}
       ${r.link?.href ? html`<p><a class="button primary" href="${r.link.href}">${r.link.label}</a></p>` : ''}
@@ -259,6 +278,15 @@ flowsRouter.get('/flows/talk/:id/attachments/:ref', requireUser, numeric, (req, 
   const f = att.fileOf(req.params.id, req.params.ref);
   if (!f) return next();
   res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="${f.name.replace(/[^\w.-]+/g, '-')}"` }).sendFile(f.file);
+});
+// Keep what was read (step 4): the ticked facts, the file as a reference, or the look it shows as a proposal.
+flowsRouter.post('/flows/talk/:id/attachments/:ref/keep', requireUser, numeric, (req, res) => {
+  try {
+    if (!talk.get(req.params.id)) throw new Error('That talk is gone.');
+    const ticked = [].concat(req.body?.fact ?? []).map(Number);
+    att.keep(req.params.id, req.params.ref, { facts: ticked, as: String(req.body?.as || 'fact'), userId: req.user.id });
+    res.redirect(`/flows/talk/${req.params.id}`);
+  } catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
 });
 // The person who sent a file removes it (D7): the file goes, its number stays.
 flowsRouter.post('/flows/talk/:id/attachments/:ref/remove', requireUser, numeric, (req, res) => {

@@ -1,6 +1,10 @@
 // What a person sends in the talk (research/start-chat/PLAN.md §1): pictures (build step 1, 9 Dec 2026) and documents (step
 // 2, 10 Dec 2026: PDF, Word, PowerPoint, Excel; lib/documents.js), links to sites and to TikTok and Instagram posts (step
 // 3, 10 Dec 2026). Figma links come in their own steps (§6 rows 5, 6).
+// - Keep (step 4, 10 Dec 2026): what was read stays in the talk until the person ticks what is right. Only kept facts
+//   become what Vetto knows (lib/almanac.js reads them, "You sent: …"); a site that is not the brand's own is kept only as
+//   a reference; colours, fonts and voice found in a site or a brand book become a proposed version of the look stage,
+//   which counts only after the person's yes there. Vetto never picks the logo.
 // - A site is fetched once by the server, free (lib/safe-fetch.js: never a local or private address, 5 MB, 15 s, one
 //   page, text only, D6), and Claude reads its words in the turn. Only the link and what was read are kept. A site that is
 //   not the brand's own (its scanned website) is a reference: what Claude finds there is never kept as the brand's facts
@@ -32,6 +36,7 @@ import { brandFile } from './brand-files.js';
 import * as docs from './documents.js';
 import * as web from './safe-fetch.js';
 import { detect } from './platforms.js';
+import * as stages from './stages.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), talk_id INTEGER NOT NULL, n INTEGER NOT NULL,
@@ -42,7 +47,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS attachments (
 db.exec('CREATE INDEX IF NOT EXISTS attachments_talk ON attachments (brand_id, talk_id, n)');
 // Step 2 (documents): its pages (or slides, sheets), the pages the person picked (JSON list), and the characters of text.
 // Step 3 (links): the Radar save a post link became, why the person picked it, and what the server read of a site.
-for (const [c, type] of [['pages', 'INTEGER'], ['pick', 'TEXT'], ['chars', 'INTEGER'], ['ref_id', 'INTEGER'], ['why', 'TEXT'], ['got', 'TEXT']]) {
+for (const [c, type] of [['pages', 'INTEGER'], ['pick', 'TEXT'], ['chars', 'INTEGER'], ['ref_id', 'INTEGER'], ['why', 'TEXT'], ['got', 'TEXT'],
+  // Step 4 (keep): the facts the person kept (JSON), kept as what, by whom and when, and the look version it proposed.
+  ['kept', 'TEXT'], ['kept_as', 'TEXT'], ['kept_by', 'INTEGER'], ['kept_at', 'TEXT'], ['look_version', 'INTEGER']]) {
   if (!db.prepare('PRAGMA table_info(attachments)').all().some(x => x.name === c)) db.exec(`ALTER TABLE attachments ADD COLUMN ${c} ${type}`);
 }
 
@@ -132,10 +139,10 @@ export function add(talkId, files, opts = {}) {
   if (!Number.isInteger(tid) || tid <= 0) throw bad('Name the talk the files go to.');
   const list = check(files, { talkId: tid });
   sweep();
-  if (list.every(f => f.kind === 'image')) return keep(tid, list, list.map(() => ({})), opts);
-  return Promise.all(list.map(measure)).then(measured => keep(tid, list, measured, opts));
+  if (list.every(f => f.kind === 'image')) return store(tid, list, list.map(() => ({})), opts);
+  return Promise.all(list.map(measure)).then(measured => store(tid, list, measured, opts));
 }
-function keep(tid, list, measured, { userId = null, note = null, pages = null } = {}) {
+function store(tid, list, measured, { userId = null, note = null, pages = null } = {}) {
   const out = [];
   list.forEach((f, i) => {
     const m = measured[i];
@@ -152,7 +159,7 @@ function keep(tid, list, measured, { userId = null, note = null, pages = null } 
   return out;
 }
 
-const row = r => r && { ...r, ref: ref(r.n), read: json(r.read, null), pick: json(r.pick, null), got: json(r.got, null) };
+const row = r => r && { ...r, ref: ref(r.n), read: json(r.read, null), pick: json(r.pick, null), got: json(r.got, null), kept: json(r.kept, null) };
 const get = id => row(one('SELECT * FROM attachments WHERE id = ? AND brand_id = ?', id, B()));
 // The talk's attachments, oldest first; removed ones only when asked (their number stays taken).
 export function list(talkId, { removed = false } = {}) {
@@ -390,9 +397,14 @@ function docRead(a, s) {
     return { about: clip(s.about, 300) || p?.summary || null, why: a.why || p?.why || null, radar: a.ref_id, source: `${a.ref}, ${a.name}, saved in Radar` };
   }
   const facts = (Array.isArray(s.facts) ? s.facts : []).filter(f => f && typeof f === 'object').map(f => ({ text: clip(f.text, 240), where: placeOf(a, f.where ?? f.page ?? f.slide),
-    quote: clip(f.quote, 140) || null })).filter(f => f.text).slice(0, FACTS_MAX);
+    quote: clip(f.quote, 140) || null, chapter: KEEP_CHAPTERS.includes(f.chapter) ? f.chapter : 'strategy' })).filter(f => f.text).slice(0, FACTS_MAX);
+  // a brand book's look, as the document shows it: colours with their hex, fonts by name, how the brand talks
+  const lk = s.look && typeof s.look === 'object' ? s.look : null;
+  const look = lk ? { colours: (Array.isArray(lk.colours ?? lk.colors) ? (lk.colours ?? lk.colors) : []).map(c => String(c?.hex ?? c).trim().toLowerCase()).filter(h => /^#[0-9a-f]{6}$/.test(h)).slice(0, 8),
+    fonts: (Array.isArray(lk.fonts) ? lk.fonts : []).map(f => clip(f?.name ?? f, 60)).filter(Boolean).slice(0, 4), voice: clip(lk.voice, 300) || null } : null;
   return { about: clip(s.about ?? s.shows, 300) || null, facts, person: s.person === true,
-    pages: a.pick?.length ? docs.pagesLine(a.pick) : null, ...(a.kind === 'site' ? { role: 'brand', look: { colours: a.got?.colours || [], fonts: a.got?.fonts || [] } } : {}),
+    pages: a.pick?.length ? docs.pagesLine(a.pick) : null, ...(a.kind === 'site' ? { role: 'brand', look: { colours: a.got?.colours || [], fonts: a.got?.fonts || [], voice: look?.voice || null } }
+      : look && (look.colours.length || look.fonts.length) ? { look } : {}),
     source: a.kind === 'site' ? `${a.ref}, ${a.url}` : `${a.ref}, ${a.name}` };
 }
 // What Claude saw in each picture or found in each document, kept so later turns read it and not the file. seen: Claude's
@@ -440,6 +452,7 @@ export const view = a => {
   return { ref: a.ref, kind: a.kind, name: a.name, bytes: a.bytes, ...(['pdf', 'office'].includes(a.kind) ? { pages: a.pages ?? null, picked: a.pick?.length ? docs.pagesLine(a.pick) : null } : {}),
     ...(a.url ? { url: a.url } : {}), ...(a.kind === 'site' ? { role: a.got?.role || null, title: a.got?.title || null } : {}), ...(a.kind === 'post' ? { radar: a.ref_id, why: a.why || null, already_saved: Boolean(a.got?.duplicate) } : {}),
     state: s.state, says: s.words, read: a.status === 'read' ? a.read : null,
+    ...(a.kept_as ? { kept_as: a.kept_as, kept: a.kept_as === 'fact' ? (a.kept || []).map(f => f.n) : [] } : {}), ...(a.look_version ? { look_version: a.look_version } : {}),
     cost_usd: a.cost_usd ?? null, sent_at: a.created_at, by: a.created_by ?? null,
     file: a.removed_at || a.file_gone_at || !a.r2_name ? null : `/flows/talk/${a.talk_id}/attachments/${a.ref}` };
 };
@@ -475,6 +488,56 @@ export function promptLines(all_, shown = { pictures: [], documents: [], texts: 
     return `${a.ref} ${what} "${a.name}": not read (${stateOf(a).words})`;
   });
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------- keep (build step 4)
+// Where a kept fact goes in the almanac (lib/almanac.js CHAPTERS): Claude names it, strategy when it does not.
+export const KEEP_CHAPTERS = ['strategy', 'people', 'market', 'competitors'];
+export const KEEP_AS = ['fact', 'reference', 'look'];
+const isReference = a => a.kind === 'image' || a.kind === 'post' || (a.kind === 'site' && a.read?.role !== 'brand');
+// What the person keeps of what was read (PLAN.md §1.3). as:
+//   fact       the facts ticked (their numbers, 1 = the first; [] keeps none): only these become what Vetto knows. A new
+//              tick list replaces the last one. Never from another brand's site (C73), a picture or a post.
+//   reference  the file as a reference for the pieces (a picture, a post, another brand's site, a document).
+//   look       the colours, fonts and voice found in a site or a brand book, as a proposed version of the look stage:
+//              it counts only after the person's yes there (vetto_decide / the stage's page); the logo is never picked.
+export function keep(talkId, r, { facts = [], as = 'fact', userId = null } = {}) {
+  const a = byRef(talkId, r);
+  if (!a) throw bad('No such file in this talk.', 404);
+  if (!KEEP_AS.includes(as)) throw bad('as: fact, reference or look.');
+  if (a.status !== 'read' || !a.read) throw bad(`${a.ref} is not read yet: send a message in the talk first, then keep what is right.`, 409);
+  if (as === 'fact') {
+    if (isReference(a)) throw bad(`${a.ref} is ${a.kind === 'site' ? 'another brand\'s site' : a.kind === 'post' ? 'a saved post' : 'a picture'}: it is kept as a reference, never as facts about this brand.`, 409);
+    const all_ = Array.isArray(a.read.facts) ? a.read.facts : [];
+    const nums = facts === 'all' ? all_.map((_, i) => i + 1) : (Array.isArray(facts) ? facts : [facts]).map(Number).filter(n => Number.isInteger(n));
+    const wrong = nums.filter(n => n < 1 || n > all_.length);
+    if (wrong.length) throw bad(`${a.ref} has facts 1 to ${all_.length}: there is no ${wrong.join(', ')}.`);
+    const at = new Date().toISOString();
+    const kept = [...new Set(nums)].sort((x, y) => x - y).map(n => ({ n, ...all_[n - 1], by: userId, at }));
+    run(`UPDATE attachments SET kept = ?, kept_as = 'fact', kept_by = ?, kept_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(kept), userId, a.id, B());
+    return { attachment: view(get(a.id)), kept: kept.length };
+  }
+  if (as === 'reference') {
+    run(`UPDATE attachments SET kept_as = 'reference', kept_by = ?, kept_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, userId, a.id, B());
+    return { attachment: view(get(a.id)), kept: 0 };
+  }
+  // look: what the site's CSS or the brand book shows, said where it came from; a proposed version, never approved here
+  const lk = a.read.look || null;
+  if (!lk || (!lk.colours?.length && !lk.fonts?.length)) throw bad(`${a.ref} shows no colours or fonts to propose a look from.`, 409);
+  if (a.kind === 'site' && a.read.role !== 'brand') throw bad(`${a.ref} is another brand's site: its look is a reference, never this brand's look. Keep it as a reference instead.`, 409);
+  const from = [{ kind: a.kind === 'site' ? 'website' : 'file', ref: a.kind === 'site' ? a.url : `${a.ref}, ${a.name}` }];
+  const body = { source: 'found', from, colours: lk.colours.map(hex => ({ hex, role: 'found' })), fonts: lk.fonts.map((name, i) => ({ name, use: i ? 'reading' : 'display' })),
+    logo: null, logo_note: 'Vetto does not pick the logo: say which file or frame is the logo.',
+    voice: { tone: lk.voice || '', says: [], never: [], source: lk.voice ? from[0].ref : null } };
+  const saved = stages.save('look', { summary: `Look found in ${from[0].ref}: ${lk.colours.length} colours, ${lk.fonts.length} fonts. Proposed: it counts after your yes.`, body,
+    sources: [from[0].ref] }, userId, { author: 'vetto' });
+  run(`UPDATE attachments SET look_version = ?, kept_by = ?, kept_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, saved.saved?.version ?? null, userId, a.id, B());
+  return { attachment: view(get(a.id)), look: { version: saved.saved?.version ?? null, status: 'proposed', missing: saved.missing || [] } };
+}
+// Every fact kept at this brand, newest first: what the almanac reads (lib/almanac.js sentCards).
+export function keptFacts() {
+  return all(`SELECT id, talk_id, n, name, kind, url, kept, kept_at FROM attachments WHERE brand_id = ? AND kept_as = 'fact' AND kept IS NOT NULL AND removed_at IS NULL ORDER BY kept_at DESC, id DESC`, B())
+    .map(r => ({ ...r, ref: ref(r.n), kept: json(r.kept, []) })).filter(r => r.kept.length);
 }
 
 // The person who sent a file removes it (D7): the file goes now, its number stays taken, what was read goes with it.

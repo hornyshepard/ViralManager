@@ -140,6 +140,9 @@
 //                                         the next turn, POST /api/v1/talks { talk, text, attachments?: ["A1"] }, under the cap
 //   GET  /api/v1/talks/:id/attachments    what was sent in a talk, each with its exact state and what was read from it
 //   POST /api/v1/talks/:id/attachments/:ref/remove  the person who sent it takes it out (the file goes, its number stays)
+//   POST /api/v1/talks/:id/attachments/:ref/keep    { facts: [1, 3] | "all", as: fact | reference | look }: what the person
+//                                         ticks of what was read: facts go to the almanac with their source; a look is a
+//                                         proposed version of the look stage (it counts after their yes)
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
 // Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
@@ -756,6 +759,16 @@ apiRouter.get('/api/v1/talks/:id/attachments', (req, res) => {
   ok(res, { talk: t.id, attachments: rows.map(att.view), keep_days: att.KEEP_DAYS,
     vetto_says: `Show each file with its number and its state as it is (never "done"); what was read is in read, with its source. A file is deleted ${att.KEEP_DAYS} days after it was sent; what was read stays.` });
 });
+apiRouter.post('/api/v1/talks/:id/attachments/:ref/keep', wrap((req, res) => {
+  const t = talk.get(req.params.id);
+  if (!t) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });
+  const b = req.body || {};
+  const out = att.keep(t.id, req.params.ref, { facts: b.facts ?? [], as: String(b.as || 'fact'), userId: req.member.user_id });
+  const a = out.attachment;
+  ok(res, { talk: t.id, ...out, vetto_says: out.look ? `Tell the person the look ${a.ref} shows is proposed as version ${out.look.version} of the look stage: it counts only after their yes there (vetto_decide), and Vetto did not pick a logo.`
+    : a.kept_as === 'reference' ? `Tell the person ${a.ref} is kept as a reference for the pieces, not as facts about the brand.`
+    : `Tell the person ${out.kept} ${out.kept === 1 ? 'fact' : 'facts'} from ${a.ref} ${out.kept === 1 ? 'is' : 'are'} now in what Vetto knows (vetto_almanac), each with its source; what they did not tick stays only in the talk.` });
+}));
 apiRouter.post('/api/v1/talks/:id/attachments/:ref/remove', wrap((req, res) => {
   const t = talk.get(req.params.id);
   if (!t) return res.status(404).json({ ok: false, error: 'No such talk in this brand.' });

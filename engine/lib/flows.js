@@ -695,6 +695,12 @@ function readOut(f, n) {
   if (n.kind === 'read_image' || n.kind === 'read_doc') {
     const a = f.talk_id && p.attachment ? att.byRef(f.talk_id, p.attachment) : null;
     if (!a) return { text: `${p.attachment || 'The file'} is gone from the talk: nothing to read.` };
+    if (a.status === 'read' && a.read && Array.isArray(a.read.facts)) {
+      // a document's facts, each with its place, and its number for keep_facts (Start PR 4: only a kept fact is known)
+      const r = a.read, src = r.source || `${a.ref}, ${a.name}`;
+      const facts = r.facts.map((x, i) => ({ title: x.text, source: [src, x.where].filter(Boolean).join(', '), ref: a.ref, n: i + 1 }));
+      return { ref: a.ref, facts, person: r.person === true, text: `${a.ref} read: ${r.about || `${facts.length} facts`}${r.pages ? ` (pages ${r.pages})` : ''}.` };
+    }
     if (a.status === 'read' && a.read) {
       const r = a.read, facts = [r.shows, r.text].filter(Boolean).map(t => ({ title: t, source: r.source || `${a.ref}, ${a.name}` }));
       return { ref: a.ref, facts, person: r.person === true, text: `${a.ref} read: ${r.shows || r.text || 'nothing said about it'}${p.pages ? ` (pages ${p.pages})` : ''}.` };
@@ -716,7 +722,7 @@ const readUp = (f, id) => { const out = []; const seen = new Set(), queue = [...
 const OWN_STOPS = {
   keep_facts: (f, n) => {
     const facts = readUp(f, n.id).flatMap(r => r.out.facts || []).slice(0, 10);
-    return facts.length ? { items: facts.map(x => ({ title: x.title, why: x.source })), text: 'Pick what is right: only what you keep goes into what Vetto knows, with its source.' }
+    return facts.length ? { items: facts.map(x => ({ title: x.title, why: x.source, ...(x.ref && x.n ? { ref: x.ref, n: x.n } : {}) })), text: 'Pick what is right: only what you keep goes into what Vetto knows, with its source.' }
       : { items: [], text: 'Nothing read yet to keep. Write what is right, in your own words, or read the file in the talk first.' };
   },
   ask_why: () => ({ items: [], text: 'Why this reference: the sound, the picture, the trend or the words? Say it in your own words; nothing is made before.' }),
@@ -926,6 +932,14 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null, model = 
       run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
       advance(f.id, { userId });
       return get(f.id);
+    }
+    // a fact picked here is kept like a tick in the talk (lib/attachments.js keep): it goes to the almanac with its source
+    const item = String(own || '').trim() ? null : items[Number(pick)];
+    if (n.kind === 'keep_facts' && item?.ref && item?.n && f.talk_id) {
+      const a = att.byRef(f.talk_id, item.ref);
+      const had = a?.kept_as === 'fact' ? (a.kept || []).map(x => x.n) : [];
+      att.keep(f.talk_id, item.ref, { facts: [...had, item.n], as: 'fact', userId });
+      n.out = { ...n.out, kept: [...(n.out?.kept || []), `${item.ref}:${item.n}`] };
     }
     n.out = { ...n.out, picked: text };
     n.state = 'done';

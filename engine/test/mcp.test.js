@@ -130,7 +130,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 78);   // + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 79);   // + vetto_keep (Start PR 4); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -173,6 +173,8 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const attached = await t('vetto_attach', { path: pic });
     assert.equal(attached.attachments[0].ref, 'A1');
     assert.equal((await t('vetto_attachments', { talk: attached.talk })).attachments[0].state, 'uploaded');
+    // keep (Start PR 4, test/keep.test.js): nothing is kept from a file not read yet
+    await assert.rejects(t('vetto_keep', { talk: attached.talk, attachment: 'A1', as: 'reference' }), /not read yet/);
 
     // the test file: method, a version, the person's veto, Vetto's own version, the person's yes
     const method = await t('vetto_method', { stage: 'research' });
