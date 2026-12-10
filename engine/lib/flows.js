@@ -93,7 +93,7 @@ export const CATALOG = {
   read_image: { group: 'read', label: 'Look at the pictures', sub: 'What you sent, read under the content cap', space: 'hub', typed: true,
     params: { attachment: { type: 'attachment', of: ['image'], required: true }, person: { type: 'bool' } } },
   read_doc: { group: 'read', label: 'Read the PDF or document', sub: 'Facts with their page numbers', space: 'hub', typed: true,
-    params: { attachment: { type: 'attachment', of: ['pdf', 'doc'], required: true }, pages: { type: 'pages' } } },
+    params: { attachment: { type: 'attachment', of: ['pdf', 'office'], required: true }, pages: { type: 'pages' } } },
   read_site: { group: 'read', label: 'Read the site', sub: 'Its text, read under the content cap', space: 'hub', typed: true,
     params: { url: { type: 'url', required: true } } },
   read_post: { group: 'read', label: 'Read the saved post', sub: 'Its Radar save and analysis', space: 'lens', typed: true, deep: '/radar',
@@ -465,12 +465,43 @@ export function create({ name, ask = '', origin = 'scratch', userId = null, form
 }
 
 // A plan from the way the person picked in the talk (lib/talk.js pick): its steps were checked there; drawn only now.
+// A plan in lanes (Start 7b, PLAN.md 3.1): "research, then videos" (C64) is two lanes, the second waiting for the first.
+// lanes: [{ steps, after }], after the index of the lane it waits for (its last step joins this lane's first), or null
+// for a lane that starts from the start step with the others. Only lane 0 has the start; each lane is laid out in its
+// own column. The graph meets checkPlan like any other.
+export const LANES_MAX = 3;
+export function laned(lanes, { gap = 120, width = 300 } = {}) {
+  const nodes = [], edges = [];
+  const firsts = [], lasts = [];
+  lanes.slice(0, LANES_MAX).forEach((lane, li) => {
+    const steps = (lane.steps || []).filter(k => kindOf(k?.kind || k) && (li === 0 || !kindOf(k?.kind || k).start));
+    const ids = steps.map((k, i) => {
+      const id = `l${li + 1}n${i + 1}`;
+      nodes.push({ id, kind: k?.kind || k, ...(k?.params ? { params: k.params } : {}), x: li * width, y: i * gap, state: 'idle', out: null, note: '' });
+      if (i) edges.push({ id: `e${id}`, from: `l${li + 1}n${i}`, to: id });
+      return id;
+    });
+    firsts.push(ids[0] || null); lasts.push(ids.at(-1) || null);
+  });
+  lanes.slice(1, LANES_MAX).forEach((lane, j) => {
+    const li = j + 1;
+    if (!firsts[li]) return;
+    const from = Number.isInteger(lane.after) && lane.after < li && lasts[lane.after] ? lasts[lane.after] : firsts[0];
+    if (from) edges.push({ id: `j${li + 1}`, from, to: firsts[li] });
+  });
+  return { nodes, edges };
+}
+
 // talkId: the talk it comes from, whose attachments its steps may read. Its graph meets checkPlan like any other.
-export function createPlan({ name, ask = '', kinds = [], count = null, userId = null, talkId = null }) {
+// lanes: a way drawn in lanes (laned); kinds: a way in one line.
+export function createPlan({ name, ask = '', kinds = [], lanes = null, count = null, userId = null, talkId = null }) {
   const steps = kinds.filter(k => kindOf(k?.kind || k));
-  if (!steps.length) throw new Error('That way has no steps.');
-  // the way is one line: checked, then laid out again in the order it runs (the stops checkPlan put in, in their place)
-  const graph = chain(ordered(checkPlan(...Object.values(chain(steps.slice(0, NODES_MAX))), { talkId, ask })).map(n => ({ kind: n.kind, ...(n.params ? { params: n.params } : {}) })));
+  if (!steps.length && !lanes?.length) throw new Error('That way has no steps.');
+  // the way in one line: checked, then laid out again in the order it runs (the stops checkPlan put in, in their place);
+  // a way in lanes keeps its lanes
+  const graph = lanes?.length ? checkPlan(...Object.values(laned(lanes)), { talkId, ask })
+    : chain(ordered(checkPlan(...Object.values(chain(steps.slice(0, NODES_MAX))), { talkId, ask })).map(n => ({ kind: n.kind, ...(n.params ? { params: n.params } : {}) })));
+  if (!graph.nodes.length) throw new Error('That way has no steps.');
   const n = Number.isFinite(Number(count)) && Number(count) > 0 ? Math.min(Math.round(Number(count)), 10) : null;
   const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by, count, talk_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', B(),
     String(name || 'New flow').trim().slice(0, NAME_MAX) || 'New flow', String(ask).trim().slice(0, ASK_MAX), 'chat',
@@ -547,6 +578,13 @@ const freeId = (xs, base) => { let id = base.slice(0, 24); for (let i = 2; xs.so
 // A step's params, checked against its kind's schema. Unknown keys go; a required one missing, or a wrong one, is refused
 // in words the person can act on.
 const PAGES_RE = /^\s*\d{1,4}(\s*-\s*\d{1,4})?(\s*,\s*\d{1,4}(\s*-\s*\d{1,4})?){0,9}\s*$/;
+// One typed step checked on its own (the talk, before a way is shown): the step with its params cleaned, or null.
+export function stepOk(step, talkId = null) {
+  const kind = step?.kind || step;
+  if (!kindOf(kind)) return null;
+  if (!kindOf(kind).params) return typeof step === 'string' ? kind : { kind };
+  try { const p = paramsOf({ kind, params: step?.params || {} }, talkId); return { kind, ...(p ? { params: p } : {}) }; } catch (e) { if (e instanceof PlanError) return null; throw e; }
+}
 function paramsOf(n, talkId) {
   const k = kindOf(n.kind), schema = k.params;
   if (!schema) return null;
@@ -725,7 +763,7 @@ function upstream(f, id, test) {
 // The brief stop (pick_brief): the plan has no piece yet, so the stop says what comes first and asks for a yes or a stop.
 const BRIEF_TEXT = 'Before any static or carousel is made, its brief is written and approved: Vetto asks one question at a time (purpose, look, at least 3 references you pick, the blocks and the words), then your yes in your words. It is done on each piece\'s sheet on Studio → Batches, or in Claude with vetto_piece_brief. Vetto makes no web pages yet.';
 const BRIEF_ITEMS = [{ title: 'Yes: each piece gets its brief first', why: 'Nothing is made before its brief is approved.' }, { title: 'No, stop here' }];
-const OWN_ITEMS = ['pick_approve', 'pick_understood', 'pick_brief', 'consent', 'look_propose', 'ask_why']; // a yes, a no or a reason, never content
+const OWN_ITEMS = ['pick_approve', 'pick_understood', 'pick_brief', 'consent', 'look_propose', 'ask_why', 'research_stage']; // a yes, a no or a reason, never content
 const pickedText = (f, id) => upstream(f, id, n => n.out?.picked && !OWN_ITEMS.includes(n.kind))?.out.picked || '';
 const optionsFor = (f, id) => upstream(f, id, n => !OWN_ITEMS.includes(n.kind) && Array.isArray(n.out?.items) && n.out.items.length)?.out.items || [];
 
@@ -754,6 +792,8 @@ function ideas(f, id) {
 // ---------------------------------------------------------------- reading steps and their stops (Start 7a, PLAN.md 3.2)
 // A plan does not call Claude by itself (this prototype's honesty, top of the file): a reading step says what was read
 // in the talk (the attachment's own record, lib/attachments.js) or the save (Radar), and plainly what is not read yet.
+const researchApproved = () => { try { return Boolean(one(`SELECT 1 AS ok FROM brand_stages WHERE brand_id = ? AND stage = 'research' AND status = 'approved' LIMIT 1`, B())); } catch { return false; } };
+const RESEARCH_WAIT = 'The research stage is done in the test file, in two directions, with its own estimate and its own yes there. The steps after this one wait until it is approved.';
 const RESEARCH_TEXT = 'Research is the test file\'s first stage, in two directions (market and brand; culture and audience). It shows its own estimate and spends only after a yes there.';
 function readOut(f, n) {
   const p = n.params || {};
@@ -950,6 +990,10 @@ export function advance(id, { userId = null } = {}) {
   const g = checkPlan(f.nodes, f.edges, { talkId: f.talk_id, ask: f.ask });
   f.nodes = g.nodes; f.edges = g.edges;
   const asked = [];
+  // a research stage approved since the plan stopped there lets its lane go on (C64)
+  if (f.nodes.some(n => n.kind === 'research_stage' && n.state === 'waiting') && researchApproved()) {
+    for (const n of f.nodes) if (n.kind === 'research_stage' && n.state === 'waiting') { n.out = { text: RESEARCH_TEXT, link: kindOf(n.kind).deep }; n.state = 'done'; }
+  }
   for (let guard = 0; guard < NODES_MAX * 2; guard++) {
     const ready = f.nodes.filter(n => n.state === 'idle' && before(f, n.id).every(finished));
     if (!ready.length) break;
@@ -957,7 +1001,11 @@ export function advance(id, { userId = null } = {}) {
       const k = kindOf(n.kind);
       if (k.start) n.out = { text: f.ask || 'Started by hand.' };
       else if (k.group === 'read') n.out = readOut(f, n);
-      else if (n.kind === 'research_stage') n.out = { text: RESEARCH_TEXT, link: k.deep };
+      else if (n.kind === 'research_stage') {
+        // the lane after it waits for the research stage's own approval (C64): it is never approved from the plan
+        if (!researchApproved()) { n.out = { text: RESEARCH_WAIT, link: k.deep, items: [] }; n.state = 'waiting'; asked.push(n); continue; }
+        n.out = { text: RESEARCH_TEXT, link: k.deep };
+      }
       else if (k.group === 'research') {
         const items = safeResearch(n.kind);
         n.out = items.length ? { items, text: `${items.length} found in what Vetto already has.` }
@@ -1061,6 +1109,15 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null, model = 
       return get(f.id);
     }
     n.out = { ...n.out, making: false, items: [], note: null, piece, text: `Made: ${piece.code}${piece.link ? `, ${piece.link}` : ''}.` };
+    n.state = 'done';
+    run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
+    advance(f.id, { userId });
+    return get(f.id);
+  }
+  if (n.state === 'waiting' && n.kind === 'research_stage') {
+    // no tap approves research here: it goes on once the stage is approved in the test file
+    if (!researchApproved()) throw new Error('This goes on once the research stage is approved in the test file.');
+    n.out = { text: RESEARCH_TEXT, link: kindOf(n.kind).deep };
     n.state = 'done';
     run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
     advance(f.id, { userId });

@@ -341,21 +341,53 @@ function dataReply(kind, k, from = {}) {
 // (Start 7a): nothing posted without a yes before it, a "What I understood" before a paid step (C34), a brief before a
 // design step, a why before a piece from a saved post (C31), the same as on the canvas and at the run.
 // opts: talkId and ask, for the steps that read the talk's files and for a why said in the ask.
-export function cleanSteps(kinds, opts = {}) {
+// Since Start 7b a step may be typed ({ kind, params }, the file or the save it reads): each is checked on its own
+// (flows.stepOk; a step whose params do not hold is left out), then the way meets checkPlan.
+function steps0(kinds, talkId, { start = true } = {}) {
   const out = [];
   for (const k of arr(kinds)) {
-    const c = flows.kindOf(k?.kind || k);
-    if (!c || (c.start && out.length) || (out.at(-1)?.kind || out.at(-1)) === (k?.kind || k)) continue;
-    out.push(k);
+    const s = flows.stepOk(k, talkId);
+    const kind = s?.kind || s;
+    if (!s || (flows.kindOf(kind).start && (out.length || !start)) || (out.at(-1)?.kind || out.at(-1)) === kind) continue;
+    out.push(s);
   }
-  if (!out.length || !flows.kindOf(out[0]?.kind || out[0]).start) out.unshift('start_chat');
-  return flows.checkKinds(out.slice(0, STEPS_MAX), opts).map(n => n.kind).slice(0, STEPS_MAX);
+  if (start && (!out.length || !flows.kindOf(out[0]?.kind || out[0]).start)) out.unshift('start_chat');
+  return out.slice(0, STEPS_MAX);
 }
-const makes = kinds => kinds.filter(k => flows.kindOf(k).group === 'make');
+export const cleanNodes = (kinds, opts = {}) => flows.checkKinds(steps0(kinds, opts.talkId ?? null), opts).slice(0, STEPS_MAX);
+export const cleanSteps = (kinds, opts = {}) => cleanNodes(kinds, opts).map(n => n.kind);
+const makes = kinds => kinds.filter(k => flows.kindOf(k?.kind || k)?.group === 'make');
+const typedOf = n => ({ kind: n.kind, ...(n.params ? { params: n.params } : {}) });
+// The reading steps a way starts with, after its start (Start 7b): the files of the talk and a Figma link said in the
+// words, and, for a design piece with somewhere to read the look from, "Propose the visual language" (C36).
+const putReads = (steps, reads) => {
+  if (!reads?.length) return steps;
+  const has = new Set(steps.map(s => `${s?.kind || s}:${JSON.stringify(s?.params || {})}`));
+  const add = reads.filter(r => !has.has(`${r.kind}:${JSON.stringify(r.params || {})}`) && !(r.kind === 'look_propose' && steps.some(s => (s?.kind || s) === 'look_propose')));
+  const at = flows.kindOf(steps[0]?.kind || steps[0])?.start ? 1 : 0;
+  return [...steps.slice(0, at), ...add, ...steps.slice(at)];
+};
 // length: seconds per piece, when the ask said it (flows.lengthOf). The estimate is at the model Vetto recommends first;
 // price says the cheaper choice and the difference plainly (C34).
-export function wayOut(w, i, count, length = null) {
-  const steps = cleanSteps(w.steps);
+// opts: talkId (whose files its steps read), ask (the words, for a why said with a link), reads (reading steps to start
+// with). A way may come in lanes (w.lanes: [{ steps, after }], C64): checked as one graph, kept as lanes for the plan.
+export function wayOut(w, i, count, length = null, opts = {}) {
+  const talkId = opts.talkId ?? null, ask = opts.ask ?? '';
+  let nodes, plan;
+  const lanesIn = arr(w.lanes).filter(l => arr(l?.steps).length).slice(0, flows.LANES_MAX);
+  if (lanesIn.length >= 2) {
+    const lanes = lanesIn.map((l, li) => ({ steps: li === 0 ? putReads(steps0(l.steps, talkId), opts.reads) : steps0(l.steps, talkId, { start: false }),
+      after: li === 0 ? null : l.after === null ? null : Number.isInteger(Number(l.after)) && Number(l.after) < li ? Number(l.after) : li - 1 })).filter(l => l.steps.length);
+    if (lanes.length >= 2) {
+      nodes = flows.ordered(flows.checkPlan(...Object.values(flows.laned(lanes)), { talkId, ask, drop: true }));
+      plan = { lanes: lanes.map(l => ({ steps: l.steps.map(s => (typeof s === 'string' ? s : typedOf(s))), after: l.after })) };
+    }
+  }
+  if (!nodes) {
+    nodes = flows.checkKinds(putReads(steps0(lanesIn[0]?.steps || w.steps, talkId), opts.reads), { talkId, ask }).slice(0, STEPS_MAX);
+    plan = { steps: nodes.map(typedOf) };
+  }
+  const steps = nodes.map(n => n.kind).slice(0, STEPS_MAX);
   const n = Math.min(Math.max(Math.round(Number(w.count) || count || 3), 1), 10);
   const secs = length || flows.DEFAULT_LENGTH;
   const usd = steps.reduce((s, k) => s + flows.stepUsd(k, n, secs), 0);
@@ -363,7 +395,8 @@ export function wayOut(w, i, count, length = null) {
   const offer = paid ? flows.offerOf(paid, n, secs) : [];
   const priced = m => `${m.label} about ${m.usd} USD${m.confirmed ? '' : ' (price not confirmed)'}`;
   return { key: String(w.key || `way${i + 1}`).replace(/[^\w-]/g, '').slice(0, 24) || `way${i + 1}`, name: clip(w.name, 80) || `Way ${i + 1}`,
-    why: clip(w.why, 400), count: n, steps, labels: steps.map(k => flows.kindOf(k).label),
+    why: clip(w.why, 400), count: n, steps, labels: steps.map(k => flows.kindOf(k).label), plan,
+    ...(plan.lanes ? { lanes: plan.lanes.map(l => l.steps.map(s => flows.kindOf(s?.kind || s).label)) } : {}),
     picks: steps.filter(k => flows.kindOf(k).pick).length, usd: r2(usd), ...(flows.overCap(usd) ? { over: flows.overCap(usd) } : {}),
     ...(offer.length ? { length: secs, price: `${n} × ${secs} s: ${priced(offer[0])}, recommended${offer[1] ? `; or ${priced(offer[1])}, ${r2(offer[0].usd - offer[1].usd)} USD less` : ''}. You pick the model at the cost stop.` } : {}) };
 }
@@ -446,10 +479,37 @@ export function kitNote(miss) {
 // ---------------------------------------------------------------- thinking by plain words (no model, free)
 const FORMAT_OPTIONS = Object.values(flows.FORMAT_LABELS);
 const CANNOT_QUESTION = 'Do you want posts about it instead: videos, carousels, statics or character clips?';
+// "Research our competitors, then make 3 videos about what you find" (C64): the person said the order, so Vetto does not
+// ask which first. One way in two lanes: the research stage, then the pieces, which wait for its approval (Start 7b).
+const THEN = /\bthen\b|\bafter that\b|\bafterwards\b|\bonce (?:it|that|you)\b|\bapoi\b|\bdup[ăa] (?:aceea|asta|ce)\b/i;
+export function orderedOf(text) {
+  const h = halvesOf(text);
+  if (!h || h.length !== 2 || !THEN.test(text)) return null;
+  const [first, second] = h;
+  return first.kind === 'research' && second.can && second.kind !== 'research' ? { research: first, make: second } : null;
+}
+function laneSteps(make) {
+  const a = flows.readAsk(make.text);
+  if (a.design) return flows.designSteps({ ...a, format: a.format || flows.DESIGN_PIECES[a.design.piece] || 'make_static' }).slice(1);
+  const fmt = a.format || make.kind;
+  return ['brand_check', 'plan_ideas', 'pick_idea', 'plan_script', fmt, 'pick_approve', 'post_queue', 'measure_numbers'];
+}
+export function laneReply(o, k, have = []) {
+  const a = flows.readAsk(o.make.text);
+  const w = { key: 'research_first', name: 'Research first, then the pieces',
+    why: `Starts with the research stage (${o.research.text.toLowerCase()}), with its own estimate and yes; the pieces wait for its approval and start from what it found.`,
+    lanes: [{ steps: ['start_chat', 'research_stage'] }, { after: 0, steps: laneSteps(o.make) }] };
+  const way = wayOut(w, 0, a.count, a.length, { talkId: k.talkId, ask: `${o.research.text}, then ${o.make.text}` });
+  return { kind: 'ways', understood: `You want ${o.research.text.toLowerCase()} first, then ${o.make.text}.`, have, missing: [],
+    say: 'Two parts, in your order: the research stage first, then the pieces, which wait until the research is approved. Pick the way and I draw both.',
+    question: null, options: [], ways: [way] };
+}
 function byWords(raw, k) {
   const latest = lastSaid(raw);
   const asks = dataKindOf(latest);
   if (asks) return dataReply(asks, k);
+  const ord = twoPending(raw) ? orderedOf(latest) : null;
+  if (ord) return laneReply(ord, k, k.goal ? [{ text: k.goal, source: 'Goals' }] : []);
   if (twoPending(raw)) { const h = halvesOf(latest); if (h) return twoReply(h, k); }
   const messages = focused(raw);
   const said = saidOf(messages);
@@ -484,7 +544,8 @@ function byWords(raw, k) {
     steps: flows.stepsFor(said) };
   const straight = { key: 'straight', name: 'Straight to the pieces', why: 'Fastest: you already know what to say. Vetto writes ideas from your words, you pick one, then the script and the pieces.',
     steps: ['start_chat', 'brand_check', a.campaign ? 'plan_brief' : null, 'plan_ideas', 'pick_idea', 'plan_script', a.format, 'pick_approve', 'post_queue', 'measure_numbers', a.ads ? 'measure_boost' : null].filter(Boolean) };
-  const ways = (k.feelings || a.fromSave ? [feeling, straight] : [straight, feeling]).map((w, i) => wayOut(w, i, a.count, a.length));
+  const wo = { talkId: k.talkId, ask: said, reads: readsFor(k, said) };
+  const ways = (k.feelings || a.fromSave ? [feeling, straight] : [straight, feeling]).map((w, i) => wayOut(w, i, a.count, a.length, wo));
   return { kind: 'ways', understood: `${a.count} ${a.count === 1 ? label.replace(/s$/, '') : label}${a.length ? ` of ${a.length} s` : ''}${a.campaign ? ' as a campaign' : ''}${a.ads ? ', with ads' : ''}.`, have, missing: [],
     say: `${a.assumed ? `I assumed ${label}, the format most posts are: say so if you meant something else. ` : ''}Two ways to make it. Pick one and I draw its steps; you can change any step after.`,
     question: null, options: [], ways };
@@ -533,7 +594,8 @@ function designReply(a, k, have, tired, said = '') {
     steps: flows.designSteps({ ...a, format: fmt }, 'figma') };
   const gen = { key: 'generate', name: 'Make it by image generation', why: `${brief} Then it is made by image generation, after "What I understood" and its cost.`,
     steps: flows.designSteps({ ...a, format: fmt }, 'generate') };
-  const ways = (d.route === 'generate' ? [gen, figma] : [figma, gen]).map((w, i) => wayOut(w, i, n));
+  const wo = { talkId: k.talkId, ask: said, reads: readsFor(k, said, { design: true }) };
+  const ways = (d.route === 'generate' ? [gen, figma] : [figma, gen]).map((w, i) => wayOut(w, i, n, null, wo));
   return { kind: 'ways', understood, have, missing: [], question: null, options: [], ways,
     say: `${tired && !d.piece ? 'I assumed a static post: say so if you meant something else. ' : ''}Two ways to make it: in Figma, or by image generation. Pick one and I draw its steps.${figmaConnected() || d.connect ? '' : ` ${FIGMA_CONNECT}`}` };
 }
@@ -561,8 +623,14 @@ const stageNow = () => { try { const v = stages.latest('research'); return v ? `
 // The price of a paid step is said per piece it makes ("about 0.08 USD per static"): "[costs ~0.08 USD each]" under the
 // carousels' line came back as "statics at about 0.15 USD less than a carousel" (Start, 10 Dec 2026).
 const PER = { make_video: '8-second video', make_carousel: 'carousel', make_static: 'static', make_character: 'character clip' };
-// typed steps (they take params: which file, which save) are proposed by Claude from Start 7b on; until then not listed
 const catalogText = () => Object.entries(flows.CATALOG).filter(([, c]) => !c.typed).map(([k, c]) => `${k}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}${c.usd ? ` [about ${c.usd} USD ${c.once ? 'once' : `per ${PER[k] || 'piece'}`}]` : ''}`).join('\n');
+// The typed steps (Start 7b, PLAN.md 3.3): each with its params and what it needs, as Claude writes them in a way.
+const PARAM_SHAPE = { attachment: '"A1"', url: '"https://…"', figma: '"https://www.figma.com/…"', save: 'the save number', pages: '"1-10"', text: '"…"', list: '["…"]', bool: 'true' };
+const typedText = () => Object.entries(flows.CATALOG).filter(([, c]) => c.typed).map(([k, c]) => {
+  const ps = Object.entries(c.params || {}).map(([p, r]) => `"${p}"${r.required ? '' : '?'}: ${PARAM_SHAPE[r.type] || '…'}`).join(', ');
+  return `${k}${ps ? ` {${ps}}` : ''}: ${c.label} (${c.sub})${c.pick ? ' [stops for the person]' : ''}`;
+}).join('\n');
+const needsText = () => [...new Set(Object.values(flows.CATALOG).flatMap(c => (c.needs || []).map(n => n.why)))].map(w => `- ${w}`).join('\n');
 // No language found in the words (English, or too few words to tell) is English, said outright: "the language of the
 // person's last message" let Claude follow the brand's market instead (C63 of round 2: English in, Portuguese out).
 const langLine = k => (k.lang ? `The person writes in ${k.lang.name}. Write every text you return (understood, have, missing, say, question, options,
@@ -599,6 +667,10 @@ file already shows.
 ` : ''}
 What Vetto makes, as steps of a plan (use only these keys, in the order they run):
 ${catalogText()}
+Steps that take params (write them as objects: {"kind":"read_doc","params":{"attachment":"A2"},"why":"…"}):
+${typedText()}
+What a plan always keeps (Vetto puts these stops in by itself; never leave one out on purpose):
+${needsText()}
 Vetto does not make visual identities, websites, apps, merch or packaging.
 ${DESIGN_PROMPT()}
 Research is not a plan of pieces: it is the first stage of the brand's test file (${stageNow()}), in two directions:
@@ -619,8 +691,20 @@ Rules:
   ICPs, segments; in any language, e.g. "analizează piața"): kind "research", with "directions" naming what it asks
   for (market_brand, culture_audience, or both). Say in plain words what Vetto will look at and what it already has.
   Never ask which pieces to make for it, and no ways.
-- A way of working: a name, why it fits THIS brand (its goal, its cards), the steps (catalog keys, one start step first,
-  pick_approve before post_queue), and how many pieces. The best way first. Two ways only when they really differ.
+- A way of working: a name, why it fits THIS brand (its goal, its cards), the steps (catalog keys or typed steps, one
+  start step first, pick_approve before post_queue), and how many pieces. The best way first. Two ways only when they
+  really differ.
+- Shape the steps to THIS ask, never a template: a design piece is design steps only; videos only when the words ask
+  for videos (or plainly for content to post); a research half is research_stage. A file the person sent (A1, A2…)
+  starts the way with its read step and its number; a saved post with read_post and its save; a Figma link with
+  read_figma and its url, then look_propose. A static, a poster or an ad with a site, a Figma file or a picture to read
+  the look from gets look_propose before it is made (Vetto never picks the logo: the look proposal leaves it to them).
+  Leave out steps the ask does not need (no plan_script for a static, no research steps when they said what to say).
+- "Research …, then make …" (the person gave the order): kind "ways", one way with "lanes": the research lane first
+  ({"steps":["start_chat","research_stage"]}), then the pieces' lane with "after": 0, which waits for the research to be
+  approved. Never "which first?" when the order is said.
+- Something Vetto does not make next to something it makes, both asked plainly: you may answer kind "ways" with
+  "parts": [{"kind":"cannot","about":"an app"}] and the ways for the rest, so no half is dropped.
 - "How are we doing?", progress, results, numbers (kind "status"); "what should I do next?" (kind "next"); "post it
   now" (kind "post"): answer in 1-2 sentences from the state above only, never a plan and never a question. Vetto never
   posts by itself: the person posts, then sends the link.
@@ -639,7 +723,7 @@ Rules:
 Answer only JSON:
 {"kind":"ask|cannot|research|ways|status|next|post","directions":["market_brand","culture_audience"],"halves":[{"what":"…","can":true}],"understood":"what they want, one sentence","have":[{"text":"what Vetto knows that matters here","card":"card id or null"}],
 "missing":["what is still unknown"],"say":"what Vetto says, 1-2 sentences","question":"the one question, or null","options":["short answers"],
-"ways":[{"key":"short_key","name":"…","why":"…","count":3,"steps":["start_chat","…"]}]${k.attach?.shown?.length ? `,
+"ways":[{"key":"short_key","name":"…","why":"…","count":3,"steps":["start_chat",{"kind":"read_doc","params":{"attachment":"A1"}},"…"],"lanes":[{"steps":["…"]},{"after":0,"steps":["…"]}]}],"parts":[{"kind":"cannot","about":"…"}]${k.attach?.shown?.length ? `,
 "attachments":[{"ref":"A1","shows":"what the picture shows, one sentence","colours":["its main colours"],"text":"the words on it, or null","person":true}]}
 In "attachments", one entry for each picture shown in this turn (${k.attach.shown.join(', ')}); person: true when a real
 person's face or body is in it.${k.attach.docs ? ` For a document (PDF or Office text) the entry is instead
@@ -683,7 +767,12 @@ function cleanClaude(raw, messages, k) {
     if (a?.kind === 'site' && a.got?.role !== 'brand') return null;
     return { text: text(h?.text, 220), source: c ? sourceOf(c) : a ? `You sent: ${a.ref}, ${a.kind === 'site' ? a.url : a.name}${at ? `, ${at}` : ''}` : (k.goal && /goal/i.test(h?.text || '') ? 'Goals' : 'What Vetto knows'), card: c?.id || null };
   }).filter(h => h?.text && datesKnown(h.text, k));
-  const drafted = kind === 'ways' || kind === 'ask' ? arr(raw.ways).slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count, flows.lengthOf(said))).filter(w => makes(w.steps).length) : [];
+  // parts (Start 7b, C63): a half Vetto does not make is said, never dropped; the ways may come inside a "ways" part
+  const parts = arr(raw.parts).filter(p => p?.kind === 'cannot' && (p.about || p.what)).map(p => ({ kind: 'cannot', about: text(p.about || p.what, 80) })).slice(0, 2);
+  const rawWays = arr(raw.ways).length ? arr(raw.ways) : arr(raw.parts).filter(p => p?.kind === 'ways').flatMap(p => arr(p.ways));
+  if (!arr(raw.ways).length && rawWays.length && kind === 'cannot') kind = 'ways';
+  const wo = { talkId: k.talkId ?? null, ask: said };
+  const drafted = kind === 'ways' || kind === 'ask' ? rawWays.slice(0, 2).map((w, i) => wayOut({ ...w, name: plain(w?.name), why: dropClaims(plain(w?.why)) }, i, count, flows.lengthOf(said), wo)).filter(w => makes(w.steps).length) : [];
   const ways = kind === 'ways' ? drafted : [];
   if (kind === 'ways' && !ways.length) return null;
   if (kind === 'research') {
@@ -699,8 +788,11 @@ function cleanClaude(raw, messages, k) {
   // two halves: each option is tied to the half it names, so the answer is read as that half (focused)
   const tied = halves.length >= 2 ? halves.map(h => ({ ...h, option: h.can ? options.find(o => o.toLowerCase().includes(h.text.toLowerCase())) || null : null })) : null;
   if (tied && !tied.some(h => h.option)) tied.filter(h => h.can).forEach((h, i) => { h.option = options[i] || null; });
+  const sayParts = parts.length && kind === 'ways' ? notMadeLine(parts.map(p => p.about)) : '';
+  const said0 = oneQuestion(text(raw.say, 500), question);
   return { kind, understood, have, missing: arr(raw.missing).slice(0, 5).map(m => clip(plain(m), 120).replace(/[\s.;,:]+$/, '')).filter(Boolean),
-    say: oneQuestion(text(raw.say, 500), question), question, options, ways, ...(tied ? { halves: tied } : {}),
+    say: sayParts && !said0.toLowerCase().includes(parts[0].about.toLowerCase()) ? `${sayParts} ${said0}`.trim() : said0, question, options, ways,
+    ...(parts.length && kind === 'ways' ? { parts } : {}), ...(tied ? { halves: tied } : {}),
     ...(kind === 'ask' && drafted.length ? { spare: drafted } : {}) };
 }
 
@@ -818,9 +910,10 @@ function finish(r, messages, k) {
 // attach: the talk's attachments (lib/attachments.js): all of them, and now, the ones this turn reads. Pictures go into
 // the turn's one Claude call (no stop, under the content cap: the decision of 9 Dec 2026, PLAN.md D5 and D8); what Claude
 // saw in them is kept, so a later turn reads that and not the file. Without Claude they are held, saying why.
-export async function think(messages, { by = 'auto', keyGuard = null, attach = null } = {}) {
+export async function think(messages, { by = 'auto', keyGuard = null, attach = null, talkId = null } = {}) {
   const view = focused(messages);
   const k = known(saidOf(view));
+  k.talkId = talkId || attach?.all?.[0]?.talk_id || null;
   k.state = await stateOf();
   k.lang = langOf(lastSaid(messages));
   let now = attach?.now || [];
@@ -899,10 +992,19 @@ export async function think(messages, { by = 'auto', keyGuard = null, attach = n
   // the state is never Claude's to tell: status, next and post are built from the data (C51, C56, C59)
   if (asks) return finish({ ...dataReply(asks, k, r?.kind === asks ? r : {}), by: 'claude', ...c }, messages, k);
   if (r && DATA_KINDS.includes(r.kind)) return finish({ ...dataReply(r.kind, k, r), by: 'claude', ...c }, messages, k);
-  // two requests the words see: Vetto asks which first, whatever Claude drew (C63, C64)
+  // research, then pieces, in the person's order (C64): Claude's way in lanes when it drew one with the research stage,
+  // else the same two lanes by words (free: the paid turn is not replaced, only its missing way is filled)
+  const ord = twoPending(messages) ? orderedOf(latest) : null;
+  if (ord) {
+    const laid = r?.kind === 'ways' && r.ways.some(w => w.plan?.lanes && w.steps.includes('research_stage'));
+    const { spare: _s, ...rr } = r || {};
+    return finish(laid ? { ...rr, by: 'claude', ...c } : { ...laneReply(ord, k, r?.have || []), by: 'claude', ...c }, messages, k);
+  }
+  // two requests the words see: Vetto asks which first, whatever Claude drew (C63)
   if (twoPending(messages)) {
     const h = halvesOf(latest);
-    if (h && !(r?.kind === 'ask' && r.halves?.length >= 2)) return finish({ ...twoReply(h, k), by: 'claude', ...c }, messages, k);
+    const covered = r?.kind === 'ways' && r.parts?.length && h && h.filter(x => !x.can).length === r.parts.length && h.some(x => x.can);
+    if (h && !covered && !(r?.kind === 'ask' && r.halves?.length >= 2)) return finish({ ...twoReply(h, k), by: 'claude', ...c }, messages, k);
   }
   // a research ask the words see is never turned into "what should Vetto make?"
   if (r?.kind === 'ask' && !r.halves && researchOf(view)) return words(c);
@@ -949,7 +1051,7 @@ export async function say(id, text, { userId = null, by = 'auto', saidIn = 'page
   const messages = [...(t?.messages || []), { who: 'person', text: words, at: new Date().toISOString(), said_in: saidIn, ...(by0 ? { said_by: by0 } : {}),
     ...(now.length ? { attachments: now.map(a => a.ref) } : {}) }];
   if (messages.filter(m => m.who === 'person').length > TURNS_MAX) throw new Error('This talk is long enough. Pick a way, or start again on Start.');
-  const reply = await think(messages, { by, keyGuard, attach: t ? { all: att.list(t.id), now } : null });
+  const reply = await think(messages, { by, keyGuard, attach: t ? { all: att.list(t.id), now } : null, talkId: t?.id || null });
   messages.push({ who: 'vetto', kind: reply.kind, text: [reply.say, reply.question].filter(Boolean).join(' '), at: new Date().toISOString(), ...(reply.halves ? { halves: reply.halves } : {}) });
   let tid = t?.id;
   if (!t) tid = Number(run('INSERT INTO talks (brand_id, user_id, messages, reply, status) VALUES (?, ?, ?, ?, ?)', B(), userId, JSON.stringify(messages), JSON.stringify(reply), STATUS[reply.kind]).lastInsertRowid);
@@ -969,14 +1071,29 @@ export function open(userId = null) {
 // The files sent in the talk become the plan's first steps (Start 7a, PLAN.md 3.3): a picture its "Look at the pictures",
 // a PDF or document its "Read the document", right after the start, each with the file it reads. A picture read as
 // showing a real person brings the consent before any piece (checkPlan's needs, C84).
-const READ_OF = { image: 'read_image', pdf: 'read_doc', doc: 'read_doc' };
+// Since Start 7b: a site its "Read the site", a saved post its "Read the saved post" (with the why when it was said).
+const READ_OF = { image: 'read_image', pdf: 'read_doc', office: 'read_doc', site: 'read_site', post: 'read_post' };
+const readOf = a => ({ kind: READ_OF[a.kind], params: a.kind === 'site' ? { url: a.url } : a.kind === 'post' ? { save: a.ref_id, ...(a.why ? { why: a.why } : {}) } : { attachment: a.ref } });
+export function readsOfTalk(talkId) {
+  if (!talkId) return [];
+  try { return att.list(talkId).filter(a => READ_OF[a.kind] && a.status !== 'failed' && !(a.kind === 'post' && !a.ref_id) && !(a.kind === 'site' && !a.url)).map(readOf); } catch { return []; }
+}
 export function withReads(talkId, kinds) {
-  let files = [];
-  try { files = att.list(talkId).filter(a => READ_OF[a.kind]); } catch { /* no attachments */ }
-  if (!files.length) return kinds;
-  const reads = files.map(a => ({ kind: READ_OF[a.kind], params: { attachment: a.ref } }));
-  const [first, ...rest] = kinds;
-  return flows.kindOf(first?.kind || first)?.start ? [first, ...reads, ...rest] : [...reads, ...kinds];
+  // a way that already reads (Claude's typed steps, or the words-way's) keeps its own
+  if (kinds.some(k => flows.kindOf(k?.kind || k)?.group === 'read')) return kinds;
+  return putReads(kinds, readsOfTalk(talkId));
+}
+// What a way reads first, by plain words (the words-way, Start 7b, PLAN.md 3.3): the talk's files, a Figma link in the
+// words (then "Propose the visual language"), and for a design piece with a look to read (a site, a Figma file, a
+// picture) the look proposal too (C36). Never a logo picked by Vetto: the look proposal says so.
+const FIGMA_LINK = /https?:\/\/(?:www\.)?figma\.com\/[^\s)]+/i;
+export function readsFor(k, said, { design = false } = {}) {
+  const out = readsOfTalk(k.talkId);
+  const fig = FIGMA_LINK.exec(String(said || ''))?.[0];
+  if (fig && flows.stepOk({ kind: 'read_figma', params: { url: fig } })) out.push({ kind: 'read_figma', params: { url: fig } });
+  const look = out.some(r => ['read_figma', 'read_site', 'read_image'].includes(r.kind));
+  if (look && (design || fig)) out.push({ kind: 'look_propose' });
+  return out;
 }
 
 // The person picks a way: only now are the steps drawn, as a plan. The pick is kept in the talk, and in the decision log
@@ -990,7 +1107,11 @@ export function pick(id, key, { userId = null, words = null, said_by = null, tap
   const way = arr(t.reply?.ways).find(w => w.key === String(key));
   if (!way) throw new Error('Pick one of the ways Vetto proposed.');
   const said = saidOf(t.messages);
-  const f = flows.createPlan({ name: flows.nameFor(t.messages.find(m => m.who === 'person')?.text || said, null, said), ask: said, kinds: withReads(t.id, way.steps), count: way.count, userId, talkId: t.id });
+  const name = flows.nameFor(t.messages.find(m => m.who === 'person')?.text || said, null, said);
+  // the way as it was shown: its typed steps (or its lanes), checked again as the plan is drawn
+  const lanes = way.plan?.lanes ? way.plan.lanes.map((l, i) => (i === 0 ? { ...l, steps: withReads(t.id, l.steps) } : l)) : null;
+  const f = lanes ? flows.createPlan({ name, ask: said, lanes, count: way.count, userId, talkId: t.id })
+    : flows.createPlan({ name, ask: said, kinds: withReads(t.id, way.plan?.steps || way.steps), count: way.count, userId, talkId: t.id });
   const messages = [...t.messages, { who: 'person', text: `I pick: ${way.name}`, at: new Date().toISOString(), way: way.key }];
   // the person's pick, in the one decision log (lib/decisions.js), like the way picked at onboarding
   const quoted = String(words ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null;
@@ -1006,7 +1127,9 @@ export const view = t => t && { id: t.id, status: t.status, flow_id: t.flow_id |
   kit: t.reply?.kit || null, research: t.reply?.research || null,
   kind: t.reply?.kind || null, understood: t.reply?.understood || '', have: t.reply?.have || [], missing: t.reply?.missing || [],
   says: t.reply?.say || '', question: t.reply?.question || null, options: t.reply?.options || [],
-  ways: (t.reply?.ways || []).map(w => ({ key: w.key, name: w.name, why: w.why, pieces: w.count, steps: w.labels, stops_for_you: w.picks, usd: w.usd, ...(w.price ? { seconds: w.length, price: w.price } : {}) })),
+  ways: (t.reply?.ways || []).map(w => ({ key: w.key, name: w.name, why: w.why, pieces: w.count, steps: w.labels, stops_for_you: w.picks, usd: w.usd, ...(w.price ? { seconds: w.length, price: w.price } : {}),
+    ...(w.lanes ? { lanes: w.lanes } : {}), ...(w.over ? { over: w.over } : {}) })),
+  ...(t.reply?.parts ? { parts: t.reply.parts } : {}),
   ...(t.reply?.halves ? { halves: t.reply.halves.map(h => ({ text: h.text, can: h.can })) } : {}),
   attachments: att.list(t.id).map(att.view), sent: t.reply?.sent || [],
   messages: t.messages.map(m => ({ who: m.who, text: m.text, ...(m.said_by ? { said_by: m.said_by } : {}), ...(m.attachments ? { attachments: m.attachments } : {}) })) };

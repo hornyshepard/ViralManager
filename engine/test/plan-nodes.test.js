@@ -63,8 +63,10 @@ test('params are checked per kind: the file is this talk\'s and of the right kin
 
   // the talk drew it: a typed step with no params is left out, nothing is refused to the person
   assert.deepEqual(talk.cleanSteps(['start_chat', 'read_doc', 'plan_ideas']), ['start_chat', 'plan_ideas']);
-  // and the talk's prompt does not list typed steps before Start 7b
-  assert.doesNotMatch(talk.prompt([{ who: 'person', text: '3 statics' }], { cards: [], plans: [], state: null, lang: null }), /read_doc|keep_facts|consent:/);
+  // since Start 7b the talk's prompt lists the typed steps with their params, and what a plan always keeps
+  const pr = talk.prompt([{ who: 'person', text: '3 statics' }], { cards: [], plans: [], state: null, lang: null });
+  assert.match(pr, /read_doc \{"attachment": "A1", "pages"\?: "1-10"\}: Read the PDF or document/);
+  assert.match(pr, /Nothing goes out without a yes: the approval before To post stays\./);
 });
 
 test('needs are data: the approval before To post, the why before a piece from a saved post (C31), the consent when a real person is shown (C84)', () => {

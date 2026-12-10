@@ -249,10 +249,19 @@ test('C63: two requests get "which first?", the logo a design piece; the answer 
   assert.equal(w2.reply.kind, 'ways');
   assert.equal(w2.reply.ways[0].count, 3);
   assert.ok(w2.reply.ways.every(x => x.steps.includes('make_video')));
+  // research, then videos, in the person's order (C64, Start 7b): no "which first?", one way in two lanes
   const r = await talk.say(null, 'Research our competitors, then make 3 videos about what you find.', { by: 'words' });
-  assert.equal(r.reply.question, 'Which do we start with: Research our competitors, or 3 videos about what you find?');
-  assert.match(r.reply.say, /Research comes first/);
-  const r2 = await talk.say(r.id, 'Research our competitors', { by: 'words' });
+  assert.equal(r.reply.kind, 'ways');
+  assert.equal(r.reply.question, null);
+  assert.equal(r.reply.ways.length, 1);
+  assert.deepEqual(r.reply.ways[0].plan.lanes.map(l => l.after), [null, 0], 'the pieces wait for the research');
+  assert.ok(r.reply.ways[0].plan.lanes[0].steps.includes('research_stage'));
+  assert.ok(r.reply.ways[0].plan.lanes[1].steps.includes('make_video'));
+  // without the order said, two requests still get "which first?", research first
+  const r3 = await talk.say(null, 'Research our competitors and make 3 videos.', { by: 'words' });
+  assert.equal(r3.reply.question, 'Which do we start with: Research our competitors, or 3 videos?');
+  assert.match(r3.reply.say, /Research comes first/);
+  const r2 = await talk.say(r3.id, 'Research our competitors', { by: 'words' });
   assert.equal(r2.reply.kind, 'research');
   // one ask is not two
   for (const one1 of ['3 videos about food and drinks', 'make me a logo', 'something nice and fun']) assert.equal(talk.halvesOf(one1), null, one1);
