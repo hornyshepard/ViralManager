@@ -38,6 +38,7 @@ const downloads = await import('../lib/downloads.js');
 const stages = await import('../lib/stages.js');
 const almanac = await import('../lib/almanac.js');
 const { withBrand } = await import('../lib/brand-context.js');
+const router = await import('../lib/router.js');
 const { modes } = await import('../lib/config.js');
 const MCP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'tools', 'vetto-mcp', 'server.mjs');
 
@@ -92,6 +93,21 @@ test('the state: a goal with its number, two pieces, one post with its numbers',
 
 // C56 "How are we doing?" (round 1: "Nothing has been tracked or posted so far", P and M): the answer is built from the
 // goal view; Claude's sentence is dropped when it denies what the data has. Same answer on the page and through the API.
+test('the talk asks the router for its model: a setting for the talk tier moves the turn to that model, said and kept on the cost', async () => {
+  answer = { kind: 'status', understood: 'You want to know how it goes.', say: 'Here is where it stands.' };
+  const was = process.env.CLAUDE_MODEL;
+  process.env.CLAUDE_MODEL = 'claude-opus-5-5';
+  try {
+    const j = await api('/talks', { text: 'How are we doing?' });
+    assert.equal(j.ok, true, j.error);
+    assert.equal(j.talk.cost.model, 'claude-opus-5-5');
+    assert.equal(j.talk.cost.model_label, 'Claude Opus 5.5');
+    assert.equal(j.talk.cost.route_source, 'env');
+    assert.match(j.talk.cost.line, /^Vetto thought this through with Claude Opus 5\.5: /);
+    assert.equal(one(`SELECT model FROM generations WHERE brand_id = 1 AND task = 'talk' ORDER BY id DESC LIMIT 1`).model, 'claude-opus-5-5', 'the call ran on it');
+  } finally { if (was === undefined) delete process.env.CLAUDE_MODEL; else process.env.CLAUDE_MODEL = was; }
+});
+
 test('C56: "How are we doing?" answers from the data, with the goal\'s link, on the page and the API alike', async () => {
   answer = { kind: 'status', understood: 'You want to know how it goes.', say: 'I don\'t have order numbers yet. Nothing has been tracked or posted so far.' };
   const n0 = asked.length;
@@ -111,12 +127,16 @@ test('C56: "How are we doing?" answers from the data, with the goal\'s link, on 
   assert.ok(t.reply.have.some(h => /2 pieces/.test(h.text)), 'the pieces and their states');
   // a cost line, and the turn's cost in the spend list (source talk); no decision row: a cost is not a yes (round 2)
   assert.ok(t.reply.cost.usd > 0);
-  assert.match(t.reply.cost.line, /^Vetto thought this through with Claude: \$0\.\d+ this turn, from the brand's content cap: \$[\d.]+ of \$[\d.]+ left this month\.$/);
+  // the model the turn ran on is the router's (text.talk), said in the line and kept on the cost (model router PR 7)
+  assert.equal(t.reply.cost.model, router.route('talk', { asked: true }).model);
+  assert.equal(t.reply.cost.model_label, 'Claude Sonnet 5.5');
+  assert.equal(t.reply.cost.model, one(`SELECT model FROM generations WHERE brand_id = 1 AND task = 'talk' ORDER BY id DESC LIMIT 1`).model, 'the same model as the generation log');
+  assert.match(t.reply.cost.line, /^Vetto thought this through with Claude Sonnet 5\.5: \$0\.\d+ this turn, from the brand's content cap: \$[\d.]+ of \$[\d.]+ left this month\.$/);
   assert.equal(one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND kind = 'talk' AND subject_id = ?`, String(t.id)).n, 0, 'no decision row for a turn');
   const costs = await api('/spend');
   assert.ok((costs.costs || costs.spend?.costs || []).some(r => r.source === 'talk' && r.usd > 0), 'the turn is in the spend list, source talk');
   const body = await page(`/flows/talk/${t.id}`).then(r => r.text());
-  assert.match(body, /Vetto thought this through with Claude/);
+  assert.match(body, /Vetto thought this through with Claude Sonnet 5\.5/);
   assert.match(body, new RegExp(`href="/core/test/goals/${goal.id}"`));
 
   const j = await api('/talks', { text: 'How are we doing?' });
@@ -127,6 +147,7 @@ test('C56: "How are we doing?" answers from the data, with the goal\'s link, on 
   assert.equal(j.talk.says, t.reply.say, 'the page and the MCP say the same');
   assert.deepEqual(j.talk.link, t.reply.link);
   assert.ok(j.talk.cost.line);
+  assert.equal(j.talk.cost.model, t.reply.cost.model, 'the API carries the model too');
   assert.equal(j.paid_thinking, undefined, 'the confirm gate is gone');
   assert.match(j.vetto_says, /Pass on the cost line/);
   assert.equal(one(`SELECT COUNT(*) AS n FROM decision_log WHERE brand_id = 1 AND kind = 'talk' AND subject_id = ?`, String(j.talk.id)).n, 0, 'no decision row through the API either');
