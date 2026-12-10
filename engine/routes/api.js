@@ -148,6 +148,13 @@
 //   POST /api/v1/talks/:id/attachments/:ref/keep    { facts: [1, 3] | "all", as: fact | reference | look }: what the person
 //                                         ticks of what was read: facts go to the almanac with their source; a look is a
 //                                         proposed version of the look stage (it counts after their yes)
+// Pictures and video made by the platform (lib/media-gen.js, 10 Dec 2026): Vetto pays with its own Cloudflare key, so no one
+// keeps a provider key on their machine. A writer starts one only with the person's yes, under the brand's and the key's caps.
+//   POST /api/v1/generate                 { kind: image|video, prompt, model?, count?, ratio?, seconds?, refs?, first?, last?,
+//                                         character?, piece? }: without confirm the estimate and the caps after it (free);
+//                                         with confirm: true and words (the person's yes, quoted) the job starts, in the background
+//   GET  /api/v1/generate                 the brand's latest jobs;  GET /api/v1/generate/:id  one, with its files and errors
+//   GET  /api/v1/generate/:id/files/:n    the file itself (the key's brand only)
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
 // Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
@@ -204,6 +211,7 @@ import * as talk from '../lib/talk.js';
 import * as router from '../lib/router.js';
 import * as bakeoffs from '../lib/bakeoffs.js';
 import * as att from '../lib/attachments.js';
+import * as mediaGen from '../lib/media-gen.js';
 import multer from 'multer';
 
 export const apiRouter = Router();
@@ -517,6 +525,20 @@ apiRouter.post('/api/v1/spend/check', wrap((req, res) => {
     }
   }
   ok(res, { ...r, ...(k ? { key_cap: k } : {}) });
+}));
+// ---------------------------------------------------------------- pictures and video, paid by the platform (lib/media-gen.js)
+apiRouter.post('/api/v1/generate', wrap((req, res) => {
+  const b = req.body || {};
+  if (b.confirm !== true) return ok(res, { needs_yes: true, ...mediaGen.estimate(b, req.member.membership_id),
+    next: 'Show the estimate and what will be made; call again with confirm: true and words (the person\'s yes, quoted) only after their yes.' });
+  const job = mediaGen.start(b, { userId: req.member.user_id, membershipId: req.member.membership_id, words: b.words, said_in: saidIn(req), request: res.get('X-Vetto-Request') || null });
+  ok(res, { job, next: `It is being made: read it with GET /api/v1/generate/${job.id} (a picture takes about a minute, a clip a few minutes).` });
+}));
+apiRouter.get('/api/v1/generate', wrap((req, res) => ok(res, { jobs: mediaGen.list({ limit: req.query?.limit }) })));
+apiRouter.get('/api/v1/generate/:id', wrap((req, res) => ok(res, { job: mediaGen.get(req.params.id) })));
+apiRouter.get('/api/v1/generate/:id/files/:n', wrap((req, res) => {
+  const f = mediaGen.fileOf(req.params.id, req.params.n);
+  res.type(f.type).set('Content-Disposition', `attachment; filename="${f.name}"`).sendFile(path.basename(f.path), { root: path.dirname(f.path) });
 }));
 // ---------------------------------------------------------------- bake-offs (lib/bakeoffs.js, model router PR 6)
 apiRouter.get('/api/v1/bakeoffs', wrap((req, res) => ok(res, { bakeoffs: bakeoffs.list({ kind: req.query?.kind || null }) })));

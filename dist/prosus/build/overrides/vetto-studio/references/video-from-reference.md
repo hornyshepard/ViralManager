@@ -105,7 +105,7 @@ cost, and the lesson in one line. The next job starts from these.
 
 ## What must be true on your machine
 
-- Keys in `~/.vetto/config.env`: Cloudflare (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`) for pictures and video,
-  Replicate (`REPLICATE_API_TOKEN`) for a swap. Never in the chat, a file you share, or the repository.
+- Pictures and video: none, Vetto makes them (`vetto_generate`, paid with Vetto's key). A swap needs Replicate
+  (`REPLICATE_API_TOKEN`) in `~/.vetto/config.env`. Never in the chat, a file you share, or the repository.
 - ffmpeg, yt-dlp, Python 3 with Pillow (and numpy for video-study).
 - Replicate: keep more than 5 USD of credit (under it, one request at a time; at 0 a 402 that is not billed).

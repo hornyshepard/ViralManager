@@ -23,6 +23,7 @@ const writer = await import('../lib/prompts/stage.js');
 const strategyWriter = await import('../lib/prompts/strategy.js');
 const goalsLib = await import('../lib/goals.js');
 const lens = await import('../lib/lens-api.js');
+const mediaGen = await import('../lib/media-gen.js');
 const auth = await import('../lib/auth.js');
 const { promisify } = await import('node:util');
 const execFile = promisify((await import('node:child_process')).execFile);
@@ -130,7 +131,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 81);   // + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 83);   // + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -301,6 +302,25 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(cost.cost.id);
     const sp = await t('vetto_spend', {});
     assert.ok(sp.costs.some(c => c.what === 'One picture' && c.model === 'google/nano-banana-pro' && c.task === 'image.picture'));
+    // a picture made by the platform (lib/media-gen.js): the estimate, the yes, the job, then its file on this machine
+    const ref = path.join(dir, 'ref.png');
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108020000009077053e0000000c4944415408d763f8cfc0000003010100c9fe92ef0000000049454e44ae426082', 'hex');
+    fs.writeFileSync(ref, png);
+    const sent = [];
+    mediaGen.setProvider({ async generate(a) { sent.push(a); return { bytes: png, mediaType: 'image/png' }; } });
+    try {
+      const est = await t('vetto_generate', { kind: 'image', prompt: 'a bowl of ramen like image 1', refs: [ref] });
+      assert.equal(est.needs_yes, true);
+      assert.equal(sent.length, 0, 'the estimate calls no model');
+      const go = await t('vetto_generate', { kind: 'image', prompt: 'a bowl of ramen like image 1', refs: [ref], confirm: true, words: 'da' });
+      await mediaGen.settled(go.job.id);
+      assert.match(sent[0].input.image_input[0], /^data:image\/png;base64,/, 'the picture on this machine went as a reference');
+      const to = path.join(dir, 'generated');
+      const got = await t('vetto_generation', { id: go.job.id, to });
+      assert.equal(got.job.state, 'done');
+      assert.deepEqual(fs.readFileSync(got.saved[0]), png, 'the file is on this machine');
+      assert.ok((await t('vetto_generation', {})).jobs.some(j => j.id === go.job.id));
+    } finally { mediaGen.setProvider(null); }
 
     // a piece made in this chat (phase 4, part A): saved in a new batch, moved, its files and its cost, then read back
     const acct = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle) VALUES (1, 'MCP pieces', 'tiktok', 'mcppieces')`).lastInsertRowid);
@@ -526,8 +546,12 @@ test('lens_suggest ranks hashtags by the rising videos that carry them, cites th
 
 test('a long stage comes as an outline, and a part in full', async () => {
   const big = { competitors: Array.from({ length: 300 }, (_, i) => ({ name: `Rival ${i}`, note: 'x'.repeat(90) })), findings: { brand: [{ text: 'Sells pizza', source: 'scan' }] } };
-  assert.equal((await api('/stages/profile', { method: 'POST', body: { summary: 'Long', body: big } })).status, 200);
-  const s = mcp({ VETTO_KEYS: `feedme=${key}` });
+  // a key of its own: the test before it spends most of a minute's 120 calls of the shared key
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Long stage', 'member', ?, CURRENT_TIMESTAMP)`, token()).lastInsertRowid);
+  const own = token();
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'owner', ?)`, uid, own);
+  assert.equal((await api('/stages/profile', { method: 'POST', auth: own, body: { summary: 'Long', body: big } })).status, 200);
+  const s = mcp({ VETTO_KEYS: `feedme=${own}` });
   try {
     const o = await s.tool('vetto_stage', { brand: 'feedme', stage: 'profile' });
     assert.match(o.long, /outline/);

@@ -27,6 +27,7 @@ import * as ailabel from '../lib/ailabel.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { accountPicker, sentLine } from './posting.js';
 import { canApprove } from '../lib/brand-request.js';
+import * as mediaGen from '../lib/media-gen.js';
 
 const cur = ctx => currencySymbol(ctx.market);
 
@@ -796,7 +797,7 @@ sprints.post('/sprints/:id/close', requireUser, requireApprover, (req, res) => {
 // ---------------------------------------------------------------- uploaded files (logged-in only)
 sprints.get('/files/:name', requireUser, (req, res) => {
   const name = path.basename(req.params.name);
-  if (!one('SELECT id FROM assets WHERE filename = ? AND brand_id = ?', name, B()) && !one('SELECT id FROM drops WHERE image = ? AND brand_id = ?', name, B())) return res.status(404).end();
+  if (!one('SELECT id FROM assets WHERE filename = ? AND brand_id = ?', name, B()) && !one('SELECT id FROM drops WHERE image = ? AND brand_id = ?', name, B()) && !mediaGen.madeHere(name)) return res.status(404).end();
   const file = brandFileForRead('uploads', name);
   res.sendFile(path.basename(file), { root: path.dirname(file) });
 });

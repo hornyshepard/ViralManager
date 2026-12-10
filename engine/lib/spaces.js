@@ -37,7 +37,7 @@ const BY_SPACE = {
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports',
     'trend_videos', 'trend_snapshots', 'trend_scans'],
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',
-    'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'image_calls', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
+    'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'image_calls', 'media_jobs', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
     'hook_matrices', 'hook_choices', 'cover_drafts', 'judge_runs', 'judge_scores', 'briefs', 'reference_picks'],
   signal: ['posts', 'posts_copied', 'manual_posts', 'piece_posts', 'publications', 'result_checkpoints', 'post_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'goal_days', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',

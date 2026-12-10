@@ -127,6 +127,8 @@ export function createApp() {
   const bigJson = (limit) => { const parse = express.json({ limit }); return (req, res, next) => (/^Bearer\s+\S/i.test(req.headers.authorization || '') ? parse(req, res, next) : next()); };
   app.post('/api/v1/design/review', bigJson('40mb'));
   app.post('/api/v1/design/check', bigJson('2mb'));
+  // a picture or a clip from references: up to 5 pictures of 8 MB, as base64 (lib/media-gen.js)
+  app.post('/api/v1/generate', bigJson('60mb'));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
   // the brand of the request: /b/<slug>/… checked against the person, old addresses sent there (lib/brand-request.js)
