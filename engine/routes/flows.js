@@ -39,10 +39,10 @@ const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; retur
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
 
 // ---------------------------------------------------------------- what a person sends (lib/attachments.js)
-// Pictures only in this step, at most 6 with one message, 10 MB each; kept in memory until they are checked, then in the
-// brand's own folder (R2). A file too big or too many say so in words, on the page they came from.
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.IMAGE_MB * 1024 * 1024, files: att.TURN_MAX } });
-const FILE_ERRORS = { LIMIT_FILE_SIZE: `A picture may be at most ${att.IMAGE_MB} MB.`, LIMIT_FILE_COUNT: `Send at most ${att.TURN_MAX} files with one message.`, LIMIT_UNEXPECTED_FILE: `Send at most ${att.TURN_MAX} files with one message.` };
+// Pictures, PDFs and Office files, at most 6 with one message (a picture 10 MB, an Office file 20, a PDF 32); kept in memory
+// until they are checked, then in the brand's own folder (R2). A file too big or too many say so in words, on the page.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: att.FILE_MB * 1024 * 1024, files: att.TURN_MAX } });
+const FILE_ERRORS = { LIMIT_FILE_SIZE: `A file may be at most ${att.FILE_MB} MB (a picture ${att.IMAGE_MB}, an Office file ${att.OFFICE_MB}).`, LIMIT_FILE_COUNT: `Send at most ${att.TURN_MAX} files with one message.`, LIMIT_UNEXPECTED_FILE: `Send at most ${att.TURN_MAX} files with one message.` };
 const takeFiles = (req, res, next) => upload.array('files', att.TURN_MAX)(req, res, e => {
   if (e) req.fileErr = new Error(FILE_ERRORS[e.code] || 'The files could not be read. Try again.');
   next();
@@ -60,7 +60,7 @@ const pickScript = raw(`<script>(() => { document.querySelectorAll('input[data-p
 const usdOf = n => (n < 0.01 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
 // Before a turn reads what was sent: what it will cost and what is left of the cap. A line, never a stop (D8).
 function readingLine(rows) {
-  const waiting = rows.filter(a => ['uploaded', 'held'].includes(att.stateOf(a).state));
+  const waiting = rows.filter(a => ['uploaded', 'held'].includes(att.stateOf(a).state));   // a long document waiting for its pages costs nothing yet
   if (!waiting.length) return '';
   let left = '';
   try { const st = spend.status(); left = st.limits.cap === null ? ', no content cap set' : `, under the content cap ($${Math.max(0, st.limits.cap - st.month.total).toFixed(2)} of $${st.limits.cap.toFixed(2)} left)`; } catch { /* no brand */ }
@@ -160,7 +160,7 @@ flowsRouter.post('/flows/chat', requireUser, takeFiles, async (req, res) => {
   try {
     if (req.fileErr) throw req.fileErr;
     let id = null;
-    if (att.check(sent(req)).length) { id = talk.open(req.user.id).id; att.add(id, sent(req), { userId: req.user.id }); }
+    if (att.check(sent(req)).length) { id = talk.open(req.user.id).id; await att.add(id, sent(req), { userId: req.user.id }); }
     const t = await talk.say(id, ask, { userId: req.user.id });
     res.redirect(`/flows/talk/${t.id}`);
   } catch (e) { back(e); }
@@ -191,7 +191,7 @@ const talkBody = (req, t) => {
       ${r.understood ? html`<p class="tk-line"><b>What I understood</b> ${r.understood}</p>` : ''}
       ${r.have?.length ? html`<div class="tk-line"><b>What I already know</b><ul class="tk-have">${r.have.map(h => html`<li>${h.text} <small>${h.source}</small></li>`)}</ul></div>`
         : html`<p class="tk-line"><b>What I already know</b> Nothing about this yet.</p>`}
-      ${r.sent?.length ? html`<div class="tk-line"><b>From what you sent</b><ul class="tk-have">${r.sent.map(x => html`<li>${[x.shows || 'Seen.', x.colours?.length ? `Colours: ${x.colours.join(', ')}.` : '', x.text ? `Words on it: “${x.text}”.` : '', x.person ? 'A real person is in it: Vetto asks for their consent before changing or reusing them.' : ''].filter(Boolean).join(' ')} <small>${x.source}</small></li>`)}</ul></div>` : ''}
+      ${r.sent?.length ? html`<div class="tk-line"><b>From what you sent</b><ul class="tk-have">${r.sent.map(x => (Array.isArray(x.facts) ? html`<li>${x.about || 'Read.'}${x.pages ? ` (pages ${x.pages})` : ''} <small>${x.source}</small>${x.facts.length ? html`<ul>${x.facts.map(f => html`<li>${f.text}${f.quote ? html` <q>${f.quote}</q>` : ''} <small>${[x.source, f.where].filter(Boolean).join(', ')}</small></li>`)}</ul>` : ''}</li>` : html`<li>${[x.shows || 'Seen.', x.colours?.length ? `Colours: ${x.colours.join(', ')}.` : '', x.text ? `Words on it: “${x.text}”.` : '', x.person ? 'A real person is in it: Vetto asks for their consent before changing or reusing them.' : ''].filter(Boolean).join(' ')} <small>${x.source}</small></li>`))}</ul></div>` : ''}
       ${r.missing?.length ? html`<p class="tk-line"><b>Still missing</b> ${r.missing.join(', ')}</p>` : ''}
       ${r.note ? html`<p class="tk-note">${r.note}${r.kit?.href ? html` <a href="${r.kit.href}">Fill in the brand kit</a>` : ''}</p>` : ''}
       ${r.link?.href ? html`<p><a class="button primary" href="${r.link.href}">${r.link.label}</a></p>` : ''}
@@ -245,7 +245,7 @@ flowsRouter.post('/flows/talk/:id/say', requireUser, numeric, takeFiles, async (
       if (!t) throw new Error('That talk is gone.');
       if (t.status === 'made') throw new Error('This talk already has its plan. Start a new one on Start.');
       if (!String(req.body?.text || '').trim()) throw new Error('Write what you want first.');
-      att.add(t.id, sent(req), { userId: req.user.id });
+      await att.add(t.id, sent(req), { userId: req.user.id });
     }
     await talk.say(req.params.id, String(req.body?.text || ''), { userId: req.user.id }); res.redirect(`/flows/talk/${req.params.id}`);
   } catch (e) { res.redirect(`/flows/talk/${req.params.id}?err=${encodeURIComponent(e.message)}`); }
