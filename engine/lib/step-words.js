@@ -113,6 +113,12 @@ const SAY = {
   'POST /api/v1/talks/:id/attachments/:ref/remove': 'Took out a file sent in a talk',
   'POST /api/v1/talks/:id/attachments/:ref/keep': 'Kept what was read from a file sent in a talk',
   'POST /api/v1/talks/:id/attachments/:ref/read': 'Read a post sent in a talk, after a yes to its cost',
+  // a plan once drawn, from the chat (Start 8): the same words as on Start
+  'GET /api/v1/flows/:id': 'Read a plan',
+  'POST /api/v1/flows/:id/edit': 'Changed a plan',
+  'POST /api/v1/flows/:id/change': 'Changed a plan in words',
+  'POST /api/v1/flows/:id/start': 'Started a flow',
+  'POST /api/v1/flows/:id/answer': 'Answered a step of a plan',
   // Vetto Design
   'GET /api/v1/design/questions': 'Read the design questions',
   'POST /api/v1/design/review': 'Asked Vetto to review a page\'s design',
@@ -168,6 +174,12 @@ export const TWINS = {
   'POST /flows/talk/:id/attachments/:ref/remove': 'POST /api/v1/talks/:id/attachments/:ref/remove',
   'POST /flows/talk/:id/attachments/:ref/keep': 'POST /api/v1/talks/:id/attachments/:ref/keep',
   'POST /flows/talk/:id/attachments/:ref/read': 'POST /api/v1/talks/:id/attachments/:ref/read',
+  // a plan seen, changed, run and answered on Start or from Claude (Start 8, PLAN.md 3.6): the canvas saves the whole graph,
+  // the API changes it by parts; both go through checkPlan
+  'POST /flows/api/:id/save': 'POST /api/v1/flows/:id/edit',
+  'POST /flows/api/:id/change': 'POST /api/v1/flows/:id/change',
+  'POST /flows/api/:id/start': 'POST /api/v1/flows/:id/start',
+  'POST /flows/api/:id/answer': 'POST /api/v1/flows/:id/answer',
 };
 for (const [app, api] of Object.entries(TWINS)) SAY[app] = SAY[api];
 // Whether a step has its own sentence in the table (test/step-words.test.js: every API route has one).

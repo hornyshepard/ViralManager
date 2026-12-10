@@ -32,11 +32,11 @@
     return j;
   });
   let saveTimer = 0;
-  const graph = () => ({ name: D.flow.name, nodes: D.flow.nodes, edges: D.flow.edges });
+  const graph = () => ({ name: D.flow.name, nodes: D.flow.nodes, edges: D.flow.edges, count: D.flow.count });
   function save() {
     clearTimeout(saveTimer);
     // a change the plan's rules refuse (a stop taken away, Start 7a) is said, and the plan as it was saved comes back
-    saveTimer = setTimeout(() => call('/save', graph()).then(j => { D = j; status('Saved'); }).catch(e => {
+    saveTimer = setTimeout(() => call('/save', graph()).then(j => { D = j; status('Saved'); paintUsd(); }).catch(e => {
       status(e.message, true);
       fetch(`/flows/api/${D.flow.id}`, { credentials: 'same-origin', headers: { accept: 'application/json' } }).then(r => r.json())
         .then(j => { if (j.ok !== false && j.flow) { D = j; render(); status(e.message, true); } }).catch(() => {});
@@ -138,6 +138,27 @@
     save(); render();
   }
 
+  // ---------------------------------------------------------------- a step's settings (Start 8, PLAN.md 3.5)
+  // A step not run yet opens its settings: which file it reads (from its talk), which pages or frames, how many pieces;
+  // the plan's cost follows as they change. The engine checks every value (checkPlan) and says what it refuses.
+  const PARAM_LABEL = { attachment: 'The file it reads', pages: 'Pages', url: 'The address', frames: 'Frames', why: 'Why this one', save: 'The saved post', person: 'It shows a real person' };
+  const usdLine = () => `This plan: about ${Number(D.usd || 0).toFixed(2)} USD${D.over ? `. ${D.over}` : ''}`;
+  const paintUsd = () => host.querySelectorAll('[data-plan-usd]').forEach(e => { e.textContent = usdLine(); });
+  function paramSheet(n) {
+    const k = K(n.kind), p = n.params || {}, rows = [];
+    if (n.state !== 'idle') return '';
+    for (const [key, rule] of Object.entries(k.params || {})) {
+      const id = `p-${n.id}-${key}`, at = `id="${id}" data-param="${n.id}" data-key="${key}"`;
+      const field = rule.type === 'attachment'
+        ? `<select ${at}><option value="">Pick a file</option>${(D.files || []).filter(f => rule.of.includes(f.kind)).map(f => `<option value="${esc(f.ref)}" ${p[key] === f.ref ? 'selected' : ''}>${esc(f.ref)} · ${esc(f.name)}</option>`).join('')}</select>`
+        : rule.type === 'bool' ? `<input type="checkbox" ${at} ${p[key] ? 'checked' : ''}>`
+          : `<input type="text" ${at} maxlength="400" value="${esc(Array.isArray(p[key]) ? p[key].join(', ') : p[key] ?? '')}" placeholder="${rule.type === 'pages' ? '1-10, 12' : rule.type === 'list' ? 'Separated by commas' : ''}">`;
+      rows.push(`<label for="${id}">${esc(PARAM_LABEL[key] || key)}${rule.required ? '' : ' (optional)'} ${field}</label>`);
+    }
+    if (k.usd && !k.once) rows.push(`<label for="p-${n.id}-count">How many pieces <input type="number" id="p-${n.id}-count" data-count min="1" max="10" value="${esc(D.flow.count || 3)}"></label>`);
+    return rows.length ? `<div class="fl-pick fl-params"><p class="fl-meta">Its settings</p><p class="fl-note" data-plan-usd>${esc(usdLine())}</p>${rows.join('')}</div>` : '';
+  }
+
   // ---------------------------------------------------------------- the chosen step: what it found, and the answer it waits for
   function stepDetail(n, { inList = false } = {}) {
     const k = K(n.kind), o = n.out || {};
@@ -163,6 +184,7 @@
       ${o.brief ? `<p class="fl-meta">Its brief: ${esc(o.brief.state_label || o.brief.state)}</p>` : ''}
       ${items && n.state !== 'waiting' ? `<ul class="fl-items">${items}</ul>` : ''}
       ${o.picked ? `<p class="fl-out"><b>Picked:</b> ${esc(o.picked)}</p>` : ''}
+      ${paramSheet(n)}
       ${ask}
       ${k.deep && !inList ? `<p class="fl-meta">The same work in the full app: <a href="${esc(k.deep)}">open it in Advanced</a>.</p>` : ''}`;
   }
@@ -176,6 +198,15 @@
     root.querySelectorAll('[data-no]').forEach(b => b.addEventListener('click', () => act('/answer', { node: b.dataset.no, yes: false })));
     root.querySelectorAll('[data-note]').forEach(t => t.addEventListener('input', () => { node(t.dataset.note).note = t.value; save(); }));
     root.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', removeSelected));
+    root.querySelectorAll('[data-param]').forEach(i => i.addEventListener('change', () => {
+      const n = node(i.dataset.param), rule = K(n.kind).params?.[i.dataset.key];
+      if (!rule) return;
+      const v = rule.type === 'bool' ? i.checked : rule.type === 'list' ? i.value.split(',').map(x => x.trim()).filter(Boolean) : i.value.trim();
+      n.params = { ...(n.params || {}) };
+      if (v === '' || v === false || (Array.isArray(v) && !v.length)) delete n.params[i.dataset.key]; else n.params[i.dataset.key] = v;
+      save();
+    }));
+    root.querySelectorAll('[data-count]').forEach(i => i.addEventListener('change', () => { D.flow.count = Math.min(10, Math.max(1, Math.round(Number(i.value)) || 1)); save(); }));
   }
 
   // ---------------------------------------------------------------- the flow (Mercury OS: modules in a row)
@@ -381,7 +412,7 @@
   // "add boost", "start", "plan", "reset"; anything else on a step that waits is your own pick. ⌘K or / opens it.
   const locus = document.createElement('form');
   locus.className = 'fl-locus fl-locus-bar';
-  locus.innerHTML = `<label class="sr-only" for="fl-say">Tell Vetto</label><input id="fl-say" autocomplete="off" spellcheck="false" placeholder="Tell Vetto: pick 1, yes, add a step, start…">
+  locus.innerHTML = `<label class="sr-only" for="fl-say">Tell Vetto</label><input id="fl-say" autocomplete="off" spellcheck="false" placeholder="Tell Vetto: pick 1, yes, make it 5 statics, start…">
     <kbd aria-hidden="true">⌘K</kbd><div class="fl-hints" id="fl-hints"></div>`;
   host.appendChild(locus);
   const say = locus.querySelector('#fl-say');
@@ -414,6 +445,8 @@
     if (/^(plan|canvas|overview)$/.test(l) && window.VettoPlan) return switchView('plan');
     if (/^(flow|row)$/.test(l)) return switchView('flow');
     if (/^reset$/.test(l)) return act('/reset');
+    // a change to the plan in words (Start 8, C81): a before/after first, applied only on the person's yes
+    if (CHANGE_RE.test(l) && !(n?.state === 'waiting' && n.kind === 'pick_understood')) return askChange(q);
     const add = l.match(/^add\s+(.+)/)?.[1];
     if (add) {
       const hit = Object.entries(D.catalog).find(([, k]) => k.label.toLowerCase() === add) || Object.entries(D.catalog).find(([, k]) => k.label.toLowerCase().includes(add));
@@ -422,6 +455,27 @@
     }
     if (n?.state === 'waiting' && n.kind !== 'pick_approve') return act('/answer', { node: n.id, own: q });
     status('Vetto did not get that. Try: pick 1, yes, add boost, start.', true);
+  }
+  const CHANGE_RE = /\binstead of\b|\brather than\b|^(?:make it|make them|switch to|change to|turn (?:it|them) into|drop|remove|take out|without|no more)\b/;
+  function askChange(text) {
+    clearTimeout(saveTimer);
+    call('/change', { text }).then(j => { D = j; showChange(j.change, text); }).catch(e => status(e.message, true));
+  }
+  function showChange(c, text) {
+    locus.querySelector('.fl-change')?.remove();
+    const box = document.createElement('div');
+    box.className = 'fl-change';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'The change, before and after');
+    box.innerHTML = `<p class="fl-out">${esc(c.line)}</p>${c.over ? `<p class="fl-note">${esc(c.over)}</p>` : ''}
+      <div class="fl-actions"><button type="button" class="primary" data-apply>Yes, change it</button><button type="button" data-keep>Keep it as it is</button></div>`;
+    box.querySelector('[data-keep]').addEventListener('click', () => box.remove());
+    box.querySelector('[data-apply]').addEventListener('click', () => {
+      box.remove();
+      call('/change', { text, confirm: true, base: c.base }).then(j => { D = j; status(`Changed. ${usdLine()}.`); S.focus = focusDefault(); render(); }).catch(e => status(e.message, true));
+    });
+    locus.appendChild(box);
+    box.querySelector('[data-apply]').focus();
   }
   locus.addEventListener('submit', e => { e.preventDefault(); run(); });
   say.addEventListener('input', locusHints);

@@ -39,5 +39,9 @@ test('the list: every action has a space and a plain sentence; the pairs come ou
   assert.deepEqual([of('/to-post/:id/posted').tools, of('/to-post/:id/posted').says], [['vetto_piece_post'], 'Recorded a post of a piece']);
   assert.deepEqual([of('/flows/talk/:id/say').tools, of('/flows/talk/:id/pick').tools], [['vetto_talk'], ['vetto_pick_way']]);
   assert.equal(of('/flows/talk/:id/pick').says, 'Picked a way, and Vetto drew its plan');
+  // Start 8: a drawn plan is changed, run and answered from Claude too, in the same words as on Start (PLAN.md 3.6, C83)
+  assert.deepEqual([of('/flows/api/:id/save').tools, of('/flows/api/:id/change').tools, of('/flows/api/:id/start').tools, of('/flows/api/:id/answer').tools],
+    [['vetto_plan_edit'], ['vetto_plan_change'], ['vetto_plan_run'], ['vetto_plan_answer']]);
+  assert.equal(of('/flows/api/:id/change').says, 'Changed a plan in words');
   assert.match(page(p), /Ce poate face Claude/);
 });
