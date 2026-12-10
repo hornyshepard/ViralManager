@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.40.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.42.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
