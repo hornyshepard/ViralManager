@@ -105,7 +105,7 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
   for (const [space, tabs] of [['core', ['/core', '/brand', '/core/almanac', '/characters', '/core/scan', '/core/test', '/core/steps']], ['studio', ['/studio', '/batches', '/productions', '/to-post', '/studio/judge', '/studio/hooks']],
-    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/coverage', '/experiments', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/outreach', '/drops', '/stage/store', '/stage/spend']],
+    ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/coverage', '/experiments', '/signal/diagnosis', '/report']], ['stage', ['/stage', '/campaigns', '/outreach', '/drops', '/stage/store', '/stage/spend']],
   ]) {
     const t = await get(`/${space}`, admin);
     assert.deepEqual(hrefs(topTabs(t)), tabs, space);

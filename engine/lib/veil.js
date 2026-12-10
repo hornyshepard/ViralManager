@@ -83,6 +83,7 @@ export function veilData(d) {
     '/stage': { m: n(d.campaigns) ? String(d.campaigns) : '', s: `${plural(n(d.campaigns), 'campaign')}: posts that worked, grown into several channels.`, v: ['kpi', String(n(d.campaigns)), 'campaigns', null] },
     '/campaigns': { m: n(d.campaigns) ? String(d.campaigns) : '', s: 'A post that worked, grown into several channels.' },
     '/coverage': { s: 'What the press wrote about the brand, collected each day from free sources, and its share of voice.' },
+    '/report': { s: 'One month of the brand on one page: goals, what went out, the press, the money and the decisions.' },
     '/outreach': { s: 'The people a push writes to, and the key messages coverage is checked against.' },
     '/drops': { s: 'Merch reservations for the winners.' },
     '/stage/store': { s: 'The App Store page and what we test on it.' },
