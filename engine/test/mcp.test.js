@@ -130,7 +130,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 77);   // + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two
+    assert.equal(names.length, 78);   // + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -347,6 +347,14 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(itsBatch, 'the piece\'s batch is listed');
     assert.equal(itsBatch.goal?.id ?? null, np.piece.batch.goal?.id ?? null, 'the batch and its piece name the same goal');
     assert.equal((await t('vetto_piece_files', { id: np.piece.id, files: [{ url: 'https://www.figma.com/design/x/Pizza', role: 'final' }] })).piece.files.length, 1);
+    // the check of its Figma frame (P4): step 1 the reader for use_figma, step 2 what it read; pale words on cream fail
+    const step1 = await t('vetto_piece_check', { id: np.piece.id, node: '12:34' });
+    assert.match(step1.code, /const ROOT_ID = '12:34';/);
+    assert.match(step1.next, /use_figma/);
+    const ck = await t('vetto_piece_check', { id: np.piece.id, spec: { root: { id: '12:34', name: 'Slide 1', w: 1080, h: 1350 }, nodes: [
+      { i: 0, id: '12:34', n: 'Slide 1', k: 'FRAME', p: null, v: 1, b: [0, 0, 1080, 1350], op: 1, f: [{ t: 'SOLID', o: 1, c: '#F4EBDD' }] },
+      { i: 1, id: '12:35', n: 'headline', k: 'TEXT', p: 0, v: 1, b: [100, 100, 800, 60], op: 1, f: [{ t: 'SOLID', o: 1, c: '#FFFFFF' }], tx: { c: 'Pizza night', fam: 'Onest', sty: 'Regular', sz: 20, miss: 0 } }] } });
+    assert.deepEqual([ck.check.result, ck.check.findings[0].check, ck.check.findings[0].node], ['fail', 'contrast', 'headline']);
     assert.equal((await t('vetto_piece_cost', { id: np.piece.id, what: 'Three slides', provider: 'cloudflare', usd: 0.12 })).piece.cost_usd, 0.12);
     // its post, as social-mcp records it after it went out (phase 4, part C)
     const pp = await t('vetto_piece_post', { id: np.piece.id, platform: 'tiktok', account: '@mcppieces', url: 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', job_id: 'mcpjob1' });
