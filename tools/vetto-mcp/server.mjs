@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.36.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.37.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
@@ -139,7 +139,9 @@ const HAND_WORDS = ['by hand', 'manual', 'manually'];
 const MADE_IN = ['engine', 'claude', 'figma', 'hand', ...HAND_WORDS];
 const POST_SOURCES = ['social-mcp', 'hand', 'import', ...HAND_WORDS, 'social mcp'];
 const PIECE_FILES = { type: 'array', description: 'Links to its files', items: { type: 'object', required: ['url'], properties: { url: { type: 'string' }, name: { type: 'string' },
-  role: { type: 'string', enum: ['final', 'reference', 'source', 'other'] } } } };
+  role: { type: 'string', enum: ['final', 'reference', 'source', 'other'] },
+  made_in: { type: 'string', enum: ['engine', 'claude', 'figma', 'hand'], description: 'Where this file was made (a Figma frame you built through the Figma MCP: claude). Kept per file, so two makers of one piece keep both links; a piece not made yet takes it as its own' },
+  made_with: { type: 'string', description: 'The skill or tool that made it, e.g. brand-design, figma-mcp' } } } };
 const STAGE = { type: 'string', enum: ["research", "profile", "goals", "channels", "sale", "look", "system", "content"], description: 'The stage of the test file' };
 const TOOLS = [
   // ---------------------------------------------------------------- sign-up, before any key (3 Dec 2026)

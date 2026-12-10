@@ -27,6 +27,8 @@
   ul { list-style: none; margin: 0; padding: 0; }
   li.piece { padding: 8px 0; border-bottom: 1px solid var(--figma-color-border, #eee); }
   li.piece[data-ready="false"] { opacity: .6; }
+  li.piece button.link { margin-top: 4px; }
+  .ok { color: var(--figma-color-text-success, #14ae5c); }
   .tag { display: inline-block; padding: 0 6px; border-radius: 8px; border: 1px solid var(--figma-color-border, #d9d9d9); font-size: 11px; }
 </style>
 </head>
@@ -38,6 +40,7 @@
 <nav id="tabs" role="tablist">
   <button role="tab" data-tab="brand" aria-selected="true">Brand</button>
   <button role="tab" data-tab="pieces" aria-selected="false">Pieces</button>
+  <button role="tab" data-tab="send" aria-selected="false">Send</button>
 </nav>
 <main id="view"></main>
 
@@ -46,15 +49,17 @@
 (function () {
   'use strict';
   var C = VettoCore;
-  var keys = [], current = null, tab = 'brand';
+  var keys = [], current = null, tab = 'brand', look = null, wait = {};
   var $ = function (id) { return document.getElementById(id); };
   var view = $('view');
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var post = function (m) { parent.postMessage({ pluginMessage: m }, '*'); };
 
   // Every call: the brand key as Bearer, JSON, no cookies. An answer that is not ok is said plainly.
-  function call(entry, path) {
-    return fetch(C.baseOf(entry.env) + '/api/v1' + path, { headers: { authorization: 'Bearer ' + entry.key }, credentials: 'omit' })
+  function call(entry, path, body) {
+    var o = { headers: { authorization: 'Bearer ' + entry.key }, credentials: 'omit' };
+    if (body) { o.method = 'POST'; o.headers['content-type'] = 'application/json'; o.body = JSON.stringify(body); }
+    return fetch(C.baseOf(entry.env) + '/api/v1' + path, o)
       .then(function (r) {
         return r.json().catch(function () { return { ok: false, error: 'Vetto answered something that is not JSON (' + r.status + ').' }; })
           .then(function (j) { if (r.status === 401) j.error = 'This key no longer works. Remove the brand and add a new key (Signal → Experiments).'; j.status = r.status; return j; });
@@ -95,10 +100,10 @@
     view.innerHTML = '<p class="muted">Reading the brand…</p>';
     var e = current;
     Promise.all([call(e, '/brand'), call(e, '/stages/look')]).then(function (rs) {
-      if (e !== current) return;
+      if (e !== current || tab !== 'brand') return;   // the person moved on while Vetto answered
       var b = rs[0], s = rs[1];
       if (!b.ok) { view.innerHTML = '<p class="error">' + esc(b.error) + '</p>'; return; }
-      var look = C.lookOf(s.ok ? s : null);
+      look = C.lookOf(s.ok ? s : null);
       var html = '<p><b>' + esc(b.brand.name) + '</b> <span class="tag">' + esc(b.you.role) + '</span>'
         + (C.canWrite(b.you.role) ? '' : ' <span class="muted">reads only</span>') + '</p>';
       if (!look.approved) html += '<p class="muted">' + esc(look.note) + '</p>';
@@ -109,8 +114,18 @@
         if (look.tone) html += '<label>Voice</label><p>' + esc(look.tone) + '</p>';
         if (look.never.length) html += '<p class="muted">Never: ' + esc(look.never.join(', ')) + '</p>';
       }
+      if (look.approved) html += '<button class="main" id="kit" type="button">Add the kit to this file</button><p class="muted" id="kitsaid">Colour and text styles named Vetto/' + esc(b.brand.name) + '/…, only in this file.</p>';
       html += '<p><button class="link" id="drop" type="button">Remove this brand from the plugin</button></p>';
       view.innerHTML = html;
+      if ($('kit')) $('kit').onclick = function () {
+        $('kit').disabled = true;
+        ask({ type: 'kit', kit: C.kitOf(look, b.brand.name) }, 'kit:done').then(function (r) {
+          $('kit').disabled = false;
+          $('kitsaid').innerHTML = r.error ? '<span class="error">' + esc(r.error) + '</span>'
+            : '<span class="ok">' + r.paints + ' colour and ' + r.texts + ' text styles in this file.</span>'
+              + (r.missing_fonts && r.missing_fonts.length ? '<br><span class="error">Not on this computer: ' + esc(r.missing_fonts.join(', ')) + '. Install them for their text styles.</span>' : '');
+        });
+      };
       $('drop').onclick = function () { post({ type: 'keys:drop', env: e.env, slug: e.slug }); current = null; };
     });
   }
@@ -119,20 +134,75 @@
     view.innerHTML = '<p class="muted">Reading the pieces…</p>';
     var e = current;
     call(e, '/pieces?limit=50').then(function (r) {
-      if (e !== current) return;
+      if (e !== current || tab !== 'pieces') return;
       if (!r.ok) { view.innerHTML = '<p class="error">' + esc(r.error) + '</p>'; return; }
       var list = C.piecesOf(r);
       if (!list.length) { view.innerHTML = '<p class="muted">No statics or carousels in this brand yet. A piece starts in Vetto (or from Claude), with its brief.</p>'; return; }
-      view.innerHTML = '<p class="muted">A piece is placed in Figma only once its brief is approved.</p><ul>' + list.map(function (p) {
+      view.innerHTML = '<p class="muted">A piece is placed in Figma only once its brief is approved.</p><p id="said"></p><ul>' + list.map(function (p, i) {
         return '<li class="piece" data-ready="' + p.ready + '"><b>' + esc(p.code) + '</b> · ' + esc(p.kind) + '<br><span class="muted">' + esc(p.state) + '</span> · '
-          + '<span class="tag">' + esc(p.brief_label) + '</span></li>'; }).join('') + '</ul>';
+          + '<span class="tag">' + esc(p.ready ? p.brief_label : 'brief not approved') + '</span>'
+          + (p.ready ? '<br><button class="link" type="button" data-place="' + i + '">Place it</button>' : '') + '</li>'; }).join('') + '</ul>';
+      Array.prototype.forEach.call(view.querySelectorAll('[data-place]'), function (btn) {
+        btn.onclick = function () { placePiece(e, list[Number(btn.getAttribute('data-place'))], btn); };
+      });
     });
+  }
+
+  // Place it: the brief and the approved look from Vetto, the layout from lib/core.js, the frames made by code.js.
+  function placePiece(e, p, btn) {
+    var said = $('said');
+    btn.disabled = true;
+    said.innerHTML = '<span class="muted">Reading ' + esc(p.code) + '’s brief…</span>';
+    Promise.all([call(e, '/pieces/' + encodeURIComponent(p.id) + '/brief'), call(e, '/stages/look')]).then(function (rs) {
+      if (!rs[0].ok) throw new Error(rs[0].error);
+      var layout = C.layoutOf(rs[0].brief, C.lookOf(rs[1].ok ? rs[1] : null), p);
+      if (layout.error) throw new Error(layout.error);
+      return ask({ type: 'place', layout: layout, piece: { id: p.id, code: p.code }, brand: { env: e.env, slug: e.slug, name: e.name } }, 'placed').then(function (r) {
+        if (r.error) throw new Error(r.error);
+        if (r.missing_fonts) throw new Error('Not on this computer: ' + r.missing_fonts.join(', ') + '. Install the brand’s fonts, then place it again. Nothing was placed.');
+        said.innerHTML = '<span class="ok">' + r.placed + ' frame' + (r.placed === 1 ? '' : 's') + ' placed' + (layout.logo ? ', with a place for the logo' : '') + '.</span>'
+          + layout.notes.map(function (n) { return '<br><span class="muted">' + esc(n) + '</span>'; }).join('');
+      });
+    }).catch(function (err) { said.innerHTML = '<span class="error">' + esc(err.message) + '</span>'; }).then(function () { btn.disabled = false; });
+  }
+
+  // Send: the selected frames go to the pieces they were placed for, with the frame's link; a piece not made yet moves to
+  // generated. Never to approved: the yes is given in Vetto.
+  function showSend(error) {
+    var e = current;
+    view.innerHTML = '<p>Select the frames you made from a piece, then send them. Each one is linked to its piece in Vetto, and a piece not made yet moves to <b>generated</b>. The yes is given in Vetto (Studio → Batches).</p>'
+      + (C.canWrite(e.role) ? '<button class="main" id="send" type="button">Send the selected frames to Vetto</button>' : '<p class="error">Your role in this brand reads only: an owner or an editor sends frames.</p>')
+      + '<div id="sent">' + (error ? '<p class="error">' + esc(error) + '</p>' : '') + '</div>';
+    if ($('send')) $('send').onclick = function () { sendFrames(e); };
+  }
+  function sendFrames(e) {
+    var out = $('sent');
+    $('send').disabled = true;
+    ask({ type: 'selection:get' }, 'selection').then(function (sel) {
+      var plan = C.sendPlan(sel.frames, e, sel.fileKey);
+      if (plan.error) throw new Error(plan.error);
+      var lines = plan.refused.map(function (r) { return '<li class="error">' + esc(r.name) + ': ' + esc(r.why) + '</li>'; });
+      return plan.send.reduce(function (chain, s) {
+        return chain.then(function () {
+          return call(e, '/pieces/' + encodeURIComponent(s.piece)).then(function (got) {
+            if (!got.ok) throw new Error(got.error);
+            return call(e, '/pieces/' + encodeURIComponent(s.piece) + '/files', { files: [{ url: s.url, name: s.name, role: 'final', made_in: 'figma', made_with: 'figma-plugin' }] }).then(function (r) {
+              if (!r.ok) throw new Error(r.error);
+              var piece = got.piece || got;
+              if (!C.movesToGenerated(piece.state)) return piece.state_label || piece.state;
+              return call(e, '/pieces/' + encodeURIComponent(s.piece) + '/state', { state: 'generated' }).then(function (m) { if (!m.ok) throw new Error(m.error); return 'generated'; });
+            });
+          }).then(function (state) { lines.push('<li class="ok">' + esc(s.name) + ': linked, the piece is ' + esc(state) + '</li>'); },
+            function (err) { lines.push('<li class="error">' + esc(s.name) + ': ' + esc(err.message) + '</li>'); });
+        });
+      }, Promise.resolve()).then(function () { out.innerHTML = '<ul>' + lines.join('') + '</ul>'; });
+    }).catch(function (err) { out.innerHTML = '<p class="error">' + esc(err.message) + '</p>'; }).then(function () { if ($('send')) $('send').disabled = false; });
   }
 
   function render() {
     brandOptions();
     if (!current) return showAdd();
-    if (tab === 'pieces') showPieces(); else showBrand();
+    if (tab === 'pieces') showPieces(); else if (tab === 'send') showSend(); else showBrand();
   }
 
   $('brand').onchange = function () { current = keys[Number(this.value)] || null; render(); };
@@ -146,8 +216,12 @@
   });
   window.onmessage = function (ev) {
     var m = ev.data && ev.data.pluginMessage;
-    if (m && m.type === 'keys') { keys = m.keys || []; render(); }
+    if (!m) return;
+    if (m.type === 'keys') { keys = m.keys || []; render(); }
+    if (wait[m.type]) { var w = wait[m.type]; delete wait[m.type]; w(m); }
   };
+  // A message to code.js and its one answer.
+  function ask(msg, answer) { return new Promise(function (res) { wait[answer] = res; post(msg); }); }
   post({ type: 'keys:get' });
 })();
 </script>
