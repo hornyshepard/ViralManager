@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.42.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.43.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
@@ -318,6 +318,11 @@ const TOOLS = [
   { name: 'vetto_attachments', description: 'What was sent in a talk: each file with its number (A1…), its exact state (uploaded, read, held and why, could not read and why, removed) and what Vetto read from it, with its source. Free.',
     inputSchema: { type: 'object', required: ['talk'], properties: { ...brandProp, talk: { type: 'integer' } } },
     run: ({ brand, talk }) => call(brand, 'GET', `/talks/${talk}/attachments`) },
+  { name: 'vetto_keep', description: 'What the person keeps of what Vetto read from a file in a talk, only on their own words: as "fact" the facts they ticked (their numbers from vetto_attachments, 1 = the first, or "all"; a new list replaces the last) go into what Vetto knows (vetto_almanac) with their source, and what they did not tick stays only in the talk; as "reference" the file is kept as a reference for the pieces (a picture, a post, another brand\'s site: never facts about this brand); as "look" the colours, fonts and voice a brand site or brand book shows become a proposed version of the look stage, which counts only after their yes there (vetto_decide). Vetto never picks the logo. Free.',
+    inputSchema: { type: 'object', required: ['talk', 'attachment'], properties: { ...brandProp, talk: { type: 'integer' }, attachment: { type: 'string', description: 'The file\'s number in the talk: A1, A2…' },
+      facts: { description: 'For as "fact": the numbers of the facts the person ticked, e.g. [1, 3], or "all"', anyOf: [{ type: 'array', items: { type: 'integer' } }, { type: 'string', enum: ['all'] }] },
+      as: { type: 'string', enum: ['fact', 'reference', 'look'], description: 'fact (default), reference or look' } } },
+    run: ({ brand, talk, attachment, facts, as }) => call(brand, 'POST', `/talks/${talk}/attachments/${encodeURIComponent(attachment)}/keep`, { facts: facts ?? [], as: as || 'fact' }) },
   { name: 'vetto_pick_way', description: 'The person picked one of the ways Vetto recommended in a talk (vetto_talk): only now is the plan drawn, as a flow on Vetto\'s Start page, and the pick is kept in the decision log. Only on the person\'s own pick in the chat. Pass words (what they said or tapped, quoted) and said_by "person", so the pick keeps their words. Answers the flow and its path (send the person the link).',
     inputSchema: { type: 'object', required: ['talk', 'way'], properties: { ...brandProp, talk: { type: 'integer' }, way: { type: 'string', description: 'The key of the way the person picked' },
       words: { type: 'string', description: 'What the person said or tapped when they picked, quoted' }, said_by: { type: 'string', enum: ['person', 'agent'], description: 'person when the words are the person\'s own' } } },

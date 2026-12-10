@@ -3,7 +3,8 @@
 // Six chapters: strategy and structure, the research, what people say, the place in the market, the competitors,
 // cultural fluency. Nothing here is written from scratch: every card is read, each time, from what Vetto already holds
 // (the test file's stages, approved first; the kit; the goals; the onboarding; the brand scan; the rulebook and its
-// precedents; the team's no's; the tensions), and says its source. An empty chapter says what would fill it.
+// precedents; the team's no's; the tensions; the facts a person kept from what they sent in the talk, lib/attachments.js
+// keep), and says its source. An empty chapter says what would fill it.
 // Vetto looks here first, then asks (lib/stages.js method: almanac); the Core page (routes/almanac.js) and the read tool
 // (GET /api/v1/almanac, vetto_almanac) show the same cards. It reads only: no money, no model.
 import { one, all } from './db.js';
@@ -209,12 +210,35 @@ function culture(ctx) {
   return out;
 }
 
+// What a person sent in the talk and kept (Start PR 4, research/start-chat/PLAN.md §1.3): one card per file and chapter,
+// each fact with its place ("page 4"), the source "You sent: brief.pdf, 10 Dec". Only kept facts: a fact not ticked stays
+// in the talk; a file taken out takes its facts with it.
+const SENT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = at => { const d = new Date(String(at || '').replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(String(at || '')) ? '' : 'Z')); return Number.isNaN(d.getTime()) ? '' : `${d.getUTCDate()} ${SENT_MONTHS[d.getUTCMonth()]}`; };
+function sentCards() {
+  const rows = all(`SELECT id, n, name, kind, url, kept, kept_at FROM attachments WHERE brand_id = ? AND kept_as = 'fact' AND kept IS NOT NULL AND removed_at IS NULL ORDER BY kept_at DESC, id DESC`, B());
+  const out = [];
+  for (const r of rows) {
+    const facts = parse(r.kept, []);
+    const name = r.kind === 'site' ? r.url : r.name;
+    for (const ch of CHAPTERS.map(c => c.key)) {
+      const mine = facts.filter(f => (f.chapter || 'strategy') === ch);
+      if (!mine.length) continue;
+      const day = dayOf(r.kept_at);
+      out.push(card(ch, `sent-${r.id}`, `You sent: ${name}`, '', mine.map(f => `${f.text}${f.where ? ` (${f.where})` : ''}`),
+        { kind: 'sent', label: `You sent: ${name}${day ? `, ${day}` : ''}`, ref: `attachment:${r.id}`, at: String(r.kept_at || '').slice(0, 10) || null }));
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- reads
 // Every chapter with its cards, in order. An empty chapter keeps its place and says what would fill it.
 export function chapters() {
   const ctx = safe(() => brandCtx(), {});
   const build = { strategy: () => strategy(ctx), research, people, market: () => market(ctx), competitors: () => competitors(ctx), culture: () => culture(ctx) };
-  return CHAPTERS.map(c => ({ ...c, cards: safe(build[c.key], []).filter(Boolean) }));
+  const sent = safe(sentCards, []).filter(Boolean);
+  return CHAPTERS.map(c => ({ ...c, cards: [...safe(build[c.key], []).filter(Boolean), ...sent.filter(x => x.chapter === c.key)] }));
 }
 export const cards = () => chapters().flatMap(c => c.cards);
 export const count = () => cards().length;

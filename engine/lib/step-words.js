@@ -107,6 +107,7 @@ const SAY = {
   'POST /api/v1/attachments': 'Sent a picture to a talk',
   'GET /api/v1/talks/:id/attachments': 'Read what was sent in a talk',
   'POST /api/v1/talks/:id/attachments/:ref/remove': 'Took out a file sent in a talk',
+  'POST /api/v1/talks/:id/attachments/:ref/keep': 'Kept what was read from a file sent in a talk',
   // Vetto Design
   'GET /api/v1/design/questions': 'Read the design questions',
   'POST /api/v1/design/review': 'Asked Vetto to review a page\'s design',
@@ -160,6 +161,7 @@ export const TWINS = {
   'POST /flows/talk/:id/say': 'POST /api/v1/talks',
   'POST /flows/talk/:id/pick': 'POST /api/v1/talks/:id/pick',
   'POST /flows/talk/:id/attachments/:ref/remove': 'POST /api/v1/talks/:id/attachments/:ref/remove',
+  'POST /flows/talk/:id/attachments/:ref/keep': 'POST /api/v1/talks/:id/attachments/:ref/keep',
 };
 for (const [app, api] of Object.entries(TWINS)) SAY[app] = SAY[api];
 // Whether a step has its own sentence in the table (test/step-words.test.js: every API route has one).
