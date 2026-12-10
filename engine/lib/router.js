@@ -74,8 +74,17 @@ export const TIER_MODELS = {
 const TASK_ENV = { proofread: 'CLAUDE_PROOFREAD_MODEL', kb_pick: 'ENGINE_KB_PICK_MODEL', stage_recommend: 'ENGINE_STAGE_MODEL' };
 const TIER_ENV = { 'text.talk': 'CLAUDE_MODEL', 'text.write': 'CLAUDE_MODEL', 'text.think': 'CLAUDE_SYNTH_MODEL' };
 
+// A brand's own choice for a kind, when it has one (PLAN.md sections 4-5, PR 6): the owner's pick of a text tier's model
+// in Stage → Spend, or the winner of a bake-off at that brand. lib/bakeoffs.js registers the reader, so the router keeps
+// no database of its own: kind → { model, source: 'brand' | 'bakeoff', why, ref } or null. It is asked only inside a
+// brand's work; a winner at one brand is never used at another (VETTO.md §12).
+let brandChoice = () => null;
+export const setBrandChoice = fn => { brandChoice = typeof fn === 'function' ? fn : () => null; };
+const chosen = kind => { try { return brandChoice(kind) || null; } catch { return null; } };
+
 // The text model for a task: through OpenRouter every call goes to its one model, the learning ranker to its own;
-// otherwise a setting on the machine, else the tier's default.
+// otherwise a task's own setting on the machine, then the brand's choice (its owner's, or a bake-off winner), then the
+// tier's setting, else the tier's default.
 // asked: the model the code asks for, before OpenRouter replaces it (a module's MODEL, the key of a cached answer).
 function textChoice(task, asked = false) {
   if (config.openrouter.apiKey && !asked) {
@@ -83,7 +92,7 @@ function textChoice(task, asked = false) {
     return { model: config.openrouter.model, source: 'env', why: 'through OpenRouter, on its one model (OPENROUTER_MODEL)' };
   }
   const tier = kindOf(task);
-  return env(TASK_ENV[task]) || env(TIER_ENV[tier]) || { model: TIER_MODELS[tier], source: 'default' };
+  return env(TASK_ENV[task]) || chosen(tier) || env(TIER_ENV[tier]) || { model: TIER_MODELS[tier], source: 'default' };
 }
 
 // How much of the unit one call uses: seconds × count for video, pictures for a picture, characters for a voice.
@@ -122,13 +131,18 @@ export function route(task, opts = {}) {
   if (TEXT_TASKS[kind]) {
     const c = textChoice(task, opts.asked);
     const l = line(c.model, kind, opts);
-    return { task, kind, ...l, why: c.why ? `${l.why} (${c.why})` : l.why, source: c.source, alternatives: [], makes: null };
+    return { task, kind, ...l, why: c.why ? `${l.why} (${c.why})` : l.why, source: c.source, ...(c.ref ? { ref: c.ref } : {}), alternatives: [], makes: null };
   }
   const k = MEDIA_KINDS[kind];
-  const lines = k.offer.map(id => line(id, kind, opts));
+  // a bake-off winner at this brand is offered first, with its why; the others stay as choices
+  const won = chosen(kind);
+  const order = won && k.offer.includes(won.model) ? [won.model, ...k.offer.filter(id => id !== won.model)] : k.offer;
+  const lines = order.map(id => line(id, kind, opts));
   const [best, ...rest] = lines;
   if (kind === 'image.carousel' && process.env.ENGINE_IMAGE_MODEL) return { task, kind, ...line(process.env.ENGINE_IMAGE_MODEL, kind, opts), source: 'env', alternatives: [], makes: null };
-  return { task, kind, ...best, source: 'default', alternatives: rest, makes: k.makes && k.makes !== best.model ? k.makes : null };
+  const fromWin = won && best.model === won.model;
+  return { task, kind, ...best, ...(fromWin ? { why: `${best.why} (${won.why})`, ref: won.ref } : {}), source: fromWin ? won.source : 'default',
+    alternatives: rest, makes: k.makes && k.makes !== best.model ? k.makes : null };
 }
 
 // The model a piece takes when nobody picked one, and its price: the one recommended, or `makes` when they differ.
@@ -166,3 +180,6 @@ export function stopText(task, opts = {}) {
   });
   return [head, ...others, rest.length ? 'You pick.' : ''].filter(Boolean).join(' ');
 }
+
+// One model's price for a kind of work, as route() prices it (a bake-off's candidates, each estimated alike).
+export const priceOf = (model, kind, opts = {}) => line(model, kindOf(kind), opts);
