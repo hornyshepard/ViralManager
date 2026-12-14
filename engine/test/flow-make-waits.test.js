@@ -39,7 +39,7 @@ test('with no plugin and no piece, "Build it in Figma" stops and stays waiting; 
   assert.match(m.out.text, /^Nothing is built yet: this step waits until the piece exists/);
   assert.match(m.out.text, /Vetto Figma plugin.*Import plugin from manifest.*Place it.*Send the frames/);
   assert.match(m.out.text, /Paste the Figma link/);
-  assert.match(m.out.text, /Vetto MCP and Claude connected to Figma.*vetto_new_piece and vetto_piece_files/);
+  assert.match(m.out.text, /Make it in Figma.*Vetto MCP and the official Figma MCP.*build my Vetto Figma jobs/);
   assert.match(m.out.figma, /^Figma: not connected to this brand yet/, 'the Figma note is the step\'s state');
   assert.deepEqual(m.out.items.map(i => i.title), ['Check again', 'Make it by image generation instead']);
   assert.match(m.out.items[1].why, /About 0\.08 USD a static, only after your yes/);

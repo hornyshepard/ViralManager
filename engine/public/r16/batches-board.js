@@ -162,12 +162,22 @@
     const list = answered.length ? `<details class="bdone"><summary>Answered (${answered.length})</summary><dl>${answered.map(([k, v]) => `<div><dt>${esc(k.replace(/_/g, ' '))}</dt><dd>${esc(shown(v))}${br.from?.[k] ? ` <i class="meta">from ${esc(br.from[k])}</i>` : ''}</dd></div>`).join('')}</dl></details>` : '';
     const left = br.missing?.length ? `${br.missing.length} left` : '';
     let body;
-    if (br.state === 'approved') body = `<p class="byes">Approved${br.approved?.words ? `: “${esc(br.approved.words)}”` : ''}${br.approved?.by ? ` · ${esc(br.approved.by)}` : ''}. The piece may be made.</p>`;
+    if (br.state === 'approved') body = `<p class="byes">Approved${br.approved?.words ? `: “${esc(br.approved.words)}”` : ''}${br.approved?.by ? ` · ${esc(br.approved.by)}` : ''}. The piece may be made.</p>${figmaPart(u.uid)}`;
     else if (br.next) body = briefAsk(br);
     else body = `<label class="wl"><span>The brief is complete. Your yes, in your words</span><textarea class="field" data-bin="words" rows="2" maxlength="500" placeholder="What you say yes to"></textarea></label>
       <div class="acts"><button type="button" class="btn small" data-bgo="approve">Approve the brief</button></div>`;
     return `<div class="fl brief" data-brief><span>Brief · ${esc(String(br.state_label).replace(/^brief /, ''))}${left ? ` <i class="meta">${left}</i>` : ''}</span>${body}${list}
       <span class="fl-note">A static or a carousel is made only after its brief is approved.</span></div>`;
+  }
+  // "Make it in Figma" (route A, 14 Dec 2026): a job the person's own Claude builds with the Vetto MCP and the Figma MCP,
+  // then links back. The page only asks for it and shows where it stands; nothing is built here.
+  function figmaPart(uid) {
+    const job = (S.fj || {})[uid];
+    if (job && (job.state === 'open' || job.state === 'taken')) return `<p class="meta" data-bfig-state>In Figma: ${esc(job.state_label)} (job ${job.id}). In Claude, with the Vetto MCP and Figma connected, say “build my Vetto Figma jobs”.</p>`;
+    const made = job?.state === 'done' && job.frames?.[0]?.url;
+    return `${made ? `<p class="meta">Built in Figma: <a href="${esc(job.frames[0].url)}" target="_blank" rel="noopener">open the frame${job.frames.length > 1 ? `s (${job.frames.length})` : ''}</a>.</p>` : ''}
+      <div class="brow"><input class="field" data-bin="figma" maxlength="500" autocomplete="off" placeholder="The brand's Figma file link (optional)" aria-label="The brand's Figma file link, optional"><button type="button" class="btn small" data-bgo="figma">${made ? 'Make it in Figma again' : 'Make it in Figma'}</button></div>
+      <span class="fl-note">Claude builds it in your Figma file with the Vetto MCP and the Figma MCP, then links the frames here.</span>`;
   }
   // the block alone is drawn again (the rest of the sheet keeps what is typed)
   function drawBrief(uid) {
@@ -183,7 +193,7 @@
   function loadBrief(uid) {
     const u = byUid(uid).u;
     if (!u?.piece?.brief || S.briefs[uid]) return;
-    call(`/piece/${encodeURIComponent(u.piece.uid)}/brief`).then(j => { S.briefs[uid] = j.brief; }, e => { S.briefs[uid] = { error: e.message }; }).finally(() => drawBrief(uid));
+    call(`/piece/${encodeURIComponent(u.piece.uid)}/brief`).then(j => { S.briefs[uid] = j.brief; (S.fj || (S.fj = {}))[uid] = j.figma_job || null; }, e => { S.briefs[uid] = { error: e.message }; }).finally(() => drawBrief(uid));
   }
   function briefSaved(uid, j) {
     const { b, u } = byUid(uid);
@@ -245,6 +255,13 @@
       const link = val('pin');
       if (!link) return true;
       send(byUid(u.uid).b.id, '/references/picks', { brief: br.id, url: link, verdict: 'yes', ask: 'A Pinterest link' }).then(j => { if (j.brief) briefSaved(u.uid, { brief: j.brief }); toast('Kept as a link.'); }, () => {});
+      return true;
+    }
+    if (k === 'figma') {
+      send(byUid(u.uid).b.id, `/piece/${encodeURIComponent(pid)}/figma-job`, { file: val('figma') }).then(j => {
+        (S.fj || (S.fj = {}))[u.uid] = j.figma_job; drawBrief(u.uid);
+        toast(j.figma_job?.again ? 'It is already waiting for Claude.' : 'Sent to Claude: ask it to build your Vetto Figma jobs.');
+      }, () => {});
       return true;
     }
     if (k === 'none') { const why = val('none'); if (!why) { toast('Say why no references first.', { bad: true }); return true; } answer(u.uid, { references: { none: why } }).catch(() => {}); return true; }

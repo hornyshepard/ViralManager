@@ -66,6 +66,8 @@ COPY system system
 COPY creative creative
 # The MCP server and its skill, which the engine hands to outside developers (routes/api.js, /api/v1/mcp/*)
 COPY tools/vetto-mcp tools/vetto-mcp
+# figma-plugin/lib/core.js: the layout and kit code a Figma job gives Claude (engine/lib/figma-jobs.js), the plugin's own
+COPY figma-plugin/lib figma-plugin/lib
 COPY cloudflare/container/start.sh /usr/local/bin/vetto-start
 COPY cloudflare/container/litestream.yml /etc/litestream.yml
 

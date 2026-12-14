@@ -297,6 +297,16 @@ piece in Vetto; its three options are its files. The Figma frames stay in Figma;
 | Gate 6, the options built in Figma | `vetto_piece_files` with each frame's Figma link, then `vetto_piece_state` `generated` | `state --piece pc_... --to generated --file "https://www.figma.com/design/...?node-id=..."` |
 | Gate 8, the team's yes | `vetto_piece_state` `approved` with `words`, what they said, quoted, and `said_by: "person"` (and the option in `picks.json`) | `state --piece pc_... --to approved --words "..." --said-by person` |
 
+### A Figma job from Vetto (route A, 14 Dec 2026)
+
+When the team pressed "Make it in Figma" on a piece (or asked for it in the chat: `vetto_figma_job_make`), the work
+waits in Vetto as a Figma job. `vetto_figma_jobs` lists them; `vetto_figma_jobs` with `id` and `take: true` takes one
+(ask which Figma file when it has none) and gives its approved brief, the approved look, the pictures and `figma_code`. Run
+`figma_code` with `use_figma` on that file (load `figma-use` first): it adds the brand's kit as styles and places the frames on
+the job's page, with the same code as the Vetto plugin for Figma, so the plugin's Send and Check know them. Then go
+through Gates 5-7 on those frames, never on a new layout of your own, and end with `vetto_figma_job_done` and the frames'
+links: it links them to the piece and moves it to generated. Gate 8 stays the team's.
+
 A "no" leaves the piece where it is; its reason goes to `picks.json`. With no brand in Vetto or no Vetto MCP, say
 plainly: "Piesa nu e salvată în Vetto" and why, and give the command above that saves it once the brand exists; the
 script prints the same line (`NOT SAVED IN VETTO ...`). Never end a job without saying the piece's state or that it

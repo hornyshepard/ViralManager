@@ -285,6 +285,16 @@ The Figma frames stay in Figma; Vetto keeps the links.
 | Gate 6, the options built | `vetto_piece_files` with each frame's Figma link, then `vetto_piece_state` `generated` |
 | Gate 8, the person's yes | `vetto_piece_state` `approved` with `words`, what they said, quoted, and `said_by: "person"` (only a person approves; without it the approval is only proposed) |
 
+### A Figma job from Vetto
+
+When the team pressed "Make it in Figma" on a piece (or asked for it in the chat: `vetto_figma_job_make`), the work
+waits in Vetto as a Figma job. `vetto_figma_jobs` lists them; `vetto_figma_jobs` with `id` and `take: true` takes one
+(ask which Figma file when it has none) and gives its approved brief, the approved look, the pictures and `figma_code`. Run
+`figma_code` with `use_figma` on that file (load `figma-use` first): it adds the brand's kit as styles and places the frames on
+the job's page, with the same code as the Vetto plugin for Figma, so the plugin's Send and Check know them. Then go
+through Gates 5-7 on those frames, never on a new layout of your own, and end with `vetto_figma_job_done` and the frames'
+links: it links them to the piece and moves it to generated. Gate 8 stays the person's.
+
 Without a brand in Vetto or without the Vetto MCP, say plainly that the piece is not saved in Vetto and why, and how
 to save it once there is one (the tools above). Never end a job without saying the piece's state or that it is not
 saved.

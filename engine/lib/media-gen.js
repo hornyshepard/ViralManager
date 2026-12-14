@@ -100,7 +100,10 @@ export function estimate(body, membershipId = null) {
     try { keys.guard(membershipId, a.usd); } catch (e) { if (e.name !== 'KeyCapError') throw e; Object.assign(check, { allowed: false, why: e.message }); }
   }
   const what = a.kind === 'image' ? `${a.count} picture${a.count > 1 ? 's' : ''} with ${a.label}, ${a.ratio}, 2K` : `${a.count > 1 ? `${a.count} clips of ` : 'a clip of '}${a.seconds} s with ${a.label}, ${a.ratio}, 720p`;
+  const now = one("SELECT COUNT(*) AS n FROM media_jobs WHERE brand_id = ? AND state = 'running'", B()).n;
   return { kind: a.kind, what, model: a.model, estimate_usd: a.usd, each_usd: a.each_usd, models: a.offer, spend_check: check,
+    at_once: { max: RUNNING_MAX, running: now, note: `At most ${RUNNING_MAX} jobs are made at once in a brand (${now} now): start more after one ends.` },
+    ...(a.piece ? {} : { piece_note: 'No piece named: the cost counts on the brand. Name piece now, or link the job to its piece later (vetto_generation with piece); never add its cost again with vetto_piece_cost.' }),
     paid_by: 'the platform (Vetto\'s own Cloudflare key): no key on your machine', ready: configured(),
     ...(configured() ? {} : { not_ready: 'This Vetto has no Cloudflare key yet: the team sets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as secrets.' }) };
 }
@@ -211,6 +214,33 @@ async function work(id, a, input, userId) {
       await pieces.move(a.piece, { state: 'generated', said_in: 'api' }, userId);
     } catch (e) { console.error(`[media-gen] job ${id}: the piece was not updated: ${e.message}`); }
   }
+}
+
+// A finished job made without a piece, given to its piece afterwards (14 Dec 2026, a staging test: the cost was on the brand,
+// and adding it again with vetto_piece_cost counted it twice). Its cost rows move to the piece (counted once, as before,
+// under the brand's cap), its files become the piece's, and a piece not made yet moves to generated. A job already on a
+// piece stays there.
+export async function linkPiece(id, piece, userId = null) {
+  const j = one('SELECT * FROM media_jobs WHERE id = ? AND brand_id = ?', Number(id), B());
+  if (!j) throw bad(`No job ${id} in this brand.`, 404);
+  const p = pieces.get(String(piece || ''), { history: false });
+  if (j.piece === p.id) return { job: view(j), piece: p, moved_costs: 0, note: 'The job was on this piece already.' };
+  if (j.piece) throw bad(`Job ${j.id} belongs to piece ${j.piece} already.`, 409);
+  if (j.state === 'running') throw bad(`Job ${j.id} is still being made: link it when it has ended.`, 409);
+  const mine = all('SELECT id, what FROM outside_costs WHERE brand_id = ? AND piece IS NULL AND provider = ? AND what LIKE ?', B(), 'cloudflare', `%job ${j.id}%`)
+    .filter(c => new RegExp(`\\bjob ${j.id}\\b`).test(c.what));
+  for (const c of mine) run('UPDATE outside_costs SET piece = ?, what = ? WHERE id = ? AND brand_id = ?', p.id, `${p.code} · ${c.what}`.slice(0, 200), c.id, B());
+  run('UPDATE media_jobs SET piece = ? WHERE id = ? AND brand_id = ?', p.id, j.id, B());
+  const files = json(j.files, []);
+  let notMoved = null;   // a static or carousel with no approved brief stays where it is (the brief's gate)
+  if (files.length) {
+    pieces.addFiles(p.id, files.map(f => ({ url: `${config.baseUrl}/files/${f.name}`, name: f.name, role: 'final', made_in: 'claude', made_with: `vetto_generate (${j.model})` })), userId);
+    if (['script_written', 'reference_found', 'sent_to_generation'].includes(p.state)) {
+      try { await pieces.move(p.id, { state: 'generated', said_in: 'api' }, userId); } catch (e) { notMoved = e.message; }
+    }
+  }
+  return { job: get(j.id), piece: pieces.get(p.id, { history: false }), moved_costs: mine.length, ...(notMoved ? { not_moved: notMoved } : {}),
+    note: mine.length ? `Its cost (${mine.length} row${mine.length > 1 ? 's' : ''}) now counts on ${p.code}, once: do not add it again with vetto_piece_cost.` : 'It had no cost to move.' };
 }
 
 // A job as the chat sees it: the files with the path that downloads them with the key.

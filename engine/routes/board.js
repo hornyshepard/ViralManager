@@ -16,6 +16,7 @@ import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
 import * as pieces from '../lib/pieces.js';
 import * as briefs from '../lib/briefs.js';
+import * as figmaJobs from '../lib/figma-jobs.js';
 import * as references from '../lib/references.js';
 
 export const boardRouter = Router();
@@ -146,7 +147,13 @@ boardRouter.post('/batches/api/piece/:uid/state', requireUser, api(async req => 
 // A design piece's brief on its sheet (research/figma-plugin/PLAN.md §2.3, B2): one question at a time, the references the
 // person picks (lib/references.js), and "Approve the brief" with their words. All of it is said in the page, by a person.
 const pieceOf = uid => pieces.get(String(uid), { history: false });
-boardRouter.get('/batches/api/piece/:uid/brief', requireUser, api(req => ({ brief: briefs.ofPiece(pieceOf(req.params.uid)) })));
+boardRouter.get('/batches/api/piece/:uid/brief', requireUser, api(req => { const p = pieceOf(req.params.uid); return { brief: briefs.ofPiece(p), figma_job: figmaJobs.ofPiece(p.id) }; }));
+// "Make it in Figma" on a piece whose brief is approved (lib/figma-jobs.js, route A): a job the person's Claude builds with
+// the Vetto MCP and the Figma MCP. file: the brand's Figma file, when the person pastes it.
+boardRouter.post('/batches/api/piece/:uid/figma-job', requireUser, api(req => {
+  const p = pieceOf(req.params.uid);
+  return { figma_job: figmaJobs.create({ piece: p.id, file: req.body?.file || null, note: req.body?.note || '' }, req.user.id) };
+}));
 boardRouter.post('/batches/api/piece/:uid/brief', requireUser, api(req => {
   const p = pieceOf(req.params.uid);
   const b = req.body || {};

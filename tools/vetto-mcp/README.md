@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.47.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.48.0). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -123,6 +123,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_new_piece`, `vetto_piece_state`, `vetto_piece_files`, `vetto_piece_cost`, `vetto_piece_post` | save a piece made anywhere into a batch; move it to its next state; add links to its files; what it cost; record its post once it went out (see "Pieces") |
 | `vetto_piece_brief`, `vetto_brief` | the brief of a static or carousel before it is made, and of a brand's AI avatar: what is missing, the next question, the person's yes (see "Briefs") |
 | `vetto_piece_check` | a piece's Figma frame checked before the team sees it (brand-design Gate 7): pass, warn or fail per check, the layer to fix; step 1 gives the reader for `use_figma`, step 2 checks what it read. Free |
+| `vetto_figma_job_make`, `vetto_figma_jobs`, `vetto_figma_job_done`, `vetto_figma_job_drop` | a static or carousel with an approved brief built in the brand's Figma file by your Claude, through the official Figma MCP (see Building in Figma). Free |
 | `vetto_references`, `vetto_reference_pick` | references for the person to pick from (with their source and why) and their yes / no, kept with their words; Pinterest only as pasted links |
 | `vetto_taste_game`, `vetto_taste_pick` | the taste game: 12 pairs of drawn cards and a grid of 9, the person's picks only; the last pick proposes a Visual language version to approve or veto; free |
 | `vetto_piece_numbers`, `vetto_checkpoints`, `vetto_checkpoint` | a piece's posts with their 24 h / 48 h / 7 days checkpoints; the checkpoints that ask for numbers now; numbers entered by hand at one (see "Pieces") |
@@ -205,6 +206,34 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
   its key: `p<production>:<platform>` for a post in Numbers, `pp<id>` for one that is not. A taken checkpoint moves the
   piece to `measured_24h`, `measured_48h`, `measured_7d` (forward only, in the decision log).
 - Every call is in the step log (`vetto_steps`), with its plain sentence, what it saved and what it cost.
+
+## Building in Figma
+
+The Vetto server cannot write into Figma (Figma lets only listed clients use its MCP), so Vetto asks and your own Claude
+builds, as a Figma job (route A of research/start-chat/PLAN.md §2.4, 14 Dec 2026). You need, in the same Claude:
+
+1. the Vetto MCP (this one), with a key for the brand;
+2. the official Figma MCP (Claude → Settings → Connectors → Figma, or `claude mcp add --transport http figma https://mcp.figma.com/mcp`),
+   signed in to a Figma team on a Professional, Organization or Enterprise plan with a Full seat (its `use_figma` writes);
+3. the brand's fonts installed on the computer where Figma runs (a missing font stops the job: never another font).
+
+Then: approve the piece's brief (`vetto_piece_brief`, or its sheet on Studio → Batches), press **Make it in Figma** on
+its sheet (or ask Claude: `vetto_figma_job_make`), and tell Claude "build my Vetto Figma jobs". It takes the job, runs
+its `figma_code` with `use_figma` (the brand's kit as styles and the brief's frames, on a page "Vetto · <batch>", with
+the same code as the Vetto plugin for Figma), finishes the frames with `brand-design`, checks them with
+`vetto_piece_check`, and links them back with `vetto_figma_job_done`: the piece shows the frames and is *generated*. Only
+you approve it.
+
+| Tool | API | Sends | Answers |
+|---|---|---|---|
+| `vetto_figma_job_make` | `POST /api/v1/figma/jobs` | `piece`, `file?` (Figma link), `page?`, `note?`, `flow?`, `node?` | `job` (`again: true` when one was open) |
+| `vetto_figma_jobs` | `GET /api/v1/figma/jobs` (`?state`, `?limit`); `GET /api/v1/figma/jobs/:id`; `take`: `POST /api/v1/figma/jobs/:id/take` | `id?`, `take?`, `file?` | `jobs`, `open`; or `job` with `brief`, `look`, `layout`, `kit`, `pictures`, `figma_code`, `next` (or `cannot_place`) |
+| `vetto_figma_job_done` | `POST /api/v1/figma/jobs/:id/done` | `frames: [{ url } \| { node, name? }]`, `file_key?`, `note?` | `job`, `piece`, `plan?`, `next` |
+| `vetto_figma_job_drop` | `POST /api/v1/figma/jobs/:id/drop` | `reason` | `job` |
+
+A picture made with `vetto_generate` without a piece goes to its piece afterwards with `vetto_generation` (`id` and
+`piece`, `POST /api/v1/generate/:id/piece`): its cost moves to the piece, counted once. Never add it again with
+`vetto_piece_cost`. At most 3 picture or clip jobs run at once in a brand.
 
 ## Design
 
