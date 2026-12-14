@@ -85,7 +85,7 @@ the team; posting is theirs (the `social` MCP, after their own yes to the plan).
 
 ## 4. Where the result is saved: the piece in Vetto
 
-Every job is one **piece** in Vetto (a unit of a batch on Studio → Batches): kind, made in Claude with
+Every job is one **piece** in Vetto (a unit of a batch; its record only, the files are not in the app yet): kind, made in Claude with
 `vetto-studio`, links to its files (the files stay in the job folder), its cost and its state. Files stay where they
 are; Vetto keeps the link.
 
@@ -104,8 +104,10 @@ the team's: `posted` comes from the `social` MCP's post, with its link.
 
 **No brand, or no Vetto:** every step prints `NOT SAVED IN VETTO: <why>. To save it: <command>`; say that line to
 the team, never skip it. A job made without a brand is saved later with `studio.py piece JOB --brand SLUG`, which
-replays where it got to (sent, generated, approved with the yes it had). End every job by saying the piece's code,
-its state and its cost (`studio.py piece JOB` shows them), or that it is not saved and why.
+replays where it got to (sent, generated, approved with the yes it had). End every job by saying, plainly, where the files are
+saved on the person's computer (`<path>`, the job folder), and that they are not in the Vetto app yet: Vetto keeps only the
+piece's record (code, state, cost; `studio.py piece JOB` shows them), or that it is not saved and why. Never say where in
+the app to find them, and never say the files are in Vetto.
 
 Testing the save with no paid call: `VETTO_STUDIO_MOCK=1` with `VETTO_URL` on `localhost` (image and video only:
 a placeholder picture, nothing paid).

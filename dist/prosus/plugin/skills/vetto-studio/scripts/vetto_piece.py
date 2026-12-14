@@ -4,7 +4,7 @@ exist). The same calls as the Vetto MCP's vetto_new_piece, vetto_piece_state, ve
 brand API (POST /api/v1/pieces, /pieces/:id/state, /pieces/:id/files; GET /pieces). The cost of a piece goes through
 vetto_cost.py with its piece (record(..., piece=...)): one cost record, counted under the brand's cap once.
 
-A piece is one unit of a batch on Studio -> Batches: kind (video, static, carousel, story, page), where it was made
+A piece is one unit of a batch (its record only: the files stay on the person's computer): kind (video, static, carousel, story, page), where it was made
 (made_in: claude, figma, engine, hand; made_with: the skill), links to its files (a path on a Mac is fine: the file stays
 where it is), and its state, in Vetto's words: script_written, reference_found, sent_to_generation, generated,
 approved (the person's yes, with their words), posted, boosted, measured_24h / 48h / 7d.

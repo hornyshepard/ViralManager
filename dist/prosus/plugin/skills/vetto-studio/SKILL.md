@@ -97,8 +97,9 @@ its cost and its state. `studio.py` calls Vetto itself (`scripts/vetto_piece.py`
 | The person's yes | `pick JOB FILE yes --why "..." --words "their exact words"`: *approved* | `vetto_piece_state` `approved` with `words` and `said_by: "person"` (only a person approves; without it Vetto keeps a proposal) |
 
 No brand, or no Vetto: every step prints `NOT SAVED IN VETTO: <why>. To save it: <command>`; say it, never skip it.
-`studio.py piece JOB --brand SLUG` saves a job later and replays where it got to. End every job by saying where the
-files are, which code they belong to, and the piece's state and cost (or that it is not saved, and why).
+`studio.py piece JOB --brand SLUG` saves a job later and replays where it got to. End every job by saying, plainly, where the
+files are saved on the person's computer (`<path>`), and that they are not in the Vetto app yet: Vetto keeps only the
+piece's record (its code, state and cost), or that it is not saved, and why. Never say where in the app to find them.
 
 ## 5. The script
 

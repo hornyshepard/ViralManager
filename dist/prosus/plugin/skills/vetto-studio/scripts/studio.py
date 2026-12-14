@@ -40,8 +40,8 @@ from the environment or ~/.vetto/config.env). Without a brand, nothing goes to V
 
 Paths in --ref/--first/--last can be relative to your work folder (characters/<id>/face.jpg) or to the job.
 
-The piece in Vetto (scripts/vetto_piece.py): a job with a brand is one piece of a batch on Studio ->
-Batches. `new` saves it (reference found), a paid call that Vetto allows moves it to sent to generation, each result is
+The piece in Vetto (scripts/vetto_piece.py): a job with a brand is one piece of a batch
+(its record only: the files stay on this computer). `new` saves it (reference found), a paid call that Vetto allows moves it to sent to generation, each result is
 linked to it (the file stays here) and moves it to generated, its cost is written on the piece, and `pick ... yes` moves it
 to approved with the person's words. Without a brand or without Vetto, every step says plainly that the piece is NOT saved
 and how to save it (`studio.py piece JOB --brand SLUG`). VETTO_STUDIO_MOCK=1 (test only, a Vetto on localhost): image and

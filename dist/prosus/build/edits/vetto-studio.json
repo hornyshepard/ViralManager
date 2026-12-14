@@ -146,7 +146,7 @@
   },
   {
     "file": "scripts/studio.py",
-    "find": "The piece in Vetto (phase 4 B, tools/vetto-cost/vetto_piece.py): a job with a brand is one piece of a batch on Studio ->",
-    "replace": "The piece in Vetto (scripts/vetto_piece.py): a job with a brand is one piece of a batch on Studio ->"
+    "find": "The piece in Vetto (phase 4 B, tools/vetto-cost/vetto_piece.py): a job with a brand is one piece of a batch",
+    "replace": "The piece in Vetto (scripts/vetto_piece.py): a job with a brand is one piece of a batch"
   }
 ]
