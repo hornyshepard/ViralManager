@@ -132,9 +132,9 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 ## Pieces
 
 A piece is one piece of content (video, static, carousel, story, page) in a batch: Brand → Goal → Strategy → Workflow →
-Batch → **Piece** → Post → Result. Every skill that makes something ends by saving the piece here: its record (state and cost, with the batch it
-belongs to) is in Vetto; the files stay on the person's computer, and a piece made in the chat is not on the Studio → Batches
-board. No tool says where a piece is in the app, so Claude does not say it.
+Batch → **Piece** → Post → Result. Every skill that makes something ends by saving the piece here, so it shows on
+Studio → Batches with its state and cost, wherever it was made (the answers carry `app_url`, the board's link; the files
+stay on the person's computer and the card shows their path as text). A piece is a card of that board (a unit of a batch).
 
 | Tool | API | Sends | Answers |
 |---|---|---|---|

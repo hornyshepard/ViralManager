@@ -8,6 +8,7 @@ import { STAGES } from './stages.js';
 
 // API path (after /api/v1) -> page. A function gets the match.
 export const APP_PAGES = [
+  [/^\/(pieces|batches|generate|briefs|figma\/jobs)(\/|$)/, () => '/batches'],   // a piece is a unit on Studio → Batches (lib/pieces.js); the board opens by account only
   [/^\/links$/, () => '/links'],
   [/^\/experiments(\/|$)/, () => '/experiments'],
   [/^\/arms\//, () => '/experiments'],

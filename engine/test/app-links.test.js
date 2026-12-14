@@ -1,5 +1,5 @@
-// "Break #2" (Dec 2026): Claude, through the Vetto MCP and the plugin, invented places in the web app ("staging.vetto.world/b/sababa
-// → Studio → Batches", a video board, for pictures made in the chat). Now (1) an API answer about something the app shows
+// "Break #2" (Dec 2026): Claude, through the Vetto MCP and the plugin, invented places in the web app (a made-up path, the retired
+// "Posting → Accounts"). Now (1) an API answer about something the app shows
 // carries app_url, built from PUBLIC_BASE_URL and the brand's slug, and only for a page that exists; (2) no plugin skill text,
 // MCP tool description or server instruction names an app page that is not a real route or tab (sources and the built plugin).
 import './as-feedme.js';
@@ -51,15 +51,17 @@ test('an answer about something the app shows carries its full link; one with no
   assert.equal((await api('/lens/trends')).app_url, at('/radar/trends'));
   assert.equal((await api('/steps')).app_url, at('/core/steps'));
   assert.equal(appUrl('/api/v1/links', null), null, 'no brand, no link');
-  // chat-made pieces are not on any page the app has: no link, so Claude says it does not know where they are
-  for (const p of ['/pieces', '/batches', '/generate']) assert.equal((await api(p)).app_url, undefined, p);
+  // a piece made in the chat is a unit on Studio → Batches (lib/pieces.js): the board is its page
+  for (const p of ['/pieces', '/batches', '/generate']) assert.equal((await api(p)).app_url, at('/batches'), p);
+  // what has no page gets no link, so Claude says it does not know where it is
+  for (const p of ['/decisions', '/spend']) assert.equal((await api(p)).app_url, undefined, p);
 });
 
 test('every page a link can point at is a real route of the app', () => {
   const routes = pageRoutes();
   const samples = ['/links', '/experiments', '/arms/1/stop', '/days', '/outreach', '/outreach/3', '/coverage', '/coverage/score', '/report', '/brand', '/stages', '/stages/research',
     '/stages/nonsense/method', '/scan', '/scan/2', '/steps', '/almanac', '/strategies', '/strategies/ideas', '/lens/trends', '/lens/saves', '/lens/saves/4', '/lens/suggest',
-    '/lens/patterns', '/lens/tensions', '/lens/accounts', '/lens/accounts/x', '/lens/ads'];
+    '/pieces', '/pieces/2/state', '/batches', '/generate/3', '/figma/jobs', '/briefs/1', '/lens/patterns', '/lens/tensions', '/lens/accounts', '/lens/accounts/x', '/lens/ads'];
   const seen = new Set();
   for (const s of samples) {
     const u = appUrl(`/api/v1${s}`, 'x');
@@ -104,8 +106,6 @@ test('no skill text or MCP description names an app page that does not exist', (
     for (const m of text.matchAll(/\b(Core|Lens|Studio|Signal|Stage|Atlas|Posting|Ideas|Radar|Brand brain|Hub)\s*(?:→|->)\s*([^\n]{0,30})/g)) {
       const known = (SPACES[m[1]] || []).map(t => t[1]);
       if (!known.some(label => m[2].startsWith(label))) bad.push(`${rel}: "${m[0].trim()}" (${m[1]} has no such tab)`);
-      // Studio → Batches is the video board: a piece made in the chat is not on it, so no text may send anyone there
-      if (m[1] === 'Studio' && m[2].startsWith('Batches')) bad.push(`${rel}: "${m[0].trim()}" (the video board; chat-made pieces are not on it)`);
     }
   }
   assert.deepEqual(bad, [], `invented or wrong places in the app:\n${bad.join('\n')}`);
