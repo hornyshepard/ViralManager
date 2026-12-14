@@ -104,8 +104,10 @@ the team's: `posted` comes from the `social` MCP's post, with its link.
 
 **No brand, or no Vetto:** every step prints `NOT SAVED IN VETTO: <why>. To save it: <command>`; say that line to
 the team, never skip it. A job made without a brand is saved later with `studio.py piece JOB --brand SLUG`, which
-replays where it got to (sent, generated, approved with the yes it had). End every job by saying the piece's code,
-its state and its cost (`studio.py piece JOB` shows them), or that it is not saved and why.
+replays where it got to (sent, generated, approved with the yes it had). End every job by saying the piece is saved on Studio → Batches
+(give the `app_url` the piece's answer returned; with none, name no link), with its code, state and cost
+(`studio.py piece JOB` shows them), and that its files are on the person's computer at `<path>` (the job folder): the card
+shows the path as text, not the picture, for now. Not saved: keep the `NOT SAVED IN VETTO` line above and say why.
 
 Testing the save with no paid call: `VETTO_STUDIO_MOCK=1` with `VETTO_URL` on `localhost` (image and video only:
 a placeholder picture, nothing paid).

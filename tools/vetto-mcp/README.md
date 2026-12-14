@@ -1,6 +1,6 @@
 # Vetto MCP
 
-Vetto as tools for Claude (version 0.48.0). Vetto keeps a brand's growth test: a file of eight stages from research
+Vetto as tools for Claude (version 0.48.1). Vetto keeps a brand's growth test: a file of eight stages from research
 to content, each with Vetto's method, every version, the person's yes or veto, the tracked links, the A/B experiments
 and their daily numbers, and every dollar under a monthly cap. Claude does the work in the chat; Vetto checks it,
 remembers it and speaks up about what it sees. Vetto never posts anything or starts an ad.
@@ -109,7 +109,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_outreach`, `vetto_outreach_list`, `vetto_outreach_people` | Stage → Outreach: the people a push writes to (outlet, tier, where each stands) and the key messages coverage is checked against; Vetto sends nothing |
 | `vetto_coverage`, `vetto_coverage_add`, `vetto_coverage_search` | Signal → Coverage: what the press wrote, collected daily from free sources (GDELT, Google News, alert feeds, pasted links), the person's yes/no on unsure items, share of voice against named competitors |
 | `vetto_coverage_score` | Pull-through: which mentions carry the key messages (word for word, in other words, lost), the person's check on each "lost"; scoring is paid (Workers AI, cents): the estimate and the cap check first, `confirm: true` after a yes |
-| `vetto_strategies`, `vetto_strategy_idea` | Test file → Strategies: Vetto's 3-5 ideas for the goals (PESO mix, criteria fixed before scores; `propose: true`, one Claude call, about $0.15, `confirm: true` after a yes), the team's own idea, pick or veto with a reason (a picked PR idea opens an outreach list, a picked activation a batch) |
+| `vetto_strategies`, `vetto_strategy_idea` | Strategies (the answer's `app_url` is its page): Vetto's 3-5 ideas for the goals (PESO mix, criteria fixed before scores; `propose: true`, one Claude call, about $0.15, `confirm: true` after a yes), the team's own idea, pick or veto with a reason (a picked PR idea opens an outreach list, a picked activation a batch) |
 | `vetto_start_experiment`, `vetto_update_experiment` | an experiment: what counts as revenue and what one is worth; pause or stop it |
 | `vetto_add_arm`, `vetto_stop_arm` | an arm of a round, with its own `/go/` link; stop the loser |
 | `vetto_save_day` | one arm, one day: spend, impressions, outcomes, revenue (clicks come from the link) |
@@ -133,7 +133,8 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 
 A piece is one piece of content (video, static, carousel, story, page) in a batch: Brand → Goal → Strategy → Workflow →
 Batch → **Piece** → Post → Result. Every skill that makes something ends by saving the piece here, so it shows on
-Studio → Batches with its state and cost, wherever it was made. A piece is a card of that board (a unit of a batch).
+Studio → Batches with its state and cost, wherever it was made (the answers carry `app_url`, the board's link; the files
+stay on the person's computer and the card shows their path as text). A piece is a card of that board (a unit of a batch).
 
 | Tool | API | Sends | Answers |
 |---|---|---|---|
@@ -188,7 +189,7 @@ Studio → Batches with its state and cost, wherever it was made. A piece is a c
   none is the brand's own (on the board, a tab named "<brand> · no account yet"). When a piece of it moves to `posted`
   (or later), the batch takes the account it went out on: the one sent as `account`, or the brand's only account. If
   the brand has no account, or has several and none is named, the answer is HTTP 409 with what to do, and nothing
-  changes: ask the person to add the account on Posting → Accounts (or to name it).
+  changes: ask the person to add the account on Atlas → Accounts (or to name it).
 - **Posts** (`vetto_piece_post`, phase 4 part C). A post is recorded only after it went out: by social-mcp after a
   successful post (`job_id` = its plan id, `source: social-mcp`), or by hand for a post made on any channel
   (`linkedin`, `facebook`, `google_business`, `youtube`, `x`, `other`, with `account` = the page's name). The piece moves

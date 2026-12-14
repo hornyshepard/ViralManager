@@ -219,6 +219,8 @@ import * as decisions from '../lib/decisions.js';
 import { issueSignupCode, checkSignupCode, okEmail, normEmail, WRONG_CODE } from '../lib/auth.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import { config } from '../lib/config.js';
+import { appUrl } from '../lib/app-links.js';
+import { brandById } from '../lib/brand-request.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as standing from '../lib/standing.js';
@@ -312,7 +314,12 @@ apiRouter.use('/api/v1', limit({ name: 'api-v1-ip', max: 600, windowMs: 60 * 100
   next();
 }, limit({ name: 'api-v1-key', max: 120, windowMs: 60 * 1000, key: req => req.member.membership_id, message: 'Too many calls: at most 120 a minute for one key.' }));
 
-const ok = (res, body) => res.json({ ok: true, ...body });
+// An answer about something the web app shows carries app_url, its full link (lib/app-links.js); one with no page has none.
+const ok = (res, body) => {
+  let link = null;
+  try { link = body.app_url === undefined ? appUrl(res.req.path, brandById(B())?.slug) : null; } catch { link = null; }
+  res.json({ ok: true, ...body, ...(link ? { app_url: link } : {}) });
+};
 const wrap = fn => async (req, res) => {
   try { await fn(req, res); } catch (e) { res.status(e.name === 'SpendCapError' || e.name === 'KeyCapError' ? 402 : e.status || 400).json({ ok: false, error: e.message, ...(e.errors ? { errors: e.errors } : {}) }); }
 };
