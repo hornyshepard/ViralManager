@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds the two files Figma loads (code.js and ui.html, next to manifest.json) from src/, lib/core.js and the engine's
-// frame reader (engine/lib/figma-read-piece.txt), so the
+// Builds the two files Figma loads (code.js and ui.html, next to manifest.json) from src/, lib/core.js, the engine's
+// frame reader (engine/lib/figma-read-piece.txt) and its placing code (engine/lib/figma-place.txt), so the
 // plugin is one plain script each, with no bundler. `node build.mjs --check` only says whether they are up to date
 // (the test runs it, so a change in src/ or lib/ without a build fails).
 import fs from 'node:fs';
@@ -14,6 +14,8 @@ const core = read('lib/core.js').replace(/\nif \(typeof module[^\n]*\n?$/, '\n')
 // The reader of a frame for Check: the one Claude runs through use_figma (engine/lib/figma-read-piece.txt), as an async
 // function of the frame's id, so the plugin and Claude read a frame the same way.
 const READER = fs.readFileSync(path.join(HERE, '../engine/lib/figma-read-piece.txt'), 'utf8');
+// Placing frames and the kit (engine/lib/figma-place.txt): the same code a Figma job gives Claude for use_figma.
+const PLACE = fs.readFileSync(path.join(HERE, '../engine/lib/figma-place.txt'), 'utf8');
 export function readerFn(text = READER) {
   const body = text.replace(/const ROOT_ID = '__ROOT_ID__';/, 'const ROOT_ID = String(rootId);');
   if (body === text) throw new Error('figma-read-piece.txt: no ROOT_ID line to fill');
@@ -21,7 +23,7 @@ export function readerFn(text = READER) {
 }
 export function build() {
   return {
-    'code.js': `${HEAD}${core}\n${readerFn()}\n${read('src/code.js')}`,
+    'code.js': `${HEAD}${core}\n${readerFn()}\n${PLACE}\n${read('src/code.js')}`,
     'ui.html': read('src/ui.html').replace('<script>/*CORE*/</script>', () => `<script>\n${core}</script>`).replace('<!doctype html>', `<!doctype html>\n<!-- ${HEAD.slice(3).trim()} -->`),
   };
 }

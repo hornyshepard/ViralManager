@@ -1127,7 +1127,7 @@ const genKind = f => { const k = readAsk(f.ask).format; return k === 'make_carou
 const FIGMA_HOW = 'Nothing is built yet: this step waits until the piece exists. Build it from the approved brief, one of three ways. '
   + '1) The Vetto Figma plugin: in the Figma desktop app, Plugins → Development → Import plugin from manifest (figma-plugin/manifest.json), run Vetto, '
   + 'paste your key from Signal → Experiments, then Pieces → Place it, and Send the frames. 2) Paste the Figma link of the frame here. '
-  + '3) In Claude, with the Vetto MCP and Claude connected to Figma (the Vetto plugin or the official Figma MCP): ask it to build the piece from its brief with brand-design and save it with vetto_new_piece and vetto_piece_files. '
+  + '3) "Make it in Figma" on the piece\'s sheet (Studio → Batches, under its approved brief): then in Claude, with the Vetto MCP and the official Figma MCP, say "build my Vetto Figma jobs"; Claude builds it in your file and links the frames back. '
   + 'Then tap Check again.';
 function makingOut(f, n, since = new Date().toISOString()) {
   if (n.kind === 'make_figma') {

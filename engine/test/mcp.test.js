@@ -131,7 +131,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 88);   // + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 92);   // + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -408,6 +408,26 @@ test('every tool through the MCP server, in the order a test runs', async () => 
       { i: 0, id: '12:34', n: 'Slide 1', k: 'FRAME', p: null, v: 1, b: [0, 0, 1080, 1350], op: 1, f: [{ t: 'SOLID', o: 1, c: '#F4EBDD' }] },
       { i: 1, id: '12:35', n: 'headline', k: 'TEXT', p: 0, v: 1, b: [100, 100, 800, 60], op: 1, f: [{ t: 'SOLID', o: 1, c: '#FFFFFF' }], tx: { c: 'Pizza night', fam: 'Onest', sty: 'Regular', sz: 20, miss: 0 } }] } });
     assert.deepEqual([ck.check.result, ck.check.findings[0].check, ck.check.findings[0].node], ['fail', 'contrast', 'headline']);
+    // a Figma job (route A, 14 Dec 2026): Vetto asks, this Claude builds with the Figma MCP and links the frames back.
+    // Through an editor's own key and server, so this test stays under one key's 120 calls a minute.
+    const fk = token(), fuid = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Figma', 'member', ?)`, token()).lastInsertRowid);
+    run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', ?)`, fuid, fk);
+    const fs0 = mcp({ VETTO_KEYS: `feedme=${fk}` });
+    const ft = (name, args) => { used.add(name); return fs0.tool(name, args); };
+    try {
+      await fs0.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+      const fj = await ft('vetto_figma_job_make', { piece: np.piece.id, note: 'As the brief says' });
+      assert.deepEqual([fj.job.state, fj.job.piece], ['open', np.piece.id]);
+      assert.equal((await ft('vetto_figma_jobs', {})).open, 1);
+      const one0 = await ft('vetto_figma_jobs', { id: fj.job.id });
+      assert.ok(one0.job.figma_code || one0.job.cannot_place, 'the code to run, or why it cannot be placed');
+      assert.equal((await ft('vetto_figma_jobs', { id: fj.job.id, take: true, file: 'https://www.figma.com/design/ABCDEFGHIJKL/Pizza' })).job.state, 'taken');
+      const fd = await ft('vetto_figma_job_done', { id: fj.job.id, frames: [{ node: '12:34', name: 'Slide 1' }] });
+      assert.equal(fd.job.state, 'done');
+      assert.ok(fd.piece.files.some(f => f.url === 'https://www.figma.com/design/ABCDEFGHIJKL/?node-id=12-34' && f.made_with === 'figma-mcp'));
+      const fj2 = await ft('vetto_figma_job_make', { piece: np.piece.id });
+      assert.equal((await ft('vetto_figma_job_drop', { id: fj2.job.id, reason: 'Built by hand' })).job.state, 'dropped');
+    } finally { fs0.close(); }
     assert.equal((await t('vetto_piece_cost', { id: np.piece.id, what: 'Three slides', provider: 'cloudflare', usd: 0.12 })).piece.cost_usd, 0.12);
     // its post, as social-mcp records it after it went out (phase 4, part C)
     const pp = await t('vetto_piece_post', { id: np.piece.id, platform: 'tiktok', account: '@mcppieces', url: 'https://www.tiktok.com/@mcppieces/photo/7400000000000000123', job_id: 'mcpjob1' });

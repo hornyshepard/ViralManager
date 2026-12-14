@@ -102,6 +102,16 @@
 //   POST /api/v1/pieces/:id/check         { spec }: a Figma frame as lib/figma-read-piece.txt reads it -> pass / warn / fail per check
 //                                         (lib/figma-check.js, brand-design Gate 7); free, writes nothing
 //   POST /api/v1/pieces/:id/costs         { usd, what, provider?, model?, task? }: what was paid for it, counted under the brand's cap
+// Figma jobs (lib/figma-jobs.js, route A of research/start-chat/PLAN.md §2.4, 14 Dec 2026): the platform asks, the person's
+// own Claude builds the piece in Figma through the official Figma MCP (use_figma), and links the frames back.
+//   GET  /api/v1/figma/jobs               the open jobs first, then the latest done (?state, ?limit)
+//   POST /api/v1/figma/jobs               { piece, file?, page?, note?, flow?, node? }: a job for a static or a carousel whose
+//                                         brief is approved (409 when it is not); one open job a piece
+//   GET  /api/v1/figma/jobs/:id           the job: brief, look, layout, kit, pictures, and the code to run with use_figma
+//   POST /api/v1/figma/jobs/:id/take      { file? }: Claude takes it before building (the Figma file, when the job had none)
+//   POST /api/v1/figma/jobs/:id/done      { frames: [{ url } | { node, name? }], file_key?, note? }: the frames, linked to the
+//                                         piece (made_in claude, made_with figma-mcp); never an approval
+//   POST /api/v1/figma/jobs/:id/drop      { reason }: nobody will build it
 //   POST /api/v1/pieces/:id/post          { platform, account, url | post_id, posted_at?, job_id?, source? }: a post of the
 //                                         piece (phase 4 part C): from social-mcp after it posted, or by hand on any channel;
 //                                         moves it to posted, puts a TikTok/Instagram post into Numbers and, on a connected
@@ -165,6 +175,8 @@
 //                                         with confirm: true and words (the person's yes, quoted) the job starts, in the background
 //   GET  /api/v1/generate                 the brand's latest jobs;  GET /api/v1/generate/:id  one, with its files and errors
 //   GET  /api/v1/generate/:id/files/:n    the file itself (the key's brand only)
+//   POST /api/v1/generate/:id/piece       { piece }: a finished job made without a piece, given to it: its cost moves to the piece
+//                                         (counted once), its files become the piece's
 // The MCP server and its skill, for anyone to download (no key: they are code and words, nothing of a brand's):
 //   GET  /api/v1/mcp/server.mjs, GET /api/v1/mcp/SKILL.md, GET /api/v1/mcp/install.sh (the one install line)
 // Sign-up from the chat, before any key (3 Dec 2026, system/LENS-MCP.md): any email, an emailed code, then a key per brand.
@@ -198,6 +210,7 @@ import * as intake from '../lib/intake.js';
 import { shortUrl } from './links.js';
 import * as keys from '../lib/api-keys.js';
 import * as goals from '../lib/goals.js';
+import * as figmaJobs from '../lib/figma-jobs.js';
 import * as goalView from '../lib/goal-view.js';
 import * as downloads from '../lib/downloads.js';
 import { brandNext } from '../lib/next.js';
@@ -545,6 +558,7 @@ apiRouter.post('/api/v1/generate', wrap((req, res) => {
   const job = mediaGen.start(b, { userId: req.member.user_id, membershipId: req.member.membership_id, words: b.words, said_in: saidIn(req), request: res.get('X-Vetto-Request') || null });
   ok(res, { job, next: `It is being made: read it with GET /api/v1/generate/${job.id} (a picture takes about a minute, a clip a few minutes).` });
 }));
+apiRouter.post('/api/v1/generate/:id/piece', wrap(async (req, res) => ok(res, await mediaGen.linkPiece(req.params.id, req.body?.piece, req.member.user_id))));
 apiRouter.get('/api/v1/generate', wrap((req, res) => ok(res, { jobs: mediaGen.list({ limit: req.query?.limit }) })));
 apiRouter.get('/api/v1/generate/:id', wrap((req, res) => ok(res, { job: mediaGen.get(req.params.id) })));
 apiRouter.get('/api/v1/generate/:id/files/:n', wrap((req, res) => {
@@ -598,6 +612,12 @@ apiRouter.post('/api/v1/checkpoints', wrap((req, res) => ok(res, postCheckpoints
 apiRouter.get('/api/v1/figma/reader', wrap((req, res) => ok(res, { node: String(req.query?.node || ''), code: figmaCheck.reader(req.query?.node) })));
 // One checker for a Figma frame (lib/figma-check.js): the plugin and Claude send what lib/figma-read-piece.txt read; the brand's facts
 // come from Vetto (the kit's and the approved look's fonts, the piece's approved brief). Free, writes nothing; it flags.
+apiRouter.get('/api/v1/figma/jobs', wrap((req, res) => ok(res, figmaJobs.list({ state: req.query?.state || null, limit: req.query?.limit }))));
+apiRouter.post('/api/v1/figma/jobs', wrap((req, res) => ok(res, { job: figmaJobs.create(req.body || {}, req.member.user_id) })));
+apiRouter.get('/api/v1/figma/jobs/:id', wrap((req, res) => ok(res, { job: figmaJobs.get(req.params.id) })));
+apiRouter.post('/api/v1/figma/jobs/:id/take', wrap((req, res) => ok(res, { job: figmaJobs.take(req.params.id, req.body || {}, req.member.user_id) })));
+apiRouter.post('/api/v1/figma/jobs/:id/done', wrap(async (req, res) => ok(res, await figmaJobs.done(req.params.id, req.body || {}, req.member.user_id))));
+apiRouter.post('/api/v1/figma/jobs/:id/drop', wrap((req, res) => ok(res, { job: figmaJobs.drop(req.params.id, req.body || {}, req.member.user_id) })));
 apiRouter.post('/api/v1/pieces/:id/check', wrap((req, res) => {
   const piece = pieces.get(req.params.id, { history: false });
   let brief = null;
