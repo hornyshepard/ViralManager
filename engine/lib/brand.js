@@ -73,6 +73,7 @@ export const BRAND_TABLES = [
   'coverage_score_runs', // lib/coverage-score.js: pull-through runs, paid (Workers AI), counted under the brand's cap
   'coverage_scores',  // each mention × key message: verbatim, paraphrase or lost, with the quote and the person's check
   'strategy_proposals', // lib/strategies.js: Core → Test file → Strategies, Vetto's ideas for the goals
+  'brand_page_items',   // one row per item of the one brand page: precedents with options and defaults, a batch's picks, cards, pictures, a piece's record (lib/brandpage.js)
   'strategy_ideas',     // each idea, Vetto's or the team's, with its pick or veto
   'demo_videos',
   'footage',
