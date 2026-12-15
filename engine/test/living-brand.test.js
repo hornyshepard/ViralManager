@@ -41,7 +41,7 @@ const decisions = await import('../lib/decisions.js');
 const jobs = await import('../lib/jobs.js');
 const { strengthLabel, LEAD } = await import('../routes/brand.js');
 
-let server, base;
+let server, base, editorUid;
 const cookies = {};
 before(async () => {
   server = createApp().listen(0);
@@ -52,6 +52,13 @@ before(async () => {
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
   (await import('../lib/db.js')).run("UPDATE memberships SET role = 'viewer' WHERE user_id = 2");   // Alina reads: owners and editors edit the Brain now (Dec 2026), a viewer reads only
+  // an editor who is not an approver: edits the Brain, but does not spend
+  const db = await import('../lib/db.js');
+  const uid = Number(db.run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Eddie', 'member', 'tok-eddie', CURRENT_TIMESTAMP)`).lastInsertRowid);
+  db.run('INSERT INTO memberships (user_id, brand_id, role, approver, api_token) VALUES (?, 1, \'editor\', 0, ?)', uid, 'm-eddie');
+  await (await import('../lib/auth.js')).setPassword(uid, 'test-password-only');
+  cookies[uid] = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+  editorUid = uid;
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 const get = async (u, uid = 1) => { const r = await fetch(base + u, { headers: { cookie: cookies[uid] } }); return { status: r.status, text: await r.text() }; };
@@ -236,6 +243,8 @@ test('"What we\'re learning" lists the patterns with links, and the suggest butt
   assert.match(page, /One Claude call, about \$0\.05\./, 'the cost before the click');
   assert.doesNotMatch((await get('/brand', 2)).text, /Suggest updates from our choices/);
   assert.equal((await post('/brand/suggest', {}, 2)).status, 403, 'only Dumitru spends');
+  assert.doesNotMatch((await get('/brand', editorUid)).text, /Suggest updates from our choices/, 'an editor who is not an approver has no paid button');
+  assert.equal((await post('/brand/suggest', {}, editorUid)).status, 403, 'an editor who is not an approver does not spend either');
 
   const voice = ruleOf('Voice');
   const before = { ...one('SELECT * FROM brand_rules WHERE id = ?', voice.id) };

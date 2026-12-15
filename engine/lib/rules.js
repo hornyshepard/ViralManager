@@ -40,8 +40,20 @@ export function aiPeopleAllowed(ctx) {
   return s === 'on' ? true : s === 'off' ? false : ctx.hard_rules?.ai_people === 'allowed';
 }
 // The brand's rules for one kind of work (image, video, copy), as a short text for a prompt ('' when there are none).
+// At most PROMPT_RULE_WORDS words (copy: COPY_RULE_WORDS) so many long rules cannot flood a prompt: "never" rules first, then "always",
+// then "prefer", each in the order set; a rule that does not fit is left out (the first "never" rule always stays).
+export const PROMPT_RULE_WORDS = 60;
+export const COPY_RULE_WORDS = 150;
+const words = t => t.split(/\s+/).filter(Boolean).length;
 export function promptRules(ctx, work) {
-  const mine = rulesOf(ctx).filter(r => r.applies_to === 'all' || r.applies_to === work);
+  const all = rulesOf(ctx).filter(r => r.applies_to === 'all' || r.applies_to === work);
+  let left = work === 'copy' ? COPY_RULE_WORDS : PROMPT_RULE_WORDS;
+  let first = true;
+  const mine = KINDS.flatMap(k => all.filter(r => r.kind === k)).filter(r => {
+    const n = words(r.text);
+    if (n > left && !(first && r.kind === 'never')) return false;
+    left -= n; first = false; return true;
+  });
   const by = k => mine.filter(r => r.kind === k).map(r => r.text.trim().replace(/[.;]+$/, ''));
   const part = (label, k) => (by(k).length ? `${label}: ${by(k).join('; ')}.` : '');
   const nameOff = work !== 'copy' && switchesOf(ctx).wordmark === 'off' ? 'No brand name or wordmark in the picture.' : '';

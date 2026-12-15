@@ -16,6 +16,9 @@ const { withBrand } = await import('../lib/brand-context.js');
 const { brandCtx } = await import('../lib/brand-kit-store.js');
 const rules = await import('../lib/rules.js');
 const images = await import('../lib/images.js');
+const shots = await import('../lib/shots.js');
+const src = await import('../lib/hypit-source.js');
+const { checkImage } = await import('../lib/hard-rules.js');
 const { setPassword } = await import('../lib/auth.js');
 
 let server, base, T;
@@ -115,4 +118,57 @@ test('the brand\'s rules and switches reach the prompts of pictures and clips', 
   assert.equal(rules.mascotAllowed(ctx), false);
   await api('owner', '/rules/switch', { name: 'ai_people', value: 'off' });
   assert.equal(rules.aiPeopleAllowed(inBrand(() => brandCtx())), false);
+});
+
+const clipScript = () => inBrand(() => {
+  const draft = { duration: 4, locked: { capture: 'handheld', light: 'a warm desk lamp', scene: { place: 'a kitchen', palette: 'cream', props: [] }, cast: [{ name: 'Sam', look: 'a man with curly hair' }], food: [] },
+    shots: [{ start: 0, end: 4, opening: 'Sam at the fridge', camera: 'medium shot, static', emotion: 'bored', prompt: 'Sam stares into the fridge', end_state: 'Sam at the fridge', uses: ['Sam'] }] };
+  const locked = shots.cleanLock(draft.locked, draft.shots);
+  return { ...draft, locked, shots: draft.shots.map(s => shots.cleanShot(s, Number, locked)) };
+});
+
+test('the real clip path (generatedSource as lib/production.js calls it) carries the logo switch and the brand\'s clip rules', async () => {
+  await api('owner', '/rules', { text: 'Never show a red background', kind: 'never', applies_to: 'video' });
+  await api('owner', '/rules/switch', { name: 'logo', value: 'on' });
+  const sc = clipScript();
+  const svml = inBrand(() => src.generatedSource(sc, { mascot: false, assets: '', model: 'mini' }).svml);   // no ctx, as production.js
+  const prompt = svml.match(/<text:Value id="shot-1-prompt">([^<]*)</)[1];
+  assert.ok(prompt.includes('red background'), 'the rule is sent');
+  assert.ok(!prompt.includes('captions, logos'), 'logo on: the clip is not told no logos');
+  await api('owner', '/rules/switch', { name: 'logo', value: 'default' });
+  assert.ok(inBrand(() => src.generatedSource(sc, { mascot: false, assets: '', model: 'mini' }).svml).includes('captions, logos'), 'default keeps the ban');
+});
+
+test('the word count is of what is sent, and the rules text is capped (never rules first)', async () => {
+  const sc = clipScript();
+  const wc = t => t.split(/\s+/).filter(Boolean).length;
+  const long = n => `${'word '.repeat(n)}end`;
+  const before = wc(inBrand(() => src.shotPrompt(sc, sc.shots[0])));
+  for (let i = 0; i < 12; i++) await api('owner', '/rules', { text: `Prefer ${i} ${long(20)}`, kind: 'prefer', applies_to: 'video' });
+  await api('owner', '/rules', { text: 'Never show a purple wall', kind: 'never', applies_to: 'video' });
+  const ctx = inBrand(() => brandCtx());
+  const sent = inBrand(() => src.shotPrompt(sc, sc.shots[0], ctx));
+  assert.ok(sent.includes('purple wall'), 'a never rule survives the cap');
+  const text = rules.promptRules(ctx, 'video');
+  assert.ok(wc(text) <= rules.PROMPT_RULE_WORDS + 12, `capped: ${wc(text)} words`);
+  assert.ok(wc(sent) - before < 100, 'many long rules do not flood the prompt');
+  // realism counts the prompt with the rules: a base prompt just under the limit goes over with them
+  const near = clipScript();
+  near.shots[0].prompt = `Sam stares into the fridge ${'slowly '.repeat(wc(inBrand(() => shots.compose(near, near.shots[0], { ctx: null }))) > 0 ? shots.PROMPT_WORDS - wc(inBrand(() => shots.compose(near, near.shots[0], { ctx: null }))) - 3 : 0)}`;
+  const bare = wc(inBrand(() => shots.compose(near, near.shots[0], { ctx: null })));
+  const withRules = wc(inBrand(() => shots.compose(near, near.shots[0], { ctx })));
+  assert.ok(bare <= shots.PROMPT_WORDS && withRules > shots.PROMPT_WORDS, `${bare} bare, ${withRules} with rules`);
+  assert.ok(inBrand(() => shots.realism(near)).some(w => /clip prompt has \d+ words/.test(w)), 'the warning counts the rules');
+});
+
+test('the checker agrees with the switches: an allowed person or logo is not flagged, so no paid repaint', async () => {
+  const facts = { contains_text: false, contains_logo: true, contains_people: true, breaks_safety: [], matches_description: true };
+  await api('owner', '/rules/switch', { name: 'ai_people', value: 'default' });
+  await api('owner', '/rules/switch', { name: 'logo', value: 'default' });
+  const flagged = checkImage(facts, { ctx: inBrand(() => brandCtx()) });
+  assert.deepEqual(flagged.results.filter(r => !r.passed).map(r => r.rule).filter(r => r !== 'safety'), ['no_brand_marks', 'no_unrequested_people']);
+  await api('owner', '/rules/switch', { name: 'ai_people', value: 'on' });
+  await api('owner', '/rules/switch', { name: 'logo', value: 'on' });
+  const ok = checkImage({ ...facts, breaks_safety: facts.breaks_safety }, { ctx: inBrand(() => brandCtx()) });
+  assert.ok(ok.results.find(r => r.rule === 'no_brand_marks').passed && ok.results.find(r => r.rule === 'no_unrequested_people').passed);
 });

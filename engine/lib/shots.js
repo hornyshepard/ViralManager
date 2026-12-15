@@ -242,7 +242,7 @@ export function negations(text) {
   return out;
 }
 
-export function realism(script) {
+export function realism(script, ctx = brandCtx()) {
   const lock = script.locked;
   if (!lock) return [];
   const out = [];
@@ -267,7 +267,7 @@ export function realism(script) {
     if (len < SHORT_SHOT && acts > 2) out.push(`${n}: ${acts} actions in ${len}s (at most 2 under ${SHORT_SHOT} s)`);
     const chain = unquoted(direction).match(CHAIN);
     if (chain) out.push(`${n}: "${chain[0].toLowerCase()}" chains actions; one action per shot`);
-    const w = countWords(compose(script, s));
+    const w = countWords(compose(script, s, { ctx }));   // what is sent: with the brand's logo switch and rules
     if (w > PROMPT_WORDS) out.push(`${n}: the clip prompt has ${w} words (keep it under ${PROMPT_WORDS}); shorten the direction`);
     for (const f of found(FILLER, text)) out.push(`${n}: "${f}" says nothing visible; name what is seen`);
     for (const f of found(POLISH, text)) out.push(`${n}: "${f}" pulls the picture toward an advert`);
