@@ -69,6 +69,9 @@ test('Index: no bar; the page name unfolds its siblings; the wordmark opens the 
     const stack = map.match(/<nav class="veil-stack" aria-label="Verbs">([\s\S]*?)<\/nav>/)[1];
     assert.deepEqual([...stack.matchAll(/data-verb="(\w+)"/g)].map(m => m[1]), ['start', 'understand', 'make', 'measure', 'grow']);
     assert.match(stack, /<a class="veil-verb cur" href="\/lens" data-space="lens" data-verb="understand"/, 'the verb you are in');
+    // the words are the spaces' names, as the tour teaches them (10 Dec 2026), not Make, Measure, Grow
+    assert.deepEqual([...stack.matchAll(/<span class="veil-w">([^<]+)<\/span>/g)].map(m => m[1]), ['Start', 'Lens · Core', 'Studio', 'Signal', 'Stage']);
+    assert.match(header(t), /<span class="veil-place"><i class="veil-dot"><\/i>Lens<span class="veil-sep">/, 'the corner names the space');
     assert.deepEqual([...map.matchAll(/<section class="veil-col[^"]*" data-verb="(\w+)"/g)].map(m => m[1]), ['start', 'understand', 'make', 'measure', 'grow']);
     assert.match(map, /<section class="veil-col cur" data-verb="understand"/);
     assert.deepEqual([...map.matchAll(/<nav class="veil-rows" aria-label="([^"]+)">/g)].map(m => m[1]), ['Start', 'Lens tabs', 'Core tabs', 'Studio tabs', 'Signal tabs', 'Stage tabs']);
