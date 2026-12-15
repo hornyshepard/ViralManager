@@ -16,7 +16,7 @@ export const APP_PAGES = [
   [/^\/outreach(\/|$)/, () => '/outreach'],
   [/^\/coverage(\/|$)/, () => '/coverage'],
   [/^\/report$/, () => '/report'],
-  [/^\/brand$/, () => '/brand'],
+  [/^\/brand(\/kit)?$/, () => '/brand'],
   [/^\/stages\/([a-z_]+)(\/|$)/, m => (STAGES[m[1]] ? `/core/test?open=${m[1]}` : '/core/test')],
   [/^\/stages$/, () => '/core/test'],
   [/^\/scan(\/|$)/, () => '/core/scan'],
