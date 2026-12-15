@@ -109,40 +109,47 @@ Then write `playbook.md`, REM's rules:
 - A founder or account matched only by name is low confidence until two sources agree.
 - End with "Steal this playbook": 5-10 steps, each tied to evidence.
 
-## 2b. The brand's own pictures (its look, from many sources, not one)
+## 2b. The brand's own pictures and texts (fetch what the task needs, with one skill)
 
 The scan gives words and numbers, and from Instagram only the first page of posts (about 12). That is too thin to
-understand a look. Do not stop there. Collect the brand's own pictures from every public place it keeps them, then
-read them (open the images; a file name says nothing). Free, no key, public pages only, never signed in.
+understand a look. The fetching is done by **one skill**, `reverse-brand-identity` (its scripts in
+`<plugin>/skills/reverse-brand-identity/scripts/`): `collect_site.mjs` (pages, pictures, all visible text),
+`collect_social.py` (Instagram and TikTok static posts and captions), `collect_text.py` (all the words as one corpus),
+`manifest.py` (keeps every file with source and date), `contact_sheet.py` (sheets of 20 pictures to read). Do not
+write a second fetcher here. Use it, and **choose the depth from the task**, not always the maximum. Free, public
+pages only, never signed in.
 
-Always for a **local venue** (a restaurant, a café, a barber, a shop); for every other brand when the test needs its
-look (ads, statics, a new design). Skip it only for a brand with nothing to see (a pure B2B service) and say so.
+| Depth | When | What to fetch | Who reads it |
+|---|---|---|---|
+| **Quick** | the test only needs to know the brand and its market (positioning, openings); the brand has little to see | site: 6 pages (`--pages 6`); Instagram `--max 30`; no extras | you, from the contact sheets: 5-8 `[image]` lines |
+| **Standard** | a local venue (always at least this), or a test that will make pieces for the brand | site 12 pages; Instagram `--max 60`; plus by hand: Google Maps photos (All, Inside, Menu, by owner, by visitors), the delivery-app page (Uber Eats, Wolt, Glovo, Thuisbezorgd, TheFork), a press or case-study page; add them with `manifest.py add --source maps|delivery|press` | you, plus the `agents/look/photo.md` brief on the photo sheets |
+| **Full** | the team wants "brand book", "să nu stricăm ce au", or a rebuild proof (a new client, a showcase) | hand over to `reverse-brand-identity` (look, and words if copy is needed): its phases 1-7 reuse what is already collected | its agents; this skill only starts it, after the team's yes (10-13 agents) |
 
-| Source | What to take | How |
-|---|---|---|
-| The brand's website | hero and gallery pictures, the menu or product pages, the about and "find us" pages, the open-graph image, the logo | open the home page and 4-8 more pages in the built-in browser (desktop and phone); list every `img`, `source`/`srcset` (take the largest) and `og:image`; keep the ones that show the place, the product or the people. Skip icons, stock banners and cookie-box art |
-| Instagram | the last 30-60 static posts and carousels, slide by slide, plus the highlight covers | the scan's 12 are only the start: scroll the public profile in the built-in browser, or run `collect_social.py` of `reverse-visual-identity` when that skill is on this machine (`--max 60`). Reels count for their cover only |
-| Google Maps | the owner's photos and the customers' photos of the place (the room, the street front, the plates as served) | the Maps listing's Photos tab, tabs "All", "Menu", "Inside", "By owner" and "By visitors"; the customers' photos are the honest ones |
-| Delivery apps and listings | the dish photos, the cover, the order of the menu (Uber Eats, Wolt, Glovo, Just Eat, Thuisbezorgd, TheFork, Tripadvisor, Yelp) | the public store page of the venue; compare what the app shows with what the site shows |
-| Press and partners | a review, an article, an agency or architect case study, a supplier page | web search for the name plus the city; keep only pictures of the venue itself |
+How to choose, in one line each (say the pick and why in the first line of this section; the person can raise or lower
+it):
+- **What will be made next?** Strategy only: Quick. Statics, ads, a menu, a site: Standard. A brand's own designer must
+  not feel a gap: Full.
+- **How much is there to see?** A café with 40 posts and a one-page site: Quick is enough. A restaurant chain with
+  Maps, delivery and a busy feed: Standard or Full.
+- **How tangled is the context?** Several brands, two languages, many eras, or the accounts are unclear: go one level up.
+- **Words too?** Run `collect_text.py` only when copy or voice will be written (it reuses the site text and captions);
+  otherwise leave it.
+- Start at the lowest depth that answers the question; if the reading shows a gap, fetch more of that source only.
 
 Rules:
-- **At least 30 pictures from at least 3 sources** for a venue, or write down which source had nothing and why. Say
-  the count and the sources in the first line of the section.
-- **Their pictures only.** Check whose it is (the same check as section 2: the bio links to the site, the page shows
-  the place). A namesake's photos are a stranger's: list it, drop it, tell the person.
-- **Own versus found.** Mark each picture `own` (shot by the brand), `customer` (shot by a visitor) or `press`. The look
-  the brand chooses is `own`; the look people see is `customer`; both go in the findings and a gap between them is
-  a finding.
-- Save the files in `raw/photos/<source>/`, one `index.json` with each picture's source URL, date seen and mark.
-  Copyright: the pictures are read here, kept on your machine and never republished or shown to anyone outside your team.
-- **Read them, then write the look**: 5-8 lines for `findings.brand`, each tagged `[image]` with 1-3 file names
-  as evidence: the food and how it is plated, the colours and light, the room and materials, the people (staff,
-  guests, none), the camera (phone, flash, a photographer), the text on pictures, what repeats and what changed
-  between eras. "Likely" for anything not in the pictures. The look feeds Strategy and the design steps: it is
-  what a later piece must continue, so quote the evidence, not a mood board of adjectives.
-- Competitors get the same, smaller: 8-12 pictures each from their site and Instagram, enough to say how the look
-  differs.
+- **A venue gets at least 30 pictures from at least 3 sources**, or write down which source had nothing and why.
+  Say the count and the sources in the first line.
+- **Their pictures only.** Same check as section 2 (the bio links to the site, the page shows the place). A
+  namesake's photos are a stranger's: list it, drop it, tell the person.
+- **Own versus found.** Mark each picture `own`, `customer` or `press`. The look the brand chooses is `own`; the
+  look people see is `customer`; a gap between them is a finding. A customer photo is never a brand rule.
+- Files go to `raw/photos/<source>/` (or the identity folder when the skill runs); every picture keeps its source URL
+  and date seen. Copyright: read here, kept on your machine, never republished outside your team.
+- **Read them, never just count them.** Open the sheets (and single files where detail matters), then write 5-8 lines
+  for `findings.brand`, each tagged `[image]` with 1-3 file names: the food and how it is plated, colours and light,
+  the room and materials, the people, the camera (phone, flash, photographer), text on pictures, what repeats and what
+  changed between eras. "Likely" for anything the pictures do not show.
+- Competitors get the same at Quick depth: 8-12 pictures each, enough to say how the look differs.
 
 ## 3. The brand's store listing and reviews (apps)
 
