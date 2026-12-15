@@ -132,7 +132,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 94);   // + vetto_piece_pictures and vetto_reference_upload (kept pictures go up); + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 95);   // + vetto_brand (break #4, Dec 2026); + vetto_piece_pictures and vetto_reference_upload (kept pictures go up); + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -150,6 +150,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     let file = await t('vetto_test_file', {});
     assert.equal(file.first_open_stage.stage, 'research');
     // the almanac: six chapters, read first (phase 3, PR G)
+    assert.ok((await t('vetto_brand', { save: false })).kit.hard_rules, 'vetto_brand gives the kit with its hard rules');
     const alm = await t('vetto_almanac', {});
     assert.equal(alm.chapters.length, 6);
     assert.match(alm.rule, /Read here first/);
@@ -1123,4 +1124,50 @@ test('the served design skill names only tools that exist, and the flow in order
     const order = ['design_questions', 'design_review', 'design_plan', 'design_check'].map(n => skill.indexOf(`\`${n}\``));
     assert.deepEqual([...order].sort((x, y) => x - y), order, 'the flow is in order');
   } finally { s.close(); }
+});
+
+// Break #4: vetto_brand gives the kit (with its hard rules), the Brain, the characters and the brand's files, within the chat's budget.
+test('vetto_brand: kit, hard rules, Brain, characters and files, within 20,000 characters; downloads are the key\'s brand only', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vetto-home-'));
+  const big = run(`INSERT INTO brand_rules (brand_id, position, section, rule, yes_example, no_example, status) VALUES (1, 9000, 'Voice', ?, ?, ?, 'fixed')`,
+    'long rule '.repeat(3000), 'yes '.repeat(500), 'no '.repeat(500)).lastInsertRowid;
+  const chars = fs.mkdtempSync(path.join(os.tmpdir(), 'vetto-chars-'));
+  fs.mkdirSync(path.join(chars, 'ada'));
+  fs.writeFileSync(path.join(chars, 'ada', 'face.png'), 'png');
+  fs.writeFileSync(path.join(chars, 'ada', 'character.json'), JSON.stringify({ schema: 'vetto.character/1', id: 'ada', name: 'Ada', who: 'A baker', refs: [{ file: 'face.png', role: 'face', approved: true }] }));
+  process.env.ENGINE_CHARACTERS_DIR = chars;
+  const mine = token();   // its own key: the fence of 120 calls a minute is per key, and earlier tests used the others
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Ana', 'member', ?, CURRENT_TIMESTAMP)`, token()).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'owner', ?)`, uid, mine);
+  const s = mcp({ VETTO_KEYS: `feedme=${mine}`, VETTO_HOME: home });
+  try {
+    const r = await s.raw('vetto_brand', { brand: 'feedme' });
+    assert.ok(!r.isError, r.content[0].text);
+    assert.ok(r.content[0].text.length <= 20000, `the answer is ${r.content[0].text.length} characters`);
+    const o = JSON.parse(r.content[0].text);
+    assert.ok(o.kit.hard_rules && 'ai_people' in o.kit.hard_rules, 'the kit carries hard_rules');
+    assert.ok(o.kit.look.colours.length > 0 && o.kit.identity, 'the kit carries the look and the identity');
+    assert.ok(!('store' in o.kit) && !('ads' in o.kit) && !('core' in o.kit), 'money, links and accounts stay out');
+    assert.ok(o.brain.entries.length > 0 && o.brain.sections.includes('Voice'), 'the Brain comes by section');
+    assert.equal(o.clipped, true, 'the long Brain entry is cut, not sent whole');
+    assert.ok(Array.isArray(o.characters) && o.characters.length > 0);
+    const logo = o.files.files.find(f => f.kind === 'logo');
+    assert.ok(logo && /\/api\/v1\/brand\/files\/logo$/.test(logo.download), 'the logo is a download link');
+    assert.ok(logo.saved_to && fs.statSync(logo.saved_to).size > 0, `the logo is downloaded to this machine: ${logo.save_error}`);
+    assert.ok(!JSON.stringify(o).includes(mine), 'no key in the answer');
+    const pic = o.characters.flatMap(c => c.pictures)[0];
+    assert.ok(pic && fs.existsSync(pic.saved_to), 'a character picture is downloaded');
+    // a part whole, the Brain by section
+    const v = await s.tool('vetto_brand', { brand: 'feedme', part: 'brain', section: 'Voice', save: false });
+    assert.ok(v.brain.entries.every(e => e.section === 'Voice') && !v.files && !v.kit);
+    await assert.rejects(s.tool('vetto_brand', { brand: 'feedme', part: 'brain', section: 'Nope' }), /No Brain section/);
+    // the files: a key is needed, a made-up name is refused
+    assert.equal((await fetch(`${base}/api/v1/brand/files/logo`)).status, 401);
+    assert.equal((await api('/brand/files/logo', { auth: mine })).status, 200);
+    assert.equal((await api('/brand/files/character/ada/..%2F..%2Fpackage.json', { auth: mine })).status, 404);
+    assert.equal((await api('/brand/files/font/__proto__', { auth: mine })).status, 404);
+    assert.equal((await api('/brand/files/other', { auth: mine })).status, 404);
+    assert.match((await (await api('/brand/kit', { auth: mine })).json()).app_url, /\/b\/feedme\/brand$/);
+    assert.equal((await api('/brand/files/character/ada/face.png', { auth: mine })).status, 200);
+  } finally { s.close(); delete process.env.ENGINE_CHARACTERS_DIR; fs.rmSync(chars, { recursive: true, force: true }); run('DELETE FROM brand_rules WHERE id = ?', big); fs.rmSync(home, { recursive: true, force: true }); }
 });

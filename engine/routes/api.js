@@ -3,6 +3,9 @@
 // A key is a membership's own token (memberships.api_token): it names one person in one brand, so every call reads and
 // writes that brand only. The key is made on Signal → Experiments ("Claude's key"); making a new one ends the old.
 //   GET  /api/v1/brand                    who the key is, the brand, its money, the A/B rule
+//   GET  /api/v1/brand/kit                what Vetto knows about the brand: the kit (with hard_rules), the Brain, the characters and the
+//                                         brand's files as download links (lib/brand-know.js); ?part=kit|brain|characters|files, &section=
+//   GET  /api/v1/brand/files/logo|app-icon|font/<display|reading|reading_bold>|character/<id>/<file>   the file itself (the key's brand only)
 //   GET  /api/v1/links                    the tracked links with their taps;  POST /api/v1/links  a new link
 // Outreach (lib/outreach.js, Stage → Outreach, 9 Dec 2026): the people a push writes to and its key messages. Vetto sends nothing.
 //   GET  /api/v1/outreach                 the open lists (?archived=1: all), each with its messages, people and counts;  GET /api/v1/outreach/:id  one
@@ -216,6 +219,7 @@ import * as goals from '../lib/goals.js';
 import * as figmaJobs from '../lib/figma-jobs.js';
 import * as goalView from '../lib/goal-view.js';
 import * as downloads from '../lib/downloads.js';
+import * as brandKnow from '../lib/brand-know.js';
 import { brandNext } from '../lib/next.js';
 import * as steps from '../lib/steps.js';
 import * as decisions from '../lib/decisions.js';
@@ -353,6 +357,15 @@ apiRouter.get('/api/v1/brand', (req, res) => {
     tracked_links: Boolean(ctx.capabilities?.tracked_links), default_link_target: ctx.links?.target || null,
     ab_rule: { min_impressions_per_arm: ex.RULE.minImpressions, clicks_per_dollar_ratio: ex.RULE.ratio },
     onboarding: onboardingOut() });
+});
+// What Vetto knows about the brand, for a skill that makes a picture (lib/brand-know.js), and the files it names.
+apiRouter.get('/api/v1/brand/kit', wrap((req, res) => ok(res, brandKnow.brandKnow({ part: req.query.part || null, section: req.query.section || null }))));
+apiRouter.get(['/api/v1/brand/files/:kind', '/api/v1/brand/files/:kind/:a', '/api/v1/brand/files/:kind/:a/:b'], (req, res) => {
+  const { kind, a, b } = req.params;
+  const file = ['logo', 'app-icon', 'font', 'character'].includes(kind) ? brandKnow.fileFor(kind === 'app-icon' ? 'app_icon' : kind, a, b) : null;
+  if (!file) return res.status(404).json({ ok: false, error: 'That file is not one of this brand\'s. List them with GET /api/v1/brand/kit?part=files.' });
+  res.set({ 'Content-Security-Policy': "default-src 'none'; sandbox", 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename="${path.basename(file)}"` });
+  res.sendFile(path.basename(file), { root: path.dirname(file), dotfiles: 'deny' }, err => { if (err && !res.headersSent) res.status(404).json({ ok: false, error: 'That file is not there.' }); });
 });
 // What the owner said in the onboarding (lib/onboarding.js): the answers, "What we understood", "What we found".
 const parsed = (key, d) => { try { return JSON.parse(brandSetting(B(), key) ?? 'null') ?? d; } catch { return d; } };

@@ -3,6 +3,8 @@
 // the route pattern; a step that is not in the table says which part of the app it touched.
 const SAY = {
   'GET /api/v1/brand': 'Read who you are in this brand and its money',
+  'GET /api/v1/brand/kit': 'Read what Vetto knows about the brand: its kit, rules, Brain, characters and files',
+  'GET /api/v1/brand/files/:kind': 'Downloaded one of the brand\'s files',
   'POST /team/:id/approver': 'Changed who approves money in the brand',
   'POST /stage/spend/standing': 'Set the daily sum for automatic paid work',
   'GET /api/v1/links': 'Read the tracked links and their taps',
