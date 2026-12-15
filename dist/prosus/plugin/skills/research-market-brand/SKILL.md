@@ -149,6 +149,16 @@ Rules:
   for `findings.brand`, each tagged `[image]` with 1-3 file names: the food and how it is plated, colours and light,
   the room and materials, the people, the camera (phone, flash, photographer), text on pictures, what repeats and what
   changed between eras. "Likely" for anything the pictures do not show.
+- **Instagram logged out shows only the latest 12 posts, and `collect_social.py` (yt-dlp) is often refused.** That
+  is where "12 photos" comes from. Do not stop at it: read the public profile in the built-in browser for the 12, then
+  take the rest from the site, Maps, delivery pages and press. Needing more than 12 is a reason to ask the person for
+  the account's own export, or for Spyglass `addAccounts` (it spends credits: say so first).
+- **Spyglass matches by name, so check it.** On the Sababa test (Amsterdam) it returned `sababafalafelshop`, a
+  different brand with 48K followers. A different bio, city or site means a stranger: drop it.
+- **Collabs and partner pictures are not the brand.** A post by another account (a "Photo by wax." in the grid) and
+  pictures with a partner's overlay (NeoTaste) are marked `press` and left out of the look.
+- **Maps:** reject the cookie box, open the listing's Photos, scroll, and take the picture URLs with `=w800`. Expect
+  about 10 without scrolling far. Logged out you cannot filter by "by owner" or "by visitors": mark by what you see.
 - Competitors get the same at Quick depth: 8-12 pictures each, enough to say how the look differs.
 
 ## 3. The brand's store listing and reviews (apps)
