@@ -42,7 +42,8 @@ brand, `research/<brand>/market-brand/` (`<brand>` = a short lowercase slug, `ac
 - `market-brand.json`: the block saved to Vetto (section 9), the one file the other skills read;
 - `playbook.md`: the brand's playbook (section 2);
 - `rem-<domain>.json`: REM output for competitors (section 5);
-- `raw/`: store reviews (`play-reviews-<lang>.json`, `appstore-<cc>.json`), saved pages, ad text.
+- `raw/`: store reviews (`play-reviews-<lang>.json`, `appstore-<cc>.json`), saved pages, ad text;
+- `raw/photos/`: the brand's own pictures (section 2b), one subfolder per source (`site/`, `instagram/`, `maps/`, `delivery/`).
 
 The raw files stay on your machine; with Vetto, Vetto holds the block and the links.
 
@@ -59,7 +60,7 @@ The raw files stay on your machine; with Vetto, Vetto holds the block and the li
 | Shop, fake door (a merch drop) | brand, competitors, market, product | Who already sells this kind of merch to this crowd, at what price, with which ads that keep running, and what buyers love or hate about them? |
 | Affiliate | product, market, competitors | Which product to send people to (demand, price, commission, reviews), and who else already promotes it and how? |
 | App | brand, competitors, market | How do people find the app, which apps they use today, what is free and what is paid, and what users complain about? |
-| Local venue (a café, a barber, a restaurant) | brand, competitors, market | Who else nearby wins the same moment (lunch, a cut, a Friday dinner), at what price, what do Google Maps and delivery-app reviews praise and complain about, and how do they get found (Maps, Instagram, delivery apps)? |
+| Local venue (a café, a barber, a restaurant) | brand, competitors, market | Who else nearby wins the same moment (lunch, a cut, a Friday dinner), at what price, what do Google Maps and delivery-app reviews praise and complain about, and how do they get found (Maps, Instagram, delivery apps)? Also: what does the place look like (food, rooms, light, plates, people), read from its own photos (section 2b, always for a venue)? |
 | B2B (a studio, a SaaS, a supplier) | brand, competitors, market, service | Who buys and what starts their search, which alternatives they compare (including "do it in-house"), what the pricing pages and LinkedIn posts say, and where leads come from (search, LinkedIn, referrals, directories)? |
 
 3. Ask the method's questions the person has not answered, a few at a time. Always first: **which competitors do you
@@ -107,6 +108,41 @@ Then write `playbook.md`, REM's rules:
 - Ads running 60+ days are the proven winners: lead with them, quote their hooks exactly.
 - A founder or account matched only by name is low confidence until two sources agree.
 - End with "Steal this playbook": 5-10 steps, each tied to evidence.
+
+## 2b. The brand's own pictures (its look, from many sources, not one)
+
+The scan gives words and numbers, and from Instagram only the first page of posts (about 12). That is too thin to
+understand a look. Do not stop there. Collect the brand's own pictures from every public place it keeps them, then
+read them (open the images; a file name says nothing). Free, no key, public pages only, never signed in.
+
+Always for a **local venue** (a restaurant, a café, a barber, a shop); for every other brand when the test needs its
+look (ads, statics, a new design). Skip it only for a brand with nothing to see (a pure B2B service) and say so.
+
+| Source | What to take | How |
+|---|---|---|
+| The brand's website | hero and gallery pictures, the menu or product pages, the about and "find us" pages, the open-graph image, the logo | open the home page and 4-8 more pages in the built-in browser (desktop and phone); list every `img`, `source`/`srcset` (take the largest) and `og:image`; keep the ones that show the place, the product or the people. Skip icons, stock banners and cookie-box art |
+| Instagram | the last 30-60 static posts and carousels, slide by slide, plus the highlight covers | the scan's 12 are only the start: scroll the public profile in the built-in browser, or run `collect_social.py` of `reverse-visual-identity` when that skill is on this machine (`--max 60`). Reels count for their cover only |
+| Google Maps | the owner's photos and the customers' photos of the place (the room, the street front, the plates as served) | the Maps listing's Photos tab, tabs "All", "Menu", "Inside", "By owner" and "By visitors"; the customers' photos are the honest ones |
+| Delivery apps and listings | the dish photos, the cover, the order of the menu (Uber Eats, Wolt, Glovo, Just Eat, Thuisbezorgd, TheFork, Tripadvisor, Yelp) | the public store page of the venue; compare what the app shows with what the site shows |
+| Press and partners | a review, an article, an agency or architect case study, a supplier page | web search for the name plus the city; keep only pictures of the venue itself |
+
+Rules:
+- **At least 30 pictures from at least 3 sources** for a venue, or write down which source had nothing and why. Say
+  the count and the sources in the first line of the section.
+- **Their pictures only.** Check whose it is (the same check as section 2: the bio links to the site, the page shows
+  the place). A namesake's photos are a stranger's: list it, drop it, tell the person.
+- **Own versus found.** Mark each picture `own` (shot by the brand), `customer` (shot by a visitor) or `press`. The look
+  the brand chooses is `own`; the look people see is `customer`; both go in the findings and a gap between them is
+  a finding.
+- Save the files in `raw/photos/<source>/`, one `index.json` with each picture's source URL, date seen and mark.
+  Copyright: the pictures are read here, kept on your machine and never republished or shown to anyone outside your team.
+- **Read them, then write the look**: 5-8 lines for `findings.brand`, each tagged `[image]` with 1-3 file names
+  as evidence: the food and how it is plated, the colours and light, the room and materials, the people (staff,
+  guests, none), the camera (phone, flash, a photographer), the text on pictures, what repeats and what changed
+  between eras. "Likely" for anything not in the pictures. The look feeds Strategy and the design steps: it is
+  what a later piece must continue, so quote the evidence, not a mood board of adjectives.
+- Competitors get the same, smaller: 8-12 pictures each from their site and Instagram, enough to say how the look
+  differs.
 
 ## 3. The brand's store listing and reviews (apps)
 
