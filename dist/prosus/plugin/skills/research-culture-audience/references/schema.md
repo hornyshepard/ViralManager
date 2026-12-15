@@ -92,6 +92,10 @@ The segment fields `who` to `aimed_at_today` are the shape `audience-profile` re
 every run that has a brand. `aimed_vs_showed_up` is for a brand run (`references/brand-audience.md`); leave it out of a
 pure culture run. `scripts/vetto_block.py` turns this file into the short block saved in Vetto (SKILL.md, step 9).
 
+`market_moves` is optional (the market layer: `references/market-moves.md`, step 5b): what competitors, the category and the
+culture's winners do in copy and in look, the gaps against the audience, and the open ground. Short form in
+`avatars.json`, the long text in `market/moves.md`; `vetto_block.py` copies it as it is.
+
 `humour` is optional (the humour layer: `references/standup.md`, `references/comment-pages.md`). When present the page
 shows it as "De ce râd" after the summary: sources, mechanisms as bars (by `weight`, or by `count` when there is no
 weight), where humour lives (`share_pct` bars), lessons and red lines. Quotes there follow the same 15-word rule;

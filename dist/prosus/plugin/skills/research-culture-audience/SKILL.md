@@ -1,6 +1,6 @@
 ---
 name: research-culture-audience
-description: 'Research direction 2 of 2, CULTURE AND AUDIENCE: who the people are, read from their own content. A culture from the posts where it shows itself (starter packs, POV, types of X, what''s in my bag) and a brand''s own audience from its posts, comments, ads and app reviews (aimed at vs showed up), downloaded free and read in full. Ends in segments, avatar cards, a cultural code card, recommended AI avatars, an optional humour layer (stand-up, news-page comments) and a method for a new country; saves avatars.json, a private page and its part of Vetto''s research stage. Use for "profilează audiența", "cine e publicul lui X", "segmentele de audiență", "avatare pentru", "fluență culturală pentru", "cine e publicul trendului", "ce avatar AI ar merge", "ce îi face să râdă", "cum e umorul la ei", "intrăm pe piața X", or TikTok/IG links with "cine e în spate". Not for competitors or ads libraries (research-market-brand) or positioning (audience-profile).'
+description: 'Research direction 2 of 2, CULTURE AND AUDIENCE: who the people are, read from their own content. A culture from the posts where it shows itself (starter packs, POV, types of X, what''s in my bag) and a brand''s own audience from its posts, comments, ads and app reviews (aimed at vs showed up), downloaded free and read in full. Ends in segments, avatar cards, a cultural code card, recommended AI avatars, an optional humour layer (stand-up, news-page comments), an optional market layer (what competitors and the category do in copy and in look, against the audience) and a method for a new country; saves avatars.json, a private page and its part of Vetto''s research stage. Use for "profilează audiența", "cine e publicul lui X", "segmentele de audiență", "avatare pentru", "fluență culturală pentru", "cine e publicul trendului", "ce avatar AI ar merge", "ce îi face să râdă", "cum e umorul la ei", "intrăm pe piața X", "ce face piața", "cum scriu și cum arată concurenții", "copy și vizual la concurență", or TikTok/IG links with "cine e în spate". Not for finding competitors or pulling ads libraries (research-market-brand; this skill only reads what that pulled) or positioning (audience-profile).'
 ---
 
 # Research, direction 2: culture and audience
@@ -34,6 +34,9 @@ Lessons from the first rounds that shape everything below:
 - **Culture**: a segment, a trend, a country ("cine e publicul trendului", "fluență culturală pentru"). Steps 1, 3-10.
 - **Brand**: the people around one brand ("cine e publicul lui X"). Needs direction 1 first (step 2); its pieces are
   the brand's posts, ads and reviews (`references/brand-audience.md`).
+- **Market** (added 15 Dec 2026, an extra layer on any kind of run): also read what the market does, the copy and the
+  look of competitors, the category and the culture's own winners, against the audience (`references/market-moves.md`,
+  step 5b). Offer it in the brief whenever the run has a brand or competitors; the team can say no.
 - **Both** (the usual one in a Vetto test): the brand's own audience plus the culture it lives in, one run, one page.
 - **A whole new market** ("intrăm în Brazilia"): wrap the run in `references/market-method.md` (netnography, emic
   before etic, free lists, two coders with kappa, saturation, a native check). Calibrate on a culture the team knows.
@@ -112,6 +115,23 @@ logged out, tested on Brazil (the team's pilot files):
 One subagent per group, in parallel, each with `references/reading.md` as its brief (plus `references/brand-audience.md`
 for a `brand/` group) and its `raw/` folder. Every slide and enough frames to read every on-screen text are opened as
 images; comments and reviews are counted by theme. Output: `<group>/notes.md`, one section per piece plus a synthesis.
+
+## 5b. What the market does: copy and visual (optional layer)
+
+When the team says yes, or the run is brand + culture and direction 1 has competitor ads: read what the market says
+and how it looks, piece by piece, then set it against the audience. Full method, tables and the five outputs in
+`references/market-moves.md`. In short:
+- **Pieces**: 12-20 across three rings (competitors and substitutes from direction 1, the category, the culture's own
+  winners), at least 5 ads running 30+ days, at least 5 accounts. Ads and competitor lists come from direction 1's
+  files; organic competitor and category posts go through `fetch_posts.mjs` in a `market/` group. Paid pulls (Spyglass,
+  treg) wait for a cost and a yes.
+- **Read** one subagent for copy (`market/copy.tsv`: hook, promise, proof, offer, voice, angle, shared words) and one
+  for visual (`market/visual.tsv`: build, first frame, people, palette, type, light, edit, native vs produced), with
+  every frame opened as an image.
+- **Write** `market/moves.md`: what everyone does, what winners do differently, market vs audience in copy, market vs
+  audience in look, open ground and moves to test (each a proposal for the team, with a cheap test).
+It needs steps 5-6 first for the audience's words and look (`profile.md`), so run it after them; its output feeds the
+`market_moves` block in `avatars.json` (step 8) and the AI avatars (step 7: an avatar should sit in an open gap).
 
 ## 6. Profile, segments and avatars
 
@@ -201,7 +221,9 @@ read. Nothing is committed unless they ask.
   about six weeks is re-checked on fresh posts before anyone builds on its fast items.
 - **Money and accounts.** Downloads and reading are free. Spyglass, scans and any generation wait for a cost and
   a yes. Never sign in, like, follow, comment or post anywhere.
-- **No competitors here.** Competitors, prices and ads libraries are direction 1; a segment's `alternative` cites them.
+- **Competitors: read, do not hunt.** Finding competitors, prices, scans and ads libraries is direction 1; a
+  segment's `alternative` cites it. This skill may only read what direction 1 pulled, plus organic posts of those
+  accounts and the category, in the market layer (step 5b). It reads copy and look as patterns, never to copy a piece.
 
 ## Files
 
@@ -210,6 +232,8 @@ read. Nothing is committed unless they ask.
   "them and the brand"). Steps 2-6.
 - `references/reading.md`: the brief for `notes.md`. Step 5. `references/lens.md`: the lens, `profile.md`, the avatar
   card. Step 6. `references/ai-avatars.md`: step 7. `references/schema.md`: `avatars.json`, step 8.
+- `references/market-moves.md`: the market layer, copy and visual of competitors and category against the audience
+  (step 5b; the `market_moves` block of `avatars.json`).
 - `references/market-method.md` with `scripts/freelist.py` and `scripts/agreement.py`: a whole new market.
 - Humour: `references/standup.md` (`scripts/standup_fetch.sh`, `scripts/laughs.py`), `references/comment-pages.md`
   (`scripts/page_comments.mjs`, `scripts/page_jokes.py`).
