@@ -74,5 +74,15 @@
     "file": "scripts/fetch_posts.mjs",
     "find": "(WHISPER_MODEL, engine/data/models/ggml-small.bin)",
     "replace": "(WHISPER_MODEL, ~/.vetto/models/ggml-small.bin)"
+  },
+  {
+    "file": "references/market-moves.md",
+    "find": "Added 15 Dec 2026 at Dumitru's ask: the culture run",
+    "replace": "The culture run"
+  },
+  {
+    "file": "references/market-moves.md",
+    "find": " (the team's rule: most content should read native, see memory `human-crafted-native-look`)",
+    "replace": " (most content should read native)"
   }
 ]

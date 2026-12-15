@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.49.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.50.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
@@ -192,6 +192,29 @@ function refOf(r, where) {
   if (buf.length > 8 * 1024 * 1024) throw new Error(`${path.basename(file)}: a reference picture may be at most 8 MB.`);
   return { data: buf.toString('base64'), type };
 }
+// Pictures on this machine for vetto_piece_pictures and vetto_reference_upload (the picks the person kept): PNG, JPG or WebP up to
+// 8 MB, read here and sent as a file; Vetto checks the bytes again and keeps them with the brand.
+function keptPictures(paths, fields = {}) {
+  const form = new FormData();
+  for (const p of paths) {
+    const file = String(p?.path ?? p ?? '').replace(/^~(?=\/|$)/, os.homedir());
+    const type = REF_TYPES[path.extname(file).slice(1).toLowerCase()];
+    if (!type) throw new Error(`${path.basename(file) || 'A file'}: only pictures are kept here (PNG, JPG or WebP).`);
+    let buf;
+    try {
+      // never follow a link (a link named .png may point at any file), and check the first bytes here before anything is sent
+      if (!fs.lstatSync(file).isFile()) throw Object.assign(new Error('not a plain file'), { code: 'NOT_A_FILE' });
+      buf = fs.readFileSync(file);
+    } catch (e) { throw new Error(`Could not read ${file} (${e.code === 'NOT_A_FILE' ? 'only a plain picture file, not a link or a folder' : e.code || e.message}).`); }
+    if (buf.length > 8 * 1024 * 1024) throw new Error(`${path.basename(file)}: a picture may be at most 8 MB.`);
+    const magic = (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47 && buf.readUInt32BE(4) === 0x0d0a1a0a) || (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)
+      || (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP');
+    if (!magic) throw new Error(`${path.basename(file)}: this file is not a PNG, JPG or WebP picture, so it is not sent.`);
+    form.append('file', new Blob([buf], { type }), path.basename(file));
+  }
+  for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form.append(k, String(v));
+  return form;
+}
 // A job's files, downloaded to this machine (the key stays here): ~/Vetto/generated/<brand>/<job>/ unless to is given.
 async function saveFiles(slug, job, to) {
   const dir = path.resolve(String(to || path.join(process.env.VETTO_HOME || path.join(os.homedir(), 'Vetto'), 'generated', slug, String(job.id))).replace(/^~(?=\/|$)/, os.homedir()));
@@ -209,6 +232,28 @@ async function saveFiles(slug, job, to) {
     saved.push(out);
   }
   return saved;
+}
+// The brand's files (vetto_brand), downloaded to this machine (the key stays here): ~/Vetto/brand/<brand>/<name>, a character's
+// pictures in a folder of its id. One that does not download is listed with its error; the rest still come. Only Vetto's own
+// path is fetched (never the host a link names), so the key never goes anywhere else.
+async function saveBrandFiles(slug, files, to) {
+  const dir = path.resolve(String(to || path.join(process.env.VETTO_HOME || path.join(os.homedir(), 'Vetto'), 'brand', slug)).replace(/^~(?=\/|$)/, os.homedir()));
+  const headers = { ...stepHeaders(), authorization: `Bearer ${KEYS[slug]}` };
+  if (process.env.CF_ACCESS_CLIENT_ID) Object.assign(headers, { 'cf-access-client-id': process.env.CF_ACCESS_CLIENT_ID, 'cf-access-client-secret': process.env.CF_ACCESS_CLIENT_SECRET || '' });
+  for (const f of files.slice(0, 40)) {   // a key has 120 calls a minute: the rest keep their link
+    try {
+      const at = new URL(f.download).pathname;
+      const m = /^\/api\/v1\/brand\/files\/character\/([a-z0-9-]+)\/([\w.-]+)$/.exec(at);
+      const name = path.basename(f.name || f.file || '');
+      if (!name || name.startsWith('.')) throw new Error('no file name');
+      const out = path.join(dir, ...(m ? [m[1]] : []), name);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      const res = await fetch(`${BASE}${at}`, { headers, redirect: 'manual' });
+      if (!res.ok) throw new Error(`Vetto answered ${res.status}`);
+      fs.writeFileSync(out, Buffer.from(await res.arrayBuffer()));
+      f.saved_to = out;
+    } catch (e) { f.save_error = e.message; }
+  }
 }
 const POST_PLATFORMS = ['tiktok', 'instagram', 'linkedin', 'facebook', 'google_business', 'youtube', 'x', 'other'];
 const PIECE_STATES = ['script_written', 'reference_found', 'sent_to_generation', 'generated', 'approved', 'posted', 'boosted', 'measured_24h', 'measured_48h', 'measured_7d'];
@@ -344,6 +389,21 @@ const TOOLS = [
     run: ({ brand, about, verdict, ...q }) => call(brand, 'GET', `/decisions?${new URLSearchParams(Object.entries({ ...q, ...(about?.length ? { about: about.join(',') } : {}),
       ...(verdict?.length ? { verdict: verdict.join(',') } : {}) }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]))}`) },
 
+  { name: 'vetto_brand', description: 'What Vetto knows about the brand, to follow it in anything made for it (call it first, before making a picture, a video or any piece): the kit (colours, fonts, the logo, the name, words, audience, content, goal, the book) with its hard_rules (what a picture must never show; the checker flags a break), the Brain (what the brand is and is not: its entries by section, with yes and no examples), the characters (who they are, what to keep, what never, their pictures) and the brand\'s files: the logo, the app icon, the fonts, the characters\' pictures, and the references the team picked (public links). Files are downloaded to this machine (~/Vetto/brand/<brand>/, or to) and each one lists saved_to; with save false only the links come. With no part the answer is a summary (the kit, counts and the first Brain entries, the characters without their pictures, the logo and fonts); open a part whole with part (kit, brain, characters with their pictures, files), its long lists by page, the Brain by section. Long text is cut (clipped: true). Read only, free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, part: { type: 'string', enum: ['kit', 'brain', 'characters', 'files'], description: 'One part, whole' },
+      section: { type: 'string', description: 'With part "brain": one section, e.g. Voice (the answer lists the sections)' },
+      page: { type: 'integer', description: 'With part brain, characters or files: the next page of a long list' },
+      save: { type: 'boolean', description: 'false: do not download the files, only list them (default true)' }, to: { type: 'string', description: 'A folder for the files' } } },
+    run: async ({ brand, part, section, page, save, to }) => {
+      const out = await call(brand, 'GET', `/brand/kit${part || section ? `?${new URLSearchParams(Object.entries({ part, section, page }).filter(([, v]) => v))}` : ''}`);
+      if (save !== false) {
+        const chars = Array.isArray(out.characters) ? out.characters : out.characters?.items || [];
+        const files = [...(out.files?.files || out.files?.items || []).filter(f => f.download), ...chars.flatMap(c => (Array.isArray(c.pictures) ? c.pictures : []))];
+        await saveBrandFiles(out.slug, files, to);
+      }
+      const { ok, ...d } = out;
+      return d;
+    } },
   { name: 'vetto_almanac', description: 'The brand\'s almanac: what Vetto already knows about the brand, as short cards in six chapters (strategy, research, what people say, the market, competitors, cultural fluency), each made from what was saved and naming its source. Read only, free. Read it before asking the person anything: what it answers is not asked again. Pass q to find the cards that answer a question, chapter for one chapter, id for one card; cite a card by its id.',
     inputSchema: { type: 'object', properties: { ...brandProp, q: { type: 'string', description: 'A question or a few words, e.g. "what do reviews complain about"' },
       chapter: { type: 'string', enum: ['strategy', 'research', 'people', 'market', 'competitors', 'culture'] }, id: { type: 'string', description: 'One card, e.g. "people.reviews"' } } },
@@ -563,6 +623,10 @@ const TOOLS = [
       verdict: { type: 'string', enum: ['yes', 'no', 'neither', 'more'] }, reason: { type: 'string', description: 'The person\'s own words' },
       said_by: { type: 'string', enum: ['person', 'agent'] } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/references/picks', b) },
+  { name: 'vetto_reference_upload', description: 'The person gives an inspiration picture from this machine (a path; PNG, JPG or WebP up to 8 MB): Vetto keeps it with the brand as a reference they picked (a yes), so it shows as a thumbnail where references show, and joins the brief\'s references when a brief is given. Only the person\'s own picture: said_by "person". Free.',
+    inputSchema: { type: 'object', required: ['path', 'said_by'], properties: { ...brandProp, path: { type: 'string', description: 'The picture on this machine' }, brief: { type: 'string', description: 'The brief (br_…) it is a reference for' },
+      purpose: { type: 'string', enum: ['brief', 'avatar', 'taste'] }, reason: { type: 'string', description: 'The person\'s own words about it' }, said_by: { type: 'string', enum: ['person', 'agent'] } } },
+    run: ({ brand, path: one, brief, purpose, reason, said_by }) => call(brand, 'POST', '/references/upload', keptPictures([one], { brief, purpose, reason, said_by })) },
   { name: 'vetto_taste_game', description: 'The taste game: about two minutes in which the person picks the card that feels more like them, 12 times, then the 3 of 9 they would post, so Vetto learns their taste and proposes a look (Visual language) they approve or veto. Read where the game is (the next pair or the grid, each card with its colours, font and layout, and play_url to see them drawn in Vetto), or start: true for a new one. Free: nothing is generated or paid.',
     inputSchema: { type: 'object', properties: { ...brandProp, start: { type: 'boolean', description: 'Start a new game (the older ones stay)' } } },
     run: ({ brand, start }) => (start ? call(brand, 'POST', '/taste/start', {}) : call(brand, 'GET', '/taste')) },
@@ -575,6 +639,10 @@ const TOOLS = [
   { name: 'vetto_piece_files', description: 'Add links to a piece\'s files: an https link, a Figma link, or a path on your machine for a large file (Vetto keeps the link, not the file). role: final, reference, source or other. Free.',
     inputSchema: { type: 'object', required: ['id', 'files'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, files: PIECE_FILES } },
     run: ({ brand, id, files }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/files`, { files }) },
+  { name: 'vetto_piece_pictures', description: 'Upload the pictures the person KEPT of a piece into the piece\'s files, so its card on Studio → Batches shows them (not a path on your machine, which shows only as text). Give the paths on this machine (up to 6, PNG, JPG or WebP up to 8 MB each; Vetto checks the bytes, so a file that is not a picture is refused). Only the pictures the person said yes to: never every attempt. Free. Then tell the person the piece is on Studio → Batches (app_url in the answer).',
+    inputSchema: { type: 'object', required: ['id', 'paths'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' },
+      paths: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Paths of the kept pictures on this machine' }, role: { type: 'string', enum: ['final', 'reference', 'source', 'other'], description: 'final by default' } } },
+    run: ({ brand, id, paths, role }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/pictures`, keptPictures((Array.isArray(paths) ? paths : [paths]).slice(0, 6), { role })) },
   { name: 'vetto_piece_cost', description: 'After a paid call for a piece (a picture, a clip, a voice): what it was, who was paid and how much. It counts under the brand\'s cap, like vetto_cost, and shows on the piece. Before the call: vetto_spend_check, the estimate, the person\'s yes. Never for a vetto_generate job: its cost is counted already (give the job its piece with vetto_generation id and piece).',
     inputSchema: { type: 'object', required: ['id', 'what', 'usd'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, what: { type: 'string' },
       provider: { type: 'string', description: 'e.g. cloudflare, replicate' }, usd: { type: 'number' }, ...COST_MODEL } },
@@ -610,6 +678,13 @@ const TOOLS = [
       source: { type: 'string', enum: ['app', 'mcp', 'api'] }, this_conversation: { type: 'boolean' } } },
     run: async ({ brand, limit = 10, source, this_conversation }) => fitSteps(await call(brand, 'GET', `/steps?${new URLSearchParams({ limit: String(limit),
       ...(source ? { source } : {}), ...(this_conversation ? { conversation: CONVERSATION } : {}) })}`)) },
+  { name: 'vetto_rules', description: 'The brand\'s own rules: each with an id, its words, kind (never, always, prefer), what it applies to (all, image, video, copy), who set it and when; and the switches for the logo, the wordmark, the mascot and AI-made people (default = not set, on, off). They are in the brand kit too. Vetto reads them before it makes a picture, a clip or words. Read them before you make or suggest anything for the brand. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp } }, run: ({ brand }) => call(brand, 'GET', '/rules') },
+  { name: 'vetto_set_rule', description: 'Save, change or remove one of the brand\'s own rules, or set a switch. When the person states a rule in the chat ("never show the logo", "always say it is free"), say it back in one line and ask if Vetto should keep it as a rule of the brand; save it only on their yes, in their words (never invent a rule). Add: text, kind (never, always, prefer; default never), applies_to (all, image, video, copy; default all). Change: id plus what changes. Remove: id and remove true. A switch: switch (logo, wordmark, mascot, ai_people) and value (on, off, default). Only an owner or an editor of the brand may; a viewer reads only. Free.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'string', description: 'A rule\'s id from vetto_rules, to change or remove it' }, text: { type: 'string', description: 'The rule in the person\'s words (300 characters at most)' },
+      kind: { type: 'string', enum: ['never', 'always', 'prefer'] }, applies_to: { type: 'string', enum: ['all', 'image', 'video', 'copy'] }, remove: { type: 'boolean' },
+      switch: { type: 'string', enum: ['logo', 'wordmark', 'mascot', 'ai_people'] }, value: { type: 'string', enum: ['on', 'off', 'default'], description: 'With switch' } } },
+    run: ({ brand, switch: sw, value, ...r }) => (sw ? call(brand, 'POST', '/rules/switch', { name: sw, value }) : call(brand, 'POST', '/rules', r)) },
   { name: 'vetto_scan_start', description: 'Start Vetto\'s brand scan (website, pixels, SEO, app stores, ad libraries, socials, founders) in the background. link defaults to the onboarding website; name is what the brand goes by. paid: true reads ads and social numbers (about $0.10, the owner only): ask the person first.',
     inputSchema: { type: 'object', properties: { ...brandProp, link: { type: 'string' }, name: { type: 'string' }, handles: { type: 'object', description: 'e.g. { "tiktok": "name", "instagram": "name" }' }, paid: { type: 'boolean' } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/scan', b) },
@@ -771,7 +846,7 @@ async function handle(m) {
     CLIENT_PROTOCOL = String(m.params?.protocolVersion || '');
     return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'vetto', version: VERSION },
-      instructions: (slugs().length ? '' : NO_KEY) + APP_PLACES + (!ALL ? [WITH_LENS && LENS_INSTRUCTIONS, WITH_DESIGN && DESIGN_INSTRUCTIONS].filter(Boolean).join(' ') : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. When the person asks Vetto to make something, talk it through with vetto_talk first (it asks what is missing, then recommends 1-2 ways) and draw the plan only with vetto_pick_way after their pick; then see it with vetto_plan, change it with vetto_plan_change (their words; a before/after, applied only on their yes) or vetto_plan_edit, run it with vetto_plan_run when they say so, and answer its stops with vetto_plan_answer (their own words only). Then vetto_test_file; before working a stage read vetto_method (it carries the stage\'s almanac cards: what Vetto already knows, not to be asked again) and follow its asks and rules; for any question about the brand, read vetto_almanac before asking the person; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words); every yes and veto, whatever it was about, is read back with vetto_decisions. Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Pictures and video clips are made by Vetto itself, paid with the platform\'s key (none on this machine): vetto_generate without confirm gives the estimate; on the person\'s yes call it with confirm: true and their words, then vetto_generation for the files. Every piece made in the chat (a video, a static, a carousel, a story) is saved with vetto_new_piece in its batch; a static or a carousel is made only after its brief is approved (vetto_piece_brief: one question at a time, references the person picked, then their yes), and a brand\'s AI avatar only after its own (vetto_brief); to build one in Figma, make a Figma job (vetto_figma_job_make, or the person\'s "Make it in Figma" on the piece), take it with vetto_figma_jobs, run its figma_code with the Figma MCP\'s use_figma, finish it with brand-design, check it with vetto_piece_check and link the frames with vetto_figma_job_done; Vetto makes no web pages yet; moved with vetto_piece_state as it goes (approved only on the person\'s own words), its files linked with vetto_piece_files, its cost written with vetto_piece_cost and, once it went out, its post recorded with vetto_piece_post; its numbers at 24 h, 48 h and 7 days come from vetto_checkpoints (what is due) and go in with vetto_checkpoint, and vetto_piece_numbers reads a piece\'s checkpoints. Write every number into Vetto (the goal\'s number of the day, typed by the person: vetto_goal_number); read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. For a better design of a page, follow it like this. ' + DESIGN_INSTRUCTIONS) });
+      instructions: (slugs().length ? '' : NO_KEY) + APP_PLACES + (!ALL ? [WITH_LENS && LENS_INSTRUCTIONS, WITH_DESIGN && DESIGN_INSTRUCTIONS].filter(Boolean).join(' ') : 'Vetto holds the brands, their test file (eight stages from research to content), the tracked links, experiments and their numbers, and counts the money. Before making anything for a brand (a picture, a video, a post, a page), call vetto_brand first: its kit, hard_rules, Brain, characters and files (the logo and fonts are downloaded for you to use, never redrawn); follow them and say when something asked breaks one. Vetto speaks in the chat: open every conversation about a brand with vetto_insights and say them as Vetto\'s ("Vetto: …"); after every write, pass on the vetto_says in its answer; for Vetto\'s own view of a stage use vetto_recommend. When the person asks Vetto to make something, talk it through with vetto_talk first (it asks what is missing, then recommends 1-2 ways) and draw the plan only with vetto_pick_way after their pick; then see it with vetto_plan, change it with vetto_plan_change (their words; a before/after, applied only on their yes) or vetto_plan_edit, run it with vetto_plan_run when they say so, and answer its stops with vetto_plan_answer (their own words only). Then vetto_test_file; before working a stage read vetto_method (it carries the stage\'s almanac cards: what Vetto already knows, not to be asked again) and follow its asks and rules; for any question about the brand, read vetto_almanac before asking the person; save every result with vetto_save_stage; record the person\'s yes or veto with vetto_decide (only their own words); every yes and veto, whatever it was about, is read back with vetto_decisions. Before a paid call: vetto_spend_check, the estimate, a yes; after it: vetto_cost. Pictures and video clips are made by Vetto itself, paid with the platform\'s key (none on this machine): vetto_generate without confirm gives the estimate; on the person\'s yes call it with confirm: true and their words, then vetto_generation for the files. Every piece made in the chat (a video, a static, a carousel, a story) is saved with vetto_new_piece in its batch; a static or a carousel is made only after its brief is approved (vetto_piece_brief: one question at a time, references the person picked, then their yes), and a brand\'s AI avatar only after its own (vetto_brief); to build one in Figma, make a Figma job (vetto_figma_job_make, or the person\'s "Make it in Figma" on the piece), take it with vetto_figma_jobs, run its figma_code with the Figma MCP\'s use_figma, finish it with brand-design, check it with vetto_piece_check and link the frames with vetto_figma_job_done; Vetto makes no web pages yet; moved with vetto_piece_state as it goes (approved only on the person\'s own words), its files linked with vetto_piece_files, its cost written with vetto_piece_cost and, once it went out, its post recorded with vetto_piece_post; its numbers at 24 h, 48 h and 7 days come from vetto_checkpoints (what is due) and go in with vetto_checkpoint, and vetto_piece_numbers reads a piece\'s checkpoints. Write every number into Vetto (the goal\'s number of the day, typed by the person: vetto_goal_number); read the one number with vetto_scoreboard. Pass skill (the skill you follow) on every call; vetto_steps shows what was done. The brand\'s own rules (vetto_rules) beat your habits: read them before you make anything for the brand; when the person states a rule ("never show the logo"), confirm it in one line and save it with vetto_set_rule on their yes. For what the brand\'s audience already sees (trends, saves, patterns, tensions, competitor accounts, winning ads), start with lens_overview; every lens_* answer carries its evidence (urls, save ids, n, dates): cite it. To widen the radar, propose only what lens_suggest gives (each with its source), add with lens_watch after the person\'s yes, and show lens_scan_now\'s estimate before confirm: true. For a better design of a page, follow it like this. ' + DESIGN_INSTRUCTIONS) });
   }
   if (m.method === 'ping') return reply(m.id, {});
   // Every tool takes skill: the skill Claude is following, so the step log says which method did the work.
