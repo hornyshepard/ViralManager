@@ -28,8 +28,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS brand_page_items (
   UNIQUE (brand_id, section, ref))`);
 db.exec(`CREATE INDEX IF NOT EXISTS brand_page_items_brand ON brand_page_items (brand_id, section)`);
 
-export const SECTIONS = [['precedents', 'Precedents'], ['batches', 'Batches'], ['pieces', 'Pieces'], ['knowledge', 'What Vetto knows'], ['identity', 'Identity'],
-  ['scan', 'Images from the scan'], ['references', 'Pictures'], ['ideas', 'Ideas'], ['changes', 'Changes']];
+// In the order of what the Vetto MCP writes (so nothing it saves is invisible here): precedents (vetto_decide), pictures
+// (vetto_reference_pick), identity (vetto_attach), what Vetto knows (vetto_save_stage, vetto_almanac), scan images
+// (vetto_scan_*), pieces and their record (vetto_new_piece, vetto_generate), batches, ideas (vetto_strategy_idea), changes.
+export const SECTIONS = [['precedents', 'Precedents'], ['references', 'Pictures'], ['identity', 'Identity'], ['knowledge', 'What Vetto knows'],
+  ['scan', 'Images from the scan'], ['pieces', 'Pieces'], ['batches', 'Batches'], ['ideas', 'Ideas'], ['changes', 'Changes']];
 export const SECTION_IDS = SECTIONS.map(s => s[0]);
 export const CHAPTERS = [['strategy', 'Strategy', 'Comes from your answers: goal, offer, channel.'], ['research', 'Research', 'Comes from a scan of the site, Instagram and reviews.'],
   ['people', 'People', 'Comes from reviews and comments.'], ['market', 'Market', 'Comes from menus and prices nearby.'],

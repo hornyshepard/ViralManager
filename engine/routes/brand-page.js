@@ -76,12 +76,12 @@ function dashboard(S, can) {
     ${stat('batches', 'Batches', S.bs.length, S.bs.length ? `${S.bs.filter(b => b.state === 'Posted').length} posted · ${S.bs.filter(b => !b.made).length} planned` : 'None yet')}
     ${stat('pieces', 'Pieces made', sp.length, sp.length ? `${ai} AI-generated · ${ad} adapted · ${re} real photo` : 'None yet')}
     ${stat('references', 'Pictures picked', picked.length, refs.length ? `${refs.filter(r => r.st === 'suggested').length} suggested · ${refs.filter(r => r.st === 'no').length} said no` : 'None yet')}
-    ${card('pieces', 'Pieces', sp.length, pieceThumbs, 'bp-s7')}
-    ${card('identity', 'Identity', bp.count(S, 'identity'), identity, 'bp-s5')}
     ${card('precedents', 'Precedents', S.precs.length, precBody, 'bp-s6')}
-    ${card('batches', 'Batches', S.bs.length, batBody, 'bp-s6')}
     ${card('references', 'Pictures', bp.count(S, 'references'), refBody, 'bp-s6')}
+    ${card('identity', 'Identity', bp.count(S, 'identity'), identity, 'bp-s6')}
     ${card('scan', 'Images from the scan', bp.count(S, 'scan'), scanBody, 'bp-s6')}
+    ${card('pieces', 'Pieces', sp.length, pieceThumbs, 'bp-s6')}
+    ${card('batches', 'Batches', S.bs.length, batBody, 'bp-s6')}
     ${card('ideas', 'Ideas', S.ideas.length, ideaBody, 'bp-s6')}
     ${card('changes', 'Changes', S.log.length, chgBody, 'bp-s6')}
   </div>`;
