@@ -30,6 +30,8 @@ import * as scanPrompt from './prompts/scan.js';
 import * as spend from './spend.js';
 import * as ledger from './ledger.js';
 import * as decisions from './decisions.js';
+import * as scanView from './scan-view.js';
+import { brandFile, keyOf } from './brand-files.js';
 
 const VENDOR = path.join(ROOT, 'vendor', 'rem');
 // REM reads these when its bundle loads: its analysis rules sit next to the bundle, and the responses it keeps for a
@@ -220,10 +222,53 @@ export async function start(brandId, { link: input, handles: given, name: givenN
     const writing = canWrite() && lines.length > 0;
     patch({ status: 'done', bundle: JSON.stringify(bundle), credits: bundle?.credits?.scrapecreators ?? null, cost_usd: bundle?.credits?.usd ?? null,
       via: bundle?.credits?.via ?? null, ...(writing ? { written_status: 'writing' } : {}) });
+    // the pictures' addresses expire (Instagram's in days): keep a copy now. Never fails the scan.
+    // Off the writer's path: they run beside the write-up, and the scan waits for both at the end, never the writer for them.
+    const kept = preview ? null : keepBundleThumbs(id, brand, bundle).catch(e => console.warn('scan thumbnails not kept:', short(e)));
     if (writing) await writeUp(bundle, lines, patch);
+    await kept;
   }).finally(() => pending.delete(String(id)));
   pending.set(String(id), work);
   return scan(id, brand);
+}
+
+// ---------------------------------------------------------------- the pictures (kept in the brand's files)
+export const THUMBS_PER_PLATFORM = 12;
+// Stores the newest 12 Instagram and 12 TikTok thumbnails of a bundle as small JPEGs under brands/<id>/thumbs/ and writes the key
+// on each item (thumb_key). Changes the bundle in place; answers { kept, already, failed }. A failed picture is counted, never thrown.
+async function pictures(scanId, brand, bundle) {
+  const n = { kept: 0, already: 0, failed: 0 };
+  for (const platform of ['instagram', 'tiktok']) {
+    const posts = (bundle?.content || []).filter(c => c.platform === platform && c.kind !== 'ad' && (c.thumb || c.thumb_key))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, THUMBS_PER_PLATFORM);
+    for (const [i, c] of posts.entries()) {
+      if (c.thumb_key && scanView.storedPicture(c.thumb_key, brand)) { n.already++; continue; }
+      const name = `scan${scanId}-${platform}-${i + 1}.jpg`;
+      try {
+        const got = c.thumb ? await scanView.fetchPicture(c.thumb) : { why: 'no address' };
+        const small = got.raw ? await scanView.smallPicture(got.raw) : null;
+        if (!small) { n.failed++; continue; }
+        fs.writeFileSync(brandFile('thumbs', name, brand), small);
+        c.thumb_key = keyOf('thumbs', name, brand);
+        n.kept++;
+      } catch { n.failed++; }
+    }
+  }
+  return n;
+}
+async function keepBundleThumbs(id, brand, bundle) {
+  const n = await pictures(id, brand, bundle);
+  if (n.kept) rowPatch(id, brand)({ bundle: JSON.stringify(bundle) });
+  return n;
+}
+// For a scan made before pictures were kept: stores them where the addresses still work. An address that has expired cannot be recovered.
+export async function keepThumbs(scanId, brandId) {
+  const brand = Number(brandId);
+  const row = one(`SELECT id, status, bundle FROM brand_scans WHERE id = ? AND brand_id = ?`, Number(scanId), brand);
+  if (!row || row.status !== 'done' || !row.bundle) throw failure(404, 'No such scan.');
+  const bundle = json(row.bundle);
+  const n = await keepBundleThumbs(row.id, brand, bundle);
+  return { scan_id: row.id, ...n, note: n.failed ? `${n.failed} picture(s) could not be fetched; if their addresses have expired, they cannot be recovered.` : undefined };
 }
 
 // ---------------------------------------------------------------- said plainly (piece 3)

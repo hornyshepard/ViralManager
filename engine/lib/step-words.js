@@ -60,6 +60,7 @@ const SAY = {
   'GET /api/v1/scan/:id': 'Read a brand scan',
   'POST /api/v1/scan/:id/mark': 'Marked something the scan found',
   'POST /api/v1/scan/:id/update': 'Updated a brand scan',
+  'POST /api/v1/scan/:id/thumbnails': 'Kept the pictures of a brand scan',
   'GET /api/v1/lens': 'Read what Lens has',
   'GET /api/v1/lens/trends': 'Read the rising videos',
   'GET /api/v1/lens/saves': 'Read the saves',

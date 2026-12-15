@@ -79,6 +79,28 @@ function once(u, signal) {
   });
 }
 
+// One file as bytes (a picture), for lib/scan-view.js: the same address rules as a page (checkUrl, and the lookup of the
+// connection refuses private addresses), no redirect followed (a 3xx is answered as is), and reading stops at maxBytes
+// while it streams. Answers { status, ok, body }; throws FetchRefused, or an Error with tooBig when the file is over maxBytes.
+export function fetchBytes(raw, { maxBytes, ms = 8000 } = {}) {
+  const u = checkUrl(raw);
+  return new Promise((resolve, reject) => {
+    const req = (u.protocol === 'https:' ? https : http).request(u, { method: 'GET', lookup: safeLookup, signal: AbortSignal.timeout(ms),
+      headers: { 'user-agent': AGENT, accept: 'image/*', 'accept-encoding': 'identity' } }, res => {
+      const tooBig = () => Object.assign(new Error('the file is too big'), { tooBig: true });
+      if (res.statusCode !== 200) { res.resume(); return resolve({ status: res.statusCode, ok: false, body: null }); }
+      if (Number(res.headers['content-length']) > maxBytes) { res.resume(); return reject(tooBig()); }
+      const chunks = [];
+      let size = 0;
+      res.on('data', c => { size += c.length; if (size > maxBytes) { req.destroy(tooBig()); return; } chunks.push(c); });
+      res.on('end', () => resolve({ status: 200, ok: true, body: Buffer.concat(chunks) }));
+      res.on('error', reject);
+    });
+    req.on('error', e => reject(e?.cause instanceof FetchRefused ? e.cause : e));
+    req.end();
+  });
+}
+
 // Fetch one page: { url (where it ended), body }. Throws FetchRefused for an address Vetto never reads, an Error with
 // the reason for the rest (no answer, too big, not a page).
 export async function fetchPage(raw) {
