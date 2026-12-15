@@ -1,0 +1,91 @@
+# `avatars.json`
+
+The short form of a run, at `research/audience-avatars/<run>/avatars.json`. `scripts/build_page.py` checks it and
+builds the page from it. Keys are English; the text values are what the page shows, so write them in plain Romanian
+(quotes stay in their original language, with a translation in brackets). Image paths are relative to the run folder.
+Every text value that is a guess starts with `[guess]`. Lists may be empty; keys should be there.
+
+```json
+{
+  "title": "Avatarurile LARP",
+  "date": "2026-11-30",
+  "intro": "One paragraph: what was read, why, and what the page gives.",
+  "summary": ["3-6 findings, one or two sentences each"],
+
+  "segments": [{
+    "id": "pilates", "name": "Pilates princess", "one_line": "who, where, why it is its own culture",
+    "code": {
+      "uniform": "the uniform in one line",
+      "words": [{"w": "grip socks", "meaning": "…", "speed": "fast|slow", "example": "short quote (p01)"}],
+      "objects": [{"name": "Lucky Honey grip socks", "tier": "entry|mid|dream", "note": "$18, status and tool"}],
+      "places": ["…"], "references": ["creators, shows, apps"], "sounds": ["…"],
+      "humour": ["mechanism: example"], "cringe": ["…"], "sacred": ["…"], "self_mock": ["…"],
+      "fast": ["seasonal: …"], "slow": ["structural: …"]
+    },
+    "relations": "how the avatars relate: overlap, rivalry, life stages",
+    "files": {"notes": "research/audience-avatars/<run>/<segment>/notes.md", "profile": "…/profile.md"},
+    "ai_note": "optional: shown first in the AI section, e.g. why a human co-creator comes before an AI avatar",
+    "details": [{"text": "a small insider detail", "ev": "[image] p07 slide 2"}],
+    "unknowns": ["what we do not know, and the cheapest check"]
+  }],
+
+  "posts": [{
+    "n": "p01", "segment": "pilates", "platform": "tiktok|instagram", "url": "https://…",
+    "handle": "@tinastylezzz", "followers": 12000, "one_line": "…",
+    "build": "B", "title_frame": "starter pack", "stance": "earnest", "container": "carousel 6",
+    "views": 120000, "likes": 9000, "comments": 120, "shares": 300, "saves": 2100,
+    "images": ["pilates/raw/p01-slide-01.jpg"], "sound": "title · what it does",
+    "codes": ["grip socks", "Bala bangles"], "quotes": [{"text": "Grip socks changed my lifeeee", "likes": 2}],
+    "meta": "pilates/raw/p01.meta.json"
+  }],
+
+  "avatars": [{
+    "id": "A", "segment": "pilates", "name": "The Grip-Sock Regular",
+    "age": "22-32", "gender": "woman", "place": "big US city", "situation": "junior professional",
+    "income": "comfortable in theory, buys the $18 socks", "voice": "under 15 words, a composite",
+    "day": ["6:30 reformer class", "…"], "wardrobe": "…", "bag_phone": "…",
+    "words": ["humbled", "…"], "jokes": ["germ panic", "…"], "stance": "…",
+    "wants": "…", "fears": "…", "tension": "…",
+    "save": "what and which post", "send": "what, to whom, which post", "comment": "what and where",
+    "entry": "…", "dream": "…", "cringe": "…", "most_them": ["p01", "p07"],
+    "evidence": [{"text": "Where is the first set from?", "post": "p07", "likes": 8, "src": "comment|on-screen|caption|audio|image"}],
+    "draft": false,
+    "confidence": "high|medium|low", "confidence_why": "two own-photo creators, sock debate"
+  }],
+
+  "ai_avatars": [{
+    "id": "AI1", "segment": "pilates", "name": "Mara", "role": "one line",
+    "rung": "regular|insider (newbie|elder allowed, rarely right)", "for": ["A", "D"], "gesture": "save|send|comment",
+    "identity": "age look, presentation, place, job, backstory", "voice": "under 15 words",
+    "look": {"face": "…", "hair": "…", "body": "…", "wardrobe": "…", "real_signs": "…", "accessories": "…"},
+    "world": {"places": "…", "light": "…", "camera": "…", "palette": "…", "type": "…"},
+    "words_use": [{"w": "humbled", "speed": "slow"}], "words_never": ["…"],
+    "humour": "…", "stance": "…",
+    "posts": [{"build": "A", "title_frame": "what's in my X bag", "title": "what's in my reformer bag", "gesture": "save", "echoes": "p01", "remix": false}],
+    "cringe": ["…"], "risks": ["…"], "cast_fit": "Fred May: no, because …; Frank Mey: no, because …",
+    "prompt_seed": "3-5 sentences in English, character.json style",
+    "native_check": "…", "confidence": "high|medium|low", "confidence_why": "…"
+  }],
+
+  "limits": ["what could not be read, sample limits"]
+}
+```
+
+How it shows on the page: every `look` and `world` field gets its own labelled row, so write each as a short phrase;
+`voice` lines are shown in quotes, in the audience's language; post cards show followers and reach as a multiple of
+them; `files` paths are listed above the dossier; a `draft` avatar carries a "schiță" chip.
+
+What `--check` enforces (errors stop the build; warnings are shown):
+- every avatar rests on at least two different posts (in `evidence` and `most_them`) and has a confidence and a why;
+- every quote (`voice`, `evidence`, post `quotes`) is under 15 words, not counting a translation in [brackets] or
+  emoji; an on-screen or audio quote has `"likes": null` and its `src`;
+- a `voice` line shares no run of 8+ words with any comment; post quotes and avatar evidence quotes (src comment) are
+  found in the post's `meta` comments, with the same likes (warning). Instagram comments are not in `meta`, so check
+  those against `ig-comments.md` by hand;
+- an avatar on one post passes only as a draft on a post with 30+ comments;
+- every post code, segment id and avatar id that is referred to exists; every image exists;
+- every word in a code card is `fast` or `slow`;
+- every AI avatar has a rung, at least one audience avatar, a gesture (save, send, comment) on itself and on each of
+  its five posts (warning if not five), words marked fast or slow, a cringe list, risks, a cast fit, a prompt seed
+  and a native check;
+- Instagram posts with saves or shares filled in (not public there): warning.
