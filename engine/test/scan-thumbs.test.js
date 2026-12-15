@@ -29,7 +29,7 @@ const post = (platform, i) => ({ id: `${platform}:${i}`, platform, kind: 'post',
 const content = () => [...Array.from({ length: 15 }, (_, i) => post('instagram', i)), ...Array.from({ length: 14 }, (_, i) => post('tiktok', i)),
   { ...post('meta_ads', 1), kind: 'ad' }];
 const ok = async () => ({ ok: true, status: 200, arrayBuffer: async () => jpeg });
-const bundleOf = id => JSON.parse(one('SELECT bundle FROM brand_scans WHERE id = ?', id).bundle);
+const bundleOf = id => JSON.parse(one('SELECT bundle FROM brand_scans WHERE brand_id = ? AND id = ?', T, id).bundle);
 
 test('a finished scan keeps the newest 12 Instagram and 12 TikTok thumbnails, and the view uses the copy when the address has expired', async () => {
   scanView.setFetcher(ok);
@@ -62,7 +62,7 @@ test('thumbnails that cannot be fetched never fail the scan; the backfill keeps 
   await scans.settled(s.id);
   assert.equal(scans.scan(s.id, T).status, 'done');
   assert.equal(bundleOf(s.id).content.filter(c => c.thumb_key).length, 0);
-  scanView.setFetcher(async u => (/instagram(\d|1[0-4])\.jpg/.test(u) && /instagram(3|4|5)\.jpg/.test(u) ? { ok: false, status: 403 } : ok()));
+  scanView.setFetcher(async u => (/instagram(3|4|5)\.jpg/.test(u) ? { ok: false, status: 403 } : ok()));
   const n = await scans.keepThumbs(s.id, T);
   assert.equal(n.kept + n.failed, 24);
   assert.equal(n.failed, 3);
