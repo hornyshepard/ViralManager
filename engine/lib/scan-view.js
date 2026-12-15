@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { brandFile } from './brand-files.js';
 
 export const PAGE_SIZE = 20;      // items on one page of a part
 export const MAX_IMAGES = 12;     // pictures of the feed in one answer
@@ -45,7 +46,7 @@ const isContentRow = r => Boolean(r && r.platform && r.url);
 // What a scan is made of: each part with how many items it has, and where the pictures can be asked.
 export function outline(b) {
   return Object.fromEntries(Object.entries(partsOf(b)).map(([name, rows]) => [name,
-    { items: rows.length, ...(isContent(rows) && rows.some(r => r.thumb) ? { pictures: 'part with images: true' } : {}) }]));
+    { items: rows.length, ...(isContent(rows) && rows.some(r => r.thumb || r.thumb_key) ? { pictures: 'part with images: true' } : {}) }]));
 }
 
 // One page of one part, newest first for posts. null when the scan has no such part.
@@ -71,30 +72,48 @@ function shrink(file) {
 let getter = (u, init) => fetch(u, init);
 export const setFetcher = fn => { getter = fn || ((u, init) => fetch(u, init)); };
 
-// The newest MAX_IMAGES posts of a part as small pictures with their caption, type, date and likes. A picture that cannot
-// be had (an Instagram address that expired, a refused host) is listed as missing with its reason, never skipped silently.
-export async function images(b, name) {
+// The picture at an address as bytes, or why not: the guard above (https, a real host, no redirect, a timeout, a size cap).
+export async function fetchPicture(url) {
+  if (!outside(url)) return { why: 'the picture address is not allowed' };
+  try {
+    const res = await getter(url, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return { why: `the picture address answered ${res.status} (it has probably expired)` };
+    const raw = Buffer.from(await res.arrayBuffer());
+    if (raw.length > 8 * 1024 * 1024) return { why: 'the picture is too big' };
+    return { raw };
+  } catch (e) { return { why: `the picture could not be fetched (${cut(e.message, 80)})` }; }
+}
+// The small JPEG of a picture's bytes, or null when it cannot be opened.
+export async function smallPicture(raw) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan-pic-'));
+  try { const file = path.join(tmp, 'in'); fs.writeFileSync(file, raw); return await shrink(file); }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+// The copy kept in the brand's files (lib/brand-scan.js), key brands/<id>/thumbs/<name>; null when there is none.
+export function storedPicture(key, brandId) {
+  const m = /^brands\/(\d+)\/thumbs\/([^/]+)$/.exec(String(key || ''));
+  if (!m || Number(m[1]) !== Number(brandId)) return null;
+  try { const file = brandFile('thumbs', m[2], Number(brandId)); return fs.existsSync(file) ? fs.readFileSync(file) : null; } catch { return null; }
+}
+
+// The newest MAX_IMAGES posts of a part as small pictures with their caption, type, date and likes. The copy kept when the
+// scan finished comes first; else the address in the scan. A picture that cannot be had (an Instagram address that expired,
+// a refused host) is listed as missing with its reason, never skipped silently.
+export async function images(b, name, brandId) {
   const rows = partsOf(b)[name];
   if (!rows || !isContent(rows)) return null;
-  const posts = newestFirst(rows).filter(r => r.thumb).slice(0, MAX_IMAGES);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan-pic-'));
+  const posts = newestFirst(rows).filter(r => r.thumb || r.thumb_key).slice(0, MAX_IMAGES);
   const out = [], missing = [];
-  try {
-    for (const [i, r] of posts.entries()) {
-      const info = { url: r.url, kind: r.kind, date: r.date, likes: r.metrics?.likes ?? null, views: r.metrics?.views ?? null, caption: cut(r.text || r.title, 200) };
-      if (!outside(r.thumb)) { missing.push({ url: r.url, why: 'the picture address is not allowed' }); continue; }
-      try {
-        const res = await getter(r.thumb, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
-        if (!res.ok) { missing.push({ url: r.url, why: `the picture address answered ${res.status} (it has probably expired)` }); continue; }
-        const raw = Buffer.from(await res.arrayBuffer());
-        if (raw.length > 8 * 1024 * 1024) { missing.push({ url: r.url, why: 'the picture is too big' }); continue; }
-        const file = path.join(tmp, `${i}`);
-        fs.writeFileSync(file, raw);
-        const small = await shrink(file);
-        if (!small) { missing.push({ url: r.url, why: 'the picture could not be opened' }); continue; }
-        out.push({ ...info, mimeType: 'image/jpeg', data: small.toString('base64') });
-      } catch (e) { missing.push({ url: r.url, why: `the picture could not be fetched (${cut(e.message, 80)})` }); }
-    }
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  return { images: out, missing, no_picture_saved: rows.filter(r => !r.thumb).length };
+  for (const r of posts) {
+    const info = { url: r.url, kind: r.kind, date: r.date, likes: r.metrics?.likes ?? null, views: r.metrics?.views ?? null, caption: cut(r.text || r.title, 200) };
+    const kept = r.thumb_key ? storedPicture(r.thumb_key, brandId) : null;
+    if (kept) { out.push({ ...info, mimeType: 'image/jpeg', data: kept.toString('base64') }); continue; }
+    if (!r.thumb) { missing.push({ url: r.url, why: 'the kept copy of the picture is gone and the scan has no address' }); continue; }
+    const got = await fetchPicture(r.thumb);
+    if (!got.raw) { missing.push({ url: r.url, why: got.why }); continue; }
+    const small = await smallPicture(got.raw);
+    if (!small) { missing.push({ url: r.url, why: 'the picture could not be opened' }); continue; }
+    out.push({ ...info, mimeType: 'image/jpeg', data: small.toString('base64') });
+  }
+  return { images: out, missing, no_picture_saved: rows.filter(r => !r.thumb && !r.thumb_key).length };
 }

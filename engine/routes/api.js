@@ -64,6 +64,7 @@
 //                                         gives that kind the winner at this brand (source bakeoff)
 //   POST /api/v1/costs                    { what, provider, usd, stage?, model?, task? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
+//   POST /api/v1/scan/:id/thumbnails      keeps the newest 12 Instagram and 12 TikTok pictures of a scan in the brand's files (while their addresses work)
 //   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one; ?part=&page=&images= opens one part of its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
 // Design MCP (lib/design-questions.js, 7 Dec 2026): the tap-only questions an agent asks about a web page, free.
@@ -753,7 +754,7 @@ const scanAnswer = async (s, q, key) => {
   if (!q.part) return { [key]: { ...scanOut(rest), parts, parts_note: Object.keys(parts).length ? 'Open one part with part (and page); for the feed\'s pictures: part "instagram" with images true.' : undefined } };
   const one = scanView.part(bundle, String(q.part), q.page);
   if (!one) throw Object.assign(new Error(`No part "${q.part}" in this scan. Parts: ${Object.keys(parts).join(', ') || 'none'}.`), { status: 400 });
-  const pics = q.images === true || q.images === 'true' || q.images === '1' ? await scanView.images(bundle, String(q.part)) : null;
+  const pics = q.images === true || q.images === 'true' || q.images === '1' ? await scanView.images(bundle, String(q.part), B()) : null;
   return { [key]: { id: s.id, status: s.status, paid: s.paid, createdAt: s.createdAt }, ...one, ...(pics ? { pictures: pics } : {}), parts: Object.keys(parts) };
 };
 apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
@@ -784,6 +785,8 @@ apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
   ok(res, { mark: scans.mark(req.params.id, B(), { kind: b.kind, key: b.key, mark: b.mark, label: b.label, userId: req.member.user_id }),
     then: 'After the marks, POST /api/v1/scan/:id/update has Vetto write what it found again without what was vetoed.' });
 }));
+// Keeps the thumbnails of an older scan whose picture addresses still work; an address that already expired cannot be recovered.
+apiRouter.post('/api/v1/scan/:id/thumbnails', wrap(async (req, res) => ok(res, await scans.keepThumbs(req.params.id, B()))));
 apiRouter.post('/api/v1/scan/:id/update', wrap((req, res) => ok(res, { scan: scanOut(scans.rewrite(req.params.id, B())) })));
 
 // ---------------------------------------------------------------- Design MCP (lib/design-questions.js)
