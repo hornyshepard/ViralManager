@@ -13,6 +13,7 @@ import { brandCtx } from './brand-kit-store.js';
 import * as goals from './goals.js';
 import * as taste from './taste.js';
 import * as scans from './brand-scan.js';
+import { removedCards } from './removed.js';
 
 export const CHAPTERS = [
   { key: 'strategy', label: 'Strategy and structure', about: 'What the brand is, what it sells, its goals, who it aims at, how it works and what the team decided.',
@@ -234,12 +235,18 @@ function sentCards() {
 
 // ---------------------------------------------------------------- reads
 // Every chapter with its cards, in order. An empty chapter keeps its place and says what would fill it.
-export function chapters() {
+// What the person removed on the brand page (lib/removed.js) is left out, unless { withRemoved: true } (the page itself shows
+// removed cards, with a way back). A removal is by the card's id, so a later scan or stage save does not bring it back.
+export function chapters({ withRemoved = false } = {}) {
+  const gone = withRemoved ? new Set() : removedCards();
   const ctx = safe(() => brandCtx(), {});
   const build = { strategy: () => strategy(ctx), research, people, market: () => market(ctx), competitors: () => competitors(ctx), culture: () => culture(ctx) };
   const sent = safe(sentCards, []).filter(Boolean);
-  return CHAPTERS.map(c => ({ ...c, cards: [...safe(build[c.key], []).filter(Boolean), ...sent.filter(x => x.chapter === c.key)] }));
+  return CHAPTERS.map(c => ({ ...c, cards: [...safe(build[c.key], []).filter(Boolean), ...sent.filter(x => x.chapter === c.key)].filter(x => !gone.has(x.id)) }));
 }
+// How many cards the person removed (still in the almanac, hidden from every read), and whether one card is among them.
+export const removedCount = () => { const gone = removedCards(); return gone.size ? chapters({ withRemoved: true }).reduce((t, c) => t + c.cards.filter(x => gone.has(x.id)).length, 0) : 0; };
+export const isRemoved = id => removedCards().has(String(id));
 export const cards = () => chapters().flatMap(c => c.cards);
 export const count = () => cards().length;
 

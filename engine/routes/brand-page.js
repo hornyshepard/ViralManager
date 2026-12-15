@@ -60,7 +60,7 @@ function dashboard(S, can) {
     : none('No logo, colours or fonts yet. Vetto works in each platform’s own style and never draws a logo.');
   const precBody = S.precs.length ? S.precs.slice(0, 5).map(p => ld(p.t, pill(p.def))) : none('No precedents yet. Add one, like the logo: No logo, Monogram or Big logo.');
   const batBody = S.bs.length ? S.bs.slice(0, 5).map(b => ld(b.n, html`${pill(b.lv, 'lvl')} ${pill(b.state, b.state === 'Posted' ? 'ok' : '', b.state === 'Posted')}${bp.differs(S, b).length ? html` ${pill(`${bp.differs(S, b).length} differ`, 'tint', true)}` : ''}`)) : none('No batches yet. A batch asks which precedents it follows when it is made.');
-  const refBody = refs.length ? thumbs(picked, x => x.src) : none('No pictures yet. Vetto will suggest some from Lens, winning ads and your earlier picks.');
+  const refBody = refs.length ? thumbs(picked, x => x.src) : none('No pictures yet. The ones you pick in the chat or in Lens appear here, each with its source.');
   const scanBody = S.scan.length ? thumbs(S.scan, x => x.src) : none('No scan images yet. A scan keeps the pictures it takes, each with its source.');
   const ideaBody = S.ideas.length ? S.ideas.slice(0, 4).map(i => ld(i.t, html`${i.lv ? html`${pill(i.lv, 'lvl')} ` : ''}${pill(i.st, i.st === 'Made' ? 'ok' : i.st === 'In a batch' ? 'tint' : '')}`)) : none('No ideas yet. Ask in the chat for a plan, or add your own.');
   const chgBody = S.log.length ? S.log.slice(0, 5).map(c => html`<div class="bp-ld"><span>${c.t}</span><span class="bp-r"><span class="bp-src">${when(c.at)}</span>${via(c.how)}</span></div>`) : none('Changes from the chat and from the page appear here.');
@@ -70,12 +70,12 @@ function dashboard(S, can) {
   <div class="bp-bento">
     <section class="bp-card bp-hero ${needs.length ? 'bp-s8' : 'bp-s12'}" aria-labelledby="bp-hero"><div class="bp-card-h"><h2 id="bp-hero">What Vetto knows</h2>${go('knowledge', 'Open What Vetto knows')}</div>
       <div class="bp-hero-b"><div><span class="bp-big">${nk}</span><p class="bp-hero-l">things Vetto knows about ${S.name}</p><p class="bp-quiet">${read}</p></div>
-        <div>${S.chapters.map(c => ld(c.name, c.cards.length))}</div></div></section>
+        <div>${S.chapters.map(c => ld(c.name, bp.liveCards(c).length))}</div></div></section>
     ${needs.length ? html`<section class="bp-need bp-s4" aria-labelledby="bp-need"><h2 id="bp-need">Needs you · ${needs.length}</h2>${needs.map(([t, to, a]) => html`<div class="bp-nr"><span>${t}</span><a class="button" href="${BASE}/${to}">${a}</a></div>`)}</section>` : ''}
-    ${stat('precedents', 'Precedents', S.precs.length, S.precs.length ? `${nd} batches differ · ${S.precs.filter(p => p.soft).length} learned from picks` : 'None set yet')}
+    ${stat('precedents', 'Precedents', S.precs.length, S.precs.length ? `${nd} batches differ${bp.HAS_WRITER.learnedPrecedents ? ` · ${S.precs.filter(p => p.soft).length} learned from picks` : ''}` : 'None set yet')}
     ${stat('batches', 'Batches', S.bs.length, S.bs.length ? `${S.bs.filter(b => b.state === 'Posted').length} posted · ${S.bs.filter(b => !b.made).length} planned` : 'None yet')}
     ${stat('pieces', 'Pieces made', sp.length, sp.length ? `${ai} AI-generated · ${ad} adapted · ${re} real photo` : 'None yet')}
-    ${stat('references', 'Pictures picked', picked.length, refs.length ? `${refs.filter(r => r.st === 'suggested').length} suggested · ${refs.filter(r => r.st === 'no').length} said no` : 'None yet')}
+    ${stat('references', 'Pictures picked', picked.length, refs.length ? `${bp.HAS_WRITER.suggestedPictures ? `${refs.filter(r => r.st === 'suggested').length} suggested · ` : ''}${refs.filter(r => r.st === 'no').length} said no` : 'None yet')}
     ${card('precedents', 'Precedents', S.precs.length, precBody, 'bp-s6')}
     ${card('references', 'Pictures', bp.count(S, 'references'), refBody, 'bp-s6')}
     ${card('identity', 'Identity', bp.count(S, 'identity'), identity, 'bp-s6')}
@@ -156,7 +156,7 @@ function pieces(S, can) {
 
 function knowledge(S, can) {
   const cur = S.chapters.find(c => c.id === S.q.chapter) || S.chapters[0];
-  const chips = S.chapters.map(c => html`<a class="bp-chipbtn" aria-pressed="${c.id === cur.id}" href="${BASE}/knowledge?chapter=${c.id}">${c.name} <span>${c.cards.length}</span></a>`);
+  const chips = S.chapters.map(c => html`<a class="bp-chipbtn" aria-pressed="${c.id === cur.id}" href="${BASE}/knowledge?chapter=${c.id}">${c.name} <span>${bp.liveCards(c).length}</span></a>`);
   const cards = cur.cards.length ? html`<div class="bp-facts">${cur.cards.map(k => html`<article class="bp-fact ${S.fb.get(`kn${k.ref}`)?.act === 'removed' ? 'gone' : ''}"><h3>${k.t}</h3>${k.p ? html`<p>${k.p}</p>` : ''}${(k.items || []).length ? html`<ul class="bp-src">${k.items.map(x => html`<li>${x}</li>`)}</ul>` : ''}
     <div class="bp-f"><span class="bp-src">${k.by ? html`<b>${k.by}</b> ` : ''}${via(k.how)} · ${k.src || when(k.at)}</span></div>${adjust(S, `kn${k.ref}`, k.t, can)}</article>`)}</div>`
     : empty(`Nothing in ${cur.name.toLowerCase()} yet.`, cur.why);
@@ -191,12 +191,12 @@ function scan(S, can) {
 function references(S, can) {
   const filter = S.q.state || 'all';
   const list = S.refs.filter(r => (filter === 'all' ? r.st !== 'no' : r.st === filter));
-  const filt = [['all', 'All'], ['picked', 'Picked'], ['suggested', 'Suggested'], ['no', 'Said no']].map(([k, n]) => html`<a class="bp-chipbtn" aria-pressed="${filter === k}" href="${BASE}/references?state=${k}">${n} <span>${k === 'all' ? S.refs.filter(r => r.st !== 'no').length : S.refs.filter(r => r.st === k).length}</span></a>`);
+  const filt = [['all', 'All'], ['picked', 'Picked'], ...(bp.HAS_WRITER.suggestedPictures ? [['suggested', 'Suggested']] : []), ['no', 'Said no']].map(([k, n]) => html`<a class="bp-chipbtn" aria-pressed="${filter === k}" href="${BASE}/references?state=${k}">${n} <span>${k === 'all' ? S.refs.filter(r => r.st !== 'no').length : S.refs.filter(r => r.st === k).length}</span></a>`);
   const cards = list.map(r => html`<figure class="bp-ref ${r.st === 'no' ? 'no' : ''}">${r.thumb ? html`<div class="bp-th wide"><img src="${r.thumb}" alt="" loading="lazy"></div>` : art(r.k)}<div class="bp-b"><div class="bp-chips">${pill(r.src)}${r.st === 'picked' ? pill('Picked', 'ok', true) : r.st === 'no' ? pill('Said no', 'bad', true) : pill('Suggested', 'tint', true)}${r.flag ? pill(r.flag, 'warn', true) : ''}</div>
     <p>${r.why}</p>${r.reason ? html`<p class="bp-src">Why no: ${r.reason}</p>` : ''}<p class="bp-src">${via(r.how)}</p></div>
-    ${can && !r.real ? html`<div class="bp-acts">${r.st === 'suggested' ? html`${post('/references', { ref: r.ref, to: 'picked' }, 'Keep')}${post('/references', { ref: r.ref, to: 'no' }, 'No', 'button quiet')}` : r.st === 'picked' ? post('/references', { ref: r.ref, to: 'no' }, 'Remove', 'button quiet') : post('/references', { ref: r.ref, to: 'suggested' }, 'Undo')}</div>` : ''}</figure>`);
+    ${can && !r.real ? html`<div class="bp-acts">${r.st === 'suggested' ? html`${post('/references', { ref: r.ref, to: 'picked' }, 'Keep')}${post('/references', { ref: r.ref, to: 'no' }, 'No', 'button quiet')}` : r.st === 'picked' ? post('/references', { ref: r.ref, to: 'no' }, 'Remove', 'button quiet') : post('/references', { ref: r.ref, to: bp.HAS_WRITER.suggestedPictures ? 'suggested' : 'picked' }, 'Undo')}</div>` : ''}</figure>`);
   return html`${head('references', 'Every picture Vetto looks at, with where it came from and why. The ones you pick set the look. The chat shows the same pictures.')}
-    ${S.refs.length ? html`<div class="bp-chips" role="group" aria-label="Filter">${filt}</div>${list.length ? html`<div class="bp-refs">${cards}</div>` : empty('Nothing here.')}` : empty('No pictures yet. Vetto picks them from your Lens saves, winning ads and earlier picks, and asks you. A picture you say no to is never shown again.', 'Each picture keeps its source and the reason you chose it.')}`;
+    ${S.refs.length ? html`<div class="bp-chips" role="group" aria-label="Filter">${filt}</div>${list.length ? html`<div class="bp-refs">${cards}</div>` : empty('Nothing here.')}` : empty('No pictures yet. The pictures you pick, in the chat or in Lens, appear here with where they came from and why. A picture you say no to is never shown again.', 'Each picture keeps its source and the reason you chose it.')}`;
 }
 
 function ideas(S) {

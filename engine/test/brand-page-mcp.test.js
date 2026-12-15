@@ -180,3 +180,102 @@ test('scan images: the posts a scan took show on the page with their picture', a
 test('the changes log shows what the chat wrote', async () => {
   assert.match(await page('/brand/page/changes'), /added the precedent/);
 });
+
+// ---------------------------------------------------------------- what a person removes on the page, the MCP honours
+const remove = async (key, act = 'removed') => fetch(`${base}/brand/page/feedback`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ key, act, label: key }).toString() });
+const cardIds = j => j.chapters.flatMap(c => c.cards.map(x => x.id));
+
+test('a removed almanac card does not come back from vetto_almanac; the answer counts it; Undo restores it', async () => {
+  const before = (await api('/almanac')).json;
+  const id = cardIds(before)[0];
+  assert.ok(id, 'there is a card');
+  assert.equal(before.hidden_removed, 0);
+  await remove(`kn${id}`);
+  const after = (await api('/almanac')).json;
+  assert.ok(!cardIds(after).includes(id), 'not in the chapters');
+  assert.equal(after.cards, before.cards - 1);
+  assert.equal(after.hidden_removed, 1);
+  assert.match(after.vetto_hidden, /1 almanac card was hidden because the person removed it/);
+  const one1 = await api(`/almanac?id=${encodeURIComponent(id)}`);
+  assert.equal(one1.status, 404);
+  assert.match(one1.json.error, /removed by the person/);
+  const title = before.chapters.flatMap(c => c.cards).find(c => c.id === id).title;
+  assert.ok(!(await api(`/almanac?q=${encodeURIComponent(title)}`)).json.cards.some(c => c.id === id), 'not found by a question either');
+  // the stages read the almanac too
+  assert.ok(!JSON.stringify((await api('/stages/profile/method')).json || {}).includes(`"id":"${id}"`) , 'not in the stage method');
+  // the page keeps the card, marked removed, with a way back; the page's own count leaves it out
+  assert.match(await page(`/brand/page/knowledge?chapter=${id.split('.')[0]}`), /Removed\. Vetto stops using it/);
+  // a stage saved again (same card id) does not bring it back
+  await api('/stages/profile', { method: 'POST', body: { summary: 'Who it is for, again', body: { segments: [{ name: 'Office lunch crowd', who: 'People who eat near work', pain: 'no time' }] } } });
+  assert.ok(!cardIds((await api('/almanac')).json).includes(id), 'still hidden after a new save');
+  // Undo on the page: it is back
+  await remove(`kn${id}`, 'undo');
+  const back = (await api('/almanac')).json;
+  assert.ok(cardIds(back).includes(id));
+  assert.equal(back.hidden_removed, 0);
+  assert.equal(back.vetto_hidden, undefined);
+});
+
+test('a removed scan image does not come back from vetto_scan (list, item, full) nor from vetto_references', async () => {
+  const scanId = one("SELECT id FROM brand_scans WHERE brand_id = 1 AND status = 'done' ORDER BY id DESC").id;
+  // a picture the person picked before is offered again as a reference, by its link
+  const pick = await api('/references/picks', { method: 'POST', body: { purpose: 'brief', card_id: 'sababa-ig-3', source: 'lens', url: 'https://example.com/p/3', thumb: 'https://img.example.com/3.jpg', verdict: 'yes', said_by: 'person', reason: 'warm' } });
+  assert.equal(pick.status, 200, JSON.stringify(pick.json));
+  const offered = id => api('/references?sources=picked&limit=12').then(r => r.json.cards.some(c => c.url === 'https://example.com/p/3'));
+  assert.equal(await offered(), true, 'offered before the removal');
+  const total = (await api(`/scan/${scanId}`)).json.content.total;
+  assert.equal((await api(`/scan/${scanId}`)).json.hidden_removed, 0);
+  await remove('scig:3');
+  const list = (await api(`/scan/${scanId}?limit=100`)).json;
+  assert.equal(list.content.total, total - 1);
+  assert.ok(!list.content.items.some(i => i.id === 'ig:3'));
+  assert.equal(list.hidden_removed, 1);
+  assert.match(list.vetto_hidden, /1 scan image was hidden because the person removed it/);
+  assert.equal((await api(`/scan/${scanId}?item=${encodeURIComponent('ig:3')}`)).status, 404);
+  assert.equal((await api(`/scan/${scanId}?item=${encodeURIComponent('https://example.com/p/3')}`)).status, 404);
+  const whole = (await api(`/scan/${scanId}?full=1`)).json;
+  assert.ok(!whole.scan.bundle.content.some(c => c.id === 'ig:3'), 'the whole bundle leaves it out too');
+  const refs = (await api('/references?sources=picked&limit=12')).json;
+  assert.equal(refs.cards.some(c => c.url === 'https://example.com/p/3'), false, 'not offered as a reference');
+  assert.equal(refs.hidden_removed, 1);
+  assert.match(refs.vetto_hidden, /1 picture was hidden/);
+  // the page still lists it, removed, with Undo
+  assert.match(await page('/brand/page/scan'), /Removed\. Vetto stops using it/);
+  // a newer scan with the same image (same id) does not bring it back
+  run(`INSERT INTO brand_scans (brand_id, input, status, bundle) VALUES (1, 'sababa.example', 'done', ?)`, JSON.stringify({ content: [{ id: 'ig:3', platform: 'instagram', kind: 'post', url: 'https://example.com/p/3', thumb: 'https://img.example.com/3.jpg' }, { id: 'ig:900', platform: 'instagram', kind: 'post', url: 'https://example.com/p/900' }], evidence: [], scorecard: [], unknowns: [] }));
+  const newer = one("SELECT id FROM brand_scans WHERE brand_id = 1 AND status = 'done' ORDER BY id DESC").id;
+  const n = (await api(`/scan/${newer}`)).json;
+  assert.deepEqual(n.content.items.map(i => i.id), ['ig:900']);
+  // Undo on the page restores it everywhere
+  await remove('scig:3', 'undo');
+  assert.equal((await api(`/scan/${scanId}`)).json.content.total, total);
+  assert.equal(await offered(), true);
+});
+
+test('a "Keep" or "Don’t do this" is not a removal', async () => {
+  const id = cardIds((await api('/almanac')).json)[0];
+  await remove(`kn${id}`, 'kept');
+  assert.ok(cardIds((await api('/almanac')).json).includes(id));
+  await remove(`kn${id}`, 'undo');
+});
+
+// ---------------------------------------------------------------- the page does not promise what nothing writes
+test('suggested pictures and "learned from picks" are hidden until something writes them', async () => {
+  withBrand(1, () => {
+    bp.put('ref', 'sug1', { k: 'pita', src: 'Lens save', why: 'Suggested one', st: 'suggested' }, { by: 'Vetto', how: 'chat' });
+    bp.put('precedent', 'learned-x', { t: 'Learned thing', opts: ['A', 'B'], def: 'A', strength: 'Learned', why: 'from picks' }, { by: 'Vetto', how: 'chat' });
+  });
+  const dash = await page('/brand/page'), refs = await page('/brand/page/references'), precs = await page('/brand/page/precedents');
+  assert.doesNotMatch(refs, /Suggested one/);
+  assert.doesNotMatch(refs + dash, />Suggested </);
+  assert.doesNotMatch(dash, /waiting for a yes or a no|learned from picks|Keep it, or not/);
+  assert.doesNotMatch(precs, /Learned from picks/);
+  assert.match(precs, /Learned thing/, 'the precedent itself stays; only the promise is hidden');
+  // when a writer exists the flag brings them back
+  bp.HAS_WRITER.suggestedPictures = bp.HAS_WRITER.learnedPrecedents = true;
+  try {
+    assert.match(await page('/brand/page/references?state=suggested'), /Suggested one/);
+    assert.match(await page('/brand/page/precedents'), /Learned from picks/);
+    assert.match(await page('/brand/page'), /waiting for a yes or a no/);
+  } finally { bp.HAS_WRITER.suggestedPictures = bp.HAS_WRITER.learnedPrecedents = false; }
+});
