@@ -201,6 +201,7 @@ import * as coverageScore from '../lib/coverage-score.js';
 import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
+import * as removed from '../lib/removed.js';
 import * as scans from '../lib/brand-scan.js';
 import * as insights from '../lib/insights.js';
 import * as lens from '../lib/lens-api.js';
@@ -512,10 +513,13 @@ apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
 // The brand's almanac (lib/almanac.js): every chapter with its cards, or the cards that answer q, or one card by id.
 apiRouter.get('/api/v1/almanac', (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 200), id = String(req.query.id || ''), chapter = String(req.query.chapter || '') || null;
-  if (id) { const c = almanac.read(id); return c ? ok(res, { card: c }) : res.status(404).json({ ok: false, error: `No card ${id}. Read the chapters (no id) for the ids.` }); }
-  if (q) return ok(res, { q, cards: almanac.search(q, { chapter, limit: 10 }) });
+  // What the person removed on the brand page (lib/removed.js) is not returned, and the answer says how many were hidden.
+  const hidden = almanac.removedCount(), hiddenSay = removed.hiddenSay(hidden, 'almanac card');
+  if (id) { const c = almanac.read(id); if (!c && almanac.isRemoved(id)) return res.status(404).json({ ok: false, error: `Card ${id} was removed by the person on the brand page. Do not bring it back; they can restore it there.` });
+    return c ? ok(res, { card: c, hidden_removed: hidden, vetto_hidden: hiddenSay }) : res.status(404).json({ ok: false, error: `No card ${id}. Read the chapters (no id) for the ids.` }); }
+  if (q) return ok(res, { q, cards: almanac.search(q, { chapter, limit: 10 }), hidden_removed: hidden, vetto_hidden: hiddenSay });
   const chapters = almanac.chapters().filter(c => !chapter || c.key === chapter);
-  ok(res, { chapters, cards: chapters.reduce((t, c) => t + c.cards.length, 0), rule: 'Read here first; ask the person only what the almanac does not hold. Cite a card by its id.' });
+  ok(res, { chapters, cards: chapters.reduce((t, c) => t + c.cards.length, 0), rule: 'Read here first; ask the person only what the almanac does not hold. Cite a card by its id.', hidden_removed: hidden, vetto_hidden: hiddenSay });
 });
 // The brand's one next step comes first among the insights (and as next_step): the same step the platform shows.
 apiRouter.get('/api/v1/insights', wrap(async (req, res) => {
@@ -671,8 +675,13 @@ apiRouter.post('/api/v1/briefs/:id', wrap((req, res) => {
 // The reference picker (lib/references.js): candidates from what Vetto holds, and the person's picks.
 apiRouter.get('/api/v1/references', wrap((req, res) => {
   const q = req.query;
-  ok(res, references.candidates({ purpose: q.purpose || 'brief', brief: q.brief || null, set_id: q.set_id || null, ask: q.ask || '', q: q.q || '',
-    sources: q.sources ? String(q.sources).split(',').filter(Boolean) : null, limit: q.limit }));
+  const r = references.candidates({ purpose: q.purpose || 'brief', brief: q.brief || null, set_id: q.set_id || null, ask: q.ask || '', q: q.q || '',
+    sources: q.sources ? String(q.sources).split(',').filter(Boolean) : null, limit: q.limit });
+  // A scan image the person removed on the brand page is not offered, by its id or by its link or picture.
+  const { ids, links } = removed.removedScanLinks(id => scans.content(scans.scan(id, B(), { bundle: true })?.bundle, ''));
+  const hit = c => ids.has(String(c.id)) || (c.url && links.has(c.url)) || (c.thumb && links.has(c.thumb));
+  const cards = r.cards.filter(c => !hit(c)), hidden = r.cards.length - cards.length;
+  ok(res, { ...r, cards, hidden_removed: hidden, vetto_hidden: removed.hiddenSay(hidden, 'picture') });
 }));
 apiRouter.get('/api/v1/references/picks', wrap((req, res) => ok(res, { picks: references.picks({ brief: req.query.brief || null, set_id: req.query.set_id || null, purpose: req.query.purpose || null, limit: req.query.limit }) })));
 apiRouter.post('/api/v1/references/picks', wrap((req, res) => ok(res, references.recordPick(req.body || {}, req.member.user_id,
@@ -747,11 +756,17 @@ apiRouter.get('/api/v1/scan/:id', wrap((req, res) => {
   const q = req.query || {};
   const s = scans.scan(req.params.id, B(), { bundle: true });
   if (!s) return res.status(404).json({ ok: false, error: 'No such scan.' });
-  if (q.full === '1' || q.full === 'true') return ok(res, { scan: scanOut(s) });
-  const { bundle, vetoedContent, vetoedFounders, ...light } = s;
+  // What the person removed on the brand page (lib/removed.js) is left out of every read of the scan, and the answer says how many.
+  const gone = removed.removedScanIds(), mine = c => !gone.has(String(c.id));
+  const all = s.bundle?.content || [], hidden = gone.size ? all.filter(c => !mine(c)).length : 0;
+  const bundle = gone.size && s.bundle ? { ...s.bundle, content: all.filter(mine) } : s.bundle;
+  const hid = { hidden_removed: hidden, vetto_hidden: removed.hiddenSay(hidden, 'scan image') };
+  if (q.full === '1' || q.full === 'true') return ok(res, { scan: scanOut(bundle === s.bundle ? s : { ...s, bundle }), ...hid });
+  const { bundle: _b, vetoedContent, vetoedFounders, ...light } = s;
+  if (q.item && gone.size && all.some(c => !mine(c) && (c.id === String(q.item) || c.url === String(q.item)))) return res.status(404).json({ ok: false, error: 'That image was removed by the person on the brand page. Do not bring it back; they can restore it there.' });
   const content = scans.contentPage(bundle, { platform: q.platform, limit: q.limit, cursor: q.cursor, fields: q.fields, item: q.item });
   if (q.item && !content) return res.status(404).json({ ok: false, error: 'No such item in this scan. Read a page of content first, then pass an id or a url.' });
-  ok(res, { scan: scanOut(light), content, then: content?.next_cursor ? `More: the same call with cursor ${content.next_cursor}.` : undefined });
+  ok(res, { scan: scanOut(light), content, ...hid, then: content?.next_cursor ? `More: the same call with cursor ${content.next_cursor}.` : undefined });
 }));
 apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
   const b = req.body || {};

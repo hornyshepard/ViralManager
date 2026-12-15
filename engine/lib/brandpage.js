@@ -24,6 +24,7 @@ import { ROOT } from './config.js';
 import * as almanac from './almanac.js';
 import * as scans from './brand-scan.js';
 import { getBrandContext } from './brand-kit-store.js';
+import { removedCards, removedScanIds } from './removed.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_page_items (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), section TEXT NOT NULL, ref TEXT NOT NULL,
@@ -108,6 +109,11 @@ export const followedLine = list => (list.length ? `House choices for this batch
 
 // ---------------------------------------------------------------- reading the page
 const dayOf = s => { if (!s) return ''; const d = new Date(`${String(s).replace(' ', 'T')}${/Z|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z'}`); return Number.isNaN(+d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+// Two things on the page have no writer yet: nothing in the app or the MCP writes a 'suggested' picture (a ref item with
+// st 'suggested'), and nothing sets a precedent's strength to 'Learned' (learned from picks). The page does not show them,
+// so no section promises what does not happen. The code stays: when a writer exists, set the flag to true and they come back
+// (the filter chip, the "Keep / No" buttons, the Needs you rows, the captions), with a test that says so.
+export const HAS_WRITER = { suggestedPictures: false, learnedPrecedents: false };
 export const LEVELS = { TOFU: 'TOF', MOFU: 'MOF', BOFU: 'BOF' };
 
 function batches(precs, picks) {
@@ -161,7 +167,7 @@ function scanImages() {
 }
 export function load() {
   const brand = one('SELECT id, slug, name FROM brands WHERE id = ?', B());
-  const precs = items('precedent').map(p => ({ ...p, ref: p.ref, soft: p.strength === 'Learned' }));
+  const precs = items('precedent').map(p => ({ ...p, ref: p.ref, soft: HAS_WRITER.learnedPrecedents && p.strength === 'Learned' }));
   const picks = new Map(items('pick').map(p => [p.ref, p]));
   const bs = batches(precs, picks);
   const records = new Map(items('record').map(r => [r.ref, r]));
@@ -171,13 +177,13 @@ export function load() {
   // What Vetto knows is the almanac the MCP reads (lib/almanac.js): the stages saved in the test file, the scan, what was sent
   // in the chat. Cards written on the page itself ('card' items) join them.
   let alm = [];
-  try { alm = almanac.chapters(); } catch { alm = []; }
+  try { alm = almanac.chapters({ withRemoved: true }); } catch { alm = []; }
   const fromAlm = key => (alm.find(c => c.key === key)?.cards || []).map(c => ({ ref: c.id, chapter: key, t: c.title, p: c.text, items: c.items || [], src: c.source?.label || '', at: c.source?.at || '',
     how: c.source?.kind === 'scan' ? 'scan' : 'stage', by: '', almanac: true }));
   const chapters = CHAPTERS.map(([cid, name, why]) => ({ id: cid, name, why, cards: [...fromAlm(cid), ...cards.filter(c => c.chapter === cid)] }));
   const real = all(`SELECT id, card_id, source, url, thumb, verdict, reason, at, said_in FROM reference_picks WHERE brand_id = ? ORDER BY id DESC LIMIT 40`, B()).map(r => ({
     ref: `lens-${r.id}`, real: true, thumb: r.thumb || r.url || '', src: r.source || 'Lens save', why: r.reason || '', st: /no|veto|skip|reject/i.test(r.verdict) ? 'no' : 'picked', how: r.said_in === 'chat' ? 'chat' : 'page', at: r.at, by: '' }));
-  const refs = [...items('ref'), ...real];
+  const refs = [...items('ref'), ...real].filter(r => HAS_WRITER.suggestedPictures || r.st !== 'suggested');
   const scan = [...items('scanimg'), ...scanImages()];
   const stored = items('idea');
   const ideas = [...stored, ...all('SELECT id, title, decision, batch_id FROM strategy_ideas WHERE brand_id = ? ORDER BY id DESC LIMIT 30', B()).map(i => ({ ref: `s${i.id}`, lv: '', t: i.title, st: i.batch_id ? 'In a batch' : i.decision === 'open' ? 'Idea' : 'Made', real: true }))];
@@ -190,13 +196,15 @@ export function load() {
     lede: id.get('lede')?.text || '' };
 }
 
+// The cards of a chapter the person has not removed (a removed one still shows on the page, with Undo, but is not counted).
+export const liveCards = c => c.cards.filter(k => !removedCards().has(String(k.ref)));
 export const valueOf = (b, p) => b.over[p.ref] || p.def;
 export const differs = (S, b) => S.precs.filter(p => valueOf(b, p) !== p.def);
 export const usedIn = (S, p) => S.bs.filter(b => valueOf(b, p) !== p.def).length;
 export const count = (S, id) => ({
-  precedents: S.precs.length, batches: S.bs.length, knowledge: S.chapters.reduce((a, c) => a + c.cards.length, 0), pieces: S.ps.length,
+  precedents: S.precs.length, batches: S.bs.length, knowledge: S.chapters.reduce((a, c) => a + liveCards(c).length, 0), pieces: S.ps.length,
   identity: ['logo', 'monogram', 'colours', 'fonts', 'look'].filter(k => S.id.get(k)).length,
-  scan: S.scan.filter(i => i.st !== 'removed').length, references: S.refs.filter(r => r.st !== 'no').length, ideas: S.ideas.length, changes: S.log.length,
+  scan: S.scan.filter(i => i.st !== 'removed' && !removedScanIds().has(String(i.ref))).length, references: S.refs.filter(r => r.st !== 'no').length, ideas: S.ideas.length, changes: S.log.length,
 }[id]);
 export const day = dayStr;
 

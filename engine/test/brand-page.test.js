@@ -76,7 +76,7 @@ test('Adjust: "Don\'t do this" makes a precedent (Avoid / Allowed); Undo takes i
 });
 
 test('a picture: yes or no, only to a known state', async () => {
-  withBrand(1, () => bp.put('ref', 'r1', { k: 'pita', src: 'Lens save', why: 'x', st: 'suggested' }, { by: 'Vetto', how: 'chat' }));
+  withBrand(1, () => bp.put('ref', 'r1', { k: 'pita', src: 'Lens save', why: 'x', st: 'picked' }, { by: 'Vetto', how: 'chat' }));
   assert.match((await get('/brand/page/references')).text, /via chat \(MCP\)/);
   await post('/brand/page/references', { ref: 'r1', to: 'no' });
   assert.equal(items('ref')[0].st, 'no');
