@@ -142,7 +142,7 @@ test('hard_rules safety over 10 lines throws', () => {
 });
 
 test('empty hard_rules is valid', () => {
-  assert.deepEqual(validateGroup('hard_rules', {}), { ai_people: 'when_asked', safety: [] });
+  assert.deepEqual(validateGroup('hard_rules', {}), { ai_people: 'when_asked', rules: [], safety: [] });
 });
 
 test('daily_options above 5 throws', () => {

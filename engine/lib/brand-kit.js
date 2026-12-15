@@ -198,6 +198,23 @@ export const SCHEMA = {
   hard_rules: {
     ai_people: { type: 'enum', values: ['when_asked', 'allowed'], default: 'when_asked' },
     safety: list(sentence('A thing a picture must never show', 'No weapons'), 10, { default: [] }),
+    // The brand owner's own rules (lib/rules.js, Dec 2026): what Claude and the generators must never, always or prefer to do.
+    // The old safety lines are read into it; safety keeps the "never" lines for pictures, for the checker.
+    rules: list(obj({
+      id: short('The rule\'s id', 'r1a2b3', { pattern: /^[a-z0-9]{2,12}$/ }),
+      text: text(300, { desc: 'The rule, in the owner\'s words', example: 'Never show the logo', min: 1 }),
+      kind: { type: 'enum', values: ['never', 'always', 'prefer'] },
+      applies_to: { type: 'enum', values: ['all', 'image', 'video', 'copy'] },
+      set_by: short('Who set it', 'Ana', { pattern: /^.{0,80}$/ }),
+      set_at: short('When it was set, as an ISO time', '2026-12-15T10:00:00.000Z'),
+    }), 40, { default: [] }),
+    // default: nothing set, the old behaviour; on: the brand allows it; off: the brand does not want it.
+    switches: obj({
+      logo: { type: 'enum', values: ['default', 'on', 'off'], default: 'default' },
+      wordmark: { type: 'enum', values: ['default', 'on', 'off'], default: 'default' },
+      mascot: { type: 'enum', values: ['default', 'on', 'off'], default: 'default' },
+      ai_people: { type: 'enum', values: ['default', 'on', 'off'], default: 'default' },
+    }),
   },
   characters: null, // a list group, set below
 };

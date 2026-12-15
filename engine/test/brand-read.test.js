@@ -21,6 +21,7 @@ before(async () => {
     const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
+  (await import('../lib/db.js')).run("UPDATE memberships SET role = 'viewer' WHERE user_id = 2");   // Alina reads: owners and editors edit the Brain now (Dec 2026), a viewer reads only
 });
 after(() => server.close());
 const get = async (u, uid = 1) => { const r = await fetch(base + u, { headers: { cookie: cookies[uid] } }); return { status: r.status, text: await r.text() }; };
@@ -142,7 +143,7 @@ test('Alina reads: no fields, no Edit, no menus; an empty entry stays out; Dumit
   const alina = (await get('/brand?g=look', 2)).text;
   assert.doesNotMatch(alina, /<textarea|<select|bb-edit-btn|name="status"|Add a precedent/);
   assert.match(alina, /<span class="pill">(Experiment|Strong precedent|Open)<\/span>/);
-  assert.match(alina, /The owner or an approver edits this page\./);
+  assert.match(alina, /The owner or an editor edits this page\./);
   assert.ok(!alina.includes(`id="rule-${empty}"`), 'an entry with nothing written stays out for her');
   const dumitru = (await get('/brand?g=look')).text;
   assert.match(entry(dumitru, empty), /<h3>Sound<\/h3>[\s\S]*Nothing written yet\./);

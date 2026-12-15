@@ -6,6 +6,10 @@
 //   GET  /api/v1/brand/kit                what Vetto knows about the brand: the kit (with hard_rules), the Brain, the characters and the
 //                                         brand's files as download links (lib/brand-know.js); ?part=kit|brain|characters|files, &section=, &page=
 //   GET  /api/v1/brand/files/logo|app-icon|font/<display|reading|reading_bold>|character/<id>/<file>   the file itself (the key's brand only)
+//   GET  /api/v1/rules                    the brand's own rules and its switches (logo, wordmark, mascot, ai_people: default|on|off)
+//   POST /api/v1/rules                    { text, kind?: never|always|prefer, applies_to?: all|image|video|copy } adds a rule; { id, ...} changes
+//                                         it; { id, remove: true } removes it. Owner or editor; only on the person's own words (lib/rules.js)
+//   POST /api/v1/rules/switch             { name: logo|wordmark|mascot|ai_people, value: default|on|off }
 //   GET  /api/v1/links                    the tracked links with their taps;  POST /api/v1/links  a new link
 // Outreach (lib/outreach.js, Stage → Outreach, 9 Dec 2026): the people a push writes to and its key messages. Vetto sends nothing.
 //   GET  /api/v1/outreach                 the open lists (?archived=1: all), each with its messages, people and counts;  GET /api/v1/outreach/:id  one
@@ -197,6 +201,7 @@ import { Router } from 'express';
 import { one, today } from '../lib/db.js';
 import { B, withBrand } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
+import * as rules from '../lib/rules.js';
 import { limit } from '../lib/ratelimit.js';
 import * as links from '../lib/links.js';
 import * as outreach from '../lib/outreach.js';
@@ -523,6 +528,14 @@ apiRouter.post('/api/v1/stages/:stage/recommend', wrap(async (req, res) => {
     what: `Vetto's recommendation for ${String(req.params.stage).slice(0, 40)}, about $${RECOMMEND_USD.toFixed(2)}`, words: b.words || null, userId: req.member.user_id });
   const r = await stages.recommend(req.params.stage, { ask: b.ask, material: b.material }, req.member.user_id);
   ok(res, { ...r, vetto_says: says('stages') });
+}));
+// The brand's own rules (lib/rules.js, Dec 2026): never / always / prefer, for pictures, clips or words, and the switches for the
+// logo, the wordmark, the mascot and AI-made people. An owner or an editor writes (the guard above); a viewer reads.
+apiRouter.get('/api/v1/rules', (req, res) => ok(res, rules.readRules()));
+apiRouter.post('/api/v1/rules', wrap((req, res) => ok(res, rules.setRule(req.body || {}, req.member.name))));
+apiRouter.post('/api/v1/rules/switch', wrap((req, res) => {
+  const b = req.body || {};
+  ok(res, rules.setSwitch(b.name, b.value));
 }));
 // The brand's almanac (lib/almanac.js): every chapter with its cards, or the cards that answer q, or one card by id.
 apiRouter.get('/api/v1/almanac', (req, res) => {
