@@ -13,6 +13,8 @@
 // Every change of state is a row of the learning ledger (lib/ledger.js, append-only): who, when, from and to, and the
 // words (a yes keeps the person's exact words and where they were said; a step back is a no and keeps its reason).
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import * as pictures from './brand-pictures.js';
 import { db, one, all, run, json, today, tx, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as board from './board.js';
@@ -408,6 +410,19 @@ export function addFiles(uid, files, userId = null) {
   if (maker && rank(r.state) < rank('generated'))
     run('UPDATE board_units SET made_in = ?, made_with = ? WHERE uid = ? AND brand_id = ?', maker.made_in, maker.made_with || null, r.uid, B());
   return get(r.uid);
+}
+
+// Keeps the pictures the person picked for a piece, with the brand (lib/brand-pictures.js: type read from the bytes, at most
+// 8 MB), and adds them to the piece's files: the card shows them. files: [{ name, buffer }]; role as in addFiles.
+export function addPictures(uid, files, { role = 'final', madeIn = null, madeWith = null } = {}, userId = null) {
+  ensureUids();
+  if (!row(uid)) throw bad(`No piece ${str(uid, 40)} in this brand.`, 404);
+  if (!Array.isArray(files) || !files.length) throw bad('Send at least one picture as file.');
+  const saved = [];
+  try { for (const f of files) saved.push(pictures.savePicture(f, 'pc')); }
+  catch (e) { for (const s of saved) fs.rmSync(pictures.picturePath(s.file) || '', { force: true }); throw e; }
+  const piece = addFiles(uid, saved.map(s => ({ url: s.url, name: s.name, role: ROLES.includes(role) ? role : 'final', made_in: madeIn || undefined, made_with: madeWith || undefined })), userId);
+  return { piece, pictures: saved.map(s => ({ url: s.url, name: s.name, bytes: s.bytes })) };
 }
 
 // What was paid for a piece: a row of the brand's outside costs (counted under its cap), naming the piece.

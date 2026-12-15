@@ -220,6 +220,8 @@ textarea.field { resize: vertical; line-height: 24px; }
 .m-frame a.doc { display: grid; place-items: center; width: 96px; aspect-ratio: 9 / 16; border-radius: var(--r-sm); background: var(--sunken); font: var(--t-12); text-decoration: none; }
 .m-x { position: absolute; top: var(--g-half); right: var(--g-half); width: 24px; height: 24px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--glass); color: var(--text); box-shadow: var(--card-ring); }
 .m-link .m-x { position: static; flex: none; }
+.fl-pic { display: block; border-radius: var(--r); overflow: hidden; box-shadow: var(--ring-inset); }
+.fl-pic img { display: block; width: 100%; height: auto; }
 .m-link { display: flex; align-items: center; gap: var(--g1); min-height: 44px; padding: var(--g-half) var(--g-half) var(--g-half) var(--g2); border-radius: var(--r); background: var(--surface-2); box-shadow: var(--ring-inset); animation: rise var(--dur-3) var(--ease-out); }
 .m-link a { flex: 1; min-width: 0; font: var(--t-14); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .m-host { display: inline-flex; align-items: center; gap: var(--g-half); font: var(--t-12); font-weight: 500; color: var(--muted); flex: none; }
