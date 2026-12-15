@@ -2,7 +2,7 @@
 // real engine on a free port, the way an outside developer (Toqan) would use it. Also: one version everywhere, the keys
 // a new brand gets, the key's own cap, and the two rate fences by the visitor's address and by key.
 import './as-feedme.js';
-import { test, before, after } from 'node:test';
+import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,6 +25,8 @@ const goalsLib = await import('../lib/goals.js');
 const lens = await import('../lib/lens-api.js');
 const mediaGen = await import('../lib/media-gen.js');
 const auth = await import('../lib/auth.js');
+const { clearLimits } = await import('../lib/ratelimit.js');
+beforeEach(clearLimits);   // the fence of 120 calls a minute per key counts per test, not per file
 const { promisify } = await import('node:util');
 const require_execFile = (await import('node:child_process')).execFile;
 const execFile = promisify((await import('node:child_process')).execFile);
@@ -512,6 +514,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
 
     // Lens, read-only: what the brand's audience already sees, each answer with its evidence
     const seeded = seedLens(1);
+    clearLimits();   // the lens half: this one test makes more than 120 calls on one key
     const L = (name, args = {}) => t(name, { brand: 'feedme', ...args });
     const ov = await L('lens_overview', {});
     assert.equal(ov.saves.analysed, 2);
