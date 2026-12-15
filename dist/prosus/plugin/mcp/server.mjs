@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '0.48.1';   // the one version: package.json and the README say the same (test/mcp.test.js)
+export const VERSION = '0.49.0';   // the one version: package.json and the README say the same (test/mcp.test.js)
 // The model router's task kinds (the router's KINDS on the platform; its tests check they are the same) and what sets a price.
 const ROUTE_TASKS = ['text.check', 'text.talk', 'text.think', 'text.write', 'text.top', 'image.picture', 'image.carousel', 'video.from_brief', 'video.character', 'video.swap_real', 'video.swap_other', 'voice', 'cutout'];
 const ROUTE_SIZE = { count: { type: 'number', description: 'How many (pictures, clips); 1 by default' }, seconds: { type: 'number', description: 'Seconds per clip' },
@@ -91,24 +91,68 @@ async function request(method, path, body, key) {
   return data;
 }
 
-// A tool answer longer than this does not fit Claude's chat (Claude Code stops at about 25,000 tokens): a stage is given
-// as an outline instead, and anything else that long says how to ask for less.
-const MAX_TEXT = 60000;
+// A tool answer longer than this does not fit Claude's chat (Claude Code stops at about 25,000 tokens, and a long answer
+// crowds out the rest of the talk): a stage is given as an outline instead, a scan as a summary with parts, and anything
+// else that long says how to ask for less (tooLong). Pictures (vetto_scan with images) are not counted: at most 12.
+const MAX_TEXT = 20000;
 const size = x => JSON.stringify(x ?? null).length;
 const outline = v => v && { version: v.version, status: v.status, reason: v.reason || undefined, summary: v.summary, author: v.author, created_at: v.created_at,
   sources: Array.isArray(v.sources) ? v.sources.length : undefined, notes: v.notes,
   body_parts: Object.fromEntries(Object.entries(v.body || {}).map(([k, x]) => [k, `${size(x)} characters`])) };
-function stageView(d, { part, which }) {
+// A part that is a long list goes in pages of whole items, each page within the budget.
+function pageOf(list, page) {
+  const pages = [[]];
+  let n = 0;
+  for (const x of list) {
+    const w = size(x) + 1;
+    if (n + w > MAX_TEXT * 0.7 && pages.at(-1).length) { pages.push([]); n = 0; }
+    pages.at(-1).push(x); n += w;
+  }
+  const at = Math.min(Math.max(1, Math.floor(Number(page)) || 1), pages.length);
+  return { page: at, pages: pages.length, items: pages[at - 1] };
+}
+// A step log over the budget: each step keeps what a person reads (what it said, its tool, skill, status, cost, when); when still
+// too long the oldest steps of each piece of work go, and the answer says how many.
+function fitSteps(d) {
+  if (size(d) <= MAX_TEXT) return d;
+  const slim = s => ({ at: s.at, tool: s.tool, skill: s.skill, status: s.status, says: s.says, cost_usd: s.cost_usd, request: s.request, reads: s.reads?.length ?? 0, writes: s.writes?.length ?? 0 });
+  let work = (d.work || []).map(w => ({ ...w, steps: w.steps.map(slim) }));
+  const out = () => ({ ...d, work, note: 'Long: each step is short (reads and writes are counts) and the oldest steps of a long piece of work are left out (steps_left_out). Ask with a smaller limit, or this_conversation.' });
+  for (let keep = 200; size(out()) > MAX_TEXT && keep > 5; keep = Math.floor(keep / 2)) {
+    work = work.map(w => ({ ...w, steps_left_out: Math.max(0, w.steps.length + (w.steps_left_out || 0) - keep), steps: w.steps.slice(-keep) }));
+  }
+  return out();
+}
+function stageView(d, { part, which, page }) {
   const v = which === 'approved' ? d.approved : d.latest;
   if (part) {
     if (!v) throw new Error(`No ${which} version of this stage yet.`);
     if (!(part in (v.body || {}))) throw new Error(`No part "${part}" in version ${v.version}. Parts: ${Object.keys(v.body || {}).join(', ') || 'none'}.`);
-    return { slug: d.slug, version: v.version, status: v.status, part, [part]: v.body[part], app_url: d.app_url };
+    const body = v.body[part];
+    if (Array.isArray(body) && size(body) > MAX_TEXT * 0.7) {
+      const p = pageOf(body, page);
+      return { slug: d.slug, version: v.version, status: v.status, part, page: p.page, pages: p.pages, [part]: p.items, ...(p.page < p.pages ? { next: `page ${p.page + 1}` } : {}), app_url: d.app_url };
+    }
+    return { slug: d.slug, version: v.version, status: v.status, part, [part]: body, app_url: d.app_url };
   }
-  if (size(d) <= MAX_TEXT / 2) return d;
+  if (size(d) <= MAX_TEXT) return d;
   const same = d.approved && d.latest && d.approved.version === d.latest.version;
   return { slug: d.slug, long: 'This stage is long: here is its outline. Read a part in full with part (and which: "approved" for the approved version).',
     latest: outline(d.latest), approved: same ? 'the same as latest' : outline(d.approved), missing: d.missing, history: d.history, app_url: d.app_url };
+}
+
+// An answer over the budget goes as an outline of what it holds, with how to open parts, never as the whole text.
+function tooLong(out, text) {
+  const shape = out && typeof out === 'object' ? Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${size(v)} characters`])) : null;
+  return JSON.stringify({ too_long: `This answer is ${text.length} characters, more than the chat can take (${MAX_TEXT}), so here is its outline. Ask for less: a stage or a scan by part (and page), one brand, one id.`, shape });
+}
+// The pictures of a scan part (vetto_scan with images) leave the JSON as image blocks, in the order of pictures.shown.
+function withPictures(out) {
+  const pics = out?.pictures?.images;
+  if (!Array.isArray(pics) || !pics.length) return { out, images: [] };
+  const images = pics.slice(0, 12).map(p => ({ type: 'image', data: p.data, mimeType: p.mimeType || 'image/jpeg' }));
+  const { images: _, ...rest } = out.pictures;
+  return { images, out: { ...out, pictures: { ...rest, shown: pics.slice(0, 12).map(({ data, mimeType, ...p }, i) => ({ n: i + 1, ...p })), note: 'The pictures follow this text, in the order of shown.' } } };
 }
 
 const SKILL_PROP = { skill: { type: 'string', description: 'The skill you are following, if any (e.g. vetto-tests): it goes in the step log' } };
@@ -275,8 +319,9 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE } }, run: ({ brand, stage }) => call(brand, 'GET', `/stages/${stage}/method`) },
   { name: 'vetto_stage', description: 'One stage: the latest version, the approved one, what it lacks, the history with the reasons of every veto. A long stage comes as an outline (each part of its body with its size): read a part with part, e.g. part "competitors".',
     inputSchema: { type: 'object', required: ['stage'], properties: { ...brandProp, stage: STAGE, part: { type: 'string', description: 'One part of the body to read in full (a key of body), from the outline' },
-      which: { type: 'string', enum: ['latest', 'approved'], description: 'With part: which version, default latest' } } },
-    run: async ({ brand, stage, part, which = 'latest' }) => stageView(await call(brand, 'GET', `/stages/${stage}`), { part, which }) },
+      which: { type: 'string', enum: ['latest', 'approved'], description: 'With part: which version, default latest' },
+      page: { type: 'integer', description: 'With part: a long list comes in pages; the page from 1' } } },
+    run: async ({ brand, stage, part, which = 'latest', page }) => stageView(await call(brand, 'GET', `/stages/${stage}`), { part, which, page }) },
   { name: 'vetto_save_stage', description: 'Save a new version of a stage, as a proposal for the team. body follows the stage\'s shape (vetto_method); sources are the links and scan ids it rests on; notes are the ADC note ids used; cost_usd is what making it cost in the chat (counted in the brand\'s spend). Vetto answers with what is still missing.',
     inputSchema: { type: 'object', required: ['stage', 'summary', 'body'], properties: { ...brandProp, stage: STAGE, summary: { type: 'string', description: 'Two or three plain lines for the team' },
       body: { type: 'object' }, sources: { type: 'array', items: { type: 'string' } }, notes: { type: 'array', items: { type: 'string' } }, cost_usd: num('What the chat paid to make it') } },
@@ -563,13 +608,15 @@ const TOOLS = [
   { name: 'vetto_steps', description: 'What was done in a brand, newest first, from the app and from Claude: each piece of work (one Claude conversation\'s calls together, or one action in the app) with its steps in plain words, what each read and saved, what it cost and how it ended. Read only, free. Pass this_conversation: true for this chat\'s own steps.',
     inputSchema: { type: 'object', properties: { ...brandProp, limit: { type: 'integer', description: 'How many pieces of work (default 10)' },
       source: { type: 'string', enum: ['app', 'mcp', 'api'] }, this_conversation: { type: 'boolean' } } },
-    run: ({ brand, limit = 10, source, this_conversation }) => call(brand, 'GET', `/steps?${new URLSearchParams({ limit: String(limit),
-      ...(source ? { source } : {}), ...(this_conversation ? { conversation: CONVERSATION } : {}) })}`) },
+    run: async ({ brand, limit = 10, source, this_conversation }) => fitSteps(await call(brand, 'GET', `/steps?${new URLSearchParams({ limit: String(limit),
+      ...(source ? { source } : {}), ...(this_conversation ? { conversation: CONVERSATION } : {}) })}`)) },
   { name: 'vetto_scan_start', description: 'Start Vetto\'s brand scan (website, pixels, SEO, app stores, ad libraries, socials, founders) in the background. link defaults to the onboarding website; name is what the brand goes by. paid: true reads ads and social numbers (about $0.10, the owner only): ask the person first.',
     inputSchema: { type: 'object', properties: { ...brandProp, link: { type: 'string' }, name: { type: 'string' }, handles: { type: 'object', description: 'e.g. { "tiktok": "name", "instagram": "name" }' }, paid: { type: 'boolean' } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/scan', b) },
-  { name: 'vetto_scan', description: 'The latest brand scan and what it found (or one scan by id, with all its evidence). A running scan says so: ask again in a minute.',
-    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer' } } }, run: ({ brand, id }) => call(brand, 'GET', id ? `/scan/${Number(id)}` : '/scan') },
+  { name: 'vetto_scan', description: 'The latest brand scan (or one by id): a short summary of what it found, with parts (instagram, tiktok, youtube, x, linkedin, reddit, ads, website, founders, channels, evidence, unknowns), each with its number of items. Open a part with part (20 items a page; page for the next). To look at a brand\'s feed, open part "instagram" (or "tiktok") with images true: the newest 12 posts come as small pictures with caption, type, date and likes. An old scan\'s picture addresses can have expired: the answer says which pictures it could not get. A running scan says so: ask again in a minute.',
+    inputSchema: { type: 'object', properties: { ...brandProp, id: { type: 'integer' }, part: { type: 'string', description: 'One part to read in full, from the parts of the summary, e.g. instagram' },
+      page: { type: 'integer', description: 'With part: the page, from 1' }, images: { type: 'boolean', description: 'With part (instagram, tiktok or another feed): the newest 12 posts as small pictures' } } },
+    run: ({ brand, id, part, page, images }) => call(brand, 'GET', `${id ? `/scan/${Number(id)}` : '/scan'}${part ? `?${new URLSearchParams({ part: String(part), ...(page ? { page: String(page) } : {}), ...(images ? { images: 'true' } : {}) })}` : ''}`) },
   { name: 'vetto_scan_mark', description: 'The person\'s yes or veto on one finding of a scan (a channel, a post or ad by its url, a founder by name). Then vetto_scan_update.',
     inputSchema: { type: 'object', required: ['id', 'kind', 'key', 'mark'], properties: { ...brandProp, id: { type: 'integer' }, kind: { type: 'string', enum: ['channel', 'item', 'founder'] },
       key: { type: 'string' }, mark: { type: 'string', enum: ['yes', 'veto', ''] }, label: { type: 'string' } } },
@@ -736,12 +783,10 @@ async function handle(m) {
     try {
       const { skill, ...args } = m.params?.arguments || {};
       const out = await callCtx.run({ tool: tool.name, skill }, () => tool.run(args));
-      let text = JSON.stringify(out);
-      if (text.length > MAX_TEXT) {
-        const shape = out && typeof out === 'object' ? Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${size(v)} characters`])) : null;
-        text = JSON.stringify({ too_long: `This answer is ${text.length} characters, more than the chat can take. Ask for less: one brand, one scan by id, a stage by part.`, shape });
-      }
-      return reply(m.id, { content: [{ type: 'text', text }] });
+      const { out: shown, images } = withPictures(out);
+      let text = JSON.stringify(shown);
+      if (text.length > MAX_TEXT) text = tooLong(shown, text);
+      return reply(m.id, { content: [{ type: 'text', text }, ...images] });
     } catch (e) {
       return reply(m.id, { content: [{ type: 'text', text: e.message }], isError: true });
     }

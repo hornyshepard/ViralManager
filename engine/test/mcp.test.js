@@ -26,6 +26,7 @@ const lens = await import('../lib/lens-api.js');
 const mediaGen = await import('../lib/media-gen.js');
 const auth = await import('../lib/auth.js');
 const { promisify } = await import('node:util');
+const require_execFile = (await import('node:child_process')).execFile;
 const execFile = promisify((await import('node:child_process')).execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP_DIR = path.join(HERE, '..', '..', 'tools', 'vetto-mcp');
@@ -601,9 +602,92 @@ test('a long stage comes as an outline, and a part in full', async () => {
     const o = await s.tool('vetto_stage', { brand: 'feedme', stage: 'profile' });
     assert.match(o.long, /outline/);
     assert.match(o.latest.body_parts.competitors, /characters$/);
+    // a part of 33 KB comes in pages of at most the budget, so every rival is read
     const p = await s.tool('vetto_stage', { brand: 'feedme', stage: 'profile', part: 'competitors' });
-    assert.equal(p.competitors.length, 300);
+    assert.ok(p.pages >= 2 && p.page === 1);
+    const rest = await s.tool('vetto_stage', { brand: 'feedme', stage: 'profile', part: 'competitors', page: 2 });
+    assert.equal(p.competitors.length + rest.competitors.length + (p.pages > 2 ? (await s.tool('vetto_stage', { brand: 'feedme', stage: 'profile', part: 'competitors', page: 3 })).competitors.length : 0), 300);
     await assert.rejects(s.tool('vetto_stage', { brand: 'feedme', stage: 'profile', part: 'nope' }), /No part "nope"/);
+  } finally { s.close(); }
+});
+
+// Break #10: a paid scan of 125 posts was one 158 KB answer that Claude Code refused. Now a summary, then parts, then pictures.
+test('a big scan comes as a summary, a part in pages, and the feed as pictures; no answer passes 20 KB', async () => {
+  const scanView = await import('../lib/scan-view.js');
+  const BUDGET = 20000;
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Big scan', 'member', ?, CURRENT_TIMESTAMP)`, token()).lastInsertRowid);
+  const own = token();
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'owner', ?)`, uid, own);
+  const post = (platform, i) => ({ id: `${platform}:${i}`, platform, kind: i % 3 ? 'post' : 'video', url: `https://www.${platform}.com/p/${i}/`, text: `Caption ${i} ${'pizza '.repeat(60)}`,
+    thumb: `https://scontent.cdninstagram.com/v/${platform}${i}.jpg`, video: `https://scontent.cdninstagram.com/v/${platform}${i}.mp4?${'x'.repeat(400)}`, author: '@pizza',
+    date: `2026-10-${String(1 + (i % 28)).padStart(2, '0')}`, metrics: { likes: 100 + i, views: 1000 + i }, tags: ['top'] });
+  const content = [...Array.from({ length: 70 }, (_, i) => post('instagram', i)), ...Array.from({ length: 40 }, (_, i) => post('tiktok', i)),
+    ...Array.from({ length: 15 }, (_, i) => ({ ...post('meta_ads', i), kind: 'ad', status: 'active' }))];
+  assert.equal(content.length, 125);
+  const bundle = { brand: 'Pizza', target: { domain: 'pizza.example' }, identity: { founders: [{ name: 'Ana Pop', role: 'Founder' }] }, scorecard: [{ channel: 'organic_instagram', status: 'active', strength: 3, signal: 'posts weekly', evidence: ['e1'] }],
+    content, evidence: Array.from({ length: 30 }, (_, i) => ({ id: `e${i}`, source: 'instagram', kind: 'derivation', title: `Evidence ${i}`, data: { blob: 'z'.repeat(3000) } })), unknowns: [] };
+  const id = Number(run(`INSERT INTO brand_scans (brand_id, input, handles, paid, status, stages, bundle) VALUES (1, 'pizza.example', '{}', 1, 'done', '{}', ?)`, JSON.stringify(bundle)).lastInsertRowid);
+  assert.ok(JSON.stringify(bundle).length > 150000, 'the fixture is as big as the real one');
+  // a small JPEG for the stub of the picture fetch
+  const jpeg = await new Promise((res, rej) => require_execFile('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=640x640', '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
+    { encoding: 'buffer' }, (e, out) => (e ? rej(e) : res(out))));
+  scanView.setFetcher(async u => (/instagram(27|55)\.jpg/.test(u) ? { ok: false, status: 403 } : { ok: true, status: 200, arrayBuffer: async () => jpeg }));
+  const s = mcp({ VETTO_KEYS: `feedme=${own}` });
+  try {
+    for (const args of [{ brand: 'feedme' }, { brand: 'feedme', id }]) {
+      const r = await s.raw('vetto_scan', args);
+      assert.ok(r.content[0].text.length <= BUDGET, `the summary is ${r.content[0].text.length} characters`);
+      const o = JSON.parse(r.content[0].text);
+      const sc = o.scan || o.latest;
+      assert.equal(sc.id, id);
+      assert.equal(sc.parts.instagram.items, 70);
+      assert.equal(sc.parts.ads.items, 15);
+      assert.ok(!('bundle' in sc), 'the whole bundle is not sent');
+      assert.equal(o.app_url.endsWith('/core/scan'), true, 'the scan still links to Core → Scan');
+    }
+    const p1 = await s.tool('vetto_scan', { brand: 'feedme', id, part: 'instagram' });
+    assert.equal(p1.items.length, 20);
+    assert.equal(p1.pages, 4);
+    assert.ok(p1.items.every(i => !('thumb' in i) && !('video' in i)));
+    const last = await s.tool('vetto_scan', { brand: 'feedme', id, part: 'instagram', page: 4 });
+    assert.equal(last.items.length, 10);
+    for (const part of ['instagram', 'ads', 'evidence', 'tiktok']) {
+      const r = await s.raw('vetto_scan', { brand: 'feedme', id, part });
+      assert.ok(r.content[0].text.length <= BUDGET, `part ${part} is ${r.content[0].text.length} characters`);
+    }
+    await assert.rejects(s.tool('vetto_scan', { brand: 'feedme', id, part: 'nope' }), /No part "nope"/);
+    // the feed: the newest 12 as image blocks, one picture the CDN refused is said, not hidden
+    const r = await s.raw('vetto_scan', { brand: 'feedme', id, part: 'instagram', images: true });
+    const imgs = r.content.filter(c => c.type === 'image');
+    assert.ok(imgs.length >= 1 && imgs.length <= 12);
+    assert.equal(imgs[0].mimeType, 'image/jpeg');
+    assert.ok(Buffer.from(imgs[0].data, 'base64').length < 60000, 'a thumbnail, not the original');
+    assert.ok(r.content[0].text.length <= BUDGET);
+    const o = JSON.parse(r.content[0].text);
+    assert.equal(o.pictures.shown.length, imgs.length);
+    assert.ok(!r.content[0].text.includes(imgs[0].data.slice(0, 60)), 'picture data is not in the text');
+    assert.equal(imgs.length + o.pictures.missing.length, 12);
+    assert.match(o.pictures.missing[0].why, /403/);
+    assert.ok('likes' in o.pictures.shown[0] && o.pictures.shown[0].caption && o.pictures.shown[0].date);
+  } finally { s.close(); scanView.setFetcher(null); }
+});
+
+// The guard in the MCP server for any tool: an answer over the budget becomes an outline and a note, never the text.
+test('the MCP server turns a too long answer of any tool into an outline', async () => {
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Guard', 'member', ?, CURRENT_TIMESTAMP)`, token()).lastInsertRowid);
+  const own = token();
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'owner', ?)`, uid, own);
+  const big = { findings: { brand: Array.from({ length: 400 }, (_, i) => ({ text: `Finding ${i} ${'pizza '.repeat(30)}`, source: 'scan' })) } };
+  assert.equal((await api('/stages/profile', { method: 'POST', auth: own, body: { summary: 'Big', body: big } })).status, 200);
+  const s = mcp({ VETTO_KEYS: `feedme=${own}` });
+  try {
+    // a part that is one 90 KB object (not a list to page): the server's guard has to stop it
+    const r = await s.raw('vetto_stage', { brand: 'feedme', stage: 'profile', part: 'findings' });
+    const text = r.content[0].text;
+    assert.ok(text.length <= 20000, `${text.length} characters`);
+    const o = JSON.parse(text);
+    assert.match(o.too_long, /outline/);
+    assert.match(o.shape.findings, /characters$/);
   } finally { s.close(); }
 });
 
