@@ -61,7 +61,7 @@
 //                                         gives that kind the winner at this brand (source bakeoff)
 //   POST /api/v1/costs                    { what, provider, usd, stage?, model?, task? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
-//   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
+//   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one, small: its content in pages (?platform &limit &cursor &fields &item, ?full=1 for everything)
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
 // Design MCP (lib/design-questions.js, 7 Dec 2026): the tap-only questions an agent asks about a web page, free.
 //   GET  /api/v1/design/questions         the questions: each with its why and options to tap, a text always optional; the brand
@@ -226,6 +226,9 @@ import path from 'node:path';
 import * as standing from '../lib/standing.js';
 import * as spend from '../lib/spend.js';
 import * as pieces from '../lib/pieces.js';
+import * as pieceRecord from '../lib/piece-record.js';
+import * as brandPage from '../lib/brandpage.js';
+import * as handoff from '../lib/stage-handoff.js';
 import * as briefs from '../lib/briefs.js';
 import * as figmaCheck from '../lib/figma-check.js';
 import { fontsOf } from '../lib/brandbook.js';
@@ -605,6 +608,16 @@ apiRouter.post('/api/v1/pieces', wrap((req, res) => {
   const { proposed, ...piece } = pieces.create(req.body || {}, req.member.user_id, { said_in: saidIn(req), request: res.get('X-Vetto-Request') || null });
   ok(res, proposed ? { piece, proposed: true, note: pieces.PROPOSED_NOTE } : { piece });
 }));
+// How a piece was made (lib/piece-record.js), the same row as the brand page's "How it was made".
+apiRouter.get('/api/v1/pieces/:id/record', wrap((req, res) => {
+  const p = pieces.get(req.params.id, { history: false });
+  ok(res, { piece: p.id, code: p.code, made: p.made, ...(p.made ? {} : { note: 'Not recorded. Vetto does not guess how a piece was made: say it with POST /api/v1/pieces/:id/record.' }) });
+}));
+apiRouter.post('/api/v1/pieces/:id/record', wrap((req, res) => {
+  const p = pieces.get(req.params.id, { history: false });
+  const r = pieceRecord.write(p.id, req.body || {}, { userId: req.member.user_id, title: p.script || p.code });
+  ok(res, { piece: p.id, code: p.code, made: r && (({ id, ref, ...m }) => m)(r), shows_on: 'Brand → Page → Pieces' });
+}));
 apiRouter.post('/api/v1/pieces/:id/state', wrap(async (req, res) => {
   const b = req.body || {};
   ok(res, await pieces.move(req.params.id, { state: b.state, words: b.words, reason: b.reason, post: b.post, account: b.account, said_in: saidIn(req), said_by: b.said_by, skip_brief: b.skip_brief, request: res.get('X-Vetto-Request') || null }, req.member.user_id));
@@ -727,10 +740,18 @@ apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   ok(res, { scan: scanOut(scan), paid_ready: scans.paidReady(), paid_note: scans.paidNote() });
 }));
 apiRouter.get('/api/v1/scan', (req, res) => ok(res, { latest: scanOut(scans.latest(B())), past: scans.list(B()), paid_ready: scans.paidReady(), paid_note: scans.paidNote() }));
+// One scan. By default it is small: the scan, its summary and the first page of its content (no caption or transcript).
+// ?platform= instagram|tiktok|…  ?limit= &cursor= (next_cursor of the last page)  ?fields=url,thumb,text,…  ?item=<id or url> one item with
+// everything, its picture link included  ?full=1 the whole evidence bundle (large: tens to hundreds of KB).
 apiRouter.get('/api/v1/scan/:id', wrap((req, res) => {
+  const q = req.query || {};
   const s = scans.scan(req.params.id, B(), { bundle: true });
   if (!s) return res.status(404).json({ ok: false, error: 'No such scan.' });
-  ok(res, { scan: scanOut(s) });
+  if (q.full === '1' || q.full === 'true') return ok(res, { scan: scanOut(s) });
+  const { bundle, vetoedContent, vetoedFounders, ...light } = s;
+  const content = scans.contentPage(bundle, { platform: q.platform, limit: q.limit, cursor: q.cursor, fields: q.fields, item: q.item });
+  if (q.item && !content) return res.status(404).json({ ok: false, error: 'No such item in this scan. Read a page of content first, then pass an id or a url.' });
+  ok(res, { scan: scanOut(light), content, then: content?.next_cursor ? `More: the same call with cursor ${content.next_cursor}.` : undefined });
 }));
 apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
   const b = req.body || {};
@@ -738,6 +759,61 @@ apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
     then: 'After the marks, POST /api/v1/scan/:id/update has Vetto write what it found again without what was vetoed.' });
 }));
 apiRouter.post('/api/v1/scan/:id/update', wrap((req, res) => ok(res, { scan: scanOut(scans.rewrite(req.params.id, B())) })));
+
+// ---------------------------------------------------------------- the brand page's precedents and identity (lib/brandpage.js)
+// One set of data with Brand → Page: what is written here shows there ("via chat (MCP)"), and what is set there is read here.
+const chatWho = req => ({ by: one('SELECT name FROM users WHERE id = ?', req.member.user_id)?.name || '', how: 'chat' });
+apiRouter.get('/api/v1/precedents', wrap((req, res) => {
+  const batch = req.query?.batch;
+  if (batch) { const id = brandPage.batchId(batch); if (!id) return res.status(404).json({ ok: false, error: `No batch ${String(batch).slice(0, 40)} in this brand (GET /api/v1/batches).` }); }
+  ok(res, { precedents: brandPage.followedBy(batch || null), ...(batch ? { batch: brandPage.batchId(batch) } : {}),
+    note: 'Precedents, not rules: the default is what the brand usually does, a batch can pick another option, and a person can break one for a piece. Follow what a batch follows (value) when you make something for it.', page: 'Brand → Page → Precedents' });
+}));
+// { t, opts, def?, why? } adds one · { ref, default } sets the brand's default · { batch, ref, value } a batch's own option · { batch, reset: true } all defaults
+apiRouter.post('/api/v1/precedents', wrap((req, res) => {
+  const b = req.body || {}, who = chatWho(req);
+  if (b.reset === true && b.batch !== undefined) brandPage.resetBatch(b.batch);
+  else if (b.batch !== undefined && b.ref !== undefined) brandPage.pickFor(b.batch, b.ref, b.value, who);
+  else if (b.ref !== undefined && b.default !== undefined) brandPage.setDefault(b.ref, b.default, who);
+  else if (b.t !== undefined) brandPage.addPrecedent({ t: b.t, opts: b.opts, def: b.default, why: b.why }, who);
+  else throw Object.assign(new Error('Say what to do: t and opts (add a precedent), ref and default (the brand\'s default), batch and ref and value (a batch\'s own option), or batch and reset: true.'), { status: 400 });
+  ok(res, { precedents: brandPage.followedBy(b.batch ?? null), ...(b.batch !== undefined ? { batch: brandPage.batchId(b.batch) } : {}) });
+}));
+// Identity: the kit's look (colours, fonts, logo) is read as the Brand book holds it. A proposal from the chat is kept for the
+// page, marked "proposed"; with the person's own yes (said_by "person" and words) it is written into the Brand book itself.
+apiRouter.get('/api/v1/identity', wrap((req, res) => {
+  const S = brandPage.load();
+  const part = k => { const v = S.id.get(k); if (!v) return null; const { id, ref, ...m } = v; return m; };
+  ok(res, { colours: part('colours'), fonts: part('fonts'), logo: part('logo'), monogram: part('monogram'), look: part('look'), page: 'Brand → Page → Identity', book: 'Brand → Book' });
+}));
+apiRouter.post('/api/v1/identity', wrap((req, res) => {
+  const b = req.body || {}, who = chatWho(req);
+  const hex = v => /^#[0-9a-f]{6}$/i.test(String(v || '').trim());
+  const colours = (Array.isArray(b.colours) ? b.colours : []).filter(c => hex(c?.hex)).slice(0, 16);
+  const fonts = (Array.isArray(b.fonts) ? b.fonts : []).filter(f => String(f?.name || '').trim()).slice(0, 3);
+  if (Array.isArray(b.colours) && b.colours.length && !colours.length) throw Object.assign(new Error('colours: each as { name, hex: "#RRGGBB", role? }.'), { status: 400 });
+  const person = b.said_by === 'person' && String(b.words || '').trim();
+  let kit = null;
+  if (colours.length || fonts.length) {
+    if (person) {
+      kit = handoff.apply('look', { colours: colours.map(c => ({ name: c.name, hex: String(c.hex).toUpperCase(), role: c.role || c.name })), fonts: fonts.map(f => ({ name: f.name, use: f.use || '' })) }, { version: 'chat', userId: req.member.user_id });
+      if (kit?.error) throw Object.assign(new Error(kit.error), { status: 422 });
+      for (const k of ['colours', 'fonts']) brandPage.drop('identity', k);
+    } else {
+      if (colours.length) brandPage.put('identity', 'colours', { list: colours.map(c => [String(c.name || c.hex).slice(0, 60), String(c.hex).toUpperCase()]) }, who);
+      if (fonts.length) brandPage.put('identity', 'fonts', { display: String(fonts[0].name).slice(0, 80), reading: String((fonts[1] || fonts[0]).name).slice(0, 80) }, who);
+    }
+  }
+  for (const k of ['look', 'monogram', 'logo']) {
+    const v = k === 'look' ? b.look : b[`${k}_note`];
+    if (v !== undefined && String(v).trim()) brandPage.put('identity', k, k === 'look' ? { text: String(v).trim().slice(0, 300) } : { name: String(v).trim().slice(0, 120) }, who);
+  }
+  brandPage.logChange(`${who.by || 'The chat'} ${person && kit ? 'wrote the identity into the Brand book' : 'proposed an identity'}`, who);
+  const S = brandPage.load();
+  ok(res, { saved: person && kit ? 'in the Brand book' : 'as a proposal on the brand page', ...(kit ? { brand_book: kit } : {}),
+    identity: { colours: S.id.get('colours')?.list || [], fonts: S.id.get('fonts') || null },
+    ...(!person && (colours.length || fonts.length) ? { next: 'It goes into the Brand book (and into every piece) only on the person\'s own yes: call again with said_by "person" and their words, quoted.' } : {}) });
+}));
 
 // ---------------------------------------------------------------- Design MCP (lib/design-questions.js)
 apiRouter.get('/api/v1/design/questions', wrap((req, res) => ok(res, { questions: design.questionsFor(B()) })));

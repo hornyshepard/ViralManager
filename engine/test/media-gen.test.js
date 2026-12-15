@@ -158,3 +158,23 @@ test('a viewer reads but does not make', async () => {
   assert.equal((await api('/generate', { method: 'POST', body: { kind: 'image', prompt: 'x' }, auth: vk })).status, 403);
   assert.equal((await json(await api('/generate', { auth: vk }))).jobs.length > 0, true);
 });
+
+test('a job on a piece records how it was made (generated, model, cost, references) and follows the batch\'s precedents', async () => {
+  mediaGen.setProvider(fake);
+  answer = () => ({ bytes: PNG, mediaType: 'image/png' });
+  const p = (await json(await api('/pieces', { method: 'POST', body: { kind: 'video', made_in: 'claude', subject: 'Record test', script: 's', state: 'script_written' } }))).piece;
+  await api('/precedents', { method: 'POST', body: { t: 'The logo in a picture', opts: ['No logo', 'Big logo'] } });
+  const e = await json(await api('/generate', { method: 'POST', body: { kind: 'image', prompt: 'a bowl', piece: p.id } }));
+  assert.match(e.prompt_added, /The logo in a picture: No logo/);
+  calls.length = 0;
+  const s = await json(await api('/generate', { method: 'POST', body: { kind: 'image', prompt: 'a bowl', piece: p.id, refs: [{ data: PNG.toString('base64') }], confirm: true, words: 'da' } }));
+  await mediaGen.settled(s.job.id);
+  assert.match(calls[0].input.prompt, /a bowl\n\nHouse choices for this batch \(precedents, not rules.*The logo in a picture: No logo/s, 'the model got the precedent in its prompt');
+  const made = (await json(await api(`/pieces/${p.id}/record`))).made;
+  assert.equal(made.kind, 'ai', 'generated: Vetto does not claim a real photo was used');
+  assert.equal(made.model, 'google/nano-banana-pro');
+  assert.match(made.cost, /^\$/);
+  assert.equal(made.refs.length, 1);
+  assert.deepEqual(made.applied.map(a => [a.t, a.v]), [['The logo in a picture', 'No logo']]);
+  assert.equal(made.how, 'chat');
+});

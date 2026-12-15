@@ -25,6 +25,7 @@ import { detect } from './platforms.js';
 import * as records from './post-records.js';
 import { MARKS } from './checkpoints.js';
 import * as briefs from './briefs.js';
+import * as pieceRecord from './piece-record.js';
 
 for (const c of ['uid', 'kind', 'made_in', 'made_with', 'files', 'state', 'state_at']) addColumn('board_units', c, 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS board_units_uid ON board_units (uid)');
@@ -112,6 +113,7 @@ function proposalOut(v) {
 }
 // The goal a piece counts for: its batch's (lib/board.js), { id, name } or null when the brand has no goal yet.
 const goalOut = id => { const g = id ? board.goalOf({ goal_id: id }) : null; return g ? { id: g.id, name: g.name } : null; };
+const madeOut = uid => { const r = pieceRecord.read(uid); if (!r) return null; const { id, ref, ...m } = r; return m; };
 // A unit of the board as a piece: what the API and the MCP answer.
 function out(row, { history = false } = {}) {
   const c = one(COST_SQL, row.uid, B());
@@ -127,6 +129,8 @@ function out(row, { history = false } = {}) {
     files: Array.isArray(files) ? files : [], cost_usd: round(c.usd), costs: c.n,
     proposal: proposalOut(row.proposal),
     brief: briefs.pieceLine({ id: row.uid, kind: row.kind }),
+    // how it was made (generated, or from a real photo, which pictures, which precedents): the brand page reads the same row
+    made: madeOut(row.uid),
   };
   if (history) {
     piece.history = stateHistory(row.uid);
@@ -330,6 +334,7 @@ export function create(body = {}, userId = null, { said_in = 'api', request = nu
     briefs.recordSkip(id, skip && { ...skip, code: board.pieceCode(b, n) });
     return id;
   });
+  if (body.made && typeof body.made === 'object') pieceRecord.write(uid, body.made, { userId, title: str(body.script, 120) || str(body.subject, 120) });
   return proposed ? { ...get(uid), proposed: true } : get(uid);
 }
 

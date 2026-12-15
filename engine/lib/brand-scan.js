@@ -427,6 +427,27 @@ export async function compare(older, newer) {
   if (!older?.bundle || !newer?.bundle) return null;
   return (await load()).diffRuns(older.bundle, newer.bundle);
 }
+// A page of a scan's content for the chat. A big scan (125 posts is about 158 KB with captions) is too large for one answer,
+// so it is read by platform, in pages (limit + cursor), with only the fields asked for. By default no caption or transcript
+// (text) and no title: the id, the link, the picture and the numbers. One item, with everything, by its id.
+export const CONTENT_FIELDS = ['id', 'platform', 'kind', 'url', 'thumb', 'video', 'author', 'date', 'metrics', 'tags', 'status', 'title', 'text', 'evidence'];
+export const CONTENT_DEFAULT_FIELDS = ['id', 'platform', 'kind', 'url', 'thumb', 'author', 'date', 'metrics', 'tags'];
+export function contentPage(bundle, { platform = '', limit, cursor, fields, item } = {}) {
+  const all = content(bundle, '');
+  const byPlatform = {};
+  for (const c of all) byPlatform[c.platform] = (byPlatform[c.platform] || 0) + 1;
+  if (item) {
+    const it = all.find(c => c.id === String(item) || c.url === String(item));
+    return it ? { item: it, platforms: byPlatform } : null;
+  }
+  const want = (Array.isArray(fields) ? fields : String(fields || '').split(',')).map(f => f.trim()).filter(f => CONTENT_FIELDS.includes(f));
+  const keep = want.length ? want : CONTENT_DEFAULT_FIELDS;
+  const rows = platform ? all.filter(c => c.platform === String(platform).toLowerCase()) : all;
+  const n = Math.max(1, Math.min(100, Number(limit) || 20)), from = Math.max(0, Number(cursor) || 0);
+  const page = rows.slice(from, from + n).map(c => Object.fromEntries(keep.filter(k => c[k] !== undefined).map(k => [k, c[k]])));
+  const next = from + n < rows.length ? String(from + n) : null;
+  return { platforms: byPlatform, platform: platform || null, fields: keep, total: rows.length, count: page.length, cursor: String(from), next_cursor: next, items: page };
+}
 export const CONTENT_LABELS = {
   meta_ads: 'Meta ads', google_ads: 'Google ads', linkedin_ads: 'LinkedIn ads', apple_ads: 'Apple Search Ads', tiktok: 'TikTok',
   instagram: 'Instagram', youtube: 'YouTube', x: 'X', linkedin: 'LinkedIn', reddit: 'Reddit',

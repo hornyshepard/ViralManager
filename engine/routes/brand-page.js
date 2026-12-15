@@ -53,7 +53,7 @@ function dashboard(S, can) {
   const card = (id, title, n, body, span = '') => html`<section class="bp-card ${span}" aria-labelledby="bp-${id}"><div class="bp-card-h"><h2 id="bp-${id}">${title} <span>${n}</span></h2>${go(id, `Open ${title}`)}</div>${body}</section>`;
   const thumbs = (arr, cap) => html`<div class="bp-thumbs">${arr.slice(0, 4).map(x => html`<figure>${x.thumb ? html`<div class="bp-th"><img src="${x.thumb}" alt="" loading="lazy"></div>` : thumb(x.k)}<figcaption>${cap(x)}</figcaption></figure>`)}</div>`;
   const I = S.id, colours = I.get('colours')?.list || [];
-  const pieceThumbs = sp.length ? thumbs(sp.map(p => ({ k: p.rec?.src?.k || p.rec?.k || 'street', kind: p.rec?.kind })), x => (bp.KINDS[x.kind] || ['Not recorded'])[0]) : none('No pieces yet. Each one keeps a record of how it was made.');
+  const pieceThumbs = sp.length ? thumbs(sp.map(p => ({ k: p.rec?.src?.k || p.rec?.k || 'street', thumb: p.rec?.src?.url || '', kind: p.rec?.kind })), x => (bp.KINDS[x.kind] || ['Not recorded'])[0]) : none('No pieces yet. Each one keeps a record of how it was made.');
   const identity = (I.get('logo') || I.get('monogram') || colours.length || I.get('fonts')) ? html`
     <div class="bp-sw">${colours.map(([n, c]) => html`<i style="background:${c}" title="${n}"></i>`)}</div>
     ${I.get('fonts') ? ld('Fonts', I.get('fonts').display.split(',')[0]) : ''}${ld('Logo', I.get('logo') ? 'added' : 'none')}${ld('Monogram', I.get('monogram') ? 'added' : 'none')}`
@@ -133,17 +133,21 @@ function pieces(S, can) {
     html`<a class="bp-chipbtn" aria-pressed="${filter === k}" href="${BASE}/pieces?kind=${k}">${n} <span>${k === 'all' ? S.ps.length : S.ps.filter(p => (p.rec?.kind || 'none') === k).length}</span></a>`);
   const card = p => {
     const r = p.rec, b = S.bs.find(x => x.id === p.batch), [aw, ac] = r ? bp.KINDS[r.kind] || ['Not recorded', ''] : ['Not recorded', ''];
-    const precs = b ? S.precs.map(q => { const v = bp.valueOf(b, q), d = v !== q.def; return pill(`${q.t}: ${v}${d ? '' : ' (default)'}`, d ? 'tint' : '', d); }) : [];
+    // the precedents it followed are the ones written when it was recorded; a piece with none falls back to its batch's choices now
+    const precs = r?.applied?.length ? r.applied.map(a => { const d = a.v !== a.def; return pill(`${a.t}: ${a.v}${d ? '' : ' (default)'}`, d ? 'tint' : '', d); })
+      : b ? S.precs.map(q => { const v = bp.valueOf(b, q), d = v !== q.def; return pill(`${q.t}: ${v}${d ? '' : ' (default)'}`, d ? 'tint' : '', d); }) : [];
     const refK = id => S.refs.find(x => x.ref === String(id));
+    const refList = (r?.refs || []).map(id => refK(id) ? html`<div class="bp-mini">${thumb(refK(id).k)}</div>` : html`<span class="bp-src">${id}</span>`);
+    const srcPic = r?.src?.url ? html`<div class="bp-mini"><div class="bp-th"><img src="${r.src.url}" alt="" loading="lazy"></div></div>` : r?.src?.k ? html`<div class="bp-mini">${thumb(r.src.k)}</div>` : '';
     const detail = r ? html`<dl>
       <dt>Authenticity</dt><dd>${pill(aw, ac, true)} ${r.shows}</dd><dt>Route</dt><dd>${r.route}</dd>
-      <dt>Source photo</dt><dd>${r.src ? html`<div class="bp-mini">${thumb(r.src.k)}</div><span class="bp-src">${r.src.label}</span>` : 'None. Nothing real was used as a base.'}</dd>
-      <dt>Inspirations</dt><dd>${(r.refs || []).length ? html`<div class="bp-mini">${r.refs.map(id => refK(id) ? thumb(refK(id).k) : '')}</div>` : 'None'}</dd>
-      <dt>Precedents applied</dt><dd><div class="bp-chips">${precs}</div></dd><dt>The brief</dt><dd>${r.brief}</dd>
-      <dt>Made with</dt><dd>${r.model} · ${r.cost} · <b>${r.by}</b> ${via(r.how)} · ${when(r.at)}</dd></dl>
+      <dt>Source photo</dt><dd>${r.src ? html`${srcPic}<span class="bp-src">${r.src.label}</span>` : 'None. Nothing real was used as a base.'}</dd>
+      <dt>Inspirations</dt><dd>${(r.refs || []).length ? html`<div class="bp-chips">${refList}</div>` : 'None'}</dd>
+      <dt>Precedents applied</dt><dd><div class="bp-chips">${precs}</div></dd><dt>The brief</dt><dd>${r.brief || 'Not written'}</dd>
+      <dt>Made with</dt><dd>${[r.model, r.cost].filter(Boolean).join(' · ') || 'Not recorded'} · <b>${r.by}</b> ${via(r.how)} · ${when(r.at)}</dd></dl>
       <div class="bp-lbl">Wrong source or a wrong choice? Adjust it:</div>${adjust(S, `pc${p.id}`, p.t, can)}`
       : html`<p class="bp-src">Not recorded. This piece was made before records, or outside Vetto. Vetto does not guess how it was made.</p>`;
-    return html`<div class="bp-pcard"><div class="bp-ph">${thumb(r?.src?.k || r?.k || 'street')}<div><div class="bp-t">${p.t}</div><div class="bp-m">${pill(aw, ac, Boolean(r))}<span class="bp-src">${b?.n || ''}</span></div></div></div>
+    return html`<div class="bp-pcard"><div class="bp-ph">${r?.src?.url ? html`<div class="bp-th"><img src="${r.src.url}" alt="" loading="lazy"></div>` : thumb(r?.src?.k || r?.k || 'street')}<div><div class="bp-t">${p.t}</div><div class="bp-m">${pill(aw, ac, Boolean(r))}<span class="bp-src">${b?.n || ''}</span></div></div></div>
       <details class="bp-how"><summary class="button">How it was made</summary><div class="bp-how-b">${detail}</div></details></div>`;
   };
   return html`${head('pieces', 'Every piece Vetto made, in the chat or here, with a plain record: generated or from a real photo, the pictures it took inspiration from, the precedents it followed and the brief. So you can judge how real it is and where it came from.')}
@@ -153,7 +157,7 @@ function pieces(S, can) {
 function knowledge(S, can) {
   const cur = S.chapters.find(c => c.id === S.q.chapter) || S.chapters[0];
   const chips = S.chapters.map(c => html`<a class="bp-chipbtn" aria-pressed="${c.id === cur.id}" href="${BASE}/knowledge?chapter=${c.id}">${c.name} <span>${c.cards.length}</span></a>`);
-  const cards = cur.cards.length ? html`<div class="bp-facts">${cur.cards.map(k => html`<article class="bp-fact ${S.fb.get(`kn${k.ref}`)?.act === 'removed' ? 'gone' : ''}"><h3>${k.t}</h3><p>${k.p}</p>
+  const cards = cur.cards.length ? html`<div class="bp-facts">${cur.cards.map(k => html`<article class="bp-fact ${S.fb.get(`kn${k.ref}`)?.act === 'removed' ? 'gone' : ''}"><h3>${k.t}</h3>${k.p ? html`<p>${k.p}</p>` : ''}${(k.items || []).length ? html`<ul class="bp-src">${k.items.map(x => html`<li>${x}</li>`)}</ul>` : ''}
     <div class="bp-f"><span class="bp-src">${k.by ? html`<b>${k.by}</b> ` : ''}${via(k.how)} · ${k.src || when(k.at)}</span></div>${adjust(S, `kn${k.ref}`, k.t, can)}</article>`)}</div>`
     : empty(`Nothing in ${cur.name.toLowerCase()} yet.`, cur.why);
   return html`${head('knowledge', 'Short cards in six chapters, with research inside. Each says who wrote it and where it came from. Correct a card and the chat reads the correction; it is never asked twice.')}
@@ -164,21 +168,22 @@ function knowledge(S, can) {
 function identity(S, can) {
   const I = S.id, def = S.precs.find(p => p.ref === 'logo'), colours = I.get('colours')?.list || [], fonts = I.get('fonts'), look = I.get('look')?.text;
   const file = (name, f) => html`<div class="bp-logobox">${f ? f.name : `No ${name} added`}</div>`;
+  const prop = f => (f?.proposed ? html`<p class="bp-src">${pill('Proposed in the chat', 'tint', true)} It is not in the Brand book yet: it goes there when the person says yes in the chat.</p>` : '');
   return html`${head('identity', 'The Brand book, in this page: logo, monogram, colours, fonts, look. Whatever the chat learns about them shows here, marked as such. All optional.')}
   <div class="bp-idgrid">
     <section class="bp-dc"><h3>Logo and monogram</h3><div class="bp-two">${file('logo', I.get('logo'))}${file('monogram', I.get('monogram'))}</div>
       ${def ? html`<p class="bp-src">The brand’s default in a picture is <b>${def.def}</b>. Each batch can choose another (see Batches). Vetto never draws a logo; it uses the file.</p>` : html`<p class="bp-src">The logo and monogram go into a piece only when a precedent or a person asks for them.</p>`}
       <div class="bp-r"><a class="button" href="/brand/book">${I.get('logo') ? 'Replace the logo' : 'Add a logo'}</a></div></section>
     <section class="bp-dc"><h3>Colours</h3>${colours.length ? html`<div class="bp-swatches">${colours.map(([n, c]) => html`<div class="bp-swb ${S.fb.get(`col${n}`)?.act === 'removed' ? 'gone' : ''}"><i style="background:${c}"></i><span>${n}</span></div>`)}</div>
-      ${colours.map(([n]) => adjust(S, `col${n}`, `The colour ${n}`, can))}<p class="bp-src">Last change ${via(I.get('colours').how)}</p>` : html`<p class="bp-src">No colours yet. Vetto works in each platform’s own style and does not design one for you.</p>`}</section>
-    <section class="bp-dc"><h3>Fonts</h3>${fonts ? html`<p><b>Display:</b> ${fonts.display}</p><p><b>Reading:</b> ${fonts.reading}</p><p class="bp-src">Last change ${via(fonts.how)}</p>${adjust(S, 'font', 'The fonts', can)}` : html`<p class="bp-src">No fonts yet.</p>`}</section>
+      ${colours.map(([n]) => adjust(S, `col${n}`, `The colour ${n}`, can))}<p class="bp-src">Last change ${via(I.get('colours').how)}</p>${prop(I.get('colours'))}` : html`<p class="bp-src">No colours yet. Vetto works in each platform’s own style and does not design one for you.</p>`}</section>
+    <section class="bp-dc"><h3>Fonts</h3>${fonts ? html`<p><b>Display:</b> ${fonts.display}</p><p><b>Reading:</b> ${fonts.reading}</p><p class="bp-src">Last change ${via(fonts.how)}</p>${prop(fonts)}${adjust(S, 'font', 'The fonts', can)}` : html`<p class="bp-src">No fonts yet.</p>`}</section>
     <section class="bp-dc"><h3>The look</h3>${look ? html`<p>${look}</p><p class="bp-src">The pictures you picked decide this. Change the look by changing them.</p>${adjust(S, 'look', 'The look', can)}` : html`<p class="bp-src">Appears once you pick a few pictures. One line, in plain words.</p>`}
       <p class="bp-src">${I.get('chars')?.text || 'AI characters are on their own tab.'} <a href="/characters">Characters</a></p></section>
   </div>`;
 }
 
 function scan(S, can) {
-  const cards = S.scan.map(i => html`<figure class="bp-si ${S.fb.get(`sc${i.ref}`)?.act === 'removed' ? 'gone' : ''}">${thumb(i.k)}<div class="bp-b">${pill(i.what)}<span class="bp-src">${i.src}</span></div>${adjust(S, `sc${i.ref}`, `${i.what} from ${i.src}`, can)}</figure>`);
+  const cards = S.scan.map(i => html`<figure class="bp-si ${S.fb.get(`sc${i.ref}`)?.act === 'removed' ? 'gone' : ''}">${i.thumb ? html`<div class="bp-th"><img src="${i.thumb}" alt="" loading="lazy"></div>` : thumb(i.k)}<div class="bp-b">${pill(i.what)}<span class="bp-src">${i.src}</span> ${via(i.how)}${i.url ? html` <a href="${i.url}" rel="noopener">Open</a>` : ''}</div>${adjust(S, `sc${i.ref}`, `${i.what} from ${i.src}`, can)}</figure>`);
   return html`${head('scan', 'The brand’s own pictures that Vetto took from its scan, with where each came from. Remove one and Vetto stops using it; “Don’t do this” makes a precedent.')}
     ${S.scan.length ? html`<div class="bp-scanimgs">${cards}</div>` : empty('No scan images yet. When Vetto scans the website, Instagram and Google, it keeps the pictures it takes here, each with its source. Vetto uses them as the brand’s real photos.', 'A scan shows its price first and waits for a yes.')}`;
 }
@@ -231,35 +236,21 @@ brandPage.get(`${BASE}/:section`, requireUser, (req, res, next) => {
 
 // writes: owner and editor; a viewer reads. Each one is logged as "on the page", so the chat can read it back.
 const guard = (req, res, next) => (canWrite(req) ? next() : res.status(403).send('Viewers read this page; an owner or editor changes it.'));
-const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `p${Date.now()}`;
 const text = v => String(v ?? '').trim().slice(0, 300);
 
+const tryBack = (res, to, fn, okMsg) => { try { return back(res, to, typeof okMsg === 'function' ? okMsg(fn()) : (fn(), okMsg)); } catch (e) { if (e.status) return back(res, to, e.message, true); throw e; } };
 brandPage.post(`${BASE}/precedents`, requireUser, guard, (req, res) => {
-  const t = text(req.body.t), opts = text(req.body.opts).split(',').map(s => s.trim()).filter(Boolean);
-  if (!t) return back(res, 'precedents', 'Give the choice a name.', true);
-  if (opts.length < 2) return back(res, 'precedents', 'Give at least two options.', true);
-  const ref = slug(t);
-  if (bp.item('precedent', ref)) return back(res, 'precedents', 'That precedent already exists.', true);
-  bp.put('precedent', ref, { t: t[0].toUpperCase() + t.slice(1), opts, def: opts[0], strength: 'Open', why: 'Just added. Nothing tried yet.' }, who(req));
-  bp.logChange(`${req.user.name} added the precedent <b>${t}</b>`.replace(/<\/?b>/g, ''), who(req));
-  back(res, 'precedents', 'Saved. The chat reads it on its next move.');
+  tryBack(res, 'precedents', () => bp.addPrecedent({ t: text(req.body.t), opts: text(req.body.opts) }, who(req)), 'Saved. The chat reads it on its next move.');
 });
 brandPage.post(`${BASE}/precedents/default`, requireUser, guard, (req, res) => {
-  const p = bp.item('precedent', req.body.ref), o = text(req.body.o);
-  if (!p || !p.opts.includes(o)) return back(res, 'precedents', 'No such option.', true);
-  bp.merge('precedent', p.ref, { def: o }, who(req));
-  bp.logChange(`${req.user.name} set the default for ${p.t} to ${o}`, who(req));
-  back(res, 'precedents', `Default for ${p.t}: ${o}.`);
+  tryBack(res, 'precedents', () => bp.setDefault(req.body.ref, req.body.o, who(req)), p => `Default for ${p.t}: ${p.def}.`);
 });
 brandPage.post(`${BASE}/batches/pick`, requireUser, guard, (req, res) => {
-  const p = bp.item('precedent', req.body.prec), o = text(req.body.o), b = Number(req.body.batch);
-  if (!p || !p.opts.includes(o) || !b) return back(res, 'batches', 'No such option.', true);
-  if (o === p.def) bp.drop('pick', `${b}:${p.ref}`); else bp.put('pick', `${b}:${p.ref}`, { o }, who(req));
-  back(res, 'batches', `${p.t}: ${o}.`);
+  const p = bp.item('precedent', req.body.prec);
+  tryBack(res, 'batches', () => bp.pickFor(req.body.batch, req.body.prec, req.body.o, who(req)), r => `${p.t}: ${r.value}.`);
 });
 brandPage.post(`${BASE}/batches/reset`, requireUser, guard, (req, res) => {
-  const b = Number(req.body.batch);
-  for (const p of bp.items('precedent')) bp.drop('pick', `${b}:${p.ref}`);
+  bp.resetBatch(req.body.batch);
   back(res, 'batches', 'This batch follows all the defaults.');
 });
 brandPage.post(`${BASE}/feedback`, requireUser, guard, (req, res) => {

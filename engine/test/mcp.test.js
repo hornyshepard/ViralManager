@@ -131,7 +131,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 92);   // + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 95);   // + vetto_precedents, vetto_identity, vetto_piece_record (the brand page and the MCP share data); + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -235,6 +235,9 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await scans.settled(scan.scan.id);
     scan = await t('vetto_scan', { id: scan.scan.id });
     assert.equal(scan.scan.status, 'done');
+    const pg = await t('vetto_scan', { id: scan.scan.id, limit: 5, fields: 'url,thumb' });
+    assert.ok(pg.content && Array.isArray(pg.content.items) && pg.scan.bundle === undefined, 'a scan is read in pages, not whole');
+    assert.equal((await t('vetto_scan', { id: scan.scan.id, platform: 'instagram', cursor: '0' })).content.platform, 'instagram');
     const latest = await t('vetto_scan', {});
     assert.equal(latest.latest.id, scan.scan.id);
     const mark = await t('vetto_scan_mark', { id: scan.scan.id, kind: 'item', key: 'https://www.facebook.com/ads/library/?id=7', mark: 'veto' });
@@ -462,6 +465,27 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(piece.steps.some(x => x.tool === 'vetto_cost' && x.says.startsWith('Recorded a cost') && x.cost_usd === 0.04));
     assert.ok(piece.steps.some(x => x.tool === 'vetto_goal_number' && x.says.startsWith('Typed the goal\'s number of a day')), 'its own words, not the route\'s');
     assert.ok(piece.steps.every(x => x.tool), 'every step names its tool');
+
+    // the brand page and the MCP share data (Brand → Page): through an editor's own key, under its own rate fence
+    const bkk = token(), buid = Number(run(`INSERT INTO users (name, role, api_token) VALUES ('Pager', 'member', ?)`, token()).lastInsertRowid);
+    run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', ?)`, buid, bkk);
+    const bs = mcp({ VETTO_KEYS: `feedme=${bkk}` });
+    const bt = (name, args) => { used.add(name); return bs.tool(name, args); };
+    try {
+      await bs.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+      assert.equal((await bt('vetto_piece_record', { id: np.piece.id })).made, null, 'not recorded until it is said');
+      const rec = await bt('vetto_piece_record', { id: np.piece.id, kind: 'adapted', source_photo: 'https://img.example.com/pizza.jpg', brief: 'Two pizzas, warm light' });
+      assert.equal(rec.made.kind, 'adapted');
+      assert.equal((await bt('vetto_piece_record', { id: np.piece.id })).made.src.url, 'https://img.example.com/pizza.jpg');
+      const prec = await bt('vetto_precedents', { t: 'The logo in a picture', opts: ['No logo', 'Monogram'] });
+      assert.equal(prec.precedents[0].value, 'No logo');
+      const batchRef = String(np.piece.batch.id);
+      assert.equal((await bt('vetto_precedents', { batch: batchRef, ref: 'the-logo-in-a-picture', value: 'Monogram' })).precedents[0].value, 'Monogram');
+      assert.equal((await bt('vetto_precedents', { batch: batchRef })).precedents[0].differs, true);
+      assert.equal((await bt('vetto_precedents', {})).precedents[0].default, 'No logo');
+      assert.match((await bt('vetto_identity', { colours: [{ name: 'Tomato', hex: '#C0392B' }] })).saved, /proposal/);
+      assert.equal((await bt('vetto_identity', {})).colours.proposed, true);
+    } finally { bs.close(); }
 
     // a new brand from the chat: the questions, then the brand; its key is kept and never shown
     const qs = await t('vetto_brand_questions', {});

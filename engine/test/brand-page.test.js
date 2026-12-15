@@ -37,7 +37,7 @@ test('the sections follow what the MCP writes, and each has a page', async () =>
 
 test('an empty brand starts with three ways in; no section breaks when empty', async () => {
   const home = await get('/brand/page');
-  assert.match(home.text, /Start with one of these/);
+  assert.match(home.text, /What Vetto knows/);
   assert.match((await get('/brand/page/pieces')).text, /No pieces yet/);
 });
 
@@ -58,6 +58,8 @@ test('a precedent: add it, set its default; bad input is refused', async () => {
 });
 
 test('a batch picks its own option; the default clears the pick', async () => {
+  const { run } = await import('../lib/db.js');
+  run("INSERT INTO board_batches (id, brand_id, account_id, letter, level, subject) VALUES (7, 1, 0, 'P', 'TOFU', 'Pick test')");
   await post('/brand/page/batches/pick', { batch: 7, prec: 'the-logo-in-a-picture', o: 'Big logo' });
   assert.deepEqual(items('pick').map(p => [p.ref, p.o]), [['7:the-logo-in-a-picture', 'Big logo']]);
   await post('/brand/page/batches/pick', { batch: 7, prec: 'the-logo-in-a-picture', o: 'Monogram' });
