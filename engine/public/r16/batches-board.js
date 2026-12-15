@@ -79,11 +79,11 @@
   const MADE = { engine: 'Vetto', claude: 'Claude', figma: 'Figma', hand: 'by hand' };
   // null (no cost recorded) shows nothing; a cost recorded at 0 shows "$0"
   const usd = n => (typeof n !== 'number' || !Number.isFinite(n) || n < 0 ? '' : n === 0 ? '$0' : `$${n < 1 ? n.toFixed(2) : n.toFixed(n < 10 ? 2 : 0)}`);
-  // the links to a piece's files (lib/pieces.js files): a web link opens, a path on a Mac or a Figma address shows as words
+  // the links to a piece's files (lib/pieces.js files): a picture kept with the brand shows as the picture, a web link opens, a path on a Mac or a Figma address shows as words
   const ROLE = { final: 'Final', reference: 'Reference', source: 'Source', other: 'File' };
   const fileName = f => f.name || String(f.url).replace(/^https?:\/\/(www\.)?/, '').split(/[?#]/)[0];
-  const pieceFiles = u => (u.piece?.files?.length ? `<div class="fl"><span>Files</span>${u.piece.files.map(f => `<div class="m-link"><span class="m-host">${ICON.link}${esc(ROLE[f.role] || 'File')}</span>${isUrl(f.url)
-    ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(fileName(f))}</a>` : `<a title="${esc(f.url)}">${esc(fileName(f))}</a>`}</div>`).join('')}</div>` : '');
+  const pieceFiles = u => (u.piece?.files?.length ? `<div class="fl"><span>Files</span>${u.piece.files.map(f => (f.url.startsWith('/brand/pictures/') ? `<a class="fl-pic" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(fileName(f))}"><img src="${esc(f.url)}" alt="${esc(`${ROLE[f.role] || 'File'}: ${fileName(f)}`)}" loading="lazy"></a>` : `<div class="m-link"><span class="m-host">${ICON.link}${esc(ROLE[f.role] || 'File')}</span>${isUrl(f.url)
+    ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(fileName(f))}</a>` : `<a title="${esc(f.url)}">${esc(fileName(f))}</a>`}</div>`)).join('')}</div>` : '');
   const pieceLine = u => (u.piece ? [u.piece.label, usd(u.piece.cost)].filter(Boolean).join(' · ') : '');
   // A person decides a piece here (8 Dec 2026): approve with their own words, veto with the reason (it goes back to
   // script written), or move it to another state before it is posted. An agent's proposal to approve shows above; only

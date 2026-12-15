@@ -97,10 +97,8 @@ its cost and its state. `studio.py` calls Vetto itself (`scripts/vetto_piece.py`
 | The person's yes | `pick JOB FILE yes --why "..." --words "their exact words"`: *approved* | `vetto_piece_state` `approved` with `words` and `said_by: "person"` (only a person approves; without it Vetto keeps a proposal) |
 
 No brand, or no Vetto: every step prints `NOT SAVED IN VETTO: <why>. To save it: <command>`; say it, never skip it.
-`studio.py piece JOB --brand SLUG` saves a job later and replays where it got to. End every job by saying the piece is saved on Studio → Batches
-(give the `app_url` the piece's answer returned; with none, name no link), with its code, state and cost, and that its
-files are on the person's computer at `<path>`: the card shows the path as text, not the picture, for now. Not saved:
-say the NOT SAVED IN VETTO line and why.
+`studio.py piece JOB --brand SLUG` saves a job later and replays where it got to. After the person's yes, upload the pictures they kept (the "yes" picks only, never every attempt) with `vetto_piece_pictures` (the piece, the paths of those files in `out/`): Vetto keeps them with the brand and the card shows the picture. Give the Batches link (the `app_url` the answer returned; with none, name no link), the piece's code, state and cost, and that every attempt stays on the person's computer at `<path>`: only the kept pictures are in Vetto.
+If the upload fails, say so with its words and give the path. Not saved: say the NOT SAVED IN VETTO line and why.
 
 ## 5. The script
 

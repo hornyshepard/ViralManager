@@ -192,6 +192,29 @@ function refOf(r, where) {
   if (buf.length > 8 * 1024 * 1024) throw new Error(`${path.basename(file)}: a reference picture may be at most 8 MB.`);
   return { data: buf.toString('base64'), type };
 }
+// Pictures on this machine for vetto_piece_pictures and vetto_reference_upload (the picks the person kept): PNG, JPG or WebP up to
+// 8 MB, read here and sent as a file; Vetto checks the bytes again and keeps them with the brand.
+function keptPictures(paths, fields = {}) {
+  const form = new FormData();
+  for (const p of paths) {
+    const file = String(p?.path ?? p ?? '').replace(/^~(?=\/|$)/, os.homedir());
+    const type = REF_TYPES[path.extname(file).slice(1).toLowerCase()];
+    if (!type) throw new Error(`${path.basename(file) || 'A file'}: only pictures are kept here (PNG, JPG or WebP).`);
+    let buf;
+    try {
+      // never follow a link (a link named .png may point at any file), and check the first bytes here before anything is sent
+      if (!fs.lstatSync(file).isFile()) throw Object.assign(new Error('not a plain file'), { code: 'NOT_A_FILE' });
+      buf = fs.readFileSync(file);
+    } catch (e) { throw new Error(`Could not read ${file} (${e.code === 'NOT_A_FILE' ? 'only a plain picture file, not a link or a folder' : e.code || e.message}).`); }
+    if (buf.length > 8 * 1024 * 1024) throw new Error(`${path.basename(file)}: a picture may be at most 8 MB.`);
+    const magic = (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47 && buf.readUInt32BE(4) === 0x0d0a1a0a) || (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)
+      || (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP');
+    if (!magic) throw new Error(`${path.basename(file)}: this file is not a PNG, JPG or WebP picture, so it is not sent.`);
+    form.append('file', new Blob([buf], { type }), path.basename(file));
+  }
+  for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form.append(k, String(v));
+  return form;
+}
 // A job's files, downloaded to this machine (the key stays here): ~/Vetto/generated/<brand>/<job>/ unless to is given.
 async function saveFiles(slug, job, to) {
   const dir = path.resolve(String(to || path.join(process.env.VETTO_HOME || path.join(os.homedir(), 'Vetto'), 'generated', slug, String(job.id))).replace(/^~(?=\/|$)/, os.homedir()));
@@ -563,6 +586,10 @@ const TOOLS = [
       verdict: { type: 'string', enum: ['yes', 'no', 'neither', 'more'] }, reason: { type: 'string', description: 'The person\'s own words' },
       said_by: { type: 'string', enum: ['person', 'agent'] } } },
     run: ({ brand, ...b }) => call(brand, 'POST', '/references/picks', b) },
+  { name: 'vetto_reference_upload', description: 'The person gives an inspiration picture from this machine (a path; PNG, JPG or WebP up to 8 MB): Vetto keeps it with the brand as a reference they picked (a yes), so it shows as a thumbnail where references show, and joins the brief\'s references when a brief is given. Only the person\'s own picture: said_by "person". Free.',
+    inputSchema: { type: 'object', required: ['path', 'said_by'], properties: { ...brandProp, path: { type: 'string', description: 'The picture on this machine' }, brief: { type: 'string', description: 'The brief (br_…) it is a reference for' },
+      purpose: { type: 'string', enum: ['brief', 'avatar', 'taste'] }, reason: { type: 'string', description: 'The person\'s own words about it' }, said_by: { type: 'string', enum: ['person', 'agent'] } } },
+    run: ({ brand, path: one, brief, purpose, reason, said_by }) => call(brand, 'POST', '/references/upload', keptPictures([one], { brief, purpose, reason, said_by })) },
   { name: 'vetto_taste_game', description: 'The taste game: about two minutes in which the person picks the card that feels more like them, 12 times, then the 3 of 9 they would post, so Vetto learns their taste and proposes a look (Visual language) they approve or veto. Read where the game is (the next pair or the grid, each card with its colours, font and layout, and play_url to see them drawn in Vetto), or start: true for a new one. Free: nothing is generated or paid.',
     inputSchema: { type: 'object', properties: { ...brandProp, start: { type: 'boolean', description: 'Start a new game (the older ones stay)' } } },
     run: ({ brand, start }) => (start ? call(brand, 'POST', '/taste/start', {}) : call(brand, 'GET', '/taste')) },
@@ -575,6 +602,10 @@ const TOOLS = [
   { name: 'vetto_piece_files', description: 'Add links to a piece\'s files: an https link, a Figma link, or a path on the Mac for a large file (Vetto keeps the link, not the file). role: final, reference, source or other. Free.',
     inputSchema: { type: 'object', required: ['id', 'files'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, files: PIECE_FILES } },
     run: ({ brand, id, files }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/files`, { files }) },
+  { name: 'vetto_piece_pictures', description: 'Upload the pictures the person KEPT of a piece into the piece\'s files, so its card on Studio → Batches shows them (not a path on the Mac, which shows only as text). Give the paths on this machine (up to 6, PNG, JPG or WebP up to 8 MB each; Vetto checks the bytes, so a file that is not a picture is refused). Only the pictures the person said yes to: never every attempt. Free. Then tell the person the piece is on Studio → Batches (app_url in the answer).',
+    inputSchema: { type: 'object', required: ['id', 'paths'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' },
+      paths: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Paths of the kept pictures on this machine' }, role: { type: 'string', enum: ['final', 'reference', 'source', 'other'], description: 'final by default' } } },
+    run: ({ brand, id, paths, role }) => call(brand, 'POST', `/pieces/${encodeURIComponent(id)}/pictures`, keptPictures((Array.isArray(paths) ? paths : [paths]).slice(0, 6), { role })) },
   { name: 'vetto_piece_cost', description: 'After a paid call for a piece (a picture, a clip, a voice): what it was, who was paid and how much. It counts under the brand\'s cap, like vetto_cost, and shows on the piece. Before the call: vetto_spend_check, the estimate, the person\'s yes. Never for a vetto_generate job: its cost is counted already (give the job its piece with vetto_generation id and piece).',
     inputSchema: { type: 'object', required: ['id', 'what', 'usd'], properties: { ...brandProp, id: { type: 'string', description: 'The piece (pc_…)' }, what: { type: 'string' },
       provider: { type: 'string', description: 'e.g. cloudflare, replicate' }, usd: { type: 'number' }, ...COST_MODEL } },

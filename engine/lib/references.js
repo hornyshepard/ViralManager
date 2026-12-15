@@ -17,6 +17,7 @@
 // the person's reason. Only the person's own picks are kept: in the app, or their choice passed on by an agent with
 // said_by "person". A yes or a no is a line of the one decision log; a yes for a brief lands in its references.
 // What a brand picked is never shown to another brand.
+import fs from 'node:fs';
 import { db, one, all, run } from './db.js';
 import { B } from './brand-context.js';
 import * as stages from './stages.js';
@@ -25,6 +26,7 @@ import * as ledger from './ledger.js';
 import * as decisions from './decisions.js';
 import * as briefs from './briefs.js';
 import * as taste from './taste.js';
+import * as pictures from './brand-pictures.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS reference_picks (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), set_id TEXT, purpose TEXT NOT NULL, brief_id TEXT, card_id TEXT NOT NULL,
@@ -43,6 +45,8 @@ const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const str = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, n);
 const lower = v => String(v ?? '').trim().toLowerCase();
 const https = v => (/^https:\/\//i.test(String(v || '')) ? String(v) : null);
+// a link Vetto may show: https, or a picture the person gave (kept with the brand, lib/brand-pictures.js)
+const shown = v => https(v) || (pictures.NAME.test(pictures.nameOfUrl(v) || '') ? String(v) : null);
 export const isPinterest = url => PINTEREST.test(String(url || '').trim());
 
 // ---------------------------------------------------------------- cards and sources
@@ -62,7 +66,7 @@ function drawOf(d) {
 export function card({ id, source, title = '', thumb = null, url = null, credit = null, licence = null, axes = null, why = '', draw = null }, brandId = B()) {
   const ax = {};
   for (const a of AXES) ax[a] = axes && axes[a] != null ? str(axes[a], 60) : null;
-  return { id: str(id, MAX.id), source, title: str(title, 160), thumb: https(thumb), url: https(url), credit: credit ? str(credit, 120) : null,
+  return { id: str(id, MAX.id), source, title: str(title, 160), thumb: shown(thumb), url: shown(url), credit: credit ? str(credit, 120) : null,
     licence: licence ? str(licence, 120) : null, axes: ax, brand_id: brandId, why: str(why, 240), draw: drawOf(draw) };
 }
 const SOURCES = new Map();
@@ -143,11 +147,11 @@ export function recordPick({ purpose = 'brief', brief = null, set_id = null, car
   }
   if (!src) throw bad('source: where the card came from (or url: a Pinterest link the person pasted).');
   if (!id) throw bad('card_id: the id of the card (or url, for a pasted link).');
-  if (link && !https(link)) throw bad('url: an https link.');
+  if (link && !shown(link)) throw bad('url: an https link.');
   if (brief) briefs.get(brief);
   const why = str(reason, MAX.reason);
   const pickId = Number(run(`INSERT INTO reference_picks (brand_id, set_id, purpose, brief_id, card_id, source, url, thumb, verdict, reason, round, asked, user_id, said_in)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), set_id ? str(set_id, 80) : null, purpose, brief || null, id, src, link, https(thumb), v, why || null,
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), set_id ? str(set_id, 80) : null, purpose, brief || null, id, src, link, shown(thumb), v, why || null,
   Number.isInteger(Number(round)) && round !== null ? Number(round) : null, str(ask, MAX.ask) || null, userId, where).lastInsertRowid);
   const lid = ledger.record({ userId }, { kind: 'change', action: 'reference_pick', subject: { type: 'reference', id: String(pickId) },
     payload: { purpose, brief, set_id, card: id, source: src, verdict: v, reason: why || null, said_in: where, request } });
@@ -164,6 +168,20 @@ export function recordPick({ purpose = 'brief', brief = null, set_id = null, car
   const out = { pick: { id: pickId, purpose, brief, set_id, card_id: id, source: src, url: link, verdict: v, reason: why || null, embed: src === 'pinterest' ? 'pinterest' : null } };
   if (brief && v === 'yes') out.brief = briefs.addReference(brief, { ref: link || id, source: src, words: why || null, pick: pickId }, userId, { said_in: where, request });
   return out;
+}
+
+// A picture the person gives as a reference (a file from their machine): kept with the brand, then picked like any card
+// (a yes, with their words), so it shows as a thumbnail where references show (the picker, the brief). Same rule as a pick:
+// only the person's own, said_by "person".
+export function addPicture(file, { purpose = 'brief', brief = null, reason = '', said_by = null } = {}, userId = null, ctx = {}) {
+  if (!PURPOSES.includes(purpose)) throw bad(`purpose: one of ${PURPOSES.join(', ')}.`);
+  if (lower(said_by) !== 'person') throw bad('Only the person picks: pass their picture with said_by "person" (and their words, when they gave some).', 403);
+  if (brief) briefs.get(brief);
+  const pic = pictures.savePicture(file, 'rf');
+  try {
+    const out = recordPick({ purpose, brief, card_id: `upload:${pic.file}`, source: 'upload', url: pic.url, thumb: pic.url, verdict: 'yes', reason }, userId, { ...ctx, said_in: 'chat', said_by: 'person' });
+    return { ...out, picture: { url: pic.url, name: pic.name, bytes: pic.bytes } };
+  } catch (e) { fs.rmSync(pictures.picturePath(pic.file) || '', { force: true }); throw e; }
 }
 
 // The picks of a brief or a set, newest first (or the brand's, without one).

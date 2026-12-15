@@ -88,6 +88,8 @@
 //   GET  /api/v1/pieces                   the brand's pieces (?batch, ?state, ?made_in, ?goal, ?limit), each with its state,
 //                                         cost and goal (its batch's: a batch belongs to one goal, the main one by default)
 //   GET  /api/v1/pieces/:id               one piece, with every change of state (who, when, the words) and its costs
+//   POST /api/v1/pieces/:id/pictures      multipart: file (PNG/JPG/WebP, 8 MB, up to 6), role?: the pictures the person kept, stored with the brand
+//   POST /api/v1/references/upload        multipart: file, said_by "person", brief?, purpose?, reason?: a reference picture, kept as a yes
 //   POST /api/v1/pieces                   { kind, made_in, made_with?, batch? | subject + account? + goal?, script?, reference?,
 //                                         files?, state?, words? }: a new piece in a batch (a new batch when none is named;
 //                                         with no account it is the brand's own until a piece is posted)
@@ -231,6 +233,7 @@ import * as briefs from '../lib/briefs.js';
 import * as figmaCheck from '../lib/figma-check.js';
 import { fontsOf } from '../lib/brandbook.js';
 import * as references from '../lib/references.js';
+import * as pictures from '../lib/brand-pictures.js';
 import * as tastePlay from '../lib/taste-play.js';
 import * as postCheckpoints from '../lib/post-checkpoints.js';
 import * as talk from '../lib/talk.js';
@@ -638,6 +641,22 @@ apiRouter.post('/api/v1/pieces/:id/check', wrap((req, res) => {
   const spec = req.body?.spec;
   const found = figmaCheck.check(spec, facts);
   ok(res, { piece: { id: piece.id, code: piece.code }, check: figmaCheck.summary(spec, found), facts });
+}));
+// The pictures the person kept, uploaded into the piece's files (multipart: file, one or more; role?): the card shows them.
+// Images only, read from their bytes, at most 8 MB each, six at once (lib/brand-pictures.js).
+const takePictures = (req, res, next) => multer({ storage: multer.memoryStorage(), limits: { fileSize: pictures.PICTURE_MB * 1024 * 1024, files: 6 } }).array('file', 6)(req, res, e => {
+  if (!e) return next();
+  const words = { LIMIT_FILE_SIZE: `A picture may be at most ${pictures.PICTURE_MB} MB.`, LIMIT_FILE_COUNT: 'Send at most 6 pictures at once.', LIMIT_UNEXPECTED_FILE: 'Send the pictures as file.' };
+  res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ ok: false, error: words[e.code] || e.message });
+});
+const filesOf = req => (req.files || []).map(f => ({ name: f.originalname, buffer: f.buffer }));
+apiRouter.post('/api/v1/pieces/:id/pictures', takePictures, wrap((req, res) => ok(res, pieces.addPictures(req.params.id, filesOf(req), { role: req.body?.role }, req.member.user_id))));
+apiRouter.post('/api/v1/references/upload', takePictures, wrap((req, res) => {
+  const b = req.body || {};
+  const files = filesOf(req);
+  if (files.length !== 1) return res.status(400).json({ ok: false, error: 'Send one picture as file.' });
+  ok(res, references.addPicture(files[0], { purpose: b.purpose || 'brief', brief: b.brief || null, reason: b.reason || '', said_by: b.said_by }, req.member.user_id,
+    { request: res.get('X-Vetto-Request') || null }));
 }));
 apiRouter.post('/api/v1/pieces/:id/files', wrap((req, res) => ok(res, { piece: pieces.addFiles(req.params.id, req.body?.files, req.member.user_id) })));
 // The brief before a design piece, and a brand's AI avatar (lib/briefs.js): fields, what is missing, the next question,

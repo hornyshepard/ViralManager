@@ -11,6 +11,7 @@ import { requireUser } from '../lib/auth.js';
 import { getBrandContext, saveKitGroup } from '../lib/brand-kit-store.js';
 import { UPLOAD_NAMES } from '../lib/brandbook.js';
 import { brandFileForRead, multerDest } from '../lib/brand-files.js';
+import { picturePath } from '../lib/brand-pictures.js';
 
 export const brandFilesRouter = Router();
 
@@ -48,6 +49,14 @@ brandFilesRouter.post('/brand/files/:kind', requireUser, (req, res, next) => {
     catch (e) { fs.rmSync(req.file.path, { force: true }); return res.status(400).send(e.message); }
     res.redirect(303, '/brand/book');
   });
+});
+
+// A picture the person kept (a piece's file, a reference; lib/brand-pictures.js): the signed-in brand's own, by the names that module made.
+brandFilesRouter.get('/brand/pictures/:name', requireUser, (req, res) => {
+  res.set({ 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600' });
+  const file = picturePath(req.params.name);
+  if (!file) return res.status(404).send('Page not found.');
+  res.sendFile(path.basename(file), { root: path.dirname(file), dotfiles: 'deny' }, err => { if (err && !res.headersSent) res.status(404).send('Page not found.'); });
 });
 
 brandFilesRouter.get('/brand/files/:file', requireUser, (req, res) => {

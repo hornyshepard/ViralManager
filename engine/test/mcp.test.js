@@ -132,7 +132,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 92);   // + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 94);   // + vetto_piece_pictures and vetto_reference_upload (kept pictures go up); + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -401,6 +401,20 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(itsBatch, 'the piece\'s batch is listed');
     assert.equal(itsBatch.goal?.id ?? null, np.piece.batch.goal?.id ?? null, 'the batch and its piece name the same goal');
     assert.equal((await t('vetto_piece_files', { id: np.piece.id, files: [{ url: 'https://www.figma.com/design/x/Pizza', role: 'final' }] })).piece.files.length, 1);
+    // the pictures the person kept go up from this machine (lib/brand-pictures.js: test/pictures.test.js checks the bytes)
+    const kept = path.join(dir, 'kept.png');
+    fs.writeFileSync(kept, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQWOAARAwQCgAbjgQBYGw5mAAAAABJRU5ErkJggg==', 'base64'));
+    const upped = await t('vetto_piece_pictures', { id: np.piece.id, paths: [kept] });
+    assert.match(upped.piece.files.at(-1).url, /^\/brand\/pictures\/pc-[0-9a-f]{12}\.png$/);
+    await assert.rejects(t('vetto_piece_pictures', { id: np.piece.id, paths: [path.join(dir, 'notes.txt')] }), /only pictures/);
+    // never a link, never a file whose first bytes are not a picture (a link named .png may point at a secret)
+    fs.writeFileSync(path.join(dir, 'secret.txt'), 'SECRET-TOKEN');
+    fs.symlinkSync(path.join(dir, 'secret.txt'), path.join(dir, 'innocent.png'));
+    fs.writeFileSync(path.join(dir, 'fake.png'), 'not a picture at all');
+    await assert.rejects(t('vetto_piece_pictures', { id: np.piece.id, paths: [path.join(dir, 'innocent.png')] }), /not a link/);
+    await assert.rejects(t('vetto_piece_pictures', { id: np.piece.id, paths: [path.join(dir, 'fake.png')] }), /not a PNG, JPG or WebP/);
+    await assert.rejects(t('vetto_reference_upload', { path: path.join(dir, 'fake.png'), said_by: 'person' }), /not a PNG, JPG or WebP/);
+    assert.equal((await t('vetto_reference_upload', { path: kept, said_by: 'person', purpose: 'taste' })).pick.source, 'upload');
     // the check of its Figma frame (P4): step 1 the reader for use_figma, step 2 what it read; pale words on cream fail
     const step1 = await t('vetto_piece_check', { id: np.piece.id, node: '12:34' });
     assert.match(step1.code, /const ROOT_ID = '12:34';/);
