@@ -130,9 +130,14 @@ Rules:
   the room and materials, the people, the camera (phone, flash, photographer), text on pictures, what repeats and what
   changed between eras. "Likely" for anything the pictures do not show.
 - **Instagram logged out shows only the latest 12 posts, and `collect_social.py` (yt-dlp) is often refused.** That
-  is where "12 photos" comes from. Do not stop at it: read the public profile in the built-in browser for the 12, then
-  take the rest from the site, Maps, delivery pages and press. Needing more than 12 is a reason to ask the person for
-  the account's own export, or for Spyglass `addAccounts` (it spends credits: say so first).
+  is where "12 photos" comes from. For Standard, get more through **treg** (Scrape Creators), which pages through the
+  profile with no login: `node .agents/skills/trend-jacking/scripts/sc.mjs` is the client (disk cache, hard USD cap per
+  folder), endpoint `/v2/instagram/user/posts` with `handle`, then `next_max_id` until `more_available` is false. It
+  costs about 0.002 USD per call and 12 posts per call, so 60 posts is about 5 calls, under 0.01 USD. The pictures
+  themselves download free from the returned `image_versions2` URLs (first slide for a carousel). Show the estimate
+  and wait for a yes first (`vetto_spend_check`). Without a `TREG_TOKEN`, fall back to the 12 in the built-in browser.
+  Sababa test: 60 posts reached back 7 months and showed what the first 12 hid (staff and customers, the storefront,
+  the illustrated event posters, the menu boards), not just food on a table. Do not judge a look on the first 12.
 - **Spyglass matches by name, so check it.** On the Sababa test (Amsterdam) it returned `sababafalafelshop`, a
   different brand with 48K followers. A different bio, city or site means a stranger: drop it.
 - **Collabs and partner pictures are not the brand.** A post by another account (a "Photo by wax." in the grid) and
