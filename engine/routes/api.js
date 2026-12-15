@@ -4,7 +4,7 @@
 // writes that brand only. The key is made on Signal → Experiments ("Claude's key"); making a new one ends the old.
 //   GET  /api/v1/brand                    who the key is, the brand, its money, the A/B rule
 //   GET  /api/v1/brand/kit                what Vetto knows about the brand: the kit (with hard_rules), the Brain, the characters and the
-//                                         brand's files as download links (lib/brand-know.js); ?part=kit|brain|characters|files, &section=
+//                                         brand's files as download links (lib/brand-know.js); ?part=kit|brain|characters|files, &section=, &page=
 //   GET  /api/v1/brand/files/logo|app-icon|font/<display|reading|reading_bold>|character/<id>/<file>   the file itself (the key's brand only)
 //   GET  /api/v1/links                    the tracked links with their taps;  POST /api/v1/links  a new link
 // Outreach (lib/outreach.js, Stage → Outreach, 9 Dec 2026): the people a push writes to and its key messages. Vetto sends nothing.
@@ -359,7 +359,7 @@ apiRouter.get('/api/v1/brand', (req, res) => {
     onboarding: onboardingOut() });
 });
 // What Vetto knows about the brand, for a skill that makes a picture (lib/brand-know.js), and the files it names.
-apiRouter.get('/api/v1/brand/kit', wrap((req, res) => ok(res, brandKnow.brandKnow({ part: req.query.part || null, section: req.query.section || null }))));
+apiRouter.get('/api/v1/brand/kit', wrap((req, res) => ok(res, brandKnow.brandKnow({ part: req.query.part || null, section: req.query.section || null, page: req.query.page || null }))));
 apiRouter.get(['/api/v1/brand/files/:kind', '/api/v1/brand/files/:kind/:a', '/api/v1/brand/files/:kind/:a/:b'], (req, res) => {
   const { kind, a, b } = req.params;
   const file = ['logo', 'app-icon', 'font', 'character'].includes(kind) ? brandKnow.fileFor(kind === 'app-icon' ? 'app_icon' : kind, a, b) : null;

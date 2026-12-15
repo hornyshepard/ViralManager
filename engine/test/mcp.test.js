@@ -1148,15 +1148,16 @@ test('vetto_brand: kit, hard rules, Brain, characters and files, within 20,000 c
     assert.ok(o.kit.hard_rules && 'ai_people' in o.kit.hard_rules, 'the kit carries hard_rules');
     assert.ok(o.kit.look.colours.length > 0 && o.kit.identity, 'the kit carries the look and the identity');
     assert.ok(!('store' in o.kit) && !('ads' in o.kit) && !('core' in o.kit), 'money, links and accounts stay out');
-    assert.ok(o.brain.entries.length > 0 && o.brain.sections.includes('Voice'), 'the Brain comes by section');
+    assert.ok(o.brain.first.length > 0 && o.brain.sections.some(x => x.section === 'Voice'), 'the Brain comes as a summary by section');
     assert.equal(o.clipped, true, 'the long Brain entry is cut, not sent whole');
-    assert.ok(Array.isArray(o.characters) && o.characters.length > 0);
+    assert.ok(o.characters.total > 0 && o.characters.items.length > 0);
     const logo = o.files.files.find(f => f.kind === 'logo');
     assert.ok(logo && /\/api\/v1\/brand\/files\/logo$/.test(logo.download), 'the logo is a download link');
     assert.ok(logo.saved_to && fs.statSync(logo.saved_to).size > 0, `the logo is downloaded to this machine: ${logo.save_error}`);
     assert.ok(!JSON.stringify(o).includes(mine), 'no key in the answer');
-    const pic = o.characters.flatMap(c => c.pictures)[0];
-    assert.ok(pic && fs.existsSync(pic.saved_to), 'a character picture is downloaded');
+    assert.equal(typeof o.characters.items[0].pictures, 'number', 'the plain call has no picture links');
+    const pic = (await s.tool('vetto_brand', { brand: 'feedme', part: 'characters' })).characters.items.flatMap(c => c.pictures)[0];
+    assert.ok(pic && fs.existsSync(pic.saved_to), 'a character picture is downloaded from the characters part');
     // a part whole, the Brain by section
     const v = await s.tool('vetto_brand', { brand: 'feedme', part: 'brain', section: 'Voice', save: false });
     assert.ok(v.brain.entries.every(e => e.section === 'Voice') && !v.files && !v.kit);

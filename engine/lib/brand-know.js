@@ -38,22 +38,25 @@ function kitOut(n, seen) {
   return out;
 }
 
-function brainOut(n, seen, section) {
+const clipStr = (v, n) => { const t = String(v ?? ''); return t.length <= n ? t : `${t.slice(0, n)}…`; };
+
+// Every non-empty Brain entry, in the page's order, each cut to n characters.
+function brainRows(n, seen, section) {
   const rows = all(`SELECT section, rule, yes_example, no_example, status FROM brand_rules WHERE brand_id = ? AND TRIM(rule) != '' ORDER BY position, id`, B());
-  const sections = [...new Set(rows.map(r => r.section))];
-  if (section && !sections.includes(section)) throw bad(`No Brain section "${section}". Sections: ${sections.join(', ') || 'none'}.`);
+  const names = [...new Set(rows.map(r => r.section))];
+  if (section && !names.includes(section)) throw bad(`No Brain section "${section}". Sections: ${names.join(', ') || 'none'}.`);
   const c = x => clipDeep(x, n, seen);
+  const sections = names.map(x => ({ section: x, entries: rows.filter(r => r.section === x).length }));
   return { sections, entries: rows.filter(r => !section || r.section === section).map(r => ({ section: r.section, status: r.status, rule: c(r.rule),
     ...(r.yes_example ? { yes_example: c(r.yes_example) } : {}), ...(r.no_example ? { no_example: c(r.no_example) } : {}) })) };
 }
 
-function charactersOut(n, seen) {
-  return characters.list().map(c => ({ id: c.id, name: c.name, look: c.look, status: c.status, who: clipDeep(c.who, n, seen), outfit: clipDeep(c.outfit, n, seen),
-    must_keep: c.must_keep, never: c.never,
-    pictures: c.refs.filter(r => r.exists).map(r => ({ role: r.role, approved: r.approved, file: r.file, download: url(`character/${c.id}/${r.file}`) })) }));
-}
+const characterRows = (n, seen) => characters.list().map(c => ({ id: c.id, name: c.name, look: c.look, status: c.status, who: clipDeep(c.who, n, seen), outfit: clipDeep(c.outfit, n, seen),
+  must_keep: clipDeep(c.must_keep, n, seen), never: clipDeep(c.never, n, seen),
+  pictures: c.refs.filter(r => r.exists).map(r => ({ role: r.role, approved: r.approved, file: r.file, download: url(`character/${c.id}/${r.file}`) })) }));
 
-function filesOut() {
+// The brand's own files (few: the logo, the icon, the fonts) and the references the team picked (links, up to 30).
+function fileRows() {
   const ctx = brandCtx();
   const files = [];
   const face = faceOf(ctx);
@@ -67,30 +70,73 @@ function filesOut() {
     if (f?.file && fs.existsSync(f.file)) files.push({ kind: `font_${k}`, family: f.family, name: f.name, download: url(`font/${k}`) });
   }
   const refs = references.picks({ limit: 200 }).filter(p => p.verdict === 'yes' && (p.url || p.thumb)).slice(0, 30)
-    .map(p => ({ kind: 'reference', source: p.source, url: p.url, thumb: p.thumb, why: p.reason || undefined }));
-  return { files, references: refs,
-    note: 'Download a file with the same key: Authorization: Bearer <key>. A reference is a public link the team picked, not a Vetto file.' };
+    .map(p => ({ kind: 'reference', source: p.source, url: p.url, thumb: p.thumb, why: p.reason ? clipStr(p.reason, 300) : undefined }));
+  return { files, refs };
+}
+const FILES_NOTE = 'Download a file with the same key: Authorization: Bearer <key>. A reference is a public link the team picked, not a Vetto file.';
+
+// A list in pages of whole items, each page within PAGE characters.
+const PAGE = 12000;
+function pageOf(list, page) {
+  const pages = [[]];
+  let n = 0;
+  for (const x of list) {
+    const w = size(x) + 1;
+    if (n + w > PAGE && pages.at(-1).length) { pages.push([]); n = 0; }
+    pages.at(-1).push(x); n += w;
+  }
+  const at = Math.min(Math.max(1, Math.floor(Number(page)) || 1), pages.length);
+  return { total: list.length, page: at, pages: pages.length, items: pages[at - 1], ...(at < pages.length ? { next: `page ${at + 1}` } : {}) };
 }
 
-// The whole answer within BUDGET: long text is cut harder until it fits. part opens one part (kit, brain, characters, files).
-export function brandKnow({ part = null, section = null } = {}) {
+const OPEN = { kit: 'part "kit"', brain: 'part "brain" (and section, page)', characters: 'part "characters" (page): their pictures with download links', files: 'part "files" (page)' };
+
+// The kit within the room it has: long text cut harder, then only the hard rules and the names of the other groups.
+function kitFit(room, steps, seen) {
+  for (const n of steps) { const k = kitOut(n, seen); if (size(k) <= room) return k; }
+  const k = kitOut(1e9, { hit: false });
+  seen.hit = true;
+  return { hard_rules: k.hard_rules, groups: Object.keys(k).filter(g => g !== 'hard_rules'), note: 'The kit is too long to show here: open it with part "kit".' };
+}
+
+// The answer, always within BUDGET. With no part: a summary of each part (counts, names, the first few entries, no picture
+// links) and how to open each one. With a part: that part whole, its lists in pages (page).
+export function brandKnow({ part = null, section = null, page = null } = {}) {
   if (part && !PARTS.includes(part)) throw bad(`part: one of ${PARTS.join(', ')}.`);
   if (section && part !== 'brain') throw bad('section: only with part "brain".');
   const core = brandCtx().core;
-  const steps = part ? [4000, 1500, 600, 250] : [400, 200, 100, 50];
-  for (const n of steps) {
-    const seen = { hit: false };
-    const body = { brand: { id: core.id, slug: core.slug, name: core.name } };
-    if (!part || part === 'kit') body.kit = kitOut(n, seen);
-    if (!part || part === 'brain') body.brain = brainOut(n, seen, section);
-    if (!part || part === 'characters') body.characters = charactersOut(n, seen);
-    if (!part || part === 'files') body.files = filesOut();
-    if (size(body) <= BUDGET) {
-      return { ...body, clipped: seen.hit,
-        ...(seen.hit ? { how_to_read_more: `Long text is cut. Open one part whole with part (${PARTS.join(', ')}); the Brain by section with part "brain" and section.` } : {}) };
-    }
+  const brand = { id: core.id, slug: core.slug, name: core.name };
+  const seen = { hit: false };
+  const done = body => ({ brand, ...body, clipped: seen.hit,
+    ...(seen.hit ? { how_to_read_more: `Long text is cut. Open one part whole with ${PARTS.map(p => OPEN[p]).join('; ')}.` } : {}) });
+
+  if (part === 'kit') return done({ kit: kitFit(BUDGET - 500, [4000, 1500, 600, 250, 100], seen) });
+  if (part === 'brain') {
+    const { sections, entries } = brainRows(600, seen, section);
+    const { items, ...paging } = pageOf(entries, page);
+    return done({ brain: { sections, ...paging, entries: items } });
   }
-  throw bad(`This is longer than the chat takes even cut short.${part === 'brain' && !section ? ' Pass section.' : ''}`);
+  if (part === 'characters') return done({ characters: pageOf(characterRows(600, seen), page) });
+  if (part === 'files') { const { files, refs } = fileRows(); return done({ files: { ...pageOf([...files, ...refs], page), note: FILES_NOTE } }); }
+
+  const brain = brainRows(150, seen);
+  const { files, refs } = fileRows();
+  const people = characterRows(150, seen);
+  const rest = {
+    brain: { sections: brain.sections, total: brain.entries.length, first: [] },
+    characters: { total: people.length, items: [] },
+    files: { files, references: refs.length, note: FILES_NOTE },
+    open: Object.fromEntries(PARTS.map(p => [p, `vetto_brand with ${OPEN[p]}`])),
+  };
+  // the kit takes what the rest leaves; the rest is cut shorter when even a small kit does not fit
+  for (const [shown, who] of [[5, 150], [2, 60], [0, 0]]) {
+    rest.brain.first = brain.entries.slice(0, shown);
+    rest.characters.items = people.slice(0, shown ? 20 : 5).map(c => ({ id: c.id, name: c.name, look: c.look, status: c.status,
+      ...(who ? { who: clipStr(c.who, who), outfit: clipStr(c.outfit, who) } : {}), must_keep: c.must_keep.length, never: c.never.length, pictures: c.pictures.length }));
+    const k = kitFit(BUDGET - size({ brand, ...rest }) - 300, [400, 200, 100, 50], seen);
+    if (size({ brand, kit: k, ...rest }) <= BUDGET) return done({ kit: k, ...rest });
+  }
+  throw bad('This brand\'s answer does not fit the chat: open one part with part.');
 }
 
 // The file behind a download path, or null. Only this brand's: the logo and icon of its look, its fonts, and a picture its

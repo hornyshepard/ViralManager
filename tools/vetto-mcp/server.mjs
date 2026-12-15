@@ -389,14 +389,16 @@ const TOOLS = [
     run: ({ brand, about, verdict, ...q }) => call(brand, 'GET', `/decisions?${new URLSearchParams(Object.entries({ ...q, ...(about?.length ? { about: about.join(',') } : {}),
       ...(verdict?.length ? { verdict: verdict.join(',') } : {}) }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]))}`) },
 
-  { name: 'vetto_brand', description: 'What Vetto knows about the brand, to follow it in anything made for it (call it first, before making a picture, a video or any piece): the kit (colours, fonts, the logo, the name, words, audience, content, goal, the book) with its hard_rules (what a picture must never show; the checker flags a break), the Brain (what the brand is and is not: its entries by section, with yes and no examples), the characters (who they are, what to keep, what never, their pictures) and the brand\'s files: the logo, the app icon, the fonts, the characters\' pictures, and the references the team picked (public links). Files are downloaded to this machine (~/Vetto/brand/<brand>/, or to) and each one lists saved_to; with save false only the links come. Long text is cut (clipped: true): open one part whole with part (kit, brain, characters, files), the Brain by section. Read only, free.',
+  { name: 'vetto_brand', description: 'What Vetto knows about the brand, to follow it in anything made for it (call it first, before making a picture, a video or any piece): the kit (colours, fonts, the logo, the name, words, audience, content, goal, the book) with its hard_rules (what a picture must never show; the checker flags a break), the Brain (what the brand is and is not: its entries by section, with yes and no examples), the characters (who they are, what to keep, what never, their pictures) and the brand\'s files: the logo, the app icon, the fonts, the characters\' pictures, and the references the team picked (public links). Files are downloaded to this machine (~/Vetto/brand/<brand>/, or to) and each one lists saved_to; with save false only the links come. With no part the answer is a summary (the kit, counts and the first Brain entries, the characters without their pictures, the logo and fonts); open a part whole with part (kit, brain, characters with their pictures, files), its long lists by page, the Brain by section. Long text is cut (clipped: true). Read only, free.',
     inputSchema: { type: 'object', properties: { ...brandProp, part: { type: 'string', enum: ['kit', 'brain', 'characters', 'files'], description: 'One part, whole' },
       section: { type: 'string', description: 'With part "brain": one section, e.g. Voice (the answer lists the sections)' },
+      page: { type: 'integer', description: 'With part brain, characters or files: the next page of a long list' },
       save: { type: 'boolean', description: 'false: do not download the files, only list them (default true)' }, to: { type: 'string', description: 'A folder for the files' } } },
-    run: async ({ brand, part, section, save, to }) => {
-      const out = await call(brand, 'GET', `/brand/kit${part || section ? `?${new URLSearchParams(Object.entries({ part, section }).filter(([, v]) => v))}` : ''}`);
+    run: async ({ brand, part, section, page, save, to }) => {
+      const out = await call(brand, 'GET', `/brand/kit${part || section ? `?${new URLSearchParams(Object.entries({ part, section, page }).filter(([, v]) => v))}` : ''}`);
       if (save !== false) {
-        const files = [...(out.files?.files || []), ...(out.characters || []).flatMap(c => c.pictures || [])];
+        const chars = Array.isArray(out.characters) ? out.characters : out.characters?.items || [];
+        const files = [...(out.files?.files || out.files?.items || []).filter(f => f.download), ...chars.flatMap(c => (Array.isArray(c.pictures) ? c.pictures : []))];
         await saveBrandFiles(out.slug, files, to);
       }
       const { ok, ...d } = out;
