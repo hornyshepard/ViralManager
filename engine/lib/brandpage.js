@@ -21,6 +21,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { B } from './brand-context.js';
 import { ROOT } from './config.js';
+import * as almanac from './almanac.js';
+import * as scans from './brand-scan.js';
+import { getBrandContext } from './brand-kit-store.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_page_items (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), section TEXT NOT NULL, ref TEXT NOT NULL,
@@ -37,7 +40,7 @@ export const SECTION_IDS = SECTIONS.map(s => s[0]);
 export const CHAPTERS = [['strategy', 'Strategy', 'Comes from your answers: goal, offer, channel.'], ['research', 'Research', 'Comes from a scan of the site, Instagram and reviews.'],
   ['people', 'People', 'Comes from reviews and comments.'], ['market', 'Market', 'Comes from menus and prices nearby.'],
   ['competitors', 'Competitors', 'Comes from Lens accounts you watch.'], ['culture', 'Culture', 'Comes from posts people save in Lens.']];
-export const VIA = { chat: 'via chat (MCP)', page: 'on the page', scan: 'by a scan' };
+export const VIA = { chat: 'via chat (MCP)', page: 'on the page', scan: 'by a scan', stage: 'from the test file', kit: 'from the Brand book' };
 export const KINDS = { ai: ['AI-generated', 'warn'], adapted: ['Adapted from your photo', 'tint'], real: ['Your photo, not changed', 'ok'] };
 
 // ---------------------------------------------------------------- the items table
@@ -52,6 +55,56 @@ export function put(section, ref, data, { by = '', how = 'page' } = {}) {
 export const merge = (section, ref, patch, who) => put(section, ref, { ...(item(section, ref) || {}), ...patch, id: undefined, ref: undefined, by: undefined, how: undefined, at: undefined }, who);
 export const drop = (section, ref) => run('DELETE FROM brand_page_items WHERE brand_id = ? AND section = ? AND ref = ?', B(), section, String(ref));
 export const logChange = (t, who) => put('change', `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, { t }, who);
+
+// ---------------------------------------------------------------- precedents: one set of rules of thumb, for the page and the MCP
+// A precedent is a choice with options; the brand has a default, a batch can pick another. Not a rule: any can be broken.
+const fail = (m, status = 400) => Object.assign(new Error(m), { status });
+export const slugOf = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `p${Date.now()}`;
+const clean = (v, n = 300) => String(v ?? '').trim().slice(0, n);
+export function addPrecedent({ t, opts, def, why } = {}, who = {}) {
+  const name = clean(t), list = (Array.isArray(opts) ? opts : clean(opts).split(',')).map(x => clean(x, 80)).filter(Boolean);
+  if (!name) throw fail('Give the choice a name.');
+  if (list.length < 2) throw fail('Give at least two options.');
+  const ref = slugOf(name);
+  if (item('precedent', ref)) throw fail('That precedent already exists.', 409);
+  const d = def ? clean(def, 80) : list[0];
+  if (!list.includes(d)) throw fail(`The default must be one of the options: ${list.join(', ')}.`);
+  put('precedent', ref, { t: name[0].toUpperCase() + name.slice(1), opts: list, def: d, strength: 'Open', why: clean(why) || 'Just added. Nothing tried yet.' }, who);
+  logChange(`${who.by || 'Someone'} added the precedent ${name}`, who);
+  return item('precedent', ref);
+}
+export function setDefault(ref, o, who = {}) {
+  const p = item('precedent', ref), v = clean(o, 80);
+  if (!p) throw fail(`No precedent ${clean(ref, 60)}. Read them first.`, 404);
+  if (!p.opts.includes(v)) throw fail(`${p.t}: one of ${p.opts.join(', ')}.`);
+  merge('precedent', p.ref, { def: v }, who);
+  logChange(`${who.by || 'Someone'} set the default for ${p.t} to ${v}`, who);
+  return item('precedent', p.ref);
+}
+// A batch by its id or its code, in this brand.
+export const batchId = v => one('SELECT id FROM board_batches WHERE brand_id = ? AND deleted_at IS NULL AND (id = ? OR code = ?)', B(), Number(v) || -1, String(v))?.id || null;
+export function pickFor(batch, ref, o, who = {}) {
+  const b = batchId(batch), p = item('precedent', ref), v = clean(o, 80);
+  if (!b) throw fail(`No batch ${clean(batch, 40)} in this brand (vetto_batches).`, 404);
+  if (!p) throw fail(`No precedent ${clean(ref, 60)}.`, 404);
+  if (!p.opts.includes(v)) throw fail(`${p.t}: one of ${p.opts.join(', ')}.`);
+  if (v === p.def) drop('pick', `${b}:${p.ref}`); else put('pick', `${b}:${p.ref}`, { o: v }, who);
+  return { batch: b, precedent: p.ref, value: v, default: p.def };
+}
+export function resetBatch(batch) {
+  const b = batchId(batch) || Number(batch);
+  for (const p of items('precedent')) drop('pick', `${b}:${p.ref}`);
+  return b;
+}
+// What a batch follows now: every precedent with the brand's default and the batch's own pick (value). The chat reads this
+// before it makes anything for the batch, and what it follows goes into the piece's record.
+export function followedBy(batch) {
+  const b = batchId(batch);
+  const picks = new Map(items('pick').map(p => [p.ref, p.o]));
+  return items('precedent').map(p => { const v = (b && picks.get(`${b}:${p.ref}`)) || p.def; return { ref: p.ref, t: p.t, options: p.opts, default: p.def, value: v, differs: v !== p.def, strength: p.strength || 'Open', why: p.why || '' }; });
+}
+// The precedents as one line a prompt can carry. Precedents, not rules: the line says so.
+export const followedLine = list => (list.length ? `House choices for this batch (precedents, not rules; a person can break one for a piece): ${list.map(p => `${p.t}: ${p.value}`).join('; ')}.` : '');
 
 // ---------------------------------------------------------------- reading the page
 const dayOf = s => { if (!s) return ''; const d = new Date(`${String(s).replace(' ', 'T')}${/Z|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z'}`); return Number.isNaN(+d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
@@ -83,6 +136,29 @@ function pieces(bs, records) {
 }
 
 const dayStr = at => dayOf(at);
+// Identity as the Brand book holds it (the kit's look group: colours, fonts, logo), so the page and the pieces read one thing.
+// What the chat proposed and the person has not said yes to yet (items 'identity') fills a part the kit has empty, marked as such.
+function identity() {
+  const m = new Map(items('identity').map(i => [i.ref, { ...i, proposed: true }]));
+  let look = null;
+  try { look = getBrandContext(B()).look; } catch { look = null; }
+  const kit = { how: 'kit', by: '', at: '' };
+  // a proposal from the chat waits for the person's yes and shows in place of what the Brand book has, marked as proposed
+  if (look?.colours?.length && !m.has('colours')) m.set('colours', { ...kit, ref: 'colours', list: look.colours.map(c => [c.name || c.hex, c.hex]) });
+  const f = look?.fonts || {};
+  if ((f.display?.family || f.reading?.family) && !m.has('fonts')) m.set('fonts', { ...kit, ref: 'fonts', display: f.display?.family || '', reading: f.reading?.family || '' });
+  if (look?.logo?.face) m.set('logo', { ...kit, ref: 'logo', name: look.logo.face });
+  return m;
+}
+// The brand's own pictures from its latest finished scan (the posts and videos with a picture), each with where it came from.
+function scanImages() {
+  const r = one("SELECT id FROM brand_scans WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1", B());
+  if (!r) return [];
+  let bundle = null;
+  try { bundle = scans.scan(r.id, B(), { bundle: true })?.bundle; } catch { bundle = null; }
+  return scans.content(bundle, '').filter(c => c.thumb && ['instagram', 'tiktok', 'youtube'].includes(c.platform)).slice(0, 24)
+    .map(c => ({ ref: c.id, thumb: c.thumb, what: c.kind === 'video' ? 'Video cover' : 'Post picture', src: `${scans.CONTENT_LABELS[c.platform] || c.platform}${c.author ? ` · ${c.author}` : ''}`, url: c.url, how: 'scan', by: '', at: '', real: true }));
+}
 export function load() {
   const brand = one('SELECT id, slug, name FROM brands WHERE id = ?', B());
   const precs = items('precedent').map(p => ({ ...p, ref: p.ref, soft: p.strength === 'Learned' }));
@@ -90,13 +166,19 @@ export function load() {
   const bs = batches(precs, picks);
   const records = new Map(items('record').map(r => [r.ref, r]));
   const ps = pieces(bs, records);
-  const id = new Map(items('identity').map(i => [i.ref, i]));
+  const id = identity();
   const cards = items('card');
-  const chapters = CHAPTERS.map(([cid, name, why]) => ({ id: cid, name, why, cards: cards.filter(c => c.chapter === cid) }));
-  const real = all(`SELECT id, card_id, source, url, thumb, verdict, reason, at FROM reference_picks WHERE brand_id = ? ORDER BY id DESC LIMIT 40`, B()).map(r => ({
-    ref: `lens-${r.id}`, real: true, thumb: r.thumb || r.url || '', src: r.source || 'Lens save', why: r.reason || '', st: /no|veto|skip|reject/i.test(r.verdict) ? 'no' : 'picked', how: 'page', at: r.at, by: '' }));
+  // What Vetto knows is the almanac the MCP reads (lib/almanac.js): the stages saved in the test file, the scan, what was sent
+  // in the chat. Cards written on the page itself ('card' items) join them.
+  let alm = [];
+  try { alm = almanac.chapters(); } catch { alm = []; }
+  const fromAlm = key => (alm.find(c => c.key === key)?.cards || []).map(c => ({ ref: c.id, chapter: key, t: c.title, p: c.text, items: c.items || [], src: c.source?.label || '', at: c.source?.at || '',
+    how: c.source?.kind === 'scan' ? 'scan' : 'stage', by: '', almanac: true }));
+  const chapters = CHAPTERS.map(([cid, name, why]) => ({ id: cid, name, why, cards: [...fromAlm(cid), ...cards.filter(c => c.chapter === cid)] }));
+  const real = all(`SELECT id, card_id, source, url, thumb, verdict, reason, at, said_in FROM reference_picks WHERE brand_id = ? ORDER BY id DESC LIMIT 40`, B()).map(r => ({
+    ref: `lens-${r.id}`, real: true, thumb: r.thumb || r.url || '', src: r.source || 'Lens save', why: r.reason || '', st: /no|veto|skip|reject/i.test(r.verdict) ? 'no' : 'picked', how: r.said_in === 'chat' ? 'chat' : 'page', at: r.at, by: '' }));
   const refs = [...items('ref'), ...real];
-  const scan = items('scanimg');
+  const scan = [...items('scanimg'), ...scanImages()];
   const stored = items('idea');
   const ideas = [...stored, ...all('SELECT id, title, decision, batch_id FROM strategy_ideas WHERE brand_id = ? ORDER BY id DESC LIMIT 30', B()).map(i => ({ ref: `s${i.id}`, lv: '', t: i.title, st: i.batch_id ? 'In a batch' : i.decision === 'open' ? 'Idea' : 'Made', real: true }))];
   // Changes: what was written on the page (brand_page_items 'change') and what came through the API (the step log).

@@ -25,6 +25,8 @@ import * as spend from './spend.js';
 import * as keys from './api-keys.js';
 import * as decisions from './decisions.js';
 import * as pieces from './pieces.js';
+import * as pieceRecord from './piece-record.js';
+import * as brandPage from './brandpage.js';
 import { cloudflare } from './character-swap.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS media_jobs (
@@ -92,6 +94,16 @@ export function read(body = {}) {
     each_usd: r4(each), usd: r4(each * count), offer: est.offer };
 }
 
+// The precedents the piece's batch follows (brand page → Precedents): the brand's defaults and the batch's own picks. They
+// go into the prompt as one plain line, shown in the estimate before the yes. Precedents, not rules.
+function followed(piece) {
+  if (!piece) return { list: [], line: '' };
+  try {
+    const list = brandPage.followedBy(pieces.get(piece, { history: false }).batch.id);
+    return { list, line: brandPage.followedLine(list) };
+  } catch { return { list: [], line: '' }; }
+}
+
 // The estimate the chat shows before the yes, with the caps after it. Free.
 export function estimate(body, membershipId = null) {
   const a = read(body);
@@ -104,6 +116,7 @@ export function estimate(body, membershipId = null) {
   return { kind: a.kind, what, model: a.model, estimate_usd: a.usd, each_usd: a.each_usd, models: a.offer, spend_check: check,
     at_once: { max: RUNNING_MAX, running: now, note: `At most ${RUNNING_MAX} jobs are made at once in a brand (${now} now): start more after one ends.` },
     ...(a.piece ? {} : { piece_note: 'No piece named: the cost counts on the brand. Name piece now, or link the job to its piece later (vetto_generation with piece); never add its cost again with vetto_piece_cost.' }),
+    ...(a.piece && followed(a.piece).line ? { precedents: followed(a.piece).list.map(p => ({ t: p.t, value: p.value, default: p.default })), prompt_added: followed(a.piece).line } : {}),
     paid_by: 'the platform (Vetto\'s own Cloudflare key): no key on your machine', ready: configured(),
     ...(configured() ? {} : { not_ready: 'This Vetto has no Cloudflare key yet: the team sets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as secrets.' }) };
 }
@@ -150,6 +163,8 @@ export function start(body, { userId = null, membershipId = null, words = null, 
   const w = String(words || '').trim();
   if (!w) throw bad('words: the person\'s own yes to this estimate, quoted. Show the estimate first and wait for it.');
   if (a.piece && !pieces.get(a.piece, { history: false })) throw bad(`No piece ${a.piece} in this brand.`, 404);
+  const fl = followed(a.piece);
+  if (fl.line && a.prompt.length + fl.line.length + 2 <= PROMPT_MAX) a.prompt = `${a.prompt}\n\n${fl.line}`;
   const running = one("SELECT COUNT(*) AS n FROM media_jobs WHERE brand_id = ? AND state = 'running'", B()).n;
   if (running >= RUNNING_MAX) throw bad(`${running} jobs are being made in this brand already: wait for one to end.`, 429);
   spend.guard('media', a.usd, B());               // the brand's cap (402 when passed)
@@ -212,8 +227,21 @@ async function work(id, a, input, userId) {
     try {
       pieces.addFiles(a.piece, files.map(f => ({ url: `${config.baseUrl}/files/${f.name}`, name: f.name, role: 'final', made_in: 'claude', made_with: `vetto_generate (${a.model})` })), userId);
       await pieces.move(a.piece, { state: 'generated', said_in: 'api' }, userId);
+      recordMade(a.piece, j2(id), userId);
     } catch (e) { console.error(`[media-gen] job ${id}: the piece was not updated: ${e.message}`); }
   }
+}
+
+// How a piece was made, written when a job's files go to it: generated (nothing real was used as a base: the agent says
+// 'adapted' when it knows a real photo was), the model, what it cost, the references the model was given, the prompt.
+const j2 = id => one('SELECT * FROM media_jobs WHERE id = ? AND brand_id = ?', Number(id), B());
+function recordMade(piece, jobId, userId) {
+  const j = typeof jobId === 'object' ? jobId : j2(jobId);
+  if (!j) return;
+  const refs = json(j.refs, []).filter(r => r.role === 'reference' || r.job).map(r => (r.job ? `generated picture: job ${r.job}, ${r.n ?? 1}` : 'a reference picture sent with the request'));
+  const kindWord = j.kind === 'image' ? 'picture' : 'clip';
+  pieceRecord.write(piece, { route: `Generated with ${j.model} (job ${j.id})`, model: j.model, cost: `$${Number(j.usd || j.usd_estimate || 0).toFixed(2)}`, brief: j.prompt,
+    shows: `A generated ${kindWord}. Nothing real was used as a base unless the record says so.`, ...(refs.length ? { refs } : {}) }, { userId });
 }
 
 // A finished job made without a piece, given to its piece afterwards (14 Dec 2026, a staging test: the cost was on the brand,
@@ -239,6 +267,7 @@ export async function linkPiece(id, piece, userId = null) {
       try { await pieces.move(p.id, { state: 'generated', said_in: 'api' }, userId); } catch (e) { notMoved = e.message; }
     }
   }
+  if (files.length) { try { recordMade(p.id, j.id, userId); } catch (e) { console.error(`[media-gen] job ${j.id}: no record: ${e.message}`); } }
   return { job: get(j.id), piece: pieces.get(p.id, { history: false }), moved_costs: mine.length, ...(notMoved ? { not_moved: notMoved } : {}),
     note: mine.length ? `Its cost (${mine.length} row${mine.length > 1 ? 's' : ''}) now counts on ${p.code}, once: do not add it again with vetto_piece_cost.` : 'It had no cost to move.' };
 }
