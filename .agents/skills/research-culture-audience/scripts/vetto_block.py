@@ -87,6 +87,7 @@ def main():
             'title': d.get('title'), 'date': d.get('date'), 'mode': d.get('mode', 'culture'),
             'segments': segments, 'avatars': cards, 'code': code, 'ai_avatars': ai,
             **({'aimed_vs_showed_up': d['aimed_vs_showed_up']} if d.get('aimed_vs_showed_up') else {}),
+            **({'market_moves': d['market_moves']} if d.get('market_moves') else {}),
             **({'humour': {'lessons': h.get('lessons', []), 'red_lines': h.get('red_lines', [])}} if h else {}),
             'unknowns': unknowns,
             'files': {'run': run, 'avatars_json': os.path.join(run, 'avatars.json'),
