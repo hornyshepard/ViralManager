@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { brandFile } from './brand-files.js';
+import { fetchBytes } from './safe-fetch.js';
 
 export const PAGE_SIZE = 20;      // items on one page of a part
 export const MAX_IMAGES = 12;     // pictures of the feed in one answer
@@ -60,28 +61,31 @@ export function part(b, name, page = 1) {
     ...(n < pages ? { next: `page ${n + 1}` } : {}) };
 }
 
-// The addresses we fetch pictures from: https, a real host name, no redirect. Never an address on the engine's own network.
-const outside = u => {
-  try { const x = new URL(u); return x.protocol === 'https:' && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(x.hostname) && !/^(localhost|.*\.local|.*\.internal)$/i.test(x.hostname); } catch { return false; }
-};
 function shrink(file) {
   const scale = `scale='min(${IMAGE_SIDE},iw)':'min(${IMAGE_SIDE},ih)':force_original_aspect_ratio=decrease`;
   return new Promise(resolve => execFile('ffmpeg', ['-v', 'error', '-i', file, '-vf', scale, '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', '-q:v', '5', 'pipe:1'],
     { encoding: 'buffer', maxBuffer: 5 * 1024 * 1024, timeout: 20000 }, (err, out) => resolve(err || !out?.length ? null : out)));
 }
-let getter = (u, init) => fetch(u, init);
-export const setFetcher = fn => { getter = fn || ((u, init) => fetch(u, init)); };
+// The one guard for an address is lib/safe-fetch.js (a private address is refused where the connection is made); here only https.
+const PICTURE_MAX = 8 * 1024 * 1024;
+const realGetter = async u => { const r = await fetchBytes(u, { maxBytes: PICTURE_MAX, ms: 8000 }); return { ok: r.ok, status: r.status, arrayBuffer: async () => r.body }; };
+let getter = realGetter;
+export const setFetcher = fn => { getter = fn || realGetter; };
 
-// The picture at an address as bytes, or why not: the guard above (https, a real host, no redirect, a timeout, a size cap).
+// The picture at an address as bytes, or why not: https only, never a private address, no redirect, a timeout, a size cap read while it streams.
 export async function fetchPicture(url) {
-  if (!outside(url)) return { why: 'the picture address is not allowed' };
+  if (!/^https:\/\//i.test(String(url))) return { why: 'the picture address is not allowed' };
   try {
-    const res = await getter(url, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+    const res = await getter(url);
     if (!res.ok) return { why: `the picture address answered ${res.status} (it has probably expired)` };
     const raw = Buffer.from(await res.arrayBuffer());
-    if (raw.length > 8 * 1024 * 1024) return { why: 'the picture is too big' };
+    if (raw.length > PICTURE_MAX) return { why: 'the picture is too big' };
     return { raw };
-  } catch (e) { return { why: `the picture could not be fetched (${cut(e.message, 80)})` }; }
+  } catch (e) {
+    if (e?.refused) return { why: 'the picture address is not allowed' };
+    if (e?.tooBig) return { why: 'the picture is too big' };
+    return { why: `the picture could not be fetched (${cut(e.message, 80)})` };
+  }
 }
 // The small JPEG of a picture's bytes, or null when it cannot be opened.
 export async function smallPicture(raw) {

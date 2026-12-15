@@ -71,3 +71,57 @@ test('thumbnails that cannot be fetched never fail the scan; the backfill keeps 
   assert.equal((await scans.keepThumbs(s.id, T)).already, n.kept, 'a second run keeps nothing twice');
   await assert.rejects(scans.keepThumbs(s.id, T + 1), /No such scan/);
 });
+
+test('a public-looking name that resolves to a private address is never connected to', async () => {
+  const net = await import('node:net');
+  const dns = (await import('node:dns')).default;
+  let connections = 0;
+  const srv = net.createServer(sock => { connections++; sock.destroy(); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const realLookup = dns.lookup;
+  dns.lookup = (host, opts, cb) => {
+    if (typeof opts === 'function') { cb = opts; opts = {}; }
+    if (host === 'cdn.attacker.example') return opts?.all ? cb(null, [{ address: '127.0.0.1', family: 4 }]) : cb(null, '127.0.0.1', 4);
+    return realLookup(host, opts, cb);
+  };
+  scanView.setFetcher(null);
+  try {
+    const got = await scanView.fetchPicture(`https://cdn.attacker.example:${srv.address().port}/x.jpg`);
+    assert.equal(got.raw, undefined);
+    assert.match(got.why, /not allowed/);
+    assert.equal(connections, 0, 'no connection was made to the private address');
+  } finally { dns.lookup = realLookup; srv.close(); }
+});
+
+test('a picture over the cap stops being read while it streams', async () => {
+  const http = await import('node:http');
+  const sf = await import('../lib/safe-fetch.js');
+  let sent = 0;
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'image/jpeg' });
+    const chunk = Buffer.alloc(1024 * 1024, 1);
+    const pump = () => { while (sent < 200 * 1024 * 1024) { sent += chunk.length; if (!res.write(chunk)) { res.once('drain', pump); return; } } res.end(); };
+    pump();
+    req.on('close', () => { sent = Infinity; });
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  sf.testing.allowLoopback = true;
+  try {
+    await assert.rejects(sf.fetchBytes(`http://127.0.0.1:${srv.address().port}/big.jpg`, { maxBytes: 8 * 1024 * 1024 }), e => e.tooBig === true);
+  } finally { sf.testing.allowLoopback = false; srv.close(); }
+});
+
+test('the write-up does not wait for the thumbnails', async () => {
+  scanView.setFetcher(() => new Promise(r => setTimeout(() => r({ ok: false, status: 403 }), 200)));
+  scans.setRunner(async () => ({ brand: 'Pizza', content: content(), scorecard: [{ channel: 'organic_instagram', status: 'active', strength: 3, signal: 'posts', evidence: [] }], credits: {} }));
+  let writerAt = null;
+  scans.setWriter(async () => { writerAt = Date.now(); return { lines: {} }; });
+  try {
+    const t0 = Date.now();
+    const s = await scans.start(T, { link: 'pizza.example' });
+    await scans.settled(s.id);
+    assert.ok(writerAt !== null, 'the writer ran');
+    assert.ok(writerAt - t0 < 1500, `the writer started ${writerAt - t0} ms after the scan, behind the thumbnails`);
+    assert.equal(scans.scan(s.id, T).writtenStatus, 'done');
+  } finally { scans.setWriter(null); }
+});

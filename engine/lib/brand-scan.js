@@ -223,8 +223,10 @@ export async function start(brandId, { link: input, handles: given, name: givenN
     patch({ status: 'done', bundle: JSON.stringify(bundle), credits: bundle?.credits?.scrapecreators ?? null, cost_usd: bundle?.credits?.usd ?? null,
       via: bundle?.credits?.via ?? null, ...(writing ? { written_status: 'writing' } : {}) });
     // the pictures' addresses expire (Instagram's in days): keep a copy now. Never fails the scan.
-    if (!preview) { try { await keepBundleThumbs(id, brand, bundle); } catch (e) { console.warn('scan thumbnails not kept:', short(e)); } }
+    // Off the writer's path: they run beside the write-up, and the scan waits for both at the end, never the writer for them.
+    const kept = preview ? null : keepBundleThumbs(id, brand, bundle).catch(e => console.warn('scan thumbnails not kept:', short(e)));
     if (writing) await writeUp(bundle, lines, patch);
+    await kept;
   }).finally(() => pending.delete(String(id)));
   pending.set(String(id), work);
   return scan(id, brand);
