@@ -13,6 +13,7 @@ import { db, one, run } from './db.js';
 import { B } from './brand-context.js';
 import * as spend from './spend.js';
 import * as router from './router.js';
+import { logoAllowed, promptRules } from './rules.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS image_calls (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), production_id INTEGER,
@@ -45,7 +46,10 @@ export function sizeFor(frame) {
 // What every picture prompt ends with: the band for the words, and no text drawn. Adapted from Reel Mill's config/prompts.json.
 export const IMAGE_SUFFIX = 'Leave calm empty space in the upper third for words. No text, no letters, no numbers, no words, no logos, no watermarks, no signs.';
 export const NO_PEOPLE = 'No people, no faces, no hands, no characters.';
-export const imagePrompt = (text, { people = false } = {}) => [String(text).trim(), IMAGE_SUFFIX, people ? '' : NO_PEOPLE].filter(Boolean).join(' ');
+// ctx (the brand's kit): its logo switch decides whether "no logos" ends the prompt, and its own rules for pictures follow (lib/rules.js).
+// Without ctx nothing of the brand is read.
+export const imagePrompt = (text, { people = false, ctx = null } = {}) => [String(text).trim(),
+  ctx && logoAllowed(ctx) ? IMAGE_SUFFIX.replace(' no logos,', '') : IMAGE_SUFFIX, people ? '' : NO_PEOPLE, ctx ? promptRules(ctx, 'image') : ''].filter(Boolean).join(' ');
 
 // A month's image calls, for the caps: a good call counts as made, a failed one as what it may have been charged. With no
 // arguments, this month for the machine; with a month key and a brand, that brand's (as lib/pictures.js).

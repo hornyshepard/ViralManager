@@ -16,6 +16,7 @@ import { inspectImage } from './prompts/carousel-ai.js';
 import { checkImage, checkText, flagLine } from './hard-rules.js';
 import { INSPECT_USD, MEDIA } from './cover-drafts.js';
 import { record } from './ledger.js';
+import { aiPeopleAllowed } from './rules.js';
 
 export const FINAL_ATTEMPTS = 3;
 
@@ -66,7 +67,7 @@ export async function paintFinals(productionId) {
   const ctx = brandCtx();
   const frame = p.frame === '9:16' ? '9:16' : '3:4';
   const [w, h] = sizeFor(frame);
-  const people = ctx.hard_rules?.ai_people === 'allowed';
+  const people = aiPeopleAllowed(ctx);
   const look = async (file, s, background) => {
     const data = fs.readFileSync(brandFileForRead('uploads', path.basename(file))).toString('base64');
     const seen = await inspectImage({ image: { data, media_type: MEDIA[path.extname(file)] || 'image/png' }, slideText: s.text, background, ctx });
@@ -102,7 +103,7 @@ export async function paintFinals(productionId) {
       let usd = IMAGE_USD;
       let c = null;
       try {
-        const made = await paint({ prompt: imagePrompt(background, { people }), seed: (draft.seed + n + attempt * 7919) % 2147483647, frame, productionId: p.id, purpose: 'final' });
+        const made = await paint({ prompt: imagePrompt(background, { people, ctx }), seed: (draft.seed + n + attempt * 7919) % 2147483647, frame, productionId: p.id, purpose: 'final' });
         // A picture painted again replaces the last one; the first is not kept on disk.
         if (file) fs.rmSync(brandFile('uploads', path.basename(file)), { force: true });
         file = made.file; usd = made.usd;

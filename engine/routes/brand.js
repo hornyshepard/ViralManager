@@ -21,7 +21,7 @@ import { modes, ROOT } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, tabs, BRAND_TABS } from '../lib/html.js';
 import * as book from '../lib/brandbook.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
-import { requireUser, requireApprover } from '../lib/auth.js';
+import { requireUser, requireApprover, requireEditor } from '../lib/auth.js';
 import * as proposals from '../lib/proposals.js';
 import * as decisions from '../lib/decisions.js';
 import * as precedents from '../lib/precedents.js';
@@ -31,7 +31,7 @@ import * as tests from '../lib/methodtests.js';
 import * as taste from '../lib/taste.js';
 import * as ledger from '../lib/ledger.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
-import { canApprove } from '../lib/brand-request.js';
+import { canApprove, canEdit } from '../lib/brand-request.js';
 
 export const brand = Router();
 brand.use(endClipRoutes);
@@ -208,7 +208,7 @@ function postLinks(list) {
   return posts.length ? html`<span class="bb-pieces">${posts.slice(0, 6).map((u, i) => html` <a href="${u}" target="_blank" rel="noopener">post ${i + 1} ↗</a>`)}</span>` : '';
 }
 const notes = v => v.notes.map(n => html`<p class="small muted">“${n.note || n.reaction}” (${n.source}, ${day(n.at)})</p>`);
-function showsGroup(o, admin) {
+function showsGroup(o, admin, approver = false) {
   const rows = view.shows(o.kinds);
   return html`<p class="bb-lede">Read from every ${o.basis} piece. You set how strong each one is.</p>
     ${rows.length ? html`<ol class="bb-shows">${rows.map(x => html`<li id="pieces-${x.kind}">
@@ -219,7 +219,7 @@ function showsGroup(o, admin) {
         </div></details>
       ${pieceStrength(x.top, admin)}</li>`)}</ol>`
     : html`<p class="muted">Nothing yet. It fills in as pieces are finished and posted.</p>`}
-    ${learningCard(admin)}
+    ${learningCard(approver)}
     ${vetoCard(admin)}
     ${learnedCard()}`;
 }
@@ -366,7 +366,7 @@ function afterDecided(res, msg, ruleId, decided = null, before = [], why = null)
 
 // ---------------------------------------------------------------- the page
 brand.get('/brand', requireUser, (req, res) => {
-  const admin = canApprove(req);
+  const admin = canEdit(req);
   const rules = all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => ({ ...r, place: view.place(r.section, r.rule) }));
   const open = proposals.pendingByRule();
   const o = precedents.overview();
@@ -394,7 +394,7 @@ brand.get('/brand', requireUser, (req, res) => {
 
   const section = gr => html`<section class="bb-group" id="g-${gr.id}" data-group="${gr.id}" aria-labelledby="h-${gr.id}" ${gr.id === g ? '' : raw('hidden')}>
     <div class="bb-group-h"><h2 id="h-${gr.id}">${gr.name}</h2>${gr.id === 'shows' ? '' : html`<span class="bb-meta">${meta(gr.id)}</span>`}</div>
-    ${gr.id === 'shows' ? showsGroup(o, admin) : gr.id === 'tests' ? testsGroup(t, admin) : html`<p class="bb-lede">${gr.lede}</p>
+    ${gr.id === 'shows' ? showsGroup(o, admin, canApprove(req)) : gr.id === 'tests' ? testsGroup(t, admin) : html`<p class="bb-lede">${gr.lede}</p>
       ${byGroup.get(gr.id).length ? byGroup.get(gr.id).map(r => (editing?.id === r.id ? entryEdit(r, ctx, from) : entryRead(r, ctx))) : html`<p class="muted">Nothing here yet.</p>`}`}
     ${gr.id === 'look' ? endClipCard() : ''}
   </section>`;
@@ -409,9 +409,9 @@ brand.get('/brand', requireUser, (req, res) => {
     ${assets()}
     ${tabs(BRAND_TABS, req.path)}
     ${flash(req)}
-    ${pageHead({ title: 'Core', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' The owner or an approver edits this page.'}`),
+    ${pageHead({ title: 'Core', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' The owner or an editor edits this page.'}`),
       actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
-    ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for the owner or an approver.</p>` : ''}
+    ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for the owner or an editor.</p>` : ''}
     ${pending.length && g !== 'review' ? html`<div class="bb-review"><p><b>${pending.length} suggestion${pending.length === 1 ? '' : 's'}</b></p><a class="button primary" href="/brand?g=review">Review</a></div>` : ''}
     <div class="bb-layout">
       <nav class="bb-groups" aria-label="Brand brain groups">${pending.length ? html`<a href="/brand?g=review" data-g="review" ${g === 'review' ? raw('aria-current="true"') : ''}><span class="t">Suggestions</span><span class="dot" aria-hidden="true"></span><span class="n">${pending.length}</span></a><hr>` : ''}${groups.map(gr => html`${['are', 'tests'].includes(gr.id) ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
@@ -435,7 +435,7 @@ brand.get('/brand', requireUser, (req, res) => {
 
 // Save: the entries in the form (one, after Edit), the pieces' strengths, a new precedent. A new version only when an
 // entry changed.
-brand.post('/brand', requireUser, requireApprover, (req, res) => {
+brand.post('/brand', requireUser, requireEditor, (req, res) => {
   const b = req.body;
   const saved = [];
   const before = b.from_proposal ? reviewOrder(proposals.pending()) : [];
@@ -481,7 +481,7 @@ brand.post('/brand', requireUser, requireApprover, (req, res) => {
 });
 
 // One entry's strength, from its menu on the page.
-brand.post('/brand/rules/:id/strength', requireUser, requireApprover, (req, res, next) => {
+brand.post('/brand/rules/:id/strength', requireUser, requireEditor, (req, res, next) => {
   const r = /^\d+$/.test(req.params.id) ? one('SELECT * FROM brand_rules WHERE id = ? AND brand_id = ?', Number(req.params.id), B()) : null;
   if (!r) return next();
   const g = view.place(r.section, r.rule).group;
@@ -493,7 +493,7 @@ brand.post('/brand/rules/:id/strength', requireUser, requireApprover, (req, res,
   back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 
-brand.post('/brand/proposals/:id', requireUser, requireApprover, (req, res, next) => {
+brand.post('/brand/proposals/:id', requireUser, requireEditor, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const p = proposals.get(req.params.id);
   const g = p ? (p.rule_id ? groupOfRule(p.rule_id) : view.place(p.section, p.text).group) : '';
@@ -521,7 +521,7 @@ brand.post('/brand/suggest', requireUser, requireApprover, (req, res) => {
 });
 
 // "Yes, learn it": the tallest stack's proposal, with the approver's yes. Checked again here, so it is made once.
-brand.post('/brand/vetoes/learn', requireUser, requireApprover, (req, res) => {
+brand.post('/brand/vetoes/learn', requireUser, requireEditor, (req, res) => {
   const at = { g: 'shows', at: '#vetoes' };
   try {
     const s = taste.stacks().find(x => x.key === String(req.body.reason ?? '').trim().toLowerCase());
@@ -535,7 +535,7 @@ brand.post('/brand/vetoes/learn', requireUser, requireApprover, (req, res) => {
 });
 
 // A test's result, from its card: what we tried, on which pieces, how it came out, and the strength this person sets.
-brand.post('/brand/tests/:key/result', requireUser, requireApprover, (req, res) => {
+brand.post('/brand/tests/:key/result', requireUser, requireEditor, (req, res) => {
   const key = String(req.params.key).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
   const b = req.body;
   try {

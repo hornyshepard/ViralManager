@@ -55,6 +55,9 @@ const SAY = {
   'GET /api/v1/generate/:id': 'Read a picture or clip job',
   'GET /api/v1/generate/:id/files/:n': 'Downloaded a picture or clip Vetto made',
   'POST /api/v1/generate/:id/piece': 'Gave a picture or clip job to its piece',
+  'GET /api/v1/rules': 'Read the brand\'s own rules',
+  'POST /api/v1/rules': 'Saved a rule of the brand',
+  'POST /api/v1/rules/switch': 'Changed a switch of the brand\'s rules',
   'POST /api/v1/scan': 'Started a brand scan',
   'GET /api/v1/scan': 'Read the latest brand scan',
   'GET /api/v1/scan/:id': 'Read a brand scan',
@@ -145,6 +148,8 @@ const SAY = {
 // and tools/parity.mjs reads this list to say which app actions Claude can do too. Add a pair only when both do the same.
 export const TWINS = {
   'POST /core/test/:stage/decide': 'POST /api/v1/stages/:stage/decide',
+  'POST /core/rules': 'POST /api/v1/rules',
+  'POST /core/rules/switch': 'POST /api/v1/rules/switch',
   'POST /core/scan': 'POST /api/v1/scan',
   'POST /core/taste/start': 'POST /api/v1/taste/start',
   'POST /core/taste/pick': 'POST /api/v1/taste/pick',

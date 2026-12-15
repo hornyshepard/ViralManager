@@ -37,6 +37,7 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   admin = await login(1);  // Dumitru
   editor = await login(2); // Alina
+  (await import('../lib/db.js')).run("UPDATE memberships SET role = 'viewer' WHERE user_id = 2");   // Alina reads: owners and editors edit the Brain now (Dec 2026), a viewer reads only
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 

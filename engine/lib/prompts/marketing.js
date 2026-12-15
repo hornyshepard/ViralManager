@@ -8,11 +8,12 @@ import { ask } from '../claude/client.js';
 import { str, arr, VOUCHERS, outputLanguage } from './shared.js';
 import { brandCtx } from '../brand-kit-store.js';
 import { offerFacts } from './campaign.js';
+import { promptRules } from '../rules.js';
 
 const RULES = (ctx) => `HOUSE RULES (they beat the skill):
 - Claim only the confirmed offer facts below. No price, delivery time, minimum order, end date or "up to".
 - You propose; ${(ctx.people?.approvers || []).filter(Boolean).join(' and ') || 'the team'} decide. Nothing is changed, posted or paid by you.
-- The skill is written for SaaS. Skip what does not fit ${ctx.words.consumer_line}.
+- The skill is written for SaaS. Skip what does not fit ${ctx.words.consumer_line}.${promptRules(ctx, 'copy') ? `\n- The brand's own rules, set by its owner (they beat the skill): ${promptRules(ctx, 'copy')}` : ''}
 CONFIRMED OFFER FACTS:
 ${offerFacts(ctx).map(f => `- ${f}`).join('\n')}`;
 const block = (title, text) => (String(text || '').trim() ? `\n${title}:\n${String(text).trim()}\n` : `\n${title}: (none)\n`);

@@ -2,6 +2,7 @@
 // Image rules are answered by a vision call (facts) and fail closed; text rules are plain pattern checks.
 // A failure flags; it never forbids. A repaint can fix a picture, never the words.
 import { MONEY, rivalIn } from './ads.js';
+import { aiPeopleAllowed, logoAllowed } from './rules.js';
 
 export const IMAGE_HARD = ['no_text_in_image', 'no_brand_marks', 'no_unrequested_people', 'safety'];
 export const SOFT = ['matches_slide'];
@@ -26,8 +27,8 @@ export function checkImage(facts, { ctx, peopleAsked = false } = {}) {
     ? { rule, passed: false, detail: NO_ANSWER }
     : { rule, passed: okWhen(f[key]), detail: okWhen(f[key]) ? '' : why });
   yesNo('no_text_in_image', 'contains_text', v => !v, 'the picture has words in it');
-  yesNo('no_brand_marks', 'contains_logo', v => !v, 'the picture shows a logo or brand mark');
-  const peopleOk = ctx?.hard_rules?.ai_people === 'allowed' || peopleAsked;
+  yesNo('no_brand_marks', 'contains_logo', v => !v || Boolean(ctx && logoAllowed(ctx)), 'the picture shows a logo or brand mark');   // the brand's logo switch: on allows it
+  const peopleOk = (ctx && aiPeopleAllowed(ctx)) || peopleAsked;
   yesNo('no_unrequested_people', 'contains_people', v => !v || peopleOk, 'the picture shows a person nobody asked for');
   const lines = ctx?.hard_rules?.safety || [];
   const unmapped = Array.isArray(f.breaks_safety) && f.breaks_safety.some(i => !Number.isInteger(i) || i < 0 || i >= lines.length);

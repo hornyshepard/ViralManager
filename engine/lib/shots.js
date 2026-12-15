@@ -4,6 +4,7 @@
 // After the visual director of gossip-pipeline and The Ad Director of the PYNK library (ideas only), and the Seedance
 // prompt craft of creative/4-create/create-shot-realism.md (creative/SOURCES.md, creative/LICENSES-THIRD-PARTY.md).
 import { brandCtx } from './brand-kit-store.js';
+import { logoAllowed, mascotAllowed, promptRules } from './rules.js';
 
 export const MAX_CAST = 3;
 export const MAX_FOOD = 3;
@@ -12,7 +13,7 @@ export const SHOT_MIN = 1.5;   // seconds
 export const SHOT_MAX = 10;    // the longest clip a video model makes in one request
 export const BILLED_MIN = 4;   // the shortest clip the video models render (Seedance 2.0, Veo 3.1): a shorter shot is cut from it
 // The brand's mascot from its kit (identity.mascot), or null when the brand has none: then nothing is a mascot.
-export const mascotOf = (ctx = brandCtx()) => (ctx.identity.mascot.name ? ctx.identity.mascot : null);
+export const mascotOf = (ctx = brandCtx()) => (ctx.identity.mascot.name && mascotAllowed(ctx) ? ctx.identity.mascot : null);   // the brand's mascot switch (lib/rules.js) can turn it off
 // The same for every shot. Words on screen are typeset afterwards, never generated.
 // The clip's own sound: the place and the food, never a voice or music (a person picks the song).
 export const SOUND_RULE = 'Natural sound of the place and the food only: no speech, no singing, no music.';
@@ -138,6 +139,8 @@ export function feeling(names, emotion) {
 // so the prompt describes the motion only: the looks are in the first frame, and saying them again makes the model
 // redraw them. No "Label: value" lines, which a model can draw as text. The duration goes to the model as a parameter.
 // `rules` are the fixed rules of the model that gets the prompt (hypit-source passes its own, the same text today).
+// The brand's logo switch and its own rules for clips (lib/rules.js) on top of the fixed rules; with no ctx, the fixed rules as they are.
+const ownRules = (rules, ctx) => (ctx ? [logoAllowed(ctx) ? rules.replace('captions, logos or phone', 'captions or phone') : rules, promptRules(ctx, 'video')].filter(Boolean).join(' ') : rules);
 export function compose(script, shot, { rules = RULES, ctx } = {}) {
   const lock = script.locked;
   if (!lock || !shot.prompt) return '';
@@ -159,7 +162,7 @@ export function compose(script, shot, { rules = RULES, ctx } = {}) {
     feels.length && feeling(feels, shot.emotion),
     cast.length && 'Natural blinking, micro-expressions, subtle facial motion; no frozen stare, mannequin-like stillness or beauty filter.',
     `Real-time speed; no slow motion, cinematic feeling, film lighting, studio polish${food ? ', beautified food' : ''}, drift, deformation or flicker.`,
-    rules,
+    ownRules(rules, ctx),
   ].filter(Boolean).join(' ');
 }
 
@@ -239,7 +242,7 @@ export function negations(text) {
   return out;
 }
 
-export function realism(script) {
+export function realism(script, ctx = brandCtx()) {
   const lock = script.locked;
   if (!lock) return [];
   const out = [];
@@ -264,7 +267,7 @@ export function realism(script) {
     if (len < SHORT_SHOT && acts > 2) out.push(`${n}: ${acts} actions in ${len}s (at most 2 under ${SHORT_SHOT} s)`);
     const chain = unquoted(direction).match(CHAIN);
     if (chain) out.push(`${n}: "${chain[0].toLowerCase()}" chains actions; one action per shot`);
-    const w = countWords(compose(script, s));
+    const w = countWords(compose(script, s, { ctx }));   // what is sent: with the brand's logo switch and rules
     if (w > PROMPT_WORDS) out.push(`${n}: the clip prompt has ${w} words (keep it under ${PROMPT_WORDS}); shorten the direction`);
     for (const f of found(FILLER, text)) out.push(`${n}: "${f}" says nothing visible; name what is seen`);
     for (const f of found(POLISH, text)) out.push(`${n}: "${f}" pulls the picture toward an advert`);

@@ -265,7 +265,7 @@ export const UNIT_TABS = [['/batches', 'Batches'], ['/productions', 'Productions
 export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and the brand's characters (lib/characters.js).
-export const BRAND_TABS = [['/brand', 'Brain'], ['/core/almanac', 'Almanac'], ['/characters', 'Characters'], ['/core/scan', 'What we found'], ['/core/test', 'Test file'], ['/core/steps', 'What Vetto did']];
+export const BRAND_TABS = [['/brand', 'Brain'], ['/core/rules', 'Rules'], ['/core/almanac', 'Almanac'], ['/characters', 'Characters'], ['/core/scan', 'What we found'], ['/core/test', 'Test file'], ['/core/steps', 'What Vetto did']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js). The TikTok dashboard joins it only
 // while the brand has TikTok connected (A13, 9 Dec 2026): a TikTok for Business or ads connection, or a TikTok account.
 // Without one, /tiktok still opens by its address and says what to connect. The older sprint tests are retired (A14):

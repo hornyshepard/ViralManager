@@ -2,7 +2,7 @@
 // real engine on a free port, the way an outside developer (Toqan) would use it. Also: one version everywhere, the keys
 // a new brand gets, the key's own cap, and the two rate fences by the visitor's address and by key.
 import './as-feedme.js';
-import { test, before, after } from 'node:test';
+import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,6 +25,8 @@ const goalsLib = await import('../lib/goals.js');
 const lens = await import('../lib/lens-api.js');
 const mediaGen = await import('../lib/media-gen.js');
 const auth = await import('../lib/auth.js');
+const { clearLimits } = await import('../lib/ratelimit.js');
+beforeEach(clearLimits);   // the fence of 120 calls a minute per key counts per test, not per file
 const { promisify } = await import('node:util');
 const require_execFile = (await import('node:child_process')).execFile;
 const execFile = promisify((await import('node:child_process')).execFile);
@@ -132,7 +134,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     await s.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const listed = (await s.ask('tools/list', {})).result.tools;
     const names = listed.map(x => x.name);
-    assert.equal(names.length, 95);   // + vetto_brand (break #4, Dec 2026); + vetto_piece_pictures and vetto_reference_upload (kept pictures go up); + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
+    assert.equal(names.length, 97);   // + vetto_rules and vetto_set_rule (the brand's own rules, Dec 2026); + vetto_brand (break #4, Dec 2026); + vetto_piece_pictures and vetto_reference_upload (kept pictures go up); + the four Figma job tools (route A, 14 Dec 2026); + the five plan tools (Start 8: vetto_plan, _edit, _change, _run, _answer); + vetto_generate and vetto_generation (the platform pays, 10 Dec 2026); + vetto_read_post (Radar ask-first, 10 Dec 2026); + vetto_keep (Start PR 4); + vetto_piece_check (P4, 10 Dec 2026); + vetto_coverage_score and the two strategies tools (PR 6, 10 Dec 2026); + 3 coverage tools; design_save_mock went on 9 Dec 2026 (no web pages yet); + 3 outreach tools; + the two brief tools; + the reference picker's two; + vetto_route; + the taste game's two; + vetto_bakeoff
     // the router's task kinds are the same in the MCP and the engine (lib/router.js)
     assert.deepEqual(listed.find(x => x.name === 'vetto_route').inputSchema.properties.task.enum, (await import('../lib/router.js')).KINDS);
     // "by hand" is listed wherever "hand" is, so a strict client sends it (phase 6, fix F2)
@@ -243,6 +245,11 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     assert.ok(mark.mark);
     const again = await t('vetto_scan_update', { id: scan.scan.id });
     assert.ok(again.scan);
+
+    // the brand's own rules: add one, read them back (the switch, change and remove are tested in test/rules.test.js)
+    const rule = await t('vetto_set_rule', { text: 'Never show the logo', kind: 'never', applies_to: 'all' });
+    assert.equal(rule.rule.kind, 'never');
+    assert.ok((await t('vetto_rules', {})).rules.some(r => r.id === rule.rule.id));
 
     // links, an experiment with two arms, a day each, the call, the scoreboard
     const link = await t('vetto_make_link', { code: 'pz_bio', label: 'Bio', kind: 'bio', target: 'https://example.com/pizza' });
@@ -507,6 +514,7 @@ test('every tool through the MCP server, in the order a test runs', async () => 
 
     // Lens, read-only: what the brand's audience already sees, each answer with its evidence
     const seeded = seedLens(1);
+    clearLimits();   // the lens half: this one test makes more than 120 calls on one key
     const L = (name, args = {}) => t(name, { brand: 'feedme', ...args });
     const ov = await L('lens_overview', {});
     assert.equal(ov.saves.analysed, 2);

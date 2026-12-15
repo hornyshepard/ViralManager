@@ -17,6 +17,7 @@ export const APP_PAGES = [
   [/^\/coverage(\/|$)/, () => '/coverage'],
   [/^\/report$/, () => '/report'],
   [/^\/brand(\/kit)?$/, () => '/brand'],
+  [/^\/rules(\/|$)/, () => '/core/rules'],   // the brand's own rules: Core → Rules
   [/^\/stages\/([a-z_]+)(\/|$)/, m => (STAGES[m[1]] ? `/core/test?open=${m[1]}` : '/core/test')],
   [/^\/stages$/, () => '/core/test'],
   [/^\/scan(\/|$)/, () => '/core/scan'],

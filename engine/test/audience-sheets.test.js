@@ -26,6 +26,7 @@ before(async () => {
     const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
+  (await import('../lib/db.js')).run("UPDATE memberships SET role = 'viewer' WHERE user_id = 2");   // Alina reads: owners and editors edit the Brain now (Dec 2026), a viewer reads only
   MEME = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, ct) VALUES (1, 'Meme', 'tiktok', 'meme')`).lastInsertRowid);
 });
 after(() => server.close());
@@ -93,7 +94,7 @@ test('in Review: a sheet reads as it will on the page, under its plain name and 
   assert.match(c, /<span class="k">No<\/span><span><ins>Hungry\? FeedMe has you covered! 🍔 #food #delivery<\/ins> <span class="pill">Marketing voice/);
   const alina = (await get('/brand?g=who', 2)).text;
   assert.doesNotMatch(alina, /Context: Meme account/, 'not on her page while it waits');
-  assert.match(alina, /\d+ suggestions wait for the owner or an approver/);
+  assert.match(alina, /\d+ suggestions wait for the owner or an editor/);
 });
 
 test('Use: the sheet is an experiment in "Who we talk to", its first three fields on view, its saves linked; then in the prompt', async () => {

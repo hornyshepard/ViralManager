@@ -18,6 +18,7 @@ before(async () => {
     const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
+  (await import('../lib/db.js')).run("UPDATE memberships SET role = 'viewer' WHERE user_id = 2");   // Alina reads: owners and editors edit the Brain now (Dec 2026), a viewer reads only
 });
 after(() => server.close());
 const get = async (u, uid = 1) => { const r = await fetch(base + u, { headers: { cookie: cookies[uid] } }); return { status: r.status, text: await r.text() }; };
@@ -31,12 +32,12 @@ test('nothing waits: no line for Alina, no Review for Dumitru', async () => {
 
 test('Alina: the groups, read; "N suggestions wait for Dumitru"; no fields, menus, Edit or cards', async () => {
   proposals.propose({ ruleId: voice().id, yes: 'no thoughts just swiping', source: 'test' });
-  assert.match((await get('/brand', 2)).text, /<p class="bb-wait"><span class="dot" aria-hidden="true"><\/span>1 suggestion waits for the owner or an approver\.<\/p>/);
+  assert.match((await get('/brand', 2)).text, /<p class="bb-wait"><span class="dot" aria-hidden="true"><\/span>1 suggestion waits for the owner or an editor\.<\/p>/);
   proposals.propose({ ruleId: voice().id, text: 'Short, lowercase.', source: 'test' });
   proposals.propose({ ruleId: voice().id, text: 'Short, lowercase, in meme language.', source: 'test', kind: 'summary' });
   for (const g of ['shows', 'are', 'who', 'sound', 'look', 'stop', 'offer', 'grow', 'review']) {
     const page = (await get(`/brand?g=${g}`, 2)).text;
-    assert.match(page, /3 suggestions wait for the owner or an approver\./, g);
+    assert.match(page, /3 suggestions wait for the owner or an editor\./, g);
     assert.doesNotMatch(page, /name="(rule|section|yes|no|status|summary|pstrength)_\d+|name="status"|<select|<textarea/, `${g}: no fields or menus`);
     assert.doesNotMatch(page, /bb-edit-btn|\/brand\/proposals\/|class="bb-sugg|data-g="review"|class="bb-review"|Add a precedent|Suggest updates/, `${g}: no Edit, no suggestions`);
     assert.match(page, /<nav class="bb-groups" aria-label="Brand brain groups">/, `${g}: the same groups`);

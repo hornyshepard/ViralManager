@@ -274,6 +274,11 @@ export function requireApprover(req, res, next) {
   if (m && m.role !== 'staff' && m.role !== 'viewer' && m.approver) return next();
   res.status(403).send(APPROVER_ONLY);
 }
+// The brand's owner or an editor (req.membership): its Brain and its rules. A viewer reads only.
+export function requireEditor(req, res, next) {
+  if (['owner', 'editor'].includes(req.membership?.role)) return next();
+  res.status(403).send('Only this brand\'s owner or an editor can do this.');
+}
 // The brand's owner only: the caps and who approves.
 export function requireOwner(req, res, next) {
   if (req.membership?.role === 'owner') return next();

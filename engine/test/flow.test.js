@@ -270,7 +270,7 @@ test('whole loop, end to end', async () => {
   const rules = all('SELECT * FROM brand_rules');
   const brandForm = {};
   for (const r of rules) Object.assign(brandForm, { [`section_${r.id}`]: r.section, [`rule_${r.id}`]: r.rule, [`yes_${r.id}`]: r.yes_example, [`no_${r.id}`]: r.no_example, [`status_${r.id}`]: 'ok' });
-  assert.equal((await post('/brand', A, brandForm)).status, 403);
+  assert.equal((await post('/brand', A, brandForm)).status, 302, 'an editor edits the Brain');
   await post('/brand', D, brandForm);
   assert.match(errMsg(await post(`/sprints/${sid}/close`, D, { learning: ' ' })), /learned/);
   await post(`/sprints/${sid}/close`, D, { learning: 'The tension is social: people send what describes their friends.' });

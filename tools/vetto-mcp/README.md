@@ -99,6 +99,7 @@ Claude: vetto_start_experiment, vetto_add_arm ×2 → two tracked links to put i
 | `vetto_read_post` | reads a post sent in a talk (its Radar analysis, a paid call) only after the person's yes to its estimate; the yes goes into the decision log |
 | `vetto_keep` | what the person keeps of what was read: ticked facts go to the almanac with their source, a file as a reference, or a brand site's or brand book's look as a proposed look version (counts after their yes) |
 | `vetto_scan_start`, `vetto_scan`, `vetto_scan_mark`, `vetto_scan_update` | the brand scan: start, what it found, the person's veto on a finding, written again |
+| `vetto_rules`, `vetto_set_rule` | the brand's own rules (never, always, prefer; for pictures, clips or words) and its switches (logo, wordmark, mascot, AI-made people): read them, and save, change or remove one on the person's yes (an owner or an editor; a viewer reads) |
 | `lens_overview` | Lens: what it has for the brand (saves, trend videos, tensions, accounts, ads library, with dates) and the save in focus (free) |
 | `lens_trends`, `lens_saves`, `lens_patterns` | TikTok videos rising in the niche, best score first; the team's saves as Claude read them (one in full by `id`); what the saves share, grouped by a label (free) |
 | `lens_tensions`, `lens_accounts`, `lens_ads` | the audience's problems found in the saves, with evidence; the accounts the saves come from (one profile by `key`); winning ads, strongest first (free) |

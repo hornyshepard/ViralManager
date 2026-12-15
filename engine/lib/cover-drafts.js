@@ -16,6 +16,7 @@ import { paint, imagePrompt, sizeFor, IMAGE_USD } from './images.js';
 import { writeCoverDirections, inspectImage } from './prompts/carousel-ai.js';
 import { checkImage, rubricScore } from './hard-rules.js';
 import { record } from './ledger.js';
+import { aiPeopleAllowed } from './rules.js';
 
 run(`CREATE TABLE IF NOT EXISTS cover_drafts (
   id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), production_id INTEGER NOT NULL,
@@ -100,7 +101,7 @@ export async function draftRound(productionId, round, note = '') {
   const ctx = brandCtx();
   const slides = carousel.slidesOf(p);
   const frame = p.frame === '9:16' ? '9:16' : '3:4';
-  const people = ctx.hard_rules?.ai_people === 'allowed';
+  const people = aiPeopleAllowed(ctx);
   const put = (idx, f) => run(`INSERT INTO cover_drafts (brand_id, production_id, round, idx, prompt, why, seed, file, usd, passed, score, scores, check_json, note)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), p.id, round, idx, f.prompt ?? null, f.why ?? null, f.seed ?? null, f.file ?? null,
   f.usd ?? null, f.passed ? 1 : 0, f.score ?? null, f.scores ? JSON.stringify(f.scores) : null, f.check ? JSON.stringify(f.check) : null, f.note ?? null);
@@ -113,7 +114,7 @@ export async function draftRound(productionId, round, note = '') {
     const seed = Math.floor(Math.random() * 2 ** 31);
     let made;
     try {
-      made = await paint({ prompt: imagePrompt(d.prompt, { people }), seed, frame, productionId: p.id, purpose: 'draft' });
+      made = await paint({ prompt: imagePrompt(d.prompt, { people, ctx }), seed, frame, productionId: p.id, purpose: 'draft' });
     } catch (e) { put(idx, { prompt: d.prompt, why: d.why, seed, passed: false, note: String(e.message).slice(0, 300) }); continue; }
     const row = { prompt: d.prompt, why: d.why, seed, file: made.file, usd: made.usd };
     try {

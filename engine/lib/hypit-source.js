@@ -232,7 +232,7 @@ export function framePrompt(script, shot, { mascot, index, ctx }) {
     COMPOSITION, foods(lock, shot).length ? FOOD : '', BLANK, NO_TEXT, 'Not studio, not commercial.'].filter(Boolean).join('\n');
 }
 // The motion after the first frame: the shot list's one prompt (lib/shots.js compose), with this model's fixed rules.
-export const shotPrompt = (script, shot, ctx) => compose(script, shot, { rules: VIDEO_RULES, ctx });
+export const shotPrompt = (script, shot, ctx = brandCtx()) => compose(script, shot, { rules: VIDEO_RULES, ctx });
 
 // The words on screen: the beats, then the end card in the last 1.6 s. A beat that repeats the end card, or that
 // would run under it, is cut short or left out, so the two never overlap.
@@ -634,7 +634,7 @@ export const totalLength = (script, endClip = null) => Math.round((Number(script
 // Classic unless the piece is "Branded"; `look` names one directly.
 // `model` is the clips' Seedance model, as the Hypit Seedance package names it (standard, fast, mini): the person's pick
 // (lib/production.js videoOf); mini for a piece from before the pick.
-export function generatedSource(script, { mascot, assets, resolution = '720p', model = 'mini', voice = null, endClip = null, layers = [], branding = null, look = lookFor(branding), ctx }) {
+export function generatedSource(script, { mascot, assets, resolution = '720p', model = 'mini', voice = null, endClip = null, layers = [], branding = null, look = lookFor(branding), ctx = brandCtx() }) {
   const shots = script.shots;
   const duration = Number(script.duration);
   const total = totalLength(script, endClip);

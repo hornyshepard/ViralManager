@@ -59,6 +59,9 @@ export function memberOf(user, brandId) {
 // Who approves money, public posts and people in a brand: its owner, or a member the owner named as an approver.
 export const approves = membership => Boolean(membership && membership.role !== 'staff' && membership.role !== 'viewer' && membership.approver);
 export const canApprove = req => approves(req?.membership);
+// Who edits the brand's own words (the Brain and the Core → Rules tab): its owner and its editors, approver or not. A viewer reads only;
+// Vetto staff outside the brand do not edit (as for approving). Money stays with approvers.
+export const canEdit = req => ['owner', 'editor'].includes(req?.membership?.role);
 
 // The brands a person can open, for the switcher: their memberships, or every live brand for staff.
 export function brandChoices(user) {
