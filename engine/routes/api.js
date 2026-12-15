@@ -61,7 +61,7 @@
 //                                         gives that kind the winner at this brand (source bakeoff)
 //   POST /api/v1/costs                    { what, provider, usd, stage?, model?, task? }
 //   POST /api/v1/scan                     { link, name?, handles?, paid? }: the brand scan (paid: the owner only, after a yes)
-//   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one with its evidence
+//   GET  /api/v1/scan                     the latest scan, what it found;  GET /api/v1/scan/:id  one; ?part=&page=&images= opens one part of its evidence
 //   POST /api/v1/scan/:id/mark            { kind: channel|item|founder, key, mark: yes|veto|'' };  POST /api/v1/scan/:id/update
 // Design MCP (lib/design-questions.js, 7 Dec 2026): the tap-only questions an agent asks about a web page, free.
 //   GET  /api/v1/design/questions         the questions: each with its why and options to tap, a text always optional; the brand
@@ -202,6 +202,7 @@ import * as ex from '../lib/experiments.js';
 import * as stages from '../lib/stages.js';
 import * as almanac from '../lib/almanac.js';
 import * as scans from '../lib/brand-scan.js';
+import * as scanView from '../lib/scan-view.js';
 import * as insights from '../lib/insights.js';
 import * as lens from '../lib/lens-api.js';
 import * as design from '../lib/design-engine.js';
@@ -712,6 +713,17 @@ apiRouter.post('/api/v1/decisions/confirm', wrap(async (req, res) => {
 
 // ---------------------------------------------------------------- the brand scan (lib/brand-scan.js)
 const scanOut = s => s && ({ ...s, found: scans.found(s) });
+// A scan as the API gives it (lib/scan-view.js): the summary and an outline of its parts, never the whole bundle (it was 158 KB
+// for a scan of 125 posts). ?part=instagram&page=2 opens one part; with images=true the newest posts of a part come as small pictures.
+const scanAnswer = async (s, q, key) => {
+  const { bundle, vetoedContent, vetoedFounders, ...rest } = s;
+  const parts = scanView.outline(bundle);
+  if (!q.part) return { [key]: { ...scanOut(rest), parts, parts_note: Object.keys(parts).length ? 'Open one part with part (and page); for the feed\'s pictures: part "instagram" with images true.' : undefined } };
+  const one = scanView.part(bundle, String(q.part), q.page);
+  if (!one) throw Object.assign(new Error(`No part "${q.part}" in this scan. Parts: ${Object.keys(parts).join(', ') || 'none'}.`), { status: 400 });
+  const pics = q.images === true || q.images === 'true' || q.images === '1' ? await scanView.images(bundle, String(q.part)) : null;
+  return { [key]: { id: s.id, status: s.status, paid: s.paid, createdAt: s.createdAt }, ...one, ...(pics ? { pictures: pics } : {}), parts: Object.keys(parts) };
+};
 apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   const b = req.body || {};
   const paid = b.paid === true;
@@ -726,11 +738,14 @@ apiRouter.post('/api/v1/scan', wrap(async (req, res) => {
   const scan = await scans.start(B(), { link: b.link || brandSetting(B(), 'link'), handles, name: b.name || req.brand?.name || '', paid, userId: req.member.user_id });
   ok(res, { scan: scanOut(scan), paid_ready: scans.paidReady(), paid_note: scans.paidNote() });
 }));
-apiRouter.get('/api/v1/scan', (req, res) => ok(res, { latest: scanOut(scans.latest(B())), past: scans.list(B()), paid_ready: scans.paidReady(), paid_note: scans.paidNote() }));
-apiRouter.get('/api/v1/scan/:id', wrap((req, res) => {
+apiRouter.get('/api/v1/scan', wrap(async (req, res) => {
+  const s = scans.latest(B(), { bundle: true });
+  ok(res, { ...(s ? await scanAnswer(s, req.query || {}, 'latest') : { latest: null }), past: scans.list(B()), paid_ready: scans.paidReady(), paid_note: scans.paidNote() });
+}));
+apiRouter.get('/api/v1/scan/:id', wrap(async (req, res) => {
   const s = scans.scan(req.params.id, B(), { bundle: true });
   if (!s) return res.status(404).json({ ok: false, error: 'No such scan.' });
-  ok(res, { scan: scanOut(s) });
+  ok(res, await scanAnswer(s, req.query || {}, 'scan'));
 }));
 apiRouter.post('/api/v1/scan/:id/mark', wrap((req, res) => {
   const b = req.body || {};
