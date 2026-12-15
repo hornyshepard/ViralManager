@@ -418,6 +418,9 @@ export function addPictures(uid, files, { role = 'final', madeIn = null, madeWit
   ensureUids();
   if (!row(uid)) throw bad(`No piece ${str(uid, 40)} in this brand.`, 404);
   if (!Array.isArray(files) || !files.length) throw bad('Send at least one picture as file.');
+  // a piece keeps at most MAX.files files: past that addFiles would drop the oldest links and leave their pictures stored
+  const have = (json(row(uid).files, []) || []).length;
+  if (have + files.length > MAX.files) throw bad(`A piece holds at most ${MAX.files} files (this one has ${have}): send at most ${Math.max(0, MAX.files - have)} more pictures. Nothing was stored.`, 409);
   const saved = [];
   try { for (const f of files) saved.push(pictures.savePicture(f, 'pc')); }
   catch (e) { for (const s of saved) fs.rmSync(pictures.picturePath(s.file) || '', { force: true }); throw e; }

@@ -94,3 +94,19 @@ test('a reference picture is kept as the person\'s yes, with a thumbnail, and on
   assert.ok(picked.some(c => c.thumb === up.pick.url), 'it comes back as a card with a thumbnail');
   assert.equal((await fetch(`${base}${up.pick.url}`, { headers: { cookie } })).status, 200);
 });
+
+test('an upload that would pass the piece\'s 30 files is refused before anything is stored: no orphan picture', async () => {
+  const mk = await api('/pieces', { method: 'POST', body: { kind: 'static', made_in: 'claude', subject: 'Pictures cap', script: 'x' } });
+  assert.equal(mk.ok, true, mk.error);
+  const id = mk.piece.id;
+  const many = n => { const f = new FormData(); for (let i = 0; i < n; i++) f.append('file', new Blob([PNG], { type: 'image/png' }), `p${i}.png`); return f; };
+  for (const n of [6, 6, 6, 6, 4]) assert.equal((await api(`/pieces/${id}/pictures`, { method: 'POST', form: many(n) })).ok, true);   // 28 files
+  const folder = path.join(dir, 'brands', '1', 'uploads');
+  const before = fs.readdirSync(folder).length;
+  const over = await api(`/pieces/${id}/pictures`, { method: 'POST', form: many(3) });
+  assert.equal(over.status, 409);
+  assert.match(over.error, /at most 30 files/);
+  assert.equal(fs.readdirSync(folder).length, before, 'nothing stored for the refused upload');
+  assert.equal((await api(`/pieces/${id}`)).piece.files.length, 28);
+  assert.equal((await api(`/pieces/${id}/pictures`, { method: 'POST', form: many(2) })).piece.files.length, 30, 'exactly up to the cap is fine');
+});

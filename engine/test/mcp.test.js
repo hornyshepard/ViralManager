@@ -407,6 +407,13 @@ test('every tool through the MCP server, in the order a test runs', async () => 
     const upped = await t('vetto_piece_pictures', { id: np.piece.id, paths: [kept] });
     assert.match(upped.piece.files.at(-1).url, /^\/brand\/pictures\/pc-[0-9a-f]{12}\.png$/);
     await assert.rejects(t('vetto_piece_pictures', { id: np.piece.id, paths: [path.join(dir, 'notes.txt')] }), /only pictures/);
+    // never a link, never a file whose first bytes are not a picture (a link named .png may point at a secret)
+    fs.writeFileSync(path.join(dir, 'secret.txt'), 'SECRET-TOKEN');
+    fs.symlinkSync(path.join(dir, 'secret.txt'), path.join(dir, 'innocent.png'));
+    fs.writeFileSync(path.join(dir, 'fake.png'), 'not a picture at all');
+    await assert.rejects(t('vetto_piece_pictures', { id: np.piece.id, paths: [path.join(dir, 'innocent.png')] }), /not a link/);
+    await assert.rejects(t('vetto_piece_pictures', { id: np.piece.id, paths: [path.join(dir, 'fake.png')] }), /not a PNG, JPG or WebP/);
+    await assert.rejects(t('vetto_reference_upload', { path: path.join(dir, 'fake.png'), said_by: 'person' }), /not a PNG, JPG or WebP/);
     assert.equal((await t('vetto_reference_upload', { path: kept, said_by: 'person', purpose: 'taste' })).pick.source, 'upload');
     // the check of its Figma frame (P4): step 1 the reader for use_figma, step 2 what it read; pale words on cream fail
     const step1 = await t('vetto_piece_check', { id: np.piece.id, node: '12:34' });

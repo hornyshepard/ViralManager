@@ -201,8 +201,15 @@ function keptPictures(paths, fields = {}) {
     const type = REF_TYPES[path.extname(file).slice(1).toLowerCase()];
     if (!type) throw new Error(`${path.basename(file) || 'A file'}: only pictures are kept here (PNG, JPG or WebP).`);
     let buf;
-    try { buf = fs.readFileSync(file); } catch (e) { throw new Error(`Could not read ${file} (${e.code || e.message}).`); }
+    try {
+      // never follow a link (a link named .png may point at any file), and check the first bytes here before anything is sent
+      if (!fs.lstatSync(file).isFile()) throw Object.assign(new Error('not a plain file'), { code: 'NOT_A_FILE' });
+      buf = fs.readFileSync(file);
+    } catch (e) { throw new Error(`Could not read ${file} (${e.code === 'NOT_A_FILE' ? 'only a plain picture file, not a link or a folder' : e.code || e.message}).`); }
     if (buf.length > 8 * 1024 * 1024) throw new Error(`${path.basename(file)}: a picture may be at most 8 MB.`);
+    const magic = (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47 && buf.readUInt32BE(4) === 0x0d0a1a0a) || (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)
+      || (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP');
+    if (!magic) throw new Error(`${path.basename(file)}: this file is not a PNG, JPG or WebP picture, so it is not sent.`);
     form.append('file', new Blob([buf], { type }), path.basename(file));
   }
   for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form.append(k, String(v));
