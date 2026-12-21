@@ -1,0 +1,30 @@
+{
+  "file": "frank-window-pizza-beer.mp4",
+  "variant_of": "frank-window-1to1.mp4 (approved after the curtain fix)",
+  "source": "https://www.instagram.com/reel/DeRetcutC5s/ (craft_bar_grill, another creator's ad)",
+  "character": "Frank Mey (system/characters/frank-mey, approved refs face.jpg and full.jpg)",
+  "request": "The same rebuild, but he eats pizza and drinks beer instead of wine.",
+  "size": "1080x1920, 24 fps, 294 frames (12.25 s), original audio from t=0",
+  "steps": [
+    "Reused from the approved version, free: work/stab.mp4 and work/H.npy (track.py), work/shot2-card.mp4 (card.py), the bag print (bag.py), the curtain recolour (composite.py)",
+    "make.py anchor 48 --tag pizza1 --menu pizza (paid): Frank in frame 48 holding a slice of pepperoni pizza, a plate with one more slice where the bowl was, a brown beer bottle with a blank label and a glass of lager where the wine was, a blank bag; framing checked against frame 48 (ECC 1.00, under 1% scale difference)",
+    "make.py pruna --mode animate --menu pizza --tag pizza1 --anchor work/anchor-pizza1.jpg (paid): 199 frames; no invented hand in the upper pane, so none is painted out",
+    "composite.py work/pruna-animate-pizza1.mp4 work/shot1-pizza.mp4 --bag (free): ECC 0.93-0.99",
+    "make.py finish --shot1 shot1-pizza.mp4 --out frank-window-pizza-beer.mp4 (free)"
+  ],
+  "drink": "No brand on the bottle or glass, on purpose: a real label would put another company's logo in our ad",
+  "logo": "Our FeedMe bag (product shots sent on 14 Oct 2026): the model's plain kraft bag recoloured to cream paper in the room's light (bag.py, shading and folds kept), with only the face printed on the front in perspective, in black: the black plate of engine/public/feedme/face.svg, original vector, never generated. No text on the bag, as on the real one. The model's cord handles stay, in cream; the real bag has flat handles",
+  "end_card": {
+    "frame_199": "ORDER NOW ON / feedmeplzthanks (Lilita One, white), where CRAFT bar&grill was",
+    "frames_210_219": "Download now and get a signup bonus (Onest 500), fading in where 'ДОСТАВКА' was",
+    "frame_230": "feedmeplzthanks.com (Onest 500), popping in where the phone number was"
+  },
+  "open_questions": [
+    "The signup bonus is asked for here, but the rulebook's Offer section is not settled (system/CONTENT-BRAIN.md, question 1)",
+    "The sound is the original creator's; when posting, use the platform's library sound and consider crediting the creator",
+    "The handles are the model's thin cords recoloured cream; the real bag has flat paper handles (hard to see at this size)"
+  ],
+  "cost_usd_estimate": 0.4,
+  "is_ai": true,
+  "human_review": "pending"
+}
