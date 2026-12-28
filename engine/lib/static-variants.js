@@ -64,11 +64,11 @@ export async function makeHeadlines(id, { userId = null } = {}) {
 
 // One after another (one Chrome at a time), each with the checks a static has.
 async function drawAll(parent, ids, userId) {
-  const accepted = new Set(statics.checks(statics.designOf(parent)).cautions);
+  const accepted = new Set(statics.checks(statics.designOf(parent), parent.look).cautions);
   for (const id of ids) {
     const v = production.get(id);
     if (!v) continue;
-    const { blocking, cautions } = statics.checks(statics.designOf(v));
+    const { blocking, cautions } = statics.checks(statics.designOf(v), v.look);
     const fresh = cautions.filter(c => !accepted.has(c));
     if (blocking.length || fresh.length) {
       run(`UPDATE productions SET stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, `Not drawn yet: ${[...blocking, ...fresh].join(' ')} Open it to draw it.`, id, B());

@@ -323,10 +323,34 @@ function drawnWords(d) {
     .filter(Boolean).join('\n');
 }
 
+// Words that do not fit their place even at the smallest size, one line per part: where, and how much to cut.
+const PART = { headline: 'The headline', big: 'The big number or statement', comment: 'The comment', point_0: 'Reason 1', point_1: 'Reason 2', point_2: 'Reason 3' };
+function tooLong(d, look) {
+  const found = new Map();
+  const add = (key, part, layout, size, more) => {
+    const x = found.get(key) || { part, over: 0, wide: null, where: new Map() };
+    found.set(key, { ...x, ...more(x) });
+    x.where.set(layout, [...(x.where.get(layout) || []), size]);
+  };
+  for (const layout of d.layouts) for (const size of d.sizes) {
+    const tight = [];
+    pageHtml(d, layout, size, isLook(look) ? look : null, tight);
+    for (const { part, over, wide } of tight) {
+      if (over) add(part, part, layout, size, x => ({ over: Math.max(x.over, over) }));
+      if (wide) add(`${part} ${wide}`, part, layout, size, () => ({ wide }));
+    }
+  }
+  return [...found.values()].map(({ part, over, wide, where }) => {
+    const at = [...where].map(([l, sizes]) => `${LAYOUTS[l].name} ${sizes.join(', ')}`).join(' and ');
+    if (wide) return `${PART[part]}: "${wide}" is wider than its place in ${at} and breaks in two. Use a shorter word, or untick that layout or size.`;
+    return `${PART[part]} is too long for ${at}: ${part === 'comment' ? `it is about ${over} characters over. Pick a shorter comment` : `cut about ${over} characters`}, or untick that layout or size.`;
+  });
+}
+
 // What stops the draw, and what only warns. `blocking` is technical: nothing can be drawn without it. `cautions` are the
 // content risks the team may draw past with "Draw anyway" (recorded); `warnings` only inform, as an ad suggestion's do;
 // `notes` are precedents, shown as plain information.
-export function checks(d) {
+export function checks(d, look = null) {
   const ctx = brandCtx();
   const sym = reEsc(currencySymbol(ctx.market));
   const blocking = [];
@@ -365,6 +389,7 @@ export function checks(d) {
   }
   if (Object.values(d.pictures).some(x => x?.original)) cautions.push('A picture is a still from another creator\'s video: check the rights first.');
   if (anyAi(d) && !d.no_ai_customer) cautions.push('A picture is AI-made and not ticked as showing no AI person as a customer: an AI person shown as a customer can mislead viewers.');
+  cautions.push(...tooLong(d, look));
   // Claims and the rest only warn, like an ad suggestion's checks: a person decides.
   const offer = offerText().toLowerCase();
   for (const [re, what] of ads.CLAIMS()) {
@@ -398,23 +423,40 @@ export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'dis
   const ctx = font === 'display' || font === 'reading' ? brandCtx() : null;
   const measure = t => (ctx ? emWidth(t, font, ctx) : widthOf(t, font));
   const space = measure(' ');
-  for (let s = max; s > min; s -= 2) {
+  // The lines the words take at size `s`, and the first word wider than the box, if any (Chrome breaks it in two).
+  const wrap = (rows, s) => {
     const room = boxW / s;
     let lines = 0;
-    let fits = true;
-    for (const words of paras) {
+    let wide = null;
+    for (const words of rows) {
       let cur = 0;
       lines++;
       for (const word of words) {
         const ww = measure(word) * 1.05;
-        if (ww > room) { fits = false; break; }
-        if (cur && cur + space + ww > room) { lines++; cur = ww; } else cur += (cur ? space : 0) + ww;
+        if (ww > room) {
+          wide ||= word;
+          if (cur) lines++;
+          lines += Math.ceil(ww / room) - 1;
+          cur = ww % room;
+        } else if (cur && cur + space + ww > room) { lines++; cur = ww; } else cur += (cur ? space : 0) + ww;
       }
-      if (!fits) break;
     }
-    if (fits && lines * s * lh <= boxH) return { size: s, lines, height: Math.ceil(lines * s * lh) };
+    return { lines, wide, tall: lines * s * lh > boxH };
+  };
+  for (let s = max; s > min; s -= 2) {
+    const { lines, wide, tall } = wrap(paras, s);
+    if (!wide && !tall) return { size: s, lines, height: Math.ceil(lines * s * lh), over: 0, wide: null };
   }
-  return { size: min, lines: 1, height: min };
+  // Nothing fits above the smallest size. What is drawn is told as it is, with the characters to cut (`over`: the last words
+  // are dropped until the rest fits) and the word that breaks (`wide`). Before 28 Dec 2026 this said one line whatever the text, and long words ran out unseen.
+  const last = wrap(paras, min);
+  const length = rows => rows.reduce((n, words) => n + words.join(' ').length, 0) + Math.max(0, rows.length - 1);
+  const left = paras.map(words => [...words]);
+  while (left.length && wrap(left, min).tall) {
+    left.at(-1).pop();
+    if (!left.at(-1).length) left.pop();
+  }
+  return { size: min, lines: last.lines, height: Math.ceil(last.lines * min * lh), over: last.tall ? length(paras) - length(left) : 0, wide: last.wide };
 }
 
 const url = file => esc(pathToFileURL(file).href);
@@ -479,7 +521,7 @@ const scaleOf = f => (f.h === 1920 ? { lh: 0.95, sub: 44, mark: 60, markH: 70, c
 const LAYOUT_HTML = {
   // Big words over the photo, at the bottom of the safe zone, on a dark fade so they read on any picture.
   headline(d, f, s, box) {
-    const h = fit(d.words.headline, box.w, box.h * (f.h === 1920 ? 0.6 : 0.5) - (d.words.sub ? s.sub * 2.4 : 0), { max: 150, min: 48, lh: s.lh, font: s.face, cap: s.cap });
+    const h = f.fit('headline', d.words.headline, box.w, box.h * (f.h === 1920 ? 0.6 : 0.5) - (d.words.sub ? s.sub * 2.4 : 0), { max: 150, min: 48, lh: s.lh, font: s.face, cap: s.cap });
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `.scrim{position:absolute;inset:0;background:${fade}}`,
       body: `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div><div class="safe"><div style="flex:1"></div>
@@ -489,7 +531,7 @@ const LAYOUT_HTML = {
   voucher(d, f, s, box) {
     const v = d.words.voucher;
     const r = Math.round(Math.min(box.w * 0.46, box.h * 0.36));
-    const h = fit(d.words.headline, box.w, box.h - r - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 40, { max: 130, min: 44, lh: s.lh, font: s.face, cap: s.cap });
+    const h = f.fit('headline', d.words.headline, box.w, box.h - r - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 40, { max: 130, min: 44, lh: s.lh, font: s.face, cap: s.cap });
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `.scrim{position:absolute;inset:0;background:${fade}}
 .badge{align-self:flex-end;width:${r}px;height:${r}px;border-radius:50%;background:var(--pink);color:var(--ink);border:${Math.round(r * 0.035)}px solid var(--cream);
@@ -505,7 +547,7 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
   split(d, f, s, box) {
     const [top] = f.safe;
     const pad = 32;
-    const h = fit(d.words.headline, box.w - pad * 2, box.h * (f.h === 1920 ? 0.3 : 0.22), { max: 110, min: 40, lh: s.lh, font: s.face, cap: s.cap });
+    const h = f.fit('headline', d.words.headline, box.w - pad * 2, box.h * (f.h === 1920 ? 0.3 : 0.22), { max: 110, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const band = h.height + footH(d, s) + pad * 2 + 10;
     const seam = Math.round(top + box.h / 2);
     const bandTop = Math.round(seam - band / 2);
@@ -522,9 +564,9 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
   // The headline and three numbered reasons on cream; in 9:16 the photo fills the bottom, where no words go.
   reasons(d, f, s, box) {
     const n = Math.round(s.sub * 1.5);
-    const rows = d.words.points.map(t => fit(t, box.w - n - 28, (box.h * 0.42) / 3 - 24, { max: Math.round(s.sub * 1.9), min: 26, lh: 1.05, font: 'reading' }));
+    const rows = d.words.points.map((t, i) => f.fit(`point_${i}`, t, box.w - n - 28, (box.h * 0.42) / 3 - 24, { max: Math.round(s.sub * 1.9), min: 26, lh: 1.05, font: 'reading' }));
     const size = Math.min(...rows.map(r => r.size));
-    const h = fit(d.words.headline, box.w, box.h - footH(d, s) - rows.reduce((a, r) => a + r.height + 28, 0) - 40, { max: 130, min: 40, lh: s.lh, font: s.face, cap: s.cap });
+    const h = f.fit('headline', d.words.headline, box.w, box.h - footH(d, s) - rows.reduce((a, r) => a + r.height + 28, 0) - 40, { max: 130, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const photo = f.h === 1920 && d.pictures.main;
     return { css: `body{background:var(--cream);color:var(--ink)}
 .strip{position:absolute;left:0;right:0;bottom:0;top:${f.h - f.safe[2] + 40}px;width:100%;height:${f.safe[2] - 40}px;object-fit:cover;border-radius:36px 36px 0 0}
@@ -537,8 +579,8 @@ li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pin
   },
   // One big number or statement in pink on ink, the headline under it.
   number(d, f, s, box) {
-    const big = fit(d.words.big, box.w, box.h * 0.42, { max: 520, min: 80, lh: 0.88, font: s.face });
-    const h = d.words.headline ? fit(d.words.headline, box.w, box.h - big.height - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 60, { max: 120, min: 40, lh: s.lh, font: s.face, cap: s.cap }) : null;
+    const big = f.fit('big', d.words.big, box.w, box.h * 0.42, { max: 520, min: 80, lh: 0.88, font: s.face });
+    const h = d.words.headline ? f.fit('headline', d.words.headline, box.w, box.h - big.height - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 60, { max: 120, min: 40, lh: s.lh, font: s.face, cap: s.cap }) : null;
     return { css: `.big{color:var(--pink);line-height:.88;font-size:${big.size}px;white-space:pre-line}`,
       body: `<div class="safe"><div style="flex:1"></div><p class="big">${s.hl(d.words.big)}</p>
         ${h ? `<h1 style="font-size:${h.size}px;margin-top:24px">${s.hl(d.words.headline)}</h1>` : ''}${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
@@ -550,7 +592,7 @@ li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pin
     const tall = f.h === 1920;
     const side = tall ? 0 : Math.round(Math.min(box.w * 0.48, (f.h - f.safe[0]) * 0.9 * 0.49));
     const textW = box.w - (side ? side + 48 : 0);
-    const h = fit(d.words.headline, textW, box.h * (tall ? 0.26 : 0.5), { max: 120, min: 40, lh: s.lh, font: s.face, cap: s.cap });
+    const h = f.fit('headline', d.words.headline, textW, box.h * (tall ? 0.26 : 0.5), { max: 120, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const phoneTop = tall ? f.safe[0] + h.height + (d.words.sub ? s.sub * 2.4 : 0) + footH(d, s) + 40 : f.h - Math.round((side / 0.49) * 0.86);
     const ph = tall ? Math.round((f.h - phoneTop) * 1.12) : Math.round(side / 0.49);
     const pw = tall ? Math.round(Math.min(ph * 0.49, f.w * 0.62)) : side;
@@ -568,10 +610,10 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
   // A real comment as TikTok shows a reply ("Reply to @name's comment"), pasted as it was written, then our answer.
   comment(d, f, s, box) {
     const c = d.comment;
-    const cs = fit(c.text, box.w - 100, box.h * 0.26, { max: Math.round(s.sub * 1.5), min: 26, lh: 1.15, font: 'reading' });
+    const cs = f.fit('comment', c.text, box.w - 100, box.h * 0.26, { max: Math.round(s.sub * 1.5), min: 26, lh: 1.15, font: 'reading' });
     const head = Math.round(cs.size * 0.62);
     const card = cs.height + head * 1.4 + 80;
-    const h = fit(d.words.headline, box.w, box.h - card - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 80, { max: 130, min: 40, lh: s.lh, font: s.face, cap: s.cap });
+    const h = f.fit('headline', d.words.headline, box.w, box.h - card - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 80, { max: 130, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const photo = Boolean(d.pictures.main);
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `${photo ? '' : 'body{background:var(--cream);color:var(--ink)}'}.scrim{position:absolute;inset:0;background:${fade},linear-gradient(rgba(22,16,12,.3),rgba(22,16,12,.3))}
@@ -587,7 +629,7 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
     const bg = Object.hasOwn(COLOURS, d.colour) ? d.colour : 'cream';
     const fg = bg === 'ink' ? 'var(--cream)' : 'var(--ink)';
     const accent = bg === 'pink' ? 'var(--ink)' : 'var(--pink)';
-    const h = fit(d.words.headline, box.w, box.h * 0.6, { max: 190, min: 48, lh: s.lh, font: s.face, cap: s.cap });
+    const h = f.fit('headline', d.words.headline, box.w, box.h * 0.6, { max: 190, min: 48, lh: s.lh, font: s.face, cap: s.cap });
     return { css: `body{background:var(--${bg});color:${fg}}.mark{color:${fg}}.rule{width:${Math.round(box.w * 0.18)}px;height:14px;border-radius:7px;background:${accent};margin-top:${Math.round(h.size * 0.3)}px}`,
       body: `<div class="safe"><div style="flex:1"></div><h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1><i class="rule"></i>
         ${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}<div style="flex:1"></div>${foot(d, f, { ink: bg !== 'ink', pinkBg: bg === 'pink' })}</div>` };
@@ -606,7 +648,8 @@ function scrim(f, box, wordsH) {
 // One layout in one size, as a page Chrome can draw.
 // `look` is the text look picked for the static, or nothing for the brand book's type. With a look, its face sets the
 // headline's size and its paint (outline, shadow, glow, a box behind each line) is drawn in ems, at any size.
-export function pageHtml(d, layout, size, look = null) {
+// `tight`, when given, collects the words too long for their place ({ part, over, wide }).
+export function pageHtml(d, layout, size, look = null, tight = null) {
   const f = SIZES[size];
   const ctx = brandCtx();
   // A brand with no mascot or no vouchers draws neither, whatever an older design says.
@@ -614,10 +657,17 @@ export function pageHtml(d, layout, size, look = null) {
   // The brand look is the layouts' own type (Lilita One and Onest in the brand colours): nothing to change.
   const L = isLook(look) && lookNamed(look).group !== 'brand' ? lookNamed(look).slide : null;
   // A native look's headline stays near the size the apps draw it at (1.4 times its size in a video), not a poster's.
-  const s = { ...scaleOf(f), face: L ? L.face : 'display', cap: L && lookNamed(look).group !== 'brand' ? Math.round(L.size * 1080 * 1.4) : null,
+  const base = scaleOf(f);
+  // The size is worked out with the line height the look is drawn with (the CSS below), not the brand type's.
+  const s = { ...base, lh: L ? (L.box ? 1.34 : L.lineHeight) : base.lh, face: L ? L.face : 'display', cap: L && lookNamed(look).group !== 'brand' ? Math.round(L.size * 1080 * 1.4) : null,
     hl: t => (L?.box ? `<span class="bx">${text(t)}</span>` : text(t)) };
   const box = { w: f.w - f.safe[1] - f.safe[3], h: f.h - f.safe[0] - f.safe[2] };
-  const frame = { ...f, ctx, blob: d.mascot && mascotReady(ctx) ? cssUrl(production.sheetPath(ctx)) : '' };
+  const fitPart = (part, ...args) => {
+    const r = fit(...args);
+    if (r.over || r.wide) tight?.push({ part, over: r.over, wide: r.wide });
+    return r;
+  };
+  const frame = { ...f, ctx, fit: fitPart, blob: d.mascot && mascotReady(ctx) ? cssUrl(production.sheetPath(ctx)) : '' };
   const out = LAYOUT_HTML[layout](d, frame, s, box);
   const emoji = hasEmoji(`${drawnWords(d)}\n${d.comment?.text || ''}`);
   const faces = [...(L ? [L.face] : []), ...(emoji ? ['emoji'] : [])];
@@ -636,7 +686,7 @@ export function startDraw(id, { anyway = false, userId = null } = {}) {
   const p = own(id);
   const ctx = brandCtx();
   const d = designOf(p);
-  const { blocking, cautions } = checks(d);
+  const { blocking, cautions } = checks(d, p.look);
   if (blocking.length) throw new Error(blocking.join(' '));
   if (cautions.length && !anyway) throw new Error(`Not drawn yet. ${cautions.join(' ')} ${ANYWAY}`);
   const mascot = mascotOf(ctx);

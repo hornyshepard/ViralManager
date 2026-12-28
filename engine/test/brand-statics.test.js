@@ -140,3 +140,25 @@ test('copylint catches a saving in the brand\'s own currency, and the brand\'s o
     assert.equal(copylint.experienceClaims('I love feedme.', ctx).length, 0, 'brand 1\'s name means nothing here');
   });
 });
+
+test('words too long for their place are said before the draw, with how much to cut, and never as one line', () => {
+  const long = 'Gemeinschaftsbestellungen für Wohngemeinschaften, Arbeitskolleginnen und Lieblingsmenschen ganz ohne Rechnungschaos am Abend';
+  const r = statics.fit(long, 700, 100, { max: 120, min: 40, lh: 0.95 });
+  assert.equal(r.size, 40);
+  assert.ok(r.lines > 2, 'the lines it really takes');
+  assert.equal(r.height, Math.ceil(r.lines * 40 * 0.95));
+  assert.ok(r.over > 0 && r.over < long.length);
+  const cut = long.slice(0, long.length - r.over).trim();
+  assert.equal(statics.fit(cut, 700, 100, { max: 120, min: 40, lh: 0.95 }).over, 0, 'cut by that much, it fits');
+  assert.equal(statics.fit('dinner, decided', 400, 300, { max: 120, min: 40 }).over, 0);
+  const word = statics.fit('Donaudampfschifffahrtsgesellschaft', 200, 900, { min: 40 });
+  assert.ok(word.lines > 1 && word.over === 0 && word.wide === 'Donaudampfschifffahrtsgesellschaft', 'one word wider than the box breaks');
+  assert.ok(statics.fit('no room', 400, -20, { min: 40 }).over > 0);
+
+  const tooLong = d => statics.checks(d).cautions.filter(c => /too long|wider than/.test(c));
+  assert.deepEqual(tooLong(design()), []);
+  const said = tooLong(design({ layouts: ['phone'], sizes: ['1:1'], words: { headline: long, points: ['', '', ''] } }));
+  assert.deepEqual(said, ['The headline: "Gemeinschaftsbestellungen" is wider than its place in Phone 1:1 and breaks in two. Use a shorter word, or untick that layout or size.']);
+  const typed = design({ layouts: ['split'], sizes: ['1:1'], words: { headline: long, points: ['', '', ''] } });
+  assert.match(statics.checks(typed, 'tiktok-typewriter').cautions.join(' '), /The headline is too long for Before and after 1:1: cut about \d+ characters/, 'measured with the look it is drawn in');
+});
