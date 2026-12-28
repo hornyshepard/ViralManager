@@ -106,7 +106,7 @@ function designForm(req, p, d) {
   const face = faceOf(ctx);
   const name = nameOf(ctx).everyday;
   const locked = p.status === 'running';
-  const { blocking, cautions, warnings, notes } = statics.checks(d);
+  const { blocking, cautions, warnings, notes } = statics.checks(d, p.look);
   const anyway = cautions.length > 0;
   const past = overrides.last('static_draw', p.id);
   const choices = statics.stillChoices(p.radar_item_id);
